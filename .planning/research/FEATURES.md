@@ -1,364 +1,383 @@
 # Feature Research
 
-**Domain:** WinUI-compatible cross-platform XAML UI framework (Rust port of Uno Platform's UI layer, WinUI 3 C++ as source of truth)
-**Researched:** 2026-12-14
-**Confidence:** MEDIUM-HIGH. Subsystem inventory is HIGH (well-known framework, cross-checked against the local WinUI and Uno clones). Per-feature complexity is MEDIUM (judgement). XAML-compiler scope is MEDIUM because the WinUI XAML *compiler* is not in the local WinUI clone, only the runtime parser and XBF reader.
+**Domain:** a WinUI/Uno UI framework in Rust, new hosts for Linux, macOS, Android and iOS
+**Milestone:** v2.0 "Every platform"
+**Researched:** 2026-12-29 (this repo at `0ccc4219`, Uno at `2644c82a6f`, WinUI at `14364e6c`)
+**Confidence:** HIGH for what Uno, WinUI and this repo do (read in the source). MEDIUM for what users expect. LOW for sizes, which are rough guesses, and for what CI can do on each system, which nobody has tried.
 
-Tags: [M] measured in a local clone or in HANDOFF, [D] documented, [I] inferred, [K] general framework knowledge.
+This file covers only what is new: hosts, input, services and accessibility. The controls exist already.
 
-## How to read this
+## How to read this file
 
-The project's Core Value is **behavioural fidelity to WinUI/Uno**, so "table stakes" here means "a WinUI control template or app XAML written for WinUI will not load, render or behave without it". It does not mean "a user would expect it in a generic UI toolkit". Things that are only needed for Toolkit/Themes/Extensions to run unmodified are called out under **The XAML contract** because that is the hard compatibility line.
+- **Kind:** T = table stakes, D = differentiator. Anti-features have their own table.
+- **Size:** S is up to a day, M a few days, L a week or more.
+- **Check:** A = automated test with the headless host. C = CI job on that system. H = by hand on a device.
+- **API source:** W = in WinUI 3 C++. U = a `Windows.*` API from UWP that Uno keeps. N = only in Uno, or our own.
+- **Ids:** APP-07, APP-08, APP-09, APP-13, TREE-10, TREE-11 and A11Y-03 exist. Ids marked * are proposals. APP-14 and later, TREE-13 and later, and LAYT-12 are free today.
+- `CO-nn` is an item of `v1.0-CARRYOVER.md`.
 
-Local grounding [M]:
-- WinUI `src/dxaml/xcp/dxaml/lib` has 1,108 files of `*_Partial.cpp/.h` framework peers (168 are `AutomationPeer` files). `src/controls/dev` has 66 control/feature folders. `src/dxaml/xcp/core/parser` holds the runtime XAML parser, `ObjectWriter` and XBF reader/writer. `src/dxaml/xcp/dxaml/themes` and `controls/dev/CommonStyles` hold the Fluent theme XAML (`*_themeresources.xaml`, `generic.xaml`).
-- Uno `src/Uno.UI/UI/Xaml/Controls` has about 100 control folders; `Style/Generic/Generic.xaml` has 105 `Style TargetType` entries; `Automation/Peers` has 107 files; `Media/Animation` 82; `Input` 68. Its XAML generator (`SourceGenerators/Uno.UI.SourceGenerators/XamlGenerator`) is a Roslyn generator whose `XamlFileGenerator.cs` alone is 7,580 lines.
-- Themes uses `ControlTemplate` 410x, `VisualState` 1,420x, `ThemeResource` 3,589x, `x:Bind` 0x, `GoToState` 5x [M, HANDOFF 11.1]. Toolkit: `ControlTemplate` 216x, `VisualState` 532x, `ThemeResource` 1,007x, `x:Bind` 0x, `DependencyProperty.Register*` 243x [M].
+Correction to the brief: at the pinned commit Uno's host projects are named `src/Uno.UI.Runtime.{X11,Wayland,Linux,MacOS,Android,AppleUIKit,Win32,WebAssembly.Browser}`, without `Skia` in the name. Services for phones and browser are in `src/Uno.WinRT`.
+
+## What shapes the scope
+
+1. **The host contract is too small for a phone.** `HostServices` and `InputEvent` in `crates/uno-host` have nothing for: suspend and resume, safe area, on-screen keyboard, back, change of theme or text scale, text around the caret, precise scrolling, pinch, writing a file, accessibility. If each host adds its own way, the work is done four times. (HIGH)
+2. **The core lacks the API behind it too.** There is no `Suspending`/`Resuming`, `InputPane`, `VisibleBounds` or `SystemNavigationManager` in our code. These parts can be written and tested on Windows with the headless host, before any phone work. (HIGH)
+3. **Ctrl is fixed in the code.** `text_box.rs`, `keyboard.rs`, `selector.rs`, `combo_box.rs` and `scroll_content_presenter_managed.rs` ask for Control. On a Mac, Cmd+C would do nothing. (HIGH)
+4. **Uno has gaps that we should not copy.** Its Wayland host has no screen reader support: the AT-SPI code is only in the X11 project, not in the shared Linux project. Its macOS host does not handle the trackpad pinch: no `magnify` in the C# or Objective-C sources. (HIGH, searched twice)
+5. **Several of these APIs are not WinUI 3.** `Suspending` and its three sister events stand in WinUI's IDL behind `Feature_UwpSupportApi`. `VisibleBounds` and `SystemNavigationManager` are UWP. `VisibleBoundsPadding` is Uno's own. WinUI C++ gives the model for the on-screen keyboard (`InputPaneProcessor.cpp`, `BringIntoViewHandler.cpp`) and for closing popups with back (`BackButtonIntegration`). (HIGH)
 
 ## Feature Landscape
 
-### Table Stakes (the framework does not work without these)
+### Table stakes that all hosts share
 
-Grouped by subsystem and ordered roughly by dependency (earlier groups unblock later ones). Complexity is for a faithful port, not a toy.
+Build these once, in the core and the shared host layer. Every host then only connects them.
 
-#### A. Object model and property system
+| Id | Feature | Size | API | Depends on | Check |
+|---|---|---|---|---|---|
+| APP-15* | **Drawing never leaves a blank window.** GPU first, software when it fails. A lost surface is made again | M | N | CO-68, CO-69, CO-70, CO-72, CO-74 | A: a surface factory that fails. H |
+| APP-16* | **Life cycle and visibility.** `EnteredBackground`, `Suspending`, `Resuming`, `LeavingBackground`, `Window.VisibilityChanged`. No frames while hidden, none while idle | M | U | CO-63, CO-65, CO-66, CO-73, CO-161 | A: order of events. H: battery on phones |
+| LAYT-12a* | **Safe area.** The host reports insets, the core gives `VisibleBounds`, and content and popups can avoid the notch and the gesture bar | M | U, N | Window size event (exists) | A: port `Given_VisibleBoundsPadding.cs` (1 test). H |
+| LAYT-12b* | **On-screen keyboard.** `InputPane` with `OccludedRect`. The focused box scrolls into view with 20 px margin; ContentDialog, AutoSuggestBox and flyouts stay above the keyboard | L | W, U | BringIntoView (exists), CO-01 | A: port `Given_InputPane.cs` (19 tests; they set `OccludedRect`, so no phone is needed). H |
+| TREE-11a* | **Input method contract.** Correct caret place, text around the caret, selection from outside, delete around the caret, kind of keyboard from `InputScope`, return key | L | W, N | CO-01, CO-02, CO-03, CO-168 | A: feed event sequences. H per system |
+| TREE-13a* | **Precise scrolling.** Trackpad deltas move the content one to one, without wheel steps; the fling suits the system | M | N | Wheel events (exist) | A. H on Mac and Linux laptop |
+| TREE-13b* | **Two-finger zoom** in ScrollViewer around the centre of the fingers | L | W, N | CO-110, CO-119, CO-15 | A: two simulated pointers, `Given_ScrollViewer_Zoom.cs`. H |
+| TREE-14* | **Command key.** One place says Cmd on Apple, Ctrl elsewhere. Uno: `DeviceTargetHelper.PlatformCommandModifier`. On Apple systems Option, not Cmd, moves by word. Also for Mac and iPhone browsers | M | N | CO-05, CO-06 | A: run the shortcut tests with both keys |
+| TREE-15* | **Text selection by touch in TextBox:** grippers and the small text menu. TextBlock has grippers, TextBox does not | L | W | CO-31, CO-92, CO-157, CO-160 | A. H |
+| TREE-16* | **Back request.** First close popup, ComboBox, dialog or pane; then `BackRequested`; then leave the app | M | W, U | Popups, Frame (exist) | A: port `Given_BackButtonIntegration.cs` (7 tests). H |
+| APP-17a* | **System settings** at start and on change: light or dark, high contrast, text scale, accent colour, animations on or off, language | M | U | CO-42, CO-43, CO-45, CO-54, CO-93 | A: change them in the headless host. H |
+| APP-17b* | **Clipboard text**, with a read that can wait and the event for a change | M | U | Clipboard (exists, text only) | A: `Given_Clipboard.cs`. C or H, see CO-145 |
+| APP-17c* | **Links.** All links go through `Launcher` and its check of the address | S | U | CO-75 | A: `Given_Launcher.cs`. H |
+| APP-17d* | **App data that stays.** Settings are saved; local, roaming, cache and temp folders per system | M | U | CO-159, a new "write file" call for the host | A: write, restart, read. H |
+| APP-17e* | **Display information.** Scale, orientation and their change events | S | U | CO-54, CO-71 | A. H: rotate, second monitor |
+| APP-17f* | **Fonts of the system.** Default font, fallback for Chinese, Japanese, Arabic and emoji | M | N | CO-11, CO-12, CO-13, CO-124 | C: page with many scripts per system. H |
+| A11Y-03a* | **Shared part of screen reader support.** Role, name, state, value and actions from the automation peer tree; stable ids; one stream of changes; work only while a reader is on | L | N | Peer tree and event sink (exist) | A: compare the mapped tree with a stored one for each catalog page |
 
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| Class model with runtime type metadata (type registry, base class, interfaces, name-to-type lookup, activation by name) | Every XAML element is created by type name; everything else keys off it | HIGH | Must be designed projection-ready (see C ABI row). Binary-size rule: no per-type startup registration; metadata as static tables. |
-| `DependencyObject` / `DependencyProperty` with full value-precedence stack (animation > local > template/style setters > inherited > default) | Style, template, VSM, binding and animation all write the same property and must layer correctly | HIGH | WinUI's `CDependencyObject` + effective-value store. Uno: `DependencyObject.Store.cs`, `DependencyPropertyValuePrecedences.cs`. Fidelity-critical; port tests with it. |
-| Property metadata: default value, `PropertyChangedCallback`, `CreateDefaultValueCallback`, `ReadLocalValue`, `ClearValue`, `GetAnimationBaseValue`, `RegisterPropertyChangedCallback` | Toolkit alone has 243 `DependencyProperty.Register*` calls; templates read `ReadLocalValue` semantics | MEDIUM | Needs a macro/derive for declaring DPs with minimal per-type code. |
-| Attached properties (Grid.Row, Canvas.Left, ToolTipService.ToolTip, AutomationProperties.Name, ...) | Layout panels and VSM-adjacent features depend on them | MEDIUM | Same store as normal DPs. |
-| Property inheritance (DataContext, FlowDirection, FontFamily/Size/Weight/Style, Foreground, RequestedTheme, IsTextScaleFactorEnabled, ...) | Text and theme propagation through the tree | MEDIUM | Inheritance flows along the visual/logical parent chain on tree enter. |
-| Value types and string converters (Thickness, CornerRadius, GridLength, Duration, KeyTime, Point/Rect/Size, Color, Matrix, FontWeight, Brush-from-color-string, Geometry path mini-language, PointCollection, Uri, FontFamily) | XAML attribute text is converted to these | MEDIUM | Large count, individually simple. Part of the parser's type-converter table. |
-| Collections: `DependencyObjectCollection`, `UIElementCollection`, `ItemCollection`, observable vectors with change events | Children, resources, setters, states, items are all collections that fire change notifications | MEDIUM | Do not clone `IEnumerable`/LINQ (PORTING-GUIDE scope rule); use iterators and a single type-erased observer. |
-| Dispatcher / thread affinity (`DispatcherQueue`, `DispatcherTimer`, UI-thread checks, `RunAsync`) | Event handlers, timers, animations and host callbacks all marshal here | MEDIUM | Platform-specific pump per host. |
-| Lifetime and ownership model (parent links, weak refs, cycle-free event handler ownership) | Trees with templates and handlers create cycles | HIGH | WinUI uses `IReferenceTracker`; Rust uses `Rc`/`Weak` and explicit ownership. Decide once; it constrains the C ABI. |
+"Role, name, state" in one shared place is how Uno does it (`SkiaAccessibilityBase`). Our hook is ready: `automation/automation_event_sink.rs`. (HIGH)
 
-#### B. Trees, events, input, focus
+### Linux (APP-09, TREE-11b*, A11Y-03c*)
 
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| Logical tree + visual tree, `VisualTreeHelper`, `Parent`, `Loaded`/`Unloaded`/enter-leave-live-tree ordering | Toolkit uses `VisualTreeHelper.` 39x; templates, `Loaded` handlers and `FindName` depend on exact ordering | HIGH | Ordering of Loaded vs template application vs first layout is a classic fidelity bug source. |
-| Name scopes (`x:Name`, `FindName`, per-template and per-`UserControl` scopes) | `GetTemplateChild`, `x:Name` fields, `ElementName` bindings | MEDIUM | Template instantiation creates a new name scope. |
-| Routed events (bubbling/direct/tunnelling-style preview where WinUI has it, `AddHandler(handledEventsToo)`, `Handled`, `OriginalSource`) | All input and many control events | MEDIUM | Uno has `ImplementedRoutedEvents` generator; Rust needs a static table of which types handle which events. |
-| Pointer input (mouse/touch/pen, capture, enter/exit/move/pressed/released/wheel, cursor shape) | Every interactive control | MEDIUM | Normalise per host. |
-| Gestures (Tapped, DoubleTapped, RightTapped, Holding) and manipulation (translate/scale/rotate, inertia) | ScrollViewer touch panning, SwipeControl, Slider, Thumb | HIGH | Manipulation + inertia is its own state machine. |
-| Keyboard input, `KeyboardAccelerator`, access keys, `FocusManager`, tab navigation, directional (XY) focus, `FocusState`, focus visuals | Accessibility and keyboard usability; ComboBox/ListView/NavigationView depend on it | HIGH | `xcp/components/focus`, `AccessKeys`. |
-| Hit testing (including `IsHitTestVisible`, clip, transform-aware, shape geometry) | Pointer routing | MEDIUM | Needs the visual layer's transforms and clips. |
-| Popup layer (`Popup`, `XamlRoot`, light dismiss, `PopupRoot`, `ToolTip`, `Flyout`/`MenuFlyout`/`ContextFlyout` placement and `FlyoutBase.AttachedFlyout`) | ComboBox, menus, tooltips, ContentDialog all render here | HIGH | Placement logic (`FlyoutBase.ShowAt`, placement modes, edge-collision) is a large, subtle subsystem. |
-| Drag and drop (`CanDrag`, `AllowDrop`, `DragDrop` events, `DataPackage`) | Expected on WinUI-class frameworks | HIGH | Defer to P2; needs per-host bridge. |
-| Text input / IME (TSF on Windows, IBus/Fcitx on Linux, UIKit/Android IMEs, browser composition events) | TextBox is useless without it | HIGH | Per-host; Skia targets must reimplement because no native text control. |
+| Feature | User expects | Uno does | Here | Kind | Size | Needs | Check |
+|---|---|---|---|---|---|---|---|
+| Window on X11 | Move, resize, minimise, title, icon | Own EGL/GLX, Vulkan, software | Nothing | T | L | APP-15* | C: Xvfb with software drawing. H |
+| Window on Wayland | Same, and sharp at 125 % and 150 % | Used when `WAYLAND_DISPLAY` is set, else X11. Fractional scale | Nothing | T | L | APP-15*, CO-54 | C: headless compositor. H |
+| Title bar on Wayland | A frame also on GNOME | Draws its own title bar and resize border when the desktop gives none | Nothing | T | M | Wayland window | H: GNOME and KDE |
+| Mouse, wheel, touch | Smooth wheel, right cursor | XInput2; Wayland axis and touch. No pen on Wayland | Core ready | T | M | TREE-13a* | A, H |
+| Trackpad pinch | Zoom | Nothing on Wayland | Nothing | D | M | TREE-13b* | H |
+| Keyboard layouts | Own layout, dead keys, key repeat | xkb | Core ready | T | M | CO-05, CO-06 | C: fixed layouts. H |
+| Input methods | IBus and Fcitx for Chinese, Japanese, Korean | X11: IBus or Fcitx over D-Bus. Wayland: `text-input-v3` | Nothing | T | L | TREE-11, D-Bus | C: fake D-Bus service, `Given_Wayland_ImeSession.skia.cs`. H |
+| Clipboard | Copy between apps | X11 selections, Wayland data device, rich formats | Nothing | T | M | APP-17b* | C: two processes. H |
+| Links, app data | Default browser; XDG folders | `xdg-open`; `XDG_DATA_HOME`, `XDG_CACHE_HOME` | Nothing | T | S | APP-17c*, APP-17d* | C |
+| Dark, contrast, accent, text scale | Follow the desktop, also live | XDG Settings portal: `color-scheme`, `contrast`, `accent-color`; GNOME text scale | Always light | T | M | APP-17a*, D-Bus | C: fake portal. H |
+| Screen reader (Orca) | Reads and operates the app | AT-SPI on X11 only, active only while a reader is on | Nothing | T | L | A11Y-03a*, D-Bus | C: read the tree over D-Bus, `Given_AtspiRoleMap.cs`. H: Orca |
+| The same on Wayland | The same | **Nothing** | Nothing | T | S after X11 | Put the bridge in the shared Linux part | as above |
+| File dialogs, drag and drop | Common in desktop apps | Portal; XDND; Wayland data device | Nothing | D | M, L | TREE-10 | H |
 
-#### C. Layout and rendering
+On Wayland an app cannot know its place on the screen. Positions given to a reader must be relative to the window. (MEDIUM)
 
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| `Measure`/`Arrange` two-pass layout with `MeasureOverride`/`ArrangeOverride`, `LayoutUpdated`, `InvalidateMeasure/Arrange`, layout-cycle guard, `UseLayoutRounding`, `Visibility.Collapsed`, margin/alignment/min/max/size | Foundation of "same layout results" | HIGH | Ported `FrameworkElement`/`UIElement` layout. Rounding rules must match to the pixel. |
-| Core panels: `Grid` (star/auto/pixel, spans, shared size groups not needed), `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `WrapGrid`/`VariableSizedWrapGrid`, `Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter` | Every theme and app uses these | HIGH (Grid), LOW-MEDIUM (rest) | Grid is the single most reused complex panel. |
-| Virtualisation: `ItemsStackPanel`, `ItemsWrapGrid`, `VirtualizingStackPanel`, `ItemContainerGenerator` | ListView/GridView with real data | HIGH | Container recycling, scroll anchoring, `ContainerContentChanging`. |
-| `ItemsRepeater` + `Layout` abstraction (`StackLayout`, `UniformGridLayout`, `FlowLayout`), `ElementFactory`, `RecyclePool` | NavigationView, TreeView, ItemsView, TabView sit on it (WinUI `controls/dev/Repeater`) | HIGH | Self-contained library with its own tests; good early port candidate. |
-| `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`) | Everything scrolls | HIGH | Two implementations coexist in WinUI (classic `ScrollViewer`, new `ScrollView`/`ScrollPresenter`); port both, classic first. |
-| Transforms and clipping: `RenderTransform`, `RenderTransformOrigin`, `CompositeTransform`, `Clip`, `Opacity`, `FlowDirection` mirroring, `CornerRadius` clipping | Templates use them in VSM storyboards | MEDIUM | `Projection`/`Transform3D` is lower priority. |
-| Shapes and geometry (Rectangle, Ellipse, Line, Polyline, Polygon, Path; Geometry types and `StreamGeometry` parser; stroke styles) | Icons, progress rings, checkmarks in templates are `Path` | MEDIUM | Needs Skia path ops. |
-| Brushes: Solid, LinearGradient, RadialGradient, Image, `XamlCompositionBrushBase` hook; `ThemeResource` brushes that update live | Fluent theme is brush-heavy | MEDIUM | Acrylic/Mica are differentiators, see below. |
-| Images (`Image`, `BitmapImage`, `ImageBrush`, `Stretch`, decoding PNG/JPEG/WebP/GIF, `ms-appx:///` loading, DPI scaling qualifiers) | Almost every app | MEDIUM | Decoder crates; `SvgImageSource` is P2. |
-| Composition layer: `Visual`, `ContainerVisual`, `SpriteVisual`, `ShapeVisual`, brushes, clips, transforms, damage tracking, render thread (Uno: ~42K lines across 3 projects) | The renderer; layer 1 talks to it only through narrow `Microsoft.UI.Composition` API [HANDOFF 5.3] | HIGH | Skia backend. Damage tracking is needed for acceptable frame cost. |
-| Text layout and rendering: shaping (HarfBuzz), BiDi, line breaking, font fallback, `TextBlock` inlines (`Run`, `Span`, `Bold`, `Italic`, `Hyperlink`, `LineBreak`, `InlineUIContainer`), trimming, wrapping, `MaxLines`, line height, `OpticalMarginAlignment`, text scaling | Text is on every screen; metrics decide layout | HIGH | The biggest hidden cost in the domain. Use HarfBuzz/ICU-class libraries; do not write a shaper. |
-| Display/DPI: `RasterizationScale`, `XamlRoot`, window size changes, high-DPI snapping | Layout rounding is DPI-dependent | MEDIUM | Per-host input. |
+### macOS (proposed APP-14*, TREE-11c*, A11Y-03d*)
 
-#### D. Resources, styling, theming
+| Feature | User expects | Uno does | Here | Kind | Size | Needs | Check |
+|---|---|---|---|---|---|---|---|
+| Window with Metal | Sharp, smooth, full screen with the green button, Escape leaves it | AppKit window, Metal and a software view | Metal tried on iOS (about 101 lines) | T | L | APP-15*, CO-74 | C: build, start, software picture. H |
+| App menu | Cmd+Q, Cmd+W, Cmd+H, menu with the app name | Default menu with Cmd+Q and Cmd+W only | Nothing | T | S | Window | H |
+| Close and quit | Red button closes the window | Closes the app with the window | Nothing | T | S | APP-16* | H |
+| Cmd shortcuts | Cmd+C, V, X, A, Z; Option+arrow by word; Cmd+arrow to the line end | The same: Option by word, Cmd+arrow to the line end (`TextViewEditor.cs`) | Ctrl only | T | M | TREE-14* | A, H |
+| Trackpad scrolling | One to one with inertia from the system | Precise deltas, one to one | Wheel steps only | T | M | TREE-13a* | H |
+| Trackpad pinch | Zoom | **Nothing** | Nothing | D | S | TREE-13b* | H |
+| Input methods, accents, emoji panel | Japanese; hold a key for accents | `NSTextInputClient` | Nothing | T | M | TREE-11 | A: call the methods in the process. H |
+| Clipboard, links, app data | As usual | `NSPasteboard`, `NSWorkspace`, user folder | Nothing | T | M | APP-17b* to APP-17d* | C, H |
+| Dark, contrast, accent, text size | Follow System Settings live | All four | Nothing | T | M | APP-17a* | H |
+| Retina and second monitor | Sharp after a move | Yes | CO-54, CO-71 | T | S | APP-17e* | H |
+| VoiceOver | Reads and operates the app | `NSAccessibility` elements, made only when a client asks | Nothing | T | L | A11Y-03a* | C: call the protocol in the process; a real client needs a system permission, so CI is unsure. H |
+| Several windows | Normal for a Mac | Yes | One window | D | L | CO-32, owner decision | H |
+| File dialogs, drag and drop, global menu | Common | Yes; menu only as above | Nothing | D | M, L | TREE-10 | H |
 
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| `ResourceDictionary`: keys, `MergedDictionaries`, `ThemeDictionaries` (Default/Light/Dark/HighContrast), `Source="ms-appx:///..."`, lazy value creation, `x:Key`, `x:Shared` | Themes is 127 XAML files of dictionaries | HIGH | Lookup order: element -> ancestor chain -> `Application.Resources` -> system theme resources. |
-| `StaticResource` (parse-time, forward refs invalid) and `ThemeResource` (live; re-resolves on theme change and on `RequestedTheme` change) | `ThemeResource` appears 3,589x in Themes and 1,007x in Toolkit [M] | HIGH | WinUI's `xaml-resource-references-tracing-spec.md` is in the clone; follow it. Each `ThemeResource` reference must be tracked as a live dependency. |
-| `Style` (`TargetType`, `BasedOn`, `Setter`s whose values may be `ThemeResource`/`Binding`/`TemplateBinding`), implicit (type-keyed) styles, `Style` sealing, setter precedence | All control look comes from styles | HIGH | Implicit-style lookup includes base-class walk and `DefaultStyleKey`. |
-| Default styles via `DefaultStyleKey` + `Themes/Generic.xaml` (per library) | Every `Control` subclass, including Toolkit's, loads its look this way | MEDIUM | Needs the library-resource lookup so a projected C# library's `Generic.xaml` is found. |
-| App theming: `Application.RequestedTheme`, `FrameworkElement.RequestedTheme`, `ActualTheme` + `ActualThemeChanged`, high-contrast, system accent / `UISettings` | Dark mode and accent colour | MEDIUM | Theme change propagation must re-evaluate every live `ThemeResource` (see above). |
-| Fluent control theme as XAML data: `generic.xaml`, `*_themeresources.xaml`, `Common_themeresources*.xaml`, density styles, `XamlControlsResources` merging, corner radius / typography / brush / metric tokens | This is the "ported WinUI theme" the catalog app runs on | HIGH (size, not logic) | [M] WinUI keeps these as XAML under `controls/dev/CommonStyles` and `dxaml/xcp/dxaml/themes`; Uno has its own copy in `Uno.UI.FluentTheme`. These are *inputs* the core must consume, and the first real stress test of the XAML pipeline. |
-| Resource loading: `ms-appx:///` and `ms-resource:` URIs, `x:Uid` localisation against resource maps (`.resw`), asset qualifiers (scale, theme, language), embedded fonts | Real apps use all of these | MEDIUM | `ResourceLoader` is part of `Uno.UWP`. |
+Two core tests fail on the Mac today: `composition_underline_golden` and `ellipse_stroke_edge_does_not_bleed_fill`. Find the cause before the host. A new tolerance is a decision for the owner, not a quick fix. (HIGH, from the brief)
 
-#### E. Templating and visual states (the contract surface)
+### Android (APP-07, TREE-11d*, A11Y-03e*)
 
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| `Control` + `ControlTemplate` + `TemplateBinding` (OneWay to templated parent) + `ContentPresenter` + `ItemsPresenter` + `RelativeSource TemplatedParent` | Every control is lookless and gets its visuals from a template | HIGH | Template is instantiated lazily on first Measure/`ApplyTemplate`, then `OnApplyTemplate` fires. Timing is observable and Toolkit relies on it (63 `OnApplyTemplate`/`GetTemplateChild` hits). |
-| `GetTemplateChild(name)` + `TemplatePart` contract (e.g. `PART_Root`, `ContentRoot`, `ContentPresenter`) | Controls find their parts by name; a template that renames or omits one degrades or breaks the control | MEDIUM | Port each control's part-name constants exactly from the C++. |
-| `TemplateSettings` read-only DPs on controls (`ComboBoxTemplateSettings`, `NavigationViewItemPresenter` etc.) that templates bind to | Fluent templates bind to these computed values | MEDIUM | Easy to forget; they are part of the public template contract. |
-| `VisualStateManager`: `VisualStateGroup`/`VisualState`, `Storyboard`s, `Setter`s (including `Target="Name.Property"` in WinUI 3 and `ThemeResource` values), `StateTriggers` (`AdaptiveTrigger`, custom `StateTrigger`), `VisualTransition`s, `GoToState(control, name, useTransitions)`, `CurrentStateChanging/Changed`, `CustomVisualStateManager` | Themes: 1,420 `VisualState`s [M]; each control drives state through `GoToState` in C++ | HIGH | State-group ordering, transition generation and "latest wins" semantics are fidelity-critical. `VisualState` names like `CommonStates/Normal/PointerOver/Pressed/Disabled` are part of the contract. |
-| `DataTemplate`, `DataTemplateSelector`, `ItemsPanelTemplate`, `ItemTemplate`, `ItemContainerStyle`, `ContentTemplate`, `GroupStyle`, `HeaderTemplate` | List and content controls | MEDIUM | Needs the template instantiator shared with `ControlTemplate`. |
-| Deferred instantiation: `x:Load`, `x:DeferLoadStrategy`, `ElementStub`, `FindName` realisation | Used inside Fluent templates to keep trees small; Uno has `ElementStub` | MEDIUM | Affects startup time and the binary-size story. |
+| Feature | User expects | Uno does | Here | Kind | Size | Needs | Check |
+|---|---|---|---|---|---|---|---|
+| Activity and surface | Starts fast, survives rotation and app switch | Java activity; the window outlives the activity. Vulkan, then GLES, then software | Trial: about 61 fps with GLES, no Java | T | L | APP-15*, APP-16*, CO-70 | C: emulator start. H |
+| Suspend and resume | Text and page still there | Stop gives `EnteredBackground` then `Suspending`; resume gives `Resuming` | Nothing | T | M | APP-16*, APP-17d* | A, H: "Don't keep activities" |
+| Edge to edge | Nothing under the status bar, notch or gesture bar | System bars and cutout to `VisibleBounds`; icon colour follows the theme | Page draws under the bar | T | M | LAYT-12a* | A, H |
+| Back button and gesture | Closes a popup, then goes back, then leaves | A callback that is on only while something wants back | Nothing | T | M | TREE-16*, CO-99 | A, H |
+| On-screen keyboard | Right layout; box stays visible | `InputConnection`, layout from `InputScope`, action key, insets | Nothing | T | L | LAYT-12b*, TREE-11, JNI | A, H: Gboard, Japanese, swipe typing |
+| Touch and two fingers | Scroll, fling, zoom, hold for menu | All pointers | One finger scrolls too far in lists | T | with core | CO-15, CO-62, CO-110 | A, H |
+| Text selection | Handles and small bar | Yes | Not in TextBox | T | with core | TREE-15* | H |
+| Clipboard, links | As usual | Text, HTML, URI; intents | Nothing | T | M | APP-17b*, APP-17c* | C, H |
+| Dark, font size, contrast, animations | Follow the system | All, contrast from the secure setting; accent from Android 12 on | Nothing | T | M | APP-17a* | C: set by `adb`. H |
+| System fonts | Own script shows | System list | Not tried | T | S | APP-17f* | H |
+| Phone width | Titles whole, pane usable | Same controls | Title cut, back arrow over the menu button (seen on iOS) | T | M | CO-101, CO-106 | A: 360 and 412 px wide pictures |
+| TalkBack | Explore by touch, double tap, scroll | `ExploreByTouchHelper` | Nothing | T | L | A11Y-03a*, JNI | C: node dump on emulator, `Given_MobileAccessibilityTree.skia.cs`. H |
+| Keyboard, mouse, stylus | Works | Hover, buttons, Ctrl | Core ready | D | S | | H, no stylus here |
+| Autofill, Material You accent, preview of the back gesture | Nice | First two; the third not seen | Nothing | D | M | | H |
 
-#### F. Data binding
+Platform rule: an app that targets Android 16 (API 36) cannot leave edge to edge, no longer gets `onBackPressed` or `KEYCODE_BACK`, and on screens of 600 dp and more must accept every size and orientation. Only edge to edge has no way out. For back there is a temporary opt-out in the manifest, and for large screens one that ends with API 37. So plan safe area as a must, and the new back callback from the start. (MEDIUM, [Android page](https://developer.android.com/about/versions/16/behavior-changes-16))
 
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| `{Binding}`: `Path` (dotted, indexers, attached `(Class.Prop)`), `Mode` (OneTime/OneWay/TwoWay), `Source`, `ElementName`, `RelativeSource` (Self, TemplatedParent), `Converter`/`ConverterParameter`, `FallbackValue`, `TargetNullValue`, `UpdateSourceTrigger`, `DataContext` inheritance | Used throughout apps and Toolkit | HIGH | Needs a *bindable-property lookup* that does not exist in Rust by default: a metadata provider (WinUI's `IXamlMetadataProvider`/`ICustomPropertyProvider` role). Decide once; the C# projection reuses it. |
-| `INotifyPropertyChanged` / `INotifyCollectionChanged` equivalents, `ObservableCollection`-style notifications | MVVM expectations | MEDIUM | Rust-native equivalent plus a bridge for the C# projection. |
-| `x:Bind` (compile-time bindings, `OneTime` default, function binding, event binding, `x:Phase`) | Dominant in real Uno apps | HIGH | **Zero uses in Themes and Toolkit** [M]. Needed for apps, not for consuming the theme libraries. This lets it be sequenced after the XAML pipeline works. |
-| Binding errors/diagnostics (`BindingFailed`) | Debuggability | LOW | |
+The trial without Java has no on-screen keyboard, no insets and no TalkBack. A small Java or Kotlin activity with JNI is needed. (HIGH)
 
-#### G. XAML pipeline
+### iOS (APP-08, TREE-11e*, A11Y-03f*)
 
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| XAML parser front end: XML to typed object graph; property-element syntax, content properties, implicit collection/dictionary adds, `xmlns` and `using:` namespaces, directives (`x:Class`, `x:Name`, `x:Key`, `x:Uid`, `x:Bind`, `x:Load`, `x:Null`, `x:Type`, `x:FieldModifier`, `x:ConnectionId`) | Both compile-time and runtime paths need identical semantics | HIGH | WinUI's `src/dxaml/xcp/core/parser` (`ObjectWriter`, `MeScanner`, XBF reader) is the C++ reference for runtime behaviour [M]. Uno's `XamlFileParser`/`XamlFileGenerator` are the compile-time reference. |
-| Markup extensions: `StaticResource`, `ThemeResource`, `Binding`, `TemplateBinding`, `RelativeSource`, `x:Null`, `x:Type`, `x:Static`-class helpers, custom `MarkupExtension` | Toolkit has 2 custom `MarkupExtension`s | MEDIUM | Custom ones from projected C# libraries need a hook. |
-| **Conditional XAML**: `mc:Ignorable` + platform prefixes (`win:`, `skia:`, `android:`, `ios:`, `wasm:`, `not_win:`, ...) and `IsApiContractPresent`-style conditional namespaces | [M] 35 of 127 Themes files and 4 of 49 Toolkit files use platform prefixes | MEDIUM | Must be resolved *before* object-graph building, per target. Easy to miss, blocks Themes XAML on the Skia/WASM targets. [M, grep of `X:/src/uno.themes`] Observed bindings: `win` -> the standard presentation namespace (real on Windows, ignorable elsewhere), `not_win` -> `http://uno.ui/not_win`, `ios` -> `http://uno.ui/ios`, `android` -> `http://uno.ui/android`, `skia` -> `http://platform.uno/skia`, `not_skia` -> the presentation namespace. Most `android:` hits (782 of ~804) are the real Android resource namespace, so only about 100 prefix declarations are Uno conditionals. |
-| Build-time XAML compiler: markup to Rust code, honouring `Style`/`ControlTemplate`/`VisualStateManager`/`ThemeResource`/part names; also emits per-page code-behind glue (`x:Name` fields, `InitializeComponent`, event wiring, `x:Bind`) | Smallest binaries, AOT-safe, no reflection, fast start | HIGH | Uno's generator emits C#. For C# apps in milestone two, Uno's *existing* C# generator can run against the projection, so the Rust emitter is only for Rust apps and for the ported theme. |
-| Runtime XAML loader (`XamlReader.Load`, `Application.LoadComponent`, loading `ResourceDictionary` from URI/string) | App-supplied dictionaries/markup at runtime; also the cheapest way to prove the theme and Toolkit XAML load | HIGH | Same front end as the compiler; different back end (build object graph vs emit code). Needs the full type registry at runtime, which fights the "no per-type startup registration" size rule: resolve with lazily-indexed static tables. |
-| Shared XAML intermediate form between compiler and loader | One semantic definition, two back ends, fewer divergences | MEDIUM | WinUI does this with XBF. Whether to use a binary IR is a roadmap decision; the requirement is *one front end*. |
-| Diagnostics with line/column (`XamlParseException`) | Debugging 400-template files | LOW | |
+| Feature | User expects | Uno does | Here | Kind | Size | Needs | Check |
+|---|---|---|---|---|---|---|---|
+| App with scenes and Metal | Starts, 60 fps | Scene life cycle, Metal, display link | Trial: 58 to 60 fps | T | L | APP-14* (Metal), APP-15* | C: simulator build and start. H |
+| Page change | Feels instant | Not measured | 100 to 480 ms | T | M | CO-76, faster page loading | A: time in CI. H |
+| Suspend and resume | State kept | Background, foreground to the four events; popups close when the app loses focus | Nothing | T | M | APP-16* | A, H |
+| Notch, home bar, rotation | Nothing hidden | Safe area to `VisibleBounds`; popups close on rotation | Page title cut | T | M | LAYT-12a*, CO-106 | A, H |
+| On-screen keyboard | Right layout, return key, box visible | Hidden native text field takes the input; frame to `InputPane` | Not tried | T | L | LAYT-12b*, TREE-11 | A, H: Japanese, autocorrect, dictation |
+| Touch and two fingers | Scroll with iOS feel, zoom | Each touch is a pointer; iOS fling curve | One finger | T | with core | CO-15, CO-62, CO-110 | A, H |
+| Text selection | Loupe, handles, menu | Native loupe, moving the caret with the space bar | Not in TextBox | T, loupe D | with core | TREE-15* | H |
+| Clipboard | No question before the user pastes | Asks only whether text exists, reads it at paste | Not tried | T | S | APP-17b* | H: watch for the system question |
+| Dark, contrast, text size | Follow the system | All three; no accent | Nothing | T | M | APP-17a* | C: simulator settings. H |
+| System fonts | Own script shows | System list | Not tried | T | S | APP-17f* | H |
+| VoiceOver | Swipe, double tap, scroll, two-finger Z to go back | `UIAccessibilityElement` for each peer | Nothing | T | L | A11Y-03a* | C: UI test on simulator, `Given_SkiaIOSAccessibilityElement.skia.cs`. H |
+| Look Up, Share, Scan Text; hardware keyboard | Nice | Yes | Nothing | D | S each | TREE-15* | H |
+| iPad with several windows | Split view | Only with a scene manifest | Nothing | D | L | Owner decision | No iPad here |
 
-#### H. Controls (ported file-for-file from WinUI C++)
+Platform rule: Apple says that in the release after iOS 26 an app built with the newest SDK must use scenes, "otherwise, your app won't launch". One scene is enough. (MEDIUM, [TN3187](https://developer.apple.com/documentation/technotes/tn3187-migrating-to-the-uikit-scene-based-life-cycle.md))
 
-Port by tier so each tier unblocks the next and the control catalog grows with it.
+### Still missing on Windows and in the browser
 
-| Tier | Controls | Why this tier | Complexity |
-|------|----------|---------------|------------|
-| 1. Primitives (everything depends on them) | `Control`, `ContentControl`, `ContentPresenter`, `UserControl`, `Page`, `Frame`, `Border`, `TextBlock`, `Image`, shapes, `Panel` family, `ScrollViewer`/`ScrollBar`/`Thumb`/`RepeatButton`, `Popup`, `ToolTip`, `FontIcon`/`SymbolIcon`/`PathIcon`/`ImageIcon`/`BitmapIcon`, `Viewbox` | Templates for every other control are built from these | HIGH collectively |
-| 2. Basic interactive | `Button`, `HyperlinkButton`, `ToggleButton`, `CheckBox`, `RadioButton`, `ToggleSwitch`, `Slider`, `ProgressBar`, `ProgressRing`, `TextBox`, `PasswordBox`, `ComboBox`, `ListBox`, `ListView`/`GridView`/`ListViewItem`, `FlipView`, `Flyout`/`MenuFlyout`, `ContentDialog`, `CommandBar`/`AppBarButton`, `SplitView`, `Expander`, `InfoBar`, `NumberBox`, `AutoSuggestBox` | The catalog's first meaningful slice and the minimum for Themes' AppBarButton example (`Root`, `ContentRoot`, `ContentPresenter`, `IconPresenter`; states `Normal/PointerOver/Pressed/Disabled`) [M] | HIGH collectively; `TextBox`, `ComboBox`, `ListView` are the hardest |
-| 3. Navigation and composite | `NavigationView`, `TabView`, `TreeView`, `ItemsView`, `ItemsRepeater`-based controls, `BreadcrumbBar`, `SelectorBar`, `PipsPager`, `TeachingTip`, `SplitButton`, `DropDownButton`, `RadioButtons`, `RatingControl`, `PersonPicture`, `TwoPaneView`, `CalendarView`, `DatePicker`, `TimePicker`, `ColorPicker`, `MenuBar`, `CommandBarFlyout`, `TitleBar` | Needed for realistic apps (Gallery/Chefs); mostly composed of tier 1-2 | HIGH |
-| 4. Heavy or platform-bound | `RichEditBox`, `RichTextBlock`, `WebView2`, `MediaPlayerElement`, `MapControl`, `InkCanvas`/`InkToolbar`, `SwapChainPanel`, `AnimatedVisualPlayer` (Lottie), `ParallaxView`, `PullToRefresh` | Native hosting, codecs or large engines; see Differentiators/Anti-Features | HIGH to VERY HIGH |
+| Feature | Uno does | Here | Kind | Size | Id | Check |
+|---|---|---|---|---|---|---|
+| Windows: UI Automation | Full provider set | Nothing | T | L | A11Y-03b* | C: a UIA client reads the tree, `Given_Win32Accessibility.cs`. H: Narrator, hands-on check 4 |
+| Windows: hidden or minimised window | Reports it | No `VisibilityChanged` | T | S | APP-16* | A, H |
+| Windows: scale change | Tells the app | CO-54, CO-71 | T | S | APP-17e* | H: two monitors |
+| Browser: links, app data | Opens a tab; saves settings and folders in the browser | Nothing | T | M | APP-13 | C: browser test, reload and read |
+| Browser: dark, contrast | `prefers-color-scheme`, `prefers-contrast`, forced colours | Nothing | T | S | APP-13 | C: browser can emulate them |
+| Browser: scale and orientation | Yes | Scale is read, the app is not told | T | S | APP-13 | C |
+| Browser: text scale | Always 1.0 | Nothing | see owner questions | S | APP-13 | C |
+| Browser: copy outside a clipboard event | `navigator.clipboard`, with a fallback | Only inside the event | T | S | APP-13 | C, H: Safari |
+| Browser: phone keyboard and back | `visualViewport`; history event to `BackRequested` | Nothing | T | M | LAYT-12b*, TREE-16* | H: phone browser |
+| Browser: ARIA | Hidden page structure, live regions, a button that turns it on | Nothing | T | L | A11Y-03g* | C: check the page structure. H: Narrator or NVDA |
 
-Each control port must carry: public DPs and events, template part names, `TemplateSettings`, `GoToState` call sites, keyboard/pointer/focus behaviour, **its `AutomationPeer`**, and the upstream tests.
+### Differentiators
 
-#### I. Animation
+| Feature | Value | Size | Note |
+|---|---|---|---|
+| Screen reader on Wayland | Uno has none; new Linux desktops use Wayland | S after X11 | Counted as table stakes above, because the owner wants every platform |
+| Trackpad pinch on macOS and Linux | Mac users expect it; Uno has none | S, M | Cheap once TREE-13b* exists |
+| File dialogs | Desktop apps need them soon | M per system | Good first addition after v2.0 |
+| Drag and drop (TREE-10) | Desktop habit | L | Core part first |
+| Several windows on macOS and Linux | Desktop habit | L | Changes the core; owner decision |
+| Autofill, Look Up, Share, Scan Text, loupe | Feels native on a phone | S to M each | After typing works well |
+| Pen pressure on macOS and Android | Drawing apps | S | Events carry pressure already; no pen here to test |
 
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| `Storyboard` + `Timeline` semantics (`BeginTime`, `Duration`, `AutoReverse`, `RepeatBehavior`, `FillBehavior`, `SpeedRatio`), `Begin/Stop/Pause/Seek`, `Completed` | VSM state changes and every control transition use it | MEDIUM | `xcp/components/animation` + `xcp/core/animation` are the C++ reference. |
-| `DoubleAnimation`, `ColorAnimation`, `PointAnimation`, `ObjectAnimationUsingKeyFrames` (+ Discrete/Linear/Spline/Easing key frames), `EasingFunction`s (Cubic, Back, Elastic, Bounce, ...) | Fluent templates use them heavily | MEDIUM | |
-| Dependent vs independent animation (UI-thread vs compositor-thread) | Smoothness; WinUI promotes opacity/transform to the compositor | HIGH | Start with UI-thread everywhere; keep the seam. Frame cost and thread model get decided with the render thread. |
-| Theme animations and transitions (`FadeIn/Out`, `PopIn/Out`, `Reposition`, `EntranceThemeTransition`, `ContentThemeTransition`, `ItemContainerTransitions`, `TransitionCollection`) | Flyouts, dialogs, list item add/remove use them | MEDIUM | |
-| Composition animation: `ExpressionAnimation`, `KeyFrameAnimation`, implicit show/hide animations | Used by controls internally (e.g. scrolling, `NavigationView`) | HIGH | Uno implements these; Toolkit uses none of the Composition API [M]. |
+### Anti-Features
 
-#### J. Accessibility and automation
-
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| `AutomationPeer` tree with control-pattern interfaces (Invoke, Toggle, Selection/SelectionItem, Value, RangeValue, ExpandCollapse, Scroll/ScrollItem, Grid/GridItem, Window, Text) and `AutomationProperties` attached DPs (`Name`, `AutomationId`, `HelpText`, `LabeledBy`, `AccessibilityView`, `LiveSetting`, `PositionInSet`, `SizeOfSet`, `Level`) | WinUI controls each ship a peer (168 peer files in the WinUI clone [M]); UI tests and screen readers query it | MEDIUM per control, HIGH collectively | Port the peer with its control, always. Cheap when done in the same pass, expensive to retrofit. |
-| Platform bridges (UIA on Win32, AT-SPI on Linux, NSAccessibility, Android/iOS accessibility, ARIA on WASM) | Real screen-reader support | HIGH per platform | Uno has `Win32Accessibility.cs` [M]. Build the peer tree first; bridges are a later per-host phase. |
-| High-contrast themes, keyboard-only operability, focus visuals, text scaling | Part of WinUI behaviour and of the theme XAML | MEDIUM | Mostly covered by theme XAML + focus system. |
-
-#### K. Application, windowing, and non-UI APIs
-
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| `Application` (`OnLaunched`, `Resources`, `RequestedTheme`, `UnhandledException`, suspend/resume), `Window`, `XamlRoot`/`ContentRoot`, `Window.Content`, title bar, window size/activation | Entry point of every app | MEDIUM | Per-host (Win32/X11/Wayland/macOS/Android/iOS/Browser/FrameBuffer/Headless in Uno [M]). Start with Skia Desktop (Win32) then WASM. |
-| `Frame` / `Page` navigation (`Navigate`, back stack, `NavigationCacheMode`, `OnNavigatedTo/From`, transitions) | Every multi-page app | MEDIUM | |
-| Skia surface hosting per platform (GL/Vulkan/software/Metal/WebGL, frame pacing, render thread) | Pixels on screen | HIGH | Separate from the compositor already in Uno [HANDOFF 5.4]. Skia binding choice is open and needs a spike. |
-| Headless host + image comparison | Required to run upstream tests and to verify "same layout results" without a display | MEDIUM | `Uno.UI.Runtime.Headless` is the pattern [M]. This is how Core Value gets measured. |
-| `Uno.UWP`/`Uno.WinRT` subset: `Clipboard`, `DataPackage`, `UISettings` (theme, accent, text scale), `DisplayInformation`, `Launcher`, `ApplicationData`/`StorageFile` basics, `ResourceLoader`, `DispatcherQueue`, `Windows.System`, `Windows.Foundation` value types (`Point`, `Rect`, `Size`, `Uri`) | Required by core UI behaviour, not optional | MEDIUM | The *long tail* (sensors, Bluetooth, geolocation, contacts, ...) is not table stakes. Gate behind Cargo features. |
-| Native element hosting on Skia (`ContentControl.Content = native window/view/HTML element`) | Uno documents it [D]; needed for `WebView2` and media on Skia | HIGH | Defer; see Differentiators. |
-
-#### L. Cross-cutting: projection-readiness (a table stake *for this project*)
-
-| Feature | Why Expected | Complexity | Notes |
-|---------|--------------|------------|-------|
-| Stable language-neutral C ABI: opaque handles + stable IDs, API model JSON with fingerprint, generated bindings | Project requirement; milestone two depends on it | HIGH | FerroUI's shape is the reference for the *ABI*, not for the object model. |
-| Subclassable bases: `Control`, `ContentControl`, `Panel`, `FrameworkElement`, `UserControl`, `Page`, `ItemsControl`, `Selector`, `DependencyObject`, with native-to-host callbacks for `MeasureOverride`, `ArrangeOverride`, `OnApplyTemplate`, `OnPointer*`/`OnKey*`, `OnPropertyChanged` | Toolkit bases (`ContentControl` 13, `DependencyObject` 5, `Control` 4, `FrameworkElement` 2, `ItemsControl` 2, `Panel` 2, `MarkupExtension` 2, `Grid` 1, `ToggleButton` 1) [M] plus every app Page/UserControl | HIGH | WinUI uses an "overrides interface" per overridable class [HANDOFF 8.2]. Decide this in the object model phase, not at projection time. |
-| Host-defined custom dependency properties of arbitrary value type; boxed values that can hold host objects (GC handles) | Custom DPs and `DataContext` hold arbitrary managed objects | HIGH | The property store's value type must be an extensible variant from day one. |
-| Metadata provider for host types (property lookup by name, `x:Type` resolution, activation) | `{Binding}` against view models; XAML loader instantiating Toolkit controls | HIGH | Same mechanism used by Rust-native apps. |
-
-### The XAML contract (what Toolkit/Themes/Extensions XAML needs from the core)
-
-This is the checklist for "runs unmodified". Everything here is derived from [M] counts above and the Themes `AppBarButton` example.
-
-| Contract element | What the core must expose | Fidelity check |
-|------------------|---------------------------|----------------|
-| Template part names | Every built-in control looks up parts with WinUI's exact names (`PART_*`, `Root`, `ContentRoot`, `ContentPresenter`, `IconPresenter`, ...) via `GetTemplateChild`; missing parts must degrade as in WinUI, not panic | Ported unit test per control + catalog render with Themes template |
-| Visual state group and state names | The same `CommonStates`, `FocusStates`, `CheckStates`, `PointerStates`, `DisabledStates`, ... groups and state names, and the same `GoToState` call sites per control | Diff of `GoToState` strings between ported control and WinUI C++ |
-| `VisualStateManager` semantics | Setters, storyboards, transitions, `StateTriggers`, `Target="Name.Property"`, custom VSM | Template-driven tests |
-| `ThemeResource` | Resource keys from the Fluent set resolve, re-resolve on theme switch, and work inside `Setter`/`VisualState`/brush | Switch Light/Dark/HighContrast in the catalog and compare |
-| `ControlTemplate` + `TemplateBinding` + `TemplatedParent` bindings | Binds to *public* DPs and `TemplateSettings` of the templated control | Load Themes' templates through the runtime loader |
-| `Style`/`BasedOn`/implicit styles/`DefaultStyleKey` | Per-library `Generic.xaml` lookup | Load Toolkit's `Generic.xaml` through the projection |
-| Conditional XAML | `mc:Ignorable` with platform prefixes evaluated for the target | 35 Themes files use them [M] |
-| Third-party control hooks | Custom `Control` subclasses from other libraries (e.g. Material `Ripple`) instantiated by name from XAML | Requires the metadata provider and subclassing rows above |
-
-**Not** part of the contract (do not build for it): `x:Bind` (0 uses in all three libraries [M]), `Composition API` use from XAML (0 in Toolkit/Themes), Hot Reload.
-
-### Differentiators (Competitive Advantage)
-
-Aligned to the Core Value (behavioural fidelity) and the project's secondary claims (small, fast, native). Not required for the framework to work.
-
-| Feature | Value Proposition | Complexity | Notes |
-|---------|-------------------|------------|-------|
-| **Fidelity test harness**: upstream WinUI/Uno tests ported with each file, plus headless image comparison against reference renders | Turns "behaves like WinUI" from a claim into a number; this is the project's real moat | HIGH | `Uno.UI.RuntimeTests`, `Uno.UI.UnitTests`, `Uno.UI.TestComparer` are the inputs [M, names only; size unknown]. |
-| **Per-file port tracking** (upstream API extraction, port-status tooling, deviation register) | Makes a 900+ file port auditable and parallelisable | MEDIUM | FerroUI's `TRACKING.md`/`DEVIATIONS.md` method [HANDOFF 12]. |
-| **Control catalog app** running the ported Fluent theme on Skia Desktop and WASM | Visible acceptance test; also the demo | MEDIUM | Gallery/Chefs exist locally as baseline apps. |
-| **One core, two front ends** (Rust apps and, in milestone two, C# apps) over the same C ABI | Only offering of its kind: native core with WinUI semantics, no .NET for Rust apps | HIGH | The C ABI + API model rows in table stakes are the cost; the payoff is milestone two. |
-| **Build-time XAML to Rust with no reflection** | Smallest binaries, AOT-friendly, fast start | HIGH | The runtime loader is the table-stakes fallback. |
-| **Cargo-feature-gated optional subsystems** (shapes, rich text, calendar/pickers, media, drag/drop, a11y bridges, `Windows.*` long tail) | Real size lever for WASM | MEDIUM | Binary-size design input from day one. |
-| **Skia instance sharing with SkiaSharp** (via `libSkiaSharp` C API) | App-drawn `SKCanvasElement` content in the same instance [D] | MEDIUM-HIGH | Only if the C-API Skia route survives the spike. |
-| **WASM host with Rust core** (Emscripten) | Primary target; strongest size story | HIGH | Riskiest assumption (linking Rust into .NET's Emscripten runtime); early spike. |
-| **Acrylic/Mica/backdrop brushes, `ThemeShadow`/`DropShadow`, lighting effects** | Fluent look parity | HIGH | Uno itself has only generated stubs for `DropShadow` and `CompositionDrawingSurface` [HANDOFF 5.3]; parity with Uno is the bar, not with Windows. |
-| **`ConnectedAnimation`, `ParallaxView`, Lottie (`AnimatedVisualPlayer`)** | Polish features | HIGH | WinUI has `ConnectedAnimation.cpp` in `xcp/components/animation` [M]; schedule after core animation. |
-| **Native element hosting on Skia** (web view, media, platform controls) | Needed for `WebView2` / media players | HIGH | Per-host; defer. |
-| **Accessibility bridges beyond Win32** | Production-grade a11y on all hosts | HIGH per host | Peer tree first (table stakes); bridges as per-host follow-ups. |
-| **Runtime theme hot-swap from app-supplied dictionaries** | Falls out of the runtime loader + live `ThemeResource` | LOW (given those) | Cheap differentiator once D and G exist. |
-
-### Anti-Features (Commonly Requested, Often Problematic)
-
-| Feature | Why Requested | Why Problematic | Alternative |
-|---------|---------------|-----------------|-------------|
-| Compiling WinUI's C++ as-is | "Reuse the source" | Its own README says it cannot be built outside Microsoft; drags in COM/WinRT and Windows-only infrastructure [PROJECT.md] | Translate file-for-file; WinUI C++ is the *reference*, not the build input |
-| Re-implementing the .NET runtime/BCL in Rust (`Nullable<T>`, `IEnumerable`/LINQ, `Task`, reflection, delegates) | Makes line-by-line translation easy | Huge, bloats binaries, defeats the point [PORTING-GUIDE scope rule] | `Option`, `Result`, traits, iterators, `Rc`/`Weak`, RAII; UTF-16 offset bridge only where needed |
-| Full WinRT/COM ABI (`IInspectable`, `QueryInterface`, `IReferenceTracker`) inside the core on non-Windows hosts | WinUI does it, so "fidelity" | Needs a WinRT runtime on every platform; unverified off Windows [HANDOFF 8.3] | C ABI with handles and IDs, a custom overrides-callback table, a metadata provider; keep WinRT-*shaped* semantics, not the ABI |
-| Avalonia/FerroUI-style styling (pseudo-classes, different part names, CSS-like selectors) | Simpler to implement; FerroUI already does it | Breaks Themes/Toolkit XAML; this is the exact mismatch §9.3 describes | Real `ControlTemplate`/`VisualStateManager`/`ThemeResource` |
-| Own control look ("improved" Fluent) or renamed template parts/states | Looks cleaner in Rust | Voids "runs unmodified"; creates silent divergence | Keep names identical; deviations go in a register |
-| Non-Skia native-view renderers (Android `View`, iOS `UIView` per control) | Native look and feel | Uno's legacy path; doubles every control's code; contradicts one-core design | Skia everywhere; native hosting only for specific embedded controls |
-| Porting Toolkit, Themes, Extensions to Rust | "Complete ecosystem" | Out of scope in PROJECT.md; they are C#/XAML written against the WinUI API | Run through the C# projection; treat their XAML as the compatibility test input |
-| Hot Reload / Hot Design | Developer expectation | Both assume managed code | Separate tooling effort; the runtime XAML loader gives theme/dictionary reload cheaply |
-| Dual API namespaces (`Windows.UI.Xaml` and `Microsoft.UI.Xaml`) | Legacy UWP apps | Doubles the surface; WinUI 3 names are the target | `Microsoft.UI.Xaml` only; a thin alias layer could come later in the projection |
-| Per-type startup registration of every class/property | Easiest way to build a type table | Measured binary-size and startup cost (FerroUI rules) | Static tables, lazy lookups, thin generics over one non-generic core |
-| Writing a text shaper / BiDi / line breaker | Perceived control | Months of work, no fidelity gain | HarfBuzz + ICU-class libraries (Uno already uses HarfBuzzSharp) |
-| Publishing size or speed claims early | Marketing | No baseline exists for any of Uno, WinUI or FerroUI [PROJECT.md] | Measure a trimmed, published Uno app first; claims later |
-| Mixing Rust and C# in one process | Gradual migration | Pays for both runtimes | One front end per app |
-| Windows-only features: XAML Islands, `XamlHost`, DirectComposition/`SwapChainPanel` interop, live tiles, Reveal/lights, `MapControl`, `InkCanvas`, `Hub`, `SemanticZoom` | "Parity with WinUI on Windows" | Windows-specific or deprecated; large cost, little cross-platform value | Omit; add only if a catalog or customer need appears |
-| Compiling `x:Bind` and full reflection-based binding first | "Binding is table stakes" | Neither is needed to run Themes/Toolkit XAML (0 `x:Bind` uses [M]) | Sequence after the template/VSM/resource pipeline works |
+| Feature | Why asked for | Why it hurts | Instead |
+|---|---|---|---|
+| Apple or Material look for controls | "Feels native" | Breaks the core value: behave like WinUI | Fluent everywhere; follow the system in input, keys, fling and settings |
+| Native date, time or text controls drawn over ours | Less work | Second layer above Skia, other look, other tests | Our controls. A hidden native text field for input on iOS is fine, as in Uno |
+| Web view, media, native views (APP-10) | Apps use them | Own project per system | Keep in APP-10 |
+| Drawing straight to the Linux screen without a desktop | Uno has it for kiosks | Own input, no input method, no reader | X11 and Wayland |
+| Old X11 input method protocol (XIM) | Old apps use it | Uno does not use it; IBus and Fcitx cover the need | D-Bus, else plain keys |
+| Several windows on phones | Android and iPad allow it | Uno has only one on Android ([#8341](https://github.com/unoplatform/uno/issues/8341)) | One window that can change its size |
+| Always taking the back gesture | Easy to write | Breaks the way out of the app and Android's preview | Take back only while something wants it |
+| Reading the clipboard at start or focus | Paste button knows its state | iOS asks the user each time | Ask only whether text exists |
+| Asking the system in a loop for theme or clipboard changes | Simple | Battery | System events |
+| Building the reader tree always | Simple | Slow on long lists | Start when a reader is on |
+| Loosening a picture tolerance so a new host passes | Quick green CI | Hides real faults | Own approved pictures per system (CO-136) |
 
 ## Feature Dependencies
 
 ```
-Class model + metadata
-    └──requires──> DependencyObject/DependencyProperty store
-                       ├──requires──> Collections, Value types/converters, Dispatcher
-                       └──enables──> Attached + inherited properties
-                                         └──enables──> Logical/Visual tree + NameScopes
-                                                           ├──requires──> Routed events ──> Input/Focus ──> Popup layer
-                                                           └──requires──> Layout (Measure/Arrange) ──> Panels ──> Virtualisation, ItemsRepeater
-                                                                              └──requires──> Composition/Skia rendering + Text layout
+First: v1.0 faults (below)
+    └──> Shared host layer (APP-15*) + larger host contract
+             ├──> Life cycle (APP-16*) ──> Android, iOS
+             ├──> System settings and services (APP-17*) ──> all hosts, browser (APP-13)
+             ├──> Command key (TREE-14*) ──> macOS, iOS, browsers on Apple systems
+             ├──> Precise scrolling (TREE-13a*) ──> macOS, Wayland
+             └──> Shared reader part (A11Y-03a*) ──> Windows first ──> all other bridges
 
-ResourceDictionary (+ ThemeDictionaries)
-    └──requires──> DependencyObject store, Value converters, XAML parser (for Source=)
-Style / DefaultStyleKey / Generic.xaml
-    └──requires──> ResourceDictionary, Setter value precedence
-ThemeResource live re-resolution
-    └──requires──> ResourceDictionary + tree-aware theme change propagation + RequestedTheme/ActualTheme
-
-ControlTemplate + TemplateBinding + ContentPresenter
-    └──requires──> Style/DefaultStyleKey, Name scopes, Layout (ApplyTemplate in Measure)
-VisualStateManager
-    └──requires──> ControlTemplate/name scopes, Storyboard + Animation, Setter precedence (animation layer)
-Controls tier 1 ──> tier 2 ──> tier 3     (each control also requires its AutomationPeer and TemplateSettings)
-
-Runtime XAML loader ──requires──> XAML parser front end + type registry + markup extensions + conditional XAML
-Build-time XAML→Rust compiler ──requires──> XAML parser front end + type metadata ──enhances──> Runtime loader (one IR, two back ends)
-{Binding} ──requires──> metadata provider for property lookup ──shared by──> C# projection
-x:Bind ──requires──> compiler + {Binding}-adjacent property observation
-
-C ABI / API model ──requires──> class model + subclass override table + extensible value variant
-C# projection (milestone 2) ──requires──> C ABI + metadata provider + subclassable bases
-
-Accessibility bridge ──requires──> AutomationPeer tree ──requires──> controls
-Headless host + image diff ──requires──> Composition/Skia + layout   ──enables──> fidelity verification of everything above
-WASM host ──requires──> Skia backend + Emscripten linking spike (unverified)
+CO-01 caret place ──> input method contract (TREE-11) ──> every input method
+Safe area (LAYT-12a*) + on-screen keyboard (LAYT-12b*) ──> Android ──> iOS, phone browser
+CO-15 ──> CO-110 two fingers ──> CO-119 viewport while zoomed
+D-Bus ──> Linux settings, X11 input methods, Linux reader
+macOS Metal, clipboard, settings, reader ideas ──> iOS
+Java/Kotlin activity ──> Android keyboard, insets, back, TalkBack
 ```
 
-### Dependency Notes
+- **Extend the host contract once, before the first new host.** It is append-only, so a later change is possible, but each host then has to be touched again.
+- **Do Windows UI Automation first.** It proves the shared reader part on the machine where the work is done, and it lets hands-on check 4 pass. The other bridges then differ only at the system end.
+- **On-screen keyboard and safe area do not need a phone.** Uno's tests set the covered area by hand. Do them before Android.
+- **D-Bus serves three Linux features.** Decide on it once.
 
-- **ThemeResource requires tree-aware theme propagation:** a `ThemeResource` is not "StaticResource with a different keyword". Each reference stays live and re-resolves when `RequestedTheme` changes on any ancestor, which touches the tree, the resource lookup and the property store at once. Retrofitting this after StaticResource-only support is costly.
-- **VisualStateManager requires Animation and an "animation" precedence layer:** VSM `Setter`s and `Storyboard`s write at animation precedence, so the property store must have that layer before VSM works.
-- **Templates require layout:** `OnApplyTemplate` fires on first Measure; layout, templating and `Loaded` ordering must be built together.
-- **Controls require peers and TemplateSettings in the same pass:** retrofitting is the expensive path.
-- **Runtime loader and compiler share one front end:** do not write two parsers. The WinUI C++ runtime parser and Uno's generator are two sources of truth to reconcile into one.
-- **Metadata provider is shared by bindings, the loader and the C# projection:** one mechanism, three consumers. Define it with the object model.
-- **x:Bind conflicts with "do the contract first":** it only appears in apps, not in Toolkit/Themes/Extensions [M], so it can wait.
-- **Native element hosting conflicts with WASM-first size goals:** keep it feature-gated.
+### Dependencies that need approval
+
+The choice belongs to STACK.md. These facts matter for the features (crates.io, read 2026-12-29).
+
+| Crate | Version | Licence | Last update | Would replace |
+|---|---|---|---|---|
+| `zbus` | 6.10.0 | MIT | 2026-12-29 | Own D-Bus code for settings, IBus/Fcitx and AT-SPI |
+| `accesskit` | 0.25.2 | MIT or Apache-2.0 | 2026-10-25 | Own shared tree in A11Y-03a* |
+| `accesskit_windows`, `_macos`, `_unix` | 0.35.3, 0.27.3, 0.24.2 | MIT or Apache-2.0 | 2026-12-06 | Own UIA, NSAccessibility and AT-SPI code |
+| `accesskit_android`, `_ios` | 0.10.0, 0.3.0 | MIT or Apache-2.0 | 2026-12-06 | Own TalkBack and VoiceOver code |
+| `objc2` | 0.6.5 | MIT | 2026-10-05 | Own Objective-C calls |
+
+AccessKit has no crate for the browser (`accesskit_web` does not exist), and its Android and iOS parts are young. `accesskit_winit` helps only where winit owns the window. I did not check whether AccessKit covers all WinUI patterns and events. That check should come before the decision.
+
+## Sort of the carry-over list
+
+All 171 items, each once: 61 before the hosts, 11 with a host, 99 can wait.
+
+**The rule.** An item comes first if (a) it sits in code or a contract that every new host uses, (b) it closes a v1.0 requirement that is met only in part, (c) it can end, hang or fill up the app, (d) it is a touch fault, or (e) it spoils text, theme or scale that a new host shows on day one. An item can wait if it behaves on the new hosts just as it does on Windows today. That is why some rows wait although the list says "All" or "Phones": a new host does not make them worse and does not copy them.
+
+**What the owner decided and what I propose.** The owner put into the first phase: the open rests of ANIM-03, TREE-06, LAYT-05, CTRL-01, CTRL-02 and XAML-03 (CO-03, CO-04, CO-05, CO-15, CO-41, CO-155, CO-156, CO-158), the three memory and hang faults (CO-77, CO-78, CO-87) and the touch faults (CO-62, CO-110). The other items of the 61 are my proposal.
+
+One exception to (b): APP-03 is also met only in part, because Vulkan is missing (CO-162). The owner's list for v2.0 leaves it out, so it waits here. See the owner questions.
+
+### Must be fixed before the hosts
+
+"First" gates Linux and macOS. "Android" can run beside the desktop hosts but must be done before Android.
+
+| Theme | Items | Gates | Why |
+|---|---|---|---|
+| Typing and caret | CO-01, CO-02, CO-03, CO-04, CO-07, CO-08, CO-157, CO-168 | First | Every input method uses them. CO-03 and CO-04 are the open rest of CTRL-02 |
+| Keys | CO-05, CO-06, CO-158 | First | Option on a Mac types letters; TREE-06 is open |
+| Fonts | CO-11, CO-12, CO-13 | First | Each system has other fonts |
+| Scale and theme | CO-42, CO-43, CO-45, CO-54, CO-71 | First | Second monitor, rotation, dark mode while running |
+| Theme animations | CO-41 | First | ANIM-03 is open; larger than its row says, plan it as L |
+| Drawing and host loop | CO-68, CO-69, CO-70, CO-72, CO-73, CO-74 | First | This code moves into the shared host layer |
+| Start, stop, timers | CO-63, CO-65, CO-66, CO-161 | First | Phones stop and start apps |
+| Crash, hang, memory | CO-16, CO-30, CO-47, CO-48, CO-52, CO-55, CO-77, CO-78, CO-84, CO-85, CO-87 | First | CO-77, CO-78 and CO-87 are the three the owner named |
+| Services and safety | CO-75, CO-81, CO-159 | First | Links, passwords in phone logs, settings that stay |
+| Platform names | CO-152, CO-156 | First | An id for macOS; own XAML prefix per host (XAML-03) |
+| Touch | CO-15, CO-62, CO-110, CO-155 | First | The owner put the touch faults into the first phase; CO-15 and CO-155 are one fix |
+| Zoomed pages | CO-119 | Android | Wrong items in a zoomed list; directly after CO-110 |
+| Long lists | CO-76 | Android | 2000 items take 1.1 s on a PC |
+| Phone width | CO-27, CO-35, CO-57, CO-101, CO-106 | Android | Narrow navigation, states for narrow windows, rotation while a page is cached |
+| Popups | CO-31, CO-32, CO-107, CO-160 | Android | The small text menu uses this code; CO-32 is half of CO-160 |
+
+### Belongs to one host or to its phase
+
+| Items | Where | Note |
+|---|---|---|
+| CO-108, CO-109, CO-124, CO-136, CO-140, CO-145 | Linux and macOS | Key names, link cursor, default font, own picture tolerance, `image-diff` that honours it, tests for clipboard and links |
+| CO-92, CO-99, CO-169 | Android, then iOS | Text menu, cached pages with back, accessibility checks that scroll |
+| CO-93 | First host that reports the language | Core and host together |
+| CO-79 | Browser and 32-bit Android | The browser is a 32-bit system today |
+
+### Can wait
+
+| Theme | Items | Why it can wait |
+|---|---|---|
+| Text details | CO-09, CO-10, CO-14, CO-91, CO-94, CO-95, CO-148 | Rare, or a feature of its own. Spell check (CO-95) belongs near APP-11. 64 px minimum (CO-10) fits every phone |
+| Lists and keys | CO-17, CO-18, CO-19, CO-20, CO-21, CO-22, CO-23, CO-24, CO-83, CO-96, CO-97, CO-100, CO-149, CO-166, CO-167 | Same on Windows today; plan them as one block. Users of a hardware keyboard notice them |
+| NavigationView, TabView | CO-25, CO-26, CO-28, CO-29, CO-102, CO-103, CO-104, CO-105, CO-170 | Details; the top pane (CO-105) is not the phone layout |
+| Popups, commands | CO-33, CO-34 | Rare |
+| XAML | CO-36, CO-37, CO-38, CO-39, CO-40, CO-86, CO-112, CO-113, CO-114, CO-115, CO-116, CO-117, CO-118, CO-163, CO-165 | Independent of the host. Take CO-116 early if errors in templates cost time on phones |
+| Drawing, layout, style | CO-44, CO-46, CO-49, CO-50, CO-51, CO-53, CO-56, CO-111, CO-120, CO-121, CO-122, CO-123 | Same picture on every system. CO-123 touches contrast themes; take it with the Windows contrast check |
+| Right to left | CO-58, CO-59, CO-60, CO-61 | One block with a comparison to WinUI; earlier if the owner names Arabic or Hebrew |
+| Timers and numbers | CO-64, CO-67 | Rare |
+| Small security points | CO-80, CO-82 | Rated low |
+| Other parts | CO-98, CO-162 | More controls; Vulkan. Vulkan is the open rest of APP-03, but GLES gave about 61 fps on the phone, so nothing needs it now |
+| C interface | CO-88, CO-89, CO-90, CO-125, CO-126, CO-127, CO-128, CO-164 | For the C# milestone |
+| Tools, CI, records | CO-129, CO-130, CO-131, CO-132, CO-133, CO-134, CO-135, CO-137, CO-138, CO-139, CO-141, CO-142, CO-143, CO-144, CO-146, CO-147, CO-150, CO-151, CO-153, CO-154, CO-171 | No effect on users. CO-129 and CO-150 before the next measurement; CO-154 has unread findings about the Windows host, so read those before the shared layer is cut out |
+
+### Hands-on checks
+
+| Check | When |
+|---|---|
+| 1 real window and mouse, 5 look of the catalog | End of the first phase, on Windows |
+| 2 touch, 3 Japanese input, and the phase 5 row that repeats them | After the touch and caret fixes; a Windows touch screen is needed for 2, else the Pixel |
+| 4 Narrator | After A11Y-03b* |
+| Browser input method, phase 10 | After CO-01; repeat with APP-13 |
+| Real graphics card and two monitors, phase 3 | After CO-54, CO-71 and the shared host layer |
 
 ## MVP Definition
 
-For this project, "MVP" is the first milestone's validation: a control catalog on Skia Desktop with the ported Fluent theme, behaving like WinUI.
+### Launch with v2.0
 
-### Launch With (v1)
+- [ ] The 61 items above, in two steps
+- [ ] The shared table stakes, tested with the headless host before the first new host
+- [ ] For each of the four hosts: window, drawing with fallback, life cycle, pointer, keyboard, one input method that works for Japanese, clipboard text, links, saved settings, dark mode, contrast, text scale, fonts, scale
+- [ ] On phones also: safe area, on-screen keyboard, back, two-finger zoom, text selection by touch, catalog at 360 px width
+- [ ] A screen reader reads and operates every catalog page on each host, also on Windows and in the browser
+- [ ] APP-13
 
-- [ ] Class model, DP store with full precedence, attached/inherited properties, collections, dispatcher — the root of everything
-- [ ] Logical/visual tree, name scopes, routed events, pointer/keyboard/focus, Popup layer
-- [ ] Measure/Arrange, Grid/StackPanel/Canvas/Border/ScrollViewer/virtualised panels, ItemsRepeater
-- [ ] Composition + Skia backend, text layout (HarfBuzz), images, shapes, brushes
-- [ ] ResourceDictionary, Style, `DefaultStyleKey`, live `ThemeResource`, theming, ported Fluent theme XAML
-- [ ] ControlTemplate/TemplateBinding/ContentPresenter, VisualStateManager, DataTemplate, TemplateSettings
-- [ ] Storyboard and animation set used by the Fluent templates; theme transitions
-- [ ] Controls tiers 1 and 2 (plus `NavigationView`/`TabView` from tier 3 for catalog realism), each with AutomationPeer
-- [ ] XAML parser front end, runtime loader, conditional XAML, markup extensions; then the XAML→Rust compiler
-- [ ] `{Binding}` with metadata provider
-- [ ] C ABI + API model with subclass hooks, extensible value variant, custom DP registration (designed now, exercised by milestone two)
-- [ ] Skia Desktop (Win32) host, Headless host, image-diff harness, ported upstream tests, per-file tracking
-- [ ] Minimal `Uno.UWP` subset (Clipboard, UISettings, DisplayInformation, ResourceLoader, DispatcherQueue, basic storage, Launcher)
+### Add if there is time
 
-### Add After Validation (v1.x)
+- [ ] Trackpad pinch on macOS and Linux, once two-finger zoom works
+- [ ] Loupe, Look Up, Share; autofill, once typing is solid
+- [ ] File dialogs, once a sample app needs them
+- [ ] The keyboard faults in lists, as one block
 
-- [ ] WASM host (Emscripten) — after the linking spike proves out
-- [ ] `x:Bind` — once the compiler runs the catalog; trigger: porting Gallery/Chefs
-- [ ] Controls tier 3 remainder (TreeView, CalendarView, pickers, ColorPicker, TeachingTip, ...)
-- [ ] Drag and drop; IME beyond Win32/browser
-- [ ] Compositor-thread animations; implicit Composition animations
-- [ ] Accessibility bridges (Win32 UIA first, then ARIA for WASM)
-- [ ] Android, iOS, Linux hosts
+### Later
 
-### Future Consideration (v2+)
-
-- [ ] C# projection (milestone two) with the Toolkit/Themes/Extensions as the acceptance suite
-- [ ] Acrylic/Mica/shadows/lighting, `ConnectedAnimation`, Lottie, `ParallaxView`
-- [ ] Native element hosting (`WebView2`, media), `RichEditBox` depth, `MapControl`, `InkCanvas`
-- [ ] The `Windows.*` long tail (sensors, Bluetooth, geolocation, ...)
-- [ ] Hot Reload (separate tooling effort, if ever)
+- [ ] Several windows, drag and drop (TREE-10), native views and web view (APP-10), RichEditBox and spell check (APP-11), Vulkan, iPad windows
 
 ## Feature Prioritization Matrix
 
-| Feature | User Value | Implementation Cost | Priority |
-|---------|------------|---------------------|----------|
-| DP store, class model, precedence | HIGH | HIGH | P1 |
-| Layout (Measure/Arrange, Grid, StackPanel, ScrollViewer) | HIGH | HIGH | P1 |
-| Resources, Style, ThemeResource | HIGH | HIGH | P1 |
-| ControlTemplate + VisualStateManager + TemplateBinding | HIGH | HIGH | P1 |
-| XAML parser + runtime loader (+ conditional XAML) | HIGH | HIGH | P1 |
-| Skia rendering + composition + text | HIGH | HIGH | P1 |
-| Input, focus, routed events, Popup | HIGH | HIGH | P1 |
-| Controls tiers 1-2 + AutomationPeers | HIGH | HIGH | P1 |
-| Animation (Storyboard, key frames, easing) | HIGH | MEDIUM | P1 |
-| Headless host + image diff + ported tests | HIGH | MEDIUM | P1 |
-| C ABI + subclassing + extensible values (designed, not fully exercised) | HIGH | HIGH | P1 |
-| XAML→Rust build-time compiler | HIGH | HIGH | P1 |
-| `{Binding}` + metadata provider | HIGH | HIGH | P1 |
-| `x:Bind` | MEDIUM (for contract), HIGH (for apps) | HIGH | P2 |
-| WASM host | HIGH | HIGH (unverified) | P2 (spike is P1) |
-| Controls tier 3 | MEDIUM | HIGH | P2 |
-| Drag/drop, advanced IME | MEDIUM | HIGH | P2 |
-| Accessibility bridges | MEDIUM | HIGH | P2 |
-| Compositor-thread animation | MEDIUM | HIGH | P2 |
-| Android/iOS/Linux hosts | MEDIUM | HIGH | P2 |
-| Acrylic/Mica/shadows | LOW-MEDIUM | HIGH | P3 |
-| ConnectedAnimation, Lottie, Parallax | LOW | HIGH | P3 |
-| Native element hosting, WebView2, media | MEDIUM | HIGH | P3 |
-| `Windows.*` long tail | LOW-MEDIUM | HIGH | P3 |
+| Feature | User value | Cost | Priority |
+|---|---|---|---|
+| v1.0 faults, "First" | HIGH | HIGH | P1 |
+| Larger host contract, drawing fallback, life cycle | HIGH | MEDIUM | P1 |
+| Input method contract and one bridge per system | HIGH | HIGH | P1 |
+| Safe area and on-screen keyboard | HIGH | HIGH | P1 |
+| Two-finger zoom, precise scrolling | HIGH | HIGH | P1 |
+| Command key | HIGH | MEDIUM | P1 |
+| System settings, clipboard, links, app data | HIGH | MEDIUM | P1 |
+| Back request | HIGH | MEDIUM | P1 |
+| Shared reader part and one bridge per system | HIGH | HIGH | P1 |
+| Text selection by touch in TextBox | HIGH | HIGH | P1 |
+| Trackpad pinch | MEDIUM | LOW | P2 |
+| File dialogs | MEDIUM | MEDIUM | P2 |
+| Text extras of iOS and Android | MEDIUM | MEDIUM | P2 |
+| Several windows | MEDIUM | HIGH | P3, unless the owner says otherwise |
+| Drag and drop | MEDIUM | HIGH | P3 |
 
-**Priority key:**
-- P1: Must have for launch (milestone-one validation)
-- P2: Should have, add when possible
-- P3: Nice to have, future consideration
+## How we verify each kind of feature
 
-## Competitor / Reference Feature Analysis
+| Kind | Automated | By hand | Will the automated part work? |
+|---|---|---|---|
+| Core behaviour (keyboard area, back, life cycle, zoom, settings) | Headless tests, ported from Uno | Once per phone | HIGH |
+| Window and drawing on Linux | CI with a virtual X server and a headless Wayland compositor, software drawing | GPU, GNOME, KDE | LOW |
+| macOS | CI on a Mac runner: build, core tests, start | Mac M2: trackpad, VoiceOver, Japanese | LOW |
+| Android | CI: build and emulator, node dump | Pixel 10 Pro: Gboard, TalkBack, speed | LOW |
+| iOS | CI: simulator build and UI test | iPhone 14: keyboard, VoiceOver, speed | LOW |
+| Screen readers | Two checks always: dump the tree through the system's own API, and compare | A person listens to every catalog page once per host | LOW for CI |
 
-| Feature | WinUI 3 (C++) | Uno Platform (C#) | FerroUI (Rust, Avalonia-based) | Our Approach |
-|---------|---------------|-------------------|-------------------------------|--------------|
-| Object model | `CDependencyObject` core + WinRT peers, `IReferenceTracker` lifetime | C# DP store (`DependencyObject.Store.cs`), MUX-referenced files | Avalonia-style with WinUI added beside it | WinUI semantics, Rust ownership, C ABI handles |
-| Styling/templating | `ControlTemplate`, VSM, `ThemeResource` | Same, ported from WinUI | Pseudo-classes, different part names; WinUI themes imported with diagnostics | Same as WinUI/Uno, identical part/state names |
-| XAML | Closed compiler emits XBF + `.g.cs`/`.g.cpp`; runtime parser/ObjectWriter in repo | Roslyn source generator emits C# (7.6K-line file generator) | Importer + emitter | Shared front end; Rust emitter + runtime loader; C# generator reused for milestone two |
-| Platforms | Windows only | Win32, X11, Wayland, macOS, Android, iOS, WASM, FrameBuffer, Headless | Desktop + browser (no host-driven mode in ABI) | Skia Desktop, then WASM, then Android/iOS/Linux |
-| Rendering | DComp/D2D | Skia via composition projects | Skia | Skia (binding choice via spike) |
-| Third-party XAML libs (Toolkit/Themes/Extensions) | Runs natively | Runs natively | Does not run as-is (§11.3) | Via C# projection in milestone two; XAML consumed by the core |
-| Accessibility | UIA peers | UIA peers + platform bridges (Win32 etc.) | Not assessed | Peers always; bridges per host |
+## Competitor Feature Analysis
+
+Uno is the reference, not a rival. WinUI has no hosts outside Windows. These are the places where we should differ from Uno.
+
+| Feature | Uno | Our approach |
+|---|---|---|
+| Reader on Wayland | None | AT-SPI in the shared Linux part, so X11 and Wayland both have it |
+| Trackpad pinch | None on macOS and Wayland | Same zoom code as two fingers |
+| Mac menu | Cmd+Q and Cmd+W only | Add Hide and the app name; Edit menu only if the owner wants it |
+| Reader code | One large bridge per system over a common base | Keep more in the common part, with stored trees as tests |
+| Phone text | Input through a native text field on iOS, `InputConnection` on Android | The same |
+
+## Open questions
+
+Only the owner can answer these:
+
+1. **macOS id:** is APP-14 fine, and are the other proposed ids?
+2. **`Windows.*` APIs that WinUI 3 does not offer** (life cycle events, `VisibleBounds`, `BackRequested`): keep them as Uno does? I recommend yes, phones cannot work without them.
+3. **AccessKit or own bridges**, and is `zbus` allowed for Linux?
+4. **Android:** is a small Java or Kotlin activity in the repo fine? Which Android version is the oldest?
+5. **Oldest iOS and macOS.** Is iPad in scope? There is none to test on.
+6. **Linux by hand:** which machine? WSL is not enough for Orca, IBus, GNOME and KDE. A virtual machine or an old laptop would do.
+7. **Several windows** on macOS and Linux: v2.0 or later? I recommend later.
+8. **Which scripts must work:** Japanese only, or also Chinese, Korean, Arabic and Hebrew? Arabic or Hebrew moves CO-58 to CO-61 forward.
+9. **Text scale in the browser:** Uno always says 1.0. Keep that, or follow the font size of the browser?
+10. **Phones with very large text:** does the text scale stop where WinUI stops, or follow the phone? I did not check the limits.
+11. **Installable test builds only, or also the stores?**
+12. **Vulkan (CO-162, the open rest of APP-03):** may it wait past v2.0? I recommend yes.
+
+Gaps in this research: I did not run anything. I did not use the tool's plan and cache steps for the web questions; the searches were done directly. I did not check AccessKit's coverage of patterns, or how other frameworks do the same things.
 
 ## Sources
 
-- `X:/src/uno-rust-port-handoff/.planning/PROJECT.md` and `X:/src/uno-rust-port-handoff/HANDOFF.md` (sections 5, 6, 8, 11, 12) — project scope, measured counts for Toolkit/Themes/Extensions, projection problems, FerroUI method [M/D]
-- Local WinUI clone `X:/src/microsoft-ui-xaml` (`src/dxaml/xcp/dxaml/lib`, `src/dxaml/xcp/core/parser`, `src/dxaml/xcp/components`, `src/controls/dev`, `src/controls/dev/CommonStyles`, `specs/xaml-resource-references-tracing-spec.md`) — folder structure and file counts [M]
-- Local Uno clone `X:/src/uno/src` (`Uno.UI/UI/Xaml`, `SourceGenerators/Uno.UI.SourceGenerators/XamlGenerator`, `Uno.UI.FluentTheme`) — control list, generator size, Generic.xaml style count [M]
-- General WinUI/UWP framework knowledge for the precedence model, VSM semantics, template lifecycle, automation patterns, and conditional XAML prefixes [K]. Platform-prefix namespaces were checked by grep over `X:/src/uno.themes` [M]; the full Uno list (e.g. `wasm`, `macos`, `not_wasm`) was not seen there. The "WinUI XAML compiler is not in the clone" claim was not fully verified [I]; confirm both in the XAML-pipeline phase research.
+- **HIGH, source read:** Uno at `2644c82a6f`: the host projects named above, `src/Uno.WinRT`, `InputPane.cs`, `ScrollContentPresenter.Managed.cs`, `DeviceTargetHelper`, and the test files named in the tables. WinUI at `14364e6c`: `microsoft.ui.xaml.coretypes2.idl:731-738`, `InputPaneProcessor.cpp`, `BringIntoViewHandler.cpp:14`, files that use `BackButtonIntegration`. This repo: `uno-host`, `uno-host-win32`, `uno-host-wasm`, `uno-host-headless`, `uno-element`, `uno-appmodel`.
+- **HIGH, project records:** `v1.0-CARRYOVER.md`, `v1.0-REQUIREMENTS.md`, `PROJECT.md`, and the results of the Android and iOS trials. The iOS branch itself was not readable from here.
+- **Official pages, read 2026-12-29:** [Android 16 behaviour changes](https://developer.android.com/about/versions/16/behavior-changes-16), [Apple TN3187](https://developer.apple.com/documentation/technotes/tn3187-migrating-to-the-uikit-scene-based-life-cycle.md). MEDIUM: found by search, then read on the maker's own page.
+- **crates.io**, read 2026-12-29, for versions, licences and dates. HIGH for the numbers, not for how well the crates fit.
+- **LOW:** sizes, and what users expect where no source is named (general knowledge).
 
 ---
-*Feature research for: WinUI-compatible cross-platform XAML UI framework (Rust port of Uno)*
-*Researched: 2026-12-14*
+*Feature research for: Uno Platform Rust port, v2.0 "Every platform"*
+*Researched: 2026-12-29*

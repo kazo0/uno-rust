@@ -1,19 +1,16 @@
 ---
 gsd_state_version: "1.0"
-status: completed
-stopped_at: Milestone v1.0 closed and archived; next is /gsd-new-milestone for v2.0
-last_updated: "2026-12-29T14:54:08.929Z"
+status: planning
+last_updated: "2026-12-29T19:39:27.000Z"
 last_activity: 2026-12-29
-last_activity_desc: Milestone v1.0 completed and archived
-state_head: 9fa65ffcad8b26210c05ea154b6a206157ded44e
 progress:
-  total_phases: 11
-  completed_phases: 11
-  total_plans: 293
-  completed_plans: 293
-  percent: 100
-current_phase: 11
-current_phase_name: Popup, Event and Lost-Edit Fixes
+  total_phases: 21
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+milestone: v2.0
+milestone_name: Every platform
 ---
 
 # Project State
@@ -23,14 +20,16 @@ current_phase_name: Popup, Event and Lost-Edit Fixes
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Plan v2.0, every platform
+**Current focus:** Phase 12, Drawing Faults, Start Faults and Mac CI
 
 ## Current Position
 
-Phase: Milestone v1.0 complete
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-29 — Milestone v1.0 completed and archived
+Phase: 12 of 32 (Drawing Faults, Start Faults and Mac CI)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-29 — Roadmap of v2.0 written, phases 12 to 32
+
+Progress: [░░░░░░░░░░] 0% (0 of 21 phases)
 
 ## Performance Metrics
 
@@ -192,10 +191,12 @@ None yet.
 | 261228-k81 | Take the Ctrl keys of text boxes only with Ctrl alone | 2026-12-28 | 05362dbf | [261228-k81-take-the-ctrl-keys-of-text-boxes-only-wi](./quick/261228-k81-take-the-ctrl-keys-of-text-boxes-only-wi/) |
 | 261228-k83 | Move focus and selection with Home, End and the page keys in scrolling lists | 2026-12-28 | 25829921 | [261228-k83-move-focus-and-selection-with-home-end-a](./quick/261228-k83-move-focus-and-selection-with-home-end-a/) |
 | 261229-cmo | Keep port-status and the plan gate working after a milestone is archived | 2026-12-29 | 76379f2e | [261229-cmo-keep-port-status-seeing-completed-plans](./quick/261229-cmo-keep-port-status-seeing-completed-plans/) |
+| 261229-kfx | Free disk space on the Linux CI runners | 2026-12-29 | 7478f79c | [261229-kfx-free-disk-space-on-the-linux-ci-runners](./quick/261229-kfx-free-disk-space-on-the-linux-ci-runners/) |
 
 ### Roadmap Evolution
 
 - Phase 11 added: Popup, event and lost-edit fixes from the milestone audit
+- Phases 12 to 32 added: milestone v2.0, Every platform
 
 ## Deferred Items
 
@@ -224,9 +225,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-29
-Stopped at: Milestone v1.0 closed and archived; next is /gsd-new-milestone for v2.0
+Stopped at: Roadmap of v2.0 written; next is /gsd-plan-phase 12
 Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Plan the first phase of v2.0 with `/gsd-plan-phase 12`

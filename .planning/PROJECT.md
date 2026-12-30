@@ -12,9 +12,17 @@ A Rust port of Uno Platform's UI framework: a native core that implements WinUI'
 
 v1.0 shipped on 2026-12-29: the Rust core with all Tier 1 and Tier 2 controls, NavigationView and TabView, the Fluent theme and one control catalog on Windows and in the browser. Seven requirements are shipped only in part. See `MILESTONES.md`; the open points are in `research/v1.0-CARRYOVER.md`.
 
-## Next Milestone Goals
+## Current Milestone: v2.0 Every platform
 
-v2.0, every platform: first the fixes that v1.0 left open and that every new host would copy, then the code that hosts can share, then Linux and macOS, Android, and iOS, with support for screen readers.
+**Goal:** The same core and the same control catalog run on Linux, macOS, Android and iOS too, usable by touch, keyboard, input methods and screen readers.
+
+**Target features, in this order:**
+- The faults of v1.0 that every new host would copy: the gaps of phases 4, 5, 7 and 8, three memory and hang faults, and the touch faults
+- One shared host layer, taken out of the Windows host
+- A Linux host (X11 and Wayland) and a macOS host (Metal)
+- An Android host, then an iOS host (Metal shared with macOS)
+- Text input methods, clipboard, launcher, app data, theme and display information on every host
+- Screen reader support on every platform
 
 ## Requirements
 
@@ -116,6 +124,12 @@ Key facts that shape the work:
 | Platform hosts come before the C# projection, with screen readers in scope | C# apps need these hosts anyway | ✓ Decided — owner, 2026-12-22 |
 | Order of v2: fixes from v1.0, shared host code, Linux and macOS, Android, iOS | Every new host would copy the open faults; macOS and iOS share Metal | ✓ Decided — owner, 2026-12-29 |
 | v1.0 closed with gaps in phases 4, 5, 7 and 8 recorded as open | They do not block the hosts, and the first phase of v2 closes them | ✓ Decided — owner, 2026-12-29 |
+| AccessKit carries the accessibility tree to Windows, Linux, macOS, Android and iOS; the browser gets our own ARIA layer | One shared bridge instead of about 30,000 ported lines. It leaves out Scroll, Grid, ItemContainer and Drag on Windows | ✓ Decided — owner, 2026-12-29 |
+| Android host: a small part in plain Java without Gradle, and the pinned nightly compiler for Android builds | The on-screen keyboard, TalkBack and back need Java; the core has more thread-locals than Android allows on stable | ✓ Decided — owner, 2026-12-29 |
+| v2.0 builds run on the owner's own devices; stores, TestFlight and notarisation come later | Keeps signing and store work out of this milestone | ✓ Decided — owner, 2026-12-29 |
+| v2.0 has one resizable window, no iPad windows, file dialogs, drag and drop or Vulkan; typing in Japanese, Chinese and Korean; touch text selection; Uno's `Windows.*` extras stay | Recommended answers of `research/SUMMARY.md`, decisions 1, 2 and 7 to 12 | ✓ Decided — owner, 2026-12-29 |
+| Build and core tests must pass on every system before a merge; the full picture comparison and the size check run each night | The full test run did not stop a merge in v1.0, and the size check is too slow for every pull request | ✓ Decided — owner, 2026-12-29 |
+| The roadmap of v2.0 (phases 12 to 32) is approved | 21 phases, 54 requirements | ✓ Decided — owner, 2026-12-29 |
 
 ## Evolution
 
@@ -135,4 +149,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-29 after v1.0 milestone*
+*Last updated: 2026-12-29, start of milestone v2.0*

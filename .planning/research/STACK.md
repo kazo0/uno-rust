@@ -1,243 +1,381 @@
-# Technology Stack
+# Stack Research
 
-**Project:** Uno Platform Rust Port (WinUI-compatible XAML framework in Rust, Skia, desktop then WASM)
-**Researched:** 2026-12-14
-**Scope of this file:** Skia binding, text, windowing/hosting, event loop, C ABI, WASM. Not covered: property system, XAML compiler internals, controls (see ARCHITECTURE.md / FEATURES.md).
+**Domain:** Platform hosts (Linux, macOS, Android, iOS) and screen reader bridges for an existing Rust UI core
+**Researched:** 2026-12-29
+**Confidence:** HIGH for versions, binaries and what the code uses; MEDIUM for fit on real devices, because nothing was built
 
-**Source note on confidence.** Version numbers were read straight from the registries (crates.io API, NuGet flat container, GitHub releases) on 2026-12-14, so they are HIGH. The `classify-confidence` seam rates every generic web provider LOW, because it cannot tell a registry query from a blog post. Where I list a claim as HIGH or MEDIUM below, it rests on a primary source (a registry, an upstream repo file, a local checkout). Claims that are my inference carry [I] and never exceed LOW or MEDIUM. HANDOFF tags are reused: [M] measured, [D] documented, [I] inferred, [U] unverified.
+Only what is **new** for v2.0. What v1.0 uses (Skia C API, HarfRust, ICU4X, fontique, wasm tools) stays as it is.
 
----
-
-## Read This First: five findings that change the roadmap
-
-1. **A single shared Skia is achievable, and the shipping artefacts already exist.** SkiaSharp 4.159.0 (Skia m159, released 2026-12-02) exposes a C API: 44 headers under `mono/skia/include/c`, about 997 `SK_C_API` functions, including Graphite, runtime effects, path ops, font variations and text blobs [M: counted via GitHub API]. Uno's own code touches about 70 distinct `SK*` types, and I found a C header for every one I looked at [M: grep of `X:\src\uno\src`; call-level coverage still [U]]. The WebAssembly NuGet package ships `libSkiaSharp.a` for emsdk 3.1.56 (.NET 9/10) and emsdk 6.0.2 (.NET 11), each in single-thread/multi-thread x SIMD/no-SIMD variants [M: opened the 4.159.0 nupkg].
-2. **rust-skia cannot currently be linked into an Emscripten module built by a current Rust.** Rust 1.93 made wasm exception handling the default on `wasm32-unknown-emscripten`; 1.98 removed the way back [D: FerroUI `docs/porting/browser-platform.md`, Rust release notes]. rust-skia's prebuilt `libskia.a` uses the old setjmp/longjmp ABI, so linking fails ([rust-skia #1287](https://github.com/rust-skia/rust-skia/issues/1287), open since 2026-05-15). FerroUI works around it with a hand-written `emscripten_sjlj.cpp` bridge [M: read in FerroUI docs]. The C-API route avoids this entirely, because `libSkiaSharp.a` is built by SkiaSharp against the .NET SDK's own emsdk.
-3. **.NET 11 moved its WASM runtime to the standardized `exnref` exception encoding** (dotnet/runtime [#129851](https://github.com/dotnet/runtime/pull/129851), merged 2026-06-26, 11.0-preview7). Rust's Emscripten target emits only the legacy encoding, and the draft to change it ([rust-lang/rust #151707](https://github.com/rust-lang/rust/pull/151707)) is stalled. **This is the real WASM risk in HANDOFF section 14, not "has anyone linked Rust into Uno WASM".** Mitigation to spike: build the Rust staticlib with `panic=abort` and `-Zbuild-std` so it contains no EH instructions [I].
-4. **The "Rust and C# in one process" requirement forces a tick-driven core.** `winit`'s `pump_app_events`/`run_app_on_demand` do not work on iOS or the browser, and carry macOS caveats [D: docs.rs winit 0.30.13]. FerroUI's own C ABI has "no host-driven mode" on iOS or the browser [D: HANDOFF 6.3]. So the core must expose `tick`/`render`/`post_input` and never own a loop. `winit` becomes one client of that contract (the Rust-owned desktop host), not the foundation.
-5. **Text shaping has a measurable oracle.** Uno shapes with HarfBuzzSharp 15.0.0.1 and breaks/bidis text with ICU 77.4.1, using only `ubrk_*`, `ubidi_*` and `uscript_*` [M: `Directory.Packages.props`, `UnicodeText.ICU.cs`]. `harfrust` 0.16.2 states it "matches HarfBuzz 15.2.0" [D]. Differential tests against Uno's output are cheap and should gate the text phase.
-
----
+Marks: **[R]** read today in a registry, package or upstream source. **[C]** read in this repo or in Uno at `2644c82a6f`.
+**[T]** result of a trial. **[I]** my conclusion. **[K]** general knowledge, not checked.
+Versions come straight from the registries, not from web search. Facts that rest on one web page are marked LOW in Sources.
 
 ## Recommended Stack
 
-### Toolchain
+1. **Desktop: keep `winit` 0.30.13** for Windows, Linux (X11 and Wayland) and macOS. Do not move to 0.31 yet; it is still beta.
+2. **Phones: no `winit`.** Android gets a small Java Activity and View over JNI. iOS gets its own `UIView` through `objc2`.
+3. **GPU: GL on Linux, Metal on macOS and iOS, GLES on Android. No Vulkan.** Software drawing stays as the fallback on desktop.
+4. **Skia: the SkiaSharp 4.159.0 packages cover every target.** All are dynamic libraries. There is no static one for iOS.
+5. **Screen readers: AccessKit on all five native platforms**, fed by one mapping from the automation peers. The browser has
+   no AccessKit adapter, so it gets our own ARIA layer from the same tree.
+6. **Cost:** 69 crates that are not in `Cargo.lock` today, of which 62 are for Linux (51 of them come with AT-SPI and D-Bus).
+   iOS needs 7, macOS 6, Windows 5, Android 4 (they overlap). All have permissive licences. [R, resolved with `cargo tree`]
+   The approved desktop crates also become real weight: they compile 79 crates on Linux and 43 on macOS, which no build there does today.
 
-| Technology | Version | Purpose | Why | Confidence |
-|------------|---------|---------|-----|------------|
-| Rust stable | 1.100.1 (2026-11-27); pin in `rust-toolchain.toml`, edition 2024 | Everything | `parley` 0.14 needs 1.96+, `winit` 0.31 beta needs 1.85+. Emscripten needs 1.98+ in practice because the JS-exception ABI no longer exists [D]. FerroUI pins 1.99.0 for its browser build [M]. | HIGH |
-| Rust nightly (pinned date) | only for `-Zbuild-std` | WASM staticlib with `panic=abort`; size builds | The stdlib shipped by rustup is built with `panic=unwind` (legacy wasm EH). Rebuilding it is the only way to remove EH instructions from the Rust half [I]. FerroUI already does this for its threads build [D]. | MEDIUM |
-| Emscripten (emsdk) | **Whatever the host dictates**: 6.0.2 for .NET 11 main, 3.1.56 for .NET 9/10; 6.0.10+ if using `wasm-bindgen` | WASM link | Static libraries must match the host's emsdk and EH mode. The Uno bootstrapper docs say the same [D]. Rust's own floor is 4.0.0 [D]. | HIGH (versions), LOW (that Rust links cleanly against 6.0.2, see Spike 2) |
-| cargo-ndk | 4.1.2 | Android builds | De facto wrapper over the NDK; rust-skia needs NDK r27d+, API 26+ [D] | MEDIUM |
+## Corrections to earlier research
 
-### Skia binding (decision: the libSkiaSharp C API, gated by Spike 1; fallback is upstream `skia-safe`)
+| Earlier statement | What is true now |
+|---|---|
+| ADR 0001 and v1 STACK: iOS links Skia statically with plain `extern "C"` | The iOS package holds only a **dynamic framework**. Use the existing `dynamic` feature, as on desktop. [R] |
+| v1 STACK: `accesskit_winit` is the bridge, so winit 0.31 must wait for it | The per-platform adapters take an `HWND`, `NSView` or `UIView` and do not need winit. We skip `accesskit_winit`. [R] |
+| v1 STACK: `android-activity` for Android | Not needed. It cannot give an `InputConnection`, and .NET will own the Activity later. [R, I] |
+| `ARCHITECTURE.md` of v2: use the objc2 0.5 line to avoid two copies | Two copies exist either way: `softbuffer`, `glutin` and `fontique` use 0.6.5; `winit` and AccessKit use 0.5.3. Write **our** code on 0.6.5. [C: `Cargo.lock`] |
+| Web search results: AccessKit has a web adapter | Its README lists web under **planned** adapters, and there is no such crate. [R] |
 
-| Technology | Version | Purpose | Why | Confidence |
-|------------|---------|---------|-----|------------|
-| libSkiaSharp C API (`mono/skia` `include/c/*.h`) | SkiaSharp **4.159.0** (Skia m159); Uno currently pins 4.158.1 [M] | The one Skia instance in the process | The only route that shares Skia with SkiaSharp. Needed for `SKCanvasElement`-style app drawing (HANDOFF 5.4), a single ~19 MB `libSkiaSharp.a` in WASM instead of two, and one GPU context shared with C# code. Native binaries are redistributable from NuGet; no Skia build is needed. | MEDIUM |
-| `bindgen` | 0.73.2 | Generate `skia-sys` from the C headers | Run it at bump time, check the output in, and review the diff per milestone bump. Use its dynamic-loading mode on desktop (symbols resolved from the already-loaded `libSkiaSharp`); plain `extern "C"` on iOS/WASM static links. | MEDIUM |
-| `libloading` | 0.9.1 | Resolve `sk_*` from `libSkiaSharp.{dll,so,dylib}` | The host (C# or Rust) already loaded the library; Rust must not link a second copy. | MEDIUM |
-| Own crate `uno-skia` | n/a | Safe wrapper over `skia-sys`: about 70 types (Canvas, Paint, Path, PathBuilder, Surface, Image, Shader, ImageFilter, Typeface, Font, TextBlob, Picture, RuntimeEffect, Codec, Data, and others) | Uno's whole Skia footprint is small: composition-Skia is 4,949 C# lines [M, HANDOFF 5.1]. Every `unsafe` lives here and nothing above it sees a raw pointer. This crate is also the seam that makes the fallback cheap. | MEDIUM |
-| **Fallback:** `skia-safe` / `skia-bindings` | **0.159.0** (m159, 2026-12-13); MSRV 1.87 | Same role if Spike 1 finds gaps | Mature safe API, prebuilts for win/linux/mac/android/ios/`wasm32-unknown-emscripten` [D]. Releases track a Skia milestone monthly (0.153 to 0.159 in 3 months) with API breaks, and GitHub marks them all prerelease: pin with `=`. | HIGH (version), MEDIUM (fit) |
+## Windowing
 
-If you fall back to `skia-safe`, use:
+### What the Win32 host really takes from winit [C: `host.rs`, `key_map.rs`, `surfaces.rs`, `wndproc_hook.rs`]
 
-```toml
-skia-safe = { version = "=0.159.0", default-features = false,
-              features = ["binary-cache", "gl", "jpeg", "webp"] }   # add vulkan / metal / d3d per host
+- **Used:** window creation (title, size, position), the event loop with wake-up events and timed waits, keyboard events with
+  text and modifiers, resize, scale, focus, redraw and close events, and the raw window handle.
+- **Bypassed with own Win32 code:** pointer, touch and pen (`WM_POINTER`), input methods (IMM32), cursors, theme and contrast,
+  clipboard, launcher, display information, and a `SetTimer` workaround for the modal resize loop.
+
+So winit is a window, a loop and a keyboard map. That is also what Linux and macOS need. Linux and macOS additionally need a
+**new** map from winit pointer events to `InputEvent`, because no code uses winit's pointer events today.
+
+| Platform | Choice | Why | Confidence |
+|---|---|---|---|
+| Windows | winit 0.30.13, no change | Works and is tested | HIGH |
+| Linux | winit 0.30.13, features `rwh_06`, `x11`, `wayland`, `wayland-dlopen`, `wayland-csd-adwaita-notitle` | One code path for X11 and Wayland, including window borders on GNOME. Uno's own hosts are 16,104 lines (X11) and 11,450 lines (Wayland) [C]. Already in `Cargo.lock`. | HIGH |
+| macOS | winit 0.30.13 for window and loop, plus **our own text view** (see Text input) | Same shared code as Linux. winit's text part is too thin on macOS, so bypass it there, as the Win32 host does. | MEDIUM |
+| Android | own Java Activity + `SurfaceView` + JNI | winit has no text input there: `set_ime_cursor_area` is empty and it only shows the keyboard [R: 0.30.13 source] | HIGH |
+| iOS | own `UIView` with `CAMetalLayer` | winit has only `UIKeyInput` (insert and delete), no `UITextInput`, in 0.30.13 and in 0.31 beta 5 [R] | HIGH |
+
+**Why `-notitle` and not winit's default window borders:** the default draws the title with `ttf-parser` 0.25.1. That crate is unmaintained and has
+no fixed version ([RUSTSEC-2026-0192](https://github.com/rustsec/advisory-db/blob/main/crates/ttf-parser/RUSTSEC-2026-0192.md); a notice, not a known hole), and v1.0
+ruled it out. `-notitle` drops it and three more crates. The price: on GNOME under Wayland the title bar shows its buttons but no text. [R]
+
+### winit 0.30 or 0.31?
+
+Stay on 0.30.13. Version 0.31 has been in beta since 2025-11-16 (beta 5: 2026-12-08), and beta 3, 4 and 5 all changed the API.
+The released `glutin-winit` 0.5.0 needs winit 0.30; only its main branch follows the beta.
+
+What 0.31 would bring: clipboard on X11, Wayland, macOS and Windows, "delete surrounding text" from input methods, pen input,
+safe area, and a fix for Wayland input methods that stop when the seat changes. **Plan the move when 0.31.0 is stable.** It would
+then replace both Linux clipboard crates. Keep winit types inside one crate so the move stays small.
+
+## GPU surfaces and Skia
+
+| Platform | Surface | Skia entry point | Fallback |
+|---|---|---|---|
+| Linux X11 | `glutin` 0.32.3 (GLX, then EGL) | `gr_glinterface_assemble_interface` | `softbuffer` 0.4.8 |
+| Linux Wayland | `glutin` 0.32.3 (EGL) | same | `softbuffer` 0.4.8 (shared memory) |
+| macOS | `CAMetalLayer` on winit's `NSView` | `gr_direct_context_make_metal`, `gr_backendrendertarget_new_metal` | `softbuffer` 0.4.8 |
+| iOS | `CAMetalLayer` as the view's layer | same; the trial needed about 101 lines [T] | none needed; Metal is always there |
+| Android | EGL + GLES 3, own FFI declarations as in the trial | `gr_glinterface_assemble_interface` [T] | raster into `ANativeWindow`, for emergencies only: the menu took 188 ms per frame on the phone [T] |
+
+- **One small change unlocks GLES:** use `assemble_interface` (it detects GL or GLES) instead of `assemble_gl_interface`. Run the
+  desktop GL image tests when applying it. [T]
+- **Metal is present in the binaries:** the macOS and iOS libraries export both functions, and our bindings already declare them. [R, C]
+- **Metal pacing:** let `nextDrawable` wait on the render thread, as buffer swap does today. No display link crate. On iOS use
+  `CADisplayLink`, because the tick is on the main thread. [I]
+- **Wayland pacing risk:** a buffer swap with interval 1 can block while the window is hidden, and then closing hangs too (see
+  CO-70). Use interval 0 and winit's `pre_present_notify` on Wayland. [K, test this]
+- **Vulkan: no.** GLES gives about 61 fps on the Pixel. Vulkan needs a loader crate, swapchain code and its own image references
+  on every platform (CO-162 rates it L).
+- **Fall back at run time** when a GL configuration or surface fails (CO-68, CO-69). Fix it once in the shared layer first.
+
+### Skia binaries: SkiaSharp 4.159.0 [R: packages opened today]
+
+All are on nuget.org at 4.159.0, MIT, with a third-party notice file that must ship with the app. Every one exports all functions
+the renderer uses; I compared the export tables with the calls in `uno-gfx-skia`.
+
+| Package `SkiaSharp.NativeAssets.*` | File | Size | Minimum system |
+|---|---|---|---|
+| `Linux` | `runtimes/linux-x64`, `linux-arm64` `/native/libSkiaSharp.so` | 12.5 / 12.4 MB | glibc 2.27, system `libfontconfig.so.1` |
+| `macOS` | `runtimes/osx/native/libSkiaSharp.dylib` (arm64 + x64 in one file) | 16.1 MB | macOS 12.0 |
+| `Android` | `runtimes/android-arm64`, `android-x64` `/native/libSkiaSharp.so` | 10.0 / 10.7 MB | API 21, 16 KB pages supported |
+| `iOS` | `runtimes/ios/native/libSkiaSharp.framework` (arm64) | 6.6 MB | iOS 15.0 |
+| `iOS` simulator | `runtimes/iossimulator/native/libSkiaSharp.framework` (arm64 + x64) | 14.2 MB | iOS 15.0 |
+
+Hashes to pin (SHA-256 of the library file):
+
+```text
+linux-x64      2e7e68d51818b3264128f63b6f5b73ccc2fe148d36ed50f40822d6a5488a6f89
+linux-arm64    3ec4d3067c18a326a90e46cfed50ad192edb563480dc0cbad97d05e4e69493a1
+osx            78b4d961f9d66cd48d303c46b41bebf247e8dd094a801b7dbdc91c7b28a6213f
+android-arm64  0d7285886c46a9de09d59929fbc5060e69b3b398c0570445fd72d0108df96e56   (same as the trial)
+android-x64    6150100e5beb04efc8ccc4cbad2f8f000b743b8b7f7c6117462009d5f2dc0c16   (same as the trial)
+ios            914e5ecdc7d75903b1c9ae5e3d0d817edada1c826bb4bb6b449a45dbf7e549f2
+iossimulator   f79b1853c1e534d8c0340ea6e6e446623cbbdded187b2aad922ef22c9a5e3c49
 ```
 
-Leave `textlayout`, `svg`, `skottie` and `pdf` off. `textlayout` brings SkParagraph, ICU and C++ HarfBuzz, which Uno does not use [M: Uno has its own `UnicodeText`]. Prebuilts exist for "most" feature combinations only, so each deviation risks a multi-hour source build (needs LLVM, Python, Ninja) [D].
+What changes in the repo:
+- `tools/fetch-skia.ps1`: add the macOS, Android, iOS and linux-arm64 entries. Today it knows win-x64 and linux-x64 only.
+- `uno-skia-sys::locate_library`: add the macOS name, and accept a bare name. Android must load `libSkiaSharp.so` by name [T].
+  iOS loads the framework inside the app bundle. Loading an embedded, signed framework at run time is allowed on iOS. [K]
+- Call `sk_version_get_milestone` at load and stop with a clear error on a mismatch (CO-74). The function is in our bindings.
+- Skip `Linux.NoDependencies`. It only drops fontconfig, which system fonts need anyway.
 
-### Text
+**Fonts need no new crate.** `fontique` 0.14.0 already has CoreText, fontconfig and Android backends behind the `system-fonts`
+feature. Glyph edges differ per system, so each platform needs its own image references.
 
-| Technology | Version | Purpose | Why | Confidence |
-|------------|---------|---------|-----|------------|
-| `harfrust` | 0.16.2 (2026-11-27) | OpenType shaping | Linebender/Google port of HarfBuzz, "Matches HarfBuzz 15.2.0" [D]; Uno uses 15.0.0.1 [M]. Pure Rust, so no C++ in the Emscripten link and no `cc` build. Supersedes `rustybuzz` (last release 2024-11). | MEDIUM |
-| `fontique` | 0.14.0 | Font enumeration, matching, fallback | The only maintained Rust fallback engine. Turn the `system` feature off for WASM (no system fonts: embed or fetch fonts). | MEDIUM |
-| `skrifa` / `read-fonts` | 0.50.0 / 0.47.0 | Font metrics, variations, outlines | Part of `harfrust`'s and `parley`'s stack. Let Cargo resolve the pair; do not pin separately. | MEDIUM |
-| `icu_segmenter`, `icu_properties`, `icu_locale` (ICU4X) | 2.4.0 | Line/word/grapheme breaks, script, locale | Maps one-to-one onto Uno's `ubrk_*` and `uscript_*` use [M]. Use `compiled_data` only for the components you call, because size is a design input. | MEDIUM |
-| `unicode-bidi` | 0.3.18 (last release 2024-12) | Bidi (UAX #9) | **Gap.** ICU4X 2.4 has no bidi crate (`icu_bidi` does not exist on crates.io), and Uno uses `ubidi_*` [M]. `unicode-bidi` is the usual choice but is quiet. Treat it as a candidate and test it against ICU's output in Spike 5. | LOW |
-| `parley` | 0.14.0 (MSRV 1.96) | Rich text layout, selection | **Do not make it the TextBlock engine.** Fidelity means reproducing Uno's/WinUI's line breaking, trimming and inline-element behaviour, so port `UnicodeText.cs` (3,247 lines + 607 ICU + 653 shaped text [M]) onto the primitives above. Keep Parley as a cross-check oracle and as a fallback for `TextBox` editing if porting that proves too costly. | MEDIUM |
-| Skia (`sk_font`, `sk_textblob`, `sk_typeface`) | via `uno-skia` | Glyph rasterization and drawing | Shape in HarfRust, draw glyph IDs through `SkTextBlob`. Same split Uno uses (HarfBuzz shaping, Skia drawing) [M]. Do not use `swash` or `vello` for glyph raster. | MEDIUM |
+## Text input
 
-### Windowing and hosting
+| Platform | Use | What is missing in the ready-made part | Confidence |
+|---|---|---|---|
+| X11 | winit's XIM support (works with IBus and Fcitx through their XIM bridges) | no surrounding text, no clauses | MEDIUM |
+| Wayland | winit's `text-input-v3` | "Delete surrounding text" is ignored in 0.30.13 [R] | MEDIUM |
+| macOS | own `NSView` that implements `NSTextInputClient`, about the size of the Win32 `ime.rs` | see below | MEDIUM |
+| Android | own Java `BaseInputConnection` + `InputMethodManager` | everything | HIGH |
+| iOS | own `UITextInput` view | everything | HIGH |
 
-The rule: **the core crate has no windowing dependency.** It sees native handles in the `raw-window-handle` 0.6.2 vocabulary (HWND, NSView, X11 window, Wayland surface, `ANativeWindow`, canvas id) and a `tick`/`render`/`post_input` surface. Host crates adapt each platform.
+- **Linux:** start with winit. Test Chinese, Japanese and Korean with IBus on GNOME and Fcitx 5 on KDE. Uno talks to IBus and Fcitx
+  directly over D-Bus on X11 (about 970 lines [C]). If XIM fails the test, port that code onto `zbus`, which AT-SPI brings anyway.
+- **macOS:** winit 0.30.13 ignores the replacement range, reports no selection and returns no surrounding text [R: `view.rs`].
+  So the accent menu (hold a key), reconversion and dictation cannot work correctly [I]. Put a child view over winit's view and
+  make it first responder while a text box has the focus. SDL works this way [K]. Try it early with a small test.
+- **Android: raw NDK without Java is not enough.** `InputConnection` and `AccessibilityNodeProvider` are Java types the system calls
+  into, so the app must contain compiled Java. JNI alone cannot define classes.
+- **Contract:** `set_ime_state` carries on/off, caret and input scope only. Phones and macOS also need text, selection and rectangles
+  of a range. Extend `HostServices` at the end of the table once, for all three.
 
-| Technology | Version | Purpose | Why | Confidence |
-|------------|---------|---------|-----|------------|
-| `winit` | **0.30.13** (stable, 2026-03-02) for milestone 1. `0.31.0-beta.5` (2026-12-08) is the migration target. | Rust-owned desktop host (Windows, macOS, X11, Wayland), Rust-owned Android/iOS later | Standard choice. Only 0.30 has an accesskit bridge today: `accesskit_winit` 0.34.3 depends on `winit ^0.30.5` [M: crates.io deps]. 0.31 is on its fifth beta in 13 months and adds `EventLoopProvider`, `create_proxy`, `safe_area` and IME updates, so migration is worth doing when it goes stable. Confine `winit` to one host crate so the move costs days, not weeks. | MEDIUM |
-| `raw-window-handle` | 0.6.2 | Native-handle vocabulary across the ABI and hosts | Stable since 2024-05; every GL/Vulkan/Metal crate here uses it. | HIGH |
-| `glutin` + `glutin-winit` | 0.32.3 + 0.5.0 | GL context for Ganesh on Windows/Linux (and macOS during M1) | What rust-skia's own examples use [D]. Both are slow-moving (2025-04 and 2024-06 releases). If they block you, write per-platform GL setup in the host crates, which is how Uno does it (`Win32GraphicsContext`, EGL contexts, HANDOFF 5.4). | MEDIUM |
-| `softbuffer` | 0.4.8 | CPU raster fallback and CI | Pairs with Skia's raster surface. Use Skia's headless raster to PNG for pixel tests (HANDOFF 5.4 says Uno's headless host does the same). | MEDIUM |
-| `accesskit` + `accesskit_winit` | 0.25.2 + 0.34.3 | UI Automation / NSAccessibility / AT-SPI bridge | Replaces `Win32Accessibility.cs` [M] for Rust-owned apps. Not needed until the automation phase. | MEDIUM |
-| `objc2`, `raw-window-metal` | 0.6.5, 1.1.0 | CAMetalLayer for Skia Metal on macOS/iOS | Maintained successor to `objc`/`metal-rs` bindings. Needed only when going to Metal. | MEDIUM |
-| `android-activity`, `jni` | 0.6.1, 0.22.5 | Rust-owned Android; JNI glue for .NET-hosted Android | When .NET owns the Activity, Rust receives `ANativeWindow*` over JNI and never touches `android-activity`. | MEDIUM |
-| `windows-sys` | 0.101.0 | Win32 calls not covered by `winit` | `skia-safe` 0.159 depends on `windows` 0.101.0 [M], so stay on the same minor to avoid two copies. | MEDIUM |
+## Clipboard, launcher, settings and paths
 
-GPU choice for milestone 1: **Skia Ganesh** (GL on Windows/Linux, WebGL2 in the browser). Uno's code uses `GRContext`, `GRGlInterface`, `GRVk*` and `GRMtl*` [M: grep], so that is the parity target. Graphite is present in both the Rust crate (`graphite` feature, m159) and the C API (`sk_graphite*.h`) and SkiaSharp announced it for 4.150 Preview 2 [D]. Defer it until Ganesh works; the `uno-skia` seam keeps the choice local.
+| Service | Linux | macOS | Android | iOS |
+|---|---|---|---|---|
+| Clipboard | `arboard` 3.7.0 on X11, `smithay-clipboard` 0.7.3 on Wayland | `NSPasteboard` | `ClipboardManager` | `UIPasteboard` |
+| Launcher | `xdg-open` process, as Uno does | `NSWorkspace` | `Intent.ACTION_VIEW` | `UIApplication.openURL` |
+| Theme, contrast, accent | settings portal over `zbus` | `NSAppearance`, `NSWorkspace` | `Configuration.uiMode` | `UITraitCollection` |
+| Text size | portal, GNOME key `text-scaling-factor` [K] | none | `Configuration.fontScale` | content size category |
+| App data | `XDG_DATA_HOME` or `~/.local/share`, std only | `NSFileManager` | `Context.getFilesDir()` | `NSFileManager` |
 
-### C ABI
+- Only Linux needs crates here. On Apple and Android each service is a few calls through `objc2` or JNI.
+- **Why two clipboard crates on Linux:** `arboard` alone needs a data-control protocol on Wayland that not every compositor has [R: its
+  README]. I found no proof that GNOME has it. `smithay-clipboard` uses the normal protocol on winit's connection.
+- Launchers must apply the same address check as `Launcher` (CO-75).
 
-| Technology | Version | Purpose | Why | Confidence |
-|------------|---------|---------|-----|------------|
-| `cbindgen` | 0.29.4 (2026-06-10) | Emit the C header for the small, fixed, generic ABI | The ABI is a property-bag/ID surface (`set_f64(handle, prop_id, v)`, `subscribe`, `frame`), which is what FerroUI measured at 141 functions in its model [M: HANDOFF 6.5]. cbindgen suits that. | HIGH |
-| Own generator (`xtask`, reads the API model JSON) | n/a | Typed per-class bindings (Rust, C#, C++), stable IDs, fingerprint, drift check in CI | Per-class typed functions would be thousands of `extern "C"` symbols; FerroUI avoids that with IDs and generates typed wrappers from `ferroui-api.json` [D, M]. Copy the pattern, not the code (PROJECT.md). | MEDIUM |
-| `csbindgen` | 1.9.8 (2026-05-20) | Raw C# P/Invoke layer for milestone 2 | Active, emits cdecl `DllImport` with function-pointer callbacks [D]. Use it for the ~100 raw functions only; the typed C# surface comes from the model generator. Re-check against `LibraryImport` source generation when milestone 2 starts. | MEDIUM |
-| `slotmap` | 1.1.1 | Generational handles | `KeyData::as_ffi()` / `from_ffi()` gives exactly a 64-bit generational ID, which is what the ABI needs (use-after-free becomes a checked error, not UB). | MEDIUM |
+## Screen readers
 
-Crate layout for the ABI crate: `crate-type = ["cdylib", "staticlib"]`. Desktop and Android load the `cdylib`; iOS and WASM link the `staticlib`. **One Rust staticlib per process**: each embeds `std`, so two collide at link time (mechanism [K], relevant when core and a Rust-hosted app are separate crates).
+### Recommendation: AccessKit, with one shared tree builder
 
-ABI design rules that come from the platforms, not taste:
-- Scalars, pointers and `f64` only on the wire; no struct-by-value, no `i128`. Mono WASM's P/Invoke table needs a known signature per call ("CANNOT HANDLE COOKIE" in Uno's own blog [D]).
-- Never unwind across the boundary: catch at every entry point and return a status code plus `uno_last_error()`.
-- Callbacks are `extern "C" fn(ctx: *mut c_void, ...)`, not closures (matches the binary-size rules in PROJECT.md).
+Write **one** crate or module that turns automation peers into `accesskit::TreeUpdate`. Each native host hands it to the AccessKit adapter
+of its platform. The browser host turns the same `TreeUpdate` into hidden ARIA elements.
 
-### Hosting inside a .NET-owned loop (design contract; all [I] unless tagged)
+| Platform | Adapter | System interface | Maturity |
+|---|---|---|---|
+| Windows | `accesskit_windows` 0.35.3 | UI Automation | good; test the mapping here first, with Narrator on the dev machine |
+| macOS | `accesskit_macos` 0.27.3 | NSAccessibility | good |
+| Linux | `accesskit_unix` 0.24.2 | AT-SPI over D-Bus | good; largest dependency |
+| Android | `accesskit_android` 0.10.0 | AccessibilityNodeProvider | younger |
+| iOS | `accesskit_ios` 0.3.0 | UIAccessibility | **youngest**: text inputs came with 0.3.0 on 2026-12-06 |
+| Browser | none; own ARIA code | ARIA | own work; Uno's is about 8,400 lines C# and TypeScript [C] |
 
-The core exports five things and calls one:
+**Why not our own bridges:** Uno's accessibility code is about 30,000 lines over six platforms, plus 4,500 shared [C, counted]. AccessKit reduces ours to one
+mapping plus thin glue. The adapters are released together, most recently on 2026-12-06, and are widely used.
 
-| Direction | Call | Meaning |
-|-----------|------|---------|
-| host to core | `uno_init(host_vtable)` | Registers callbacks below, once |
-| host to core | `uno_post_input(window, event)` | Pointer, key, IME, size, scale, theme |
-| host to core | `uno_tick(now_ns)` | Run dispatcher work, animations, layout; return "needs frame" and the next deadline |
-| host to core | `uno_render(window, surface_token)` | Draw into a surface the host created (GL FBO, Metal drawable, Vulkan image, raster pixmap) |
-| host to core | `uno_dispatcher_drain()` | Run queued UI-thread work |
-| core to host | `host_vtable.wake(ctx)` / `request_frame(ctx)` | Thread-safe "call me on the UI thread" and "schedule a frame" |
+**What we lose.** AccessKit pushes a tree; WinUI is asked by the system. On Windows, `accesskit_windows` 0.35.3 offers Invoke, Toggle, Value,
+RangeValue, ScrollItem, SelectionItem, Selection, Text, ExpandCollapse and Window [R: `node.rs`]. Our peers also have **Scroll, Grid, GridItem,
+ItemContainer and Drag**, which it does not offer. It also does not report access keys, accelerator keys, item status, UIA landmarks or
+the UIA heading level (headings go out as an ARIA role). AccessKit has no rich text. Reading and operating the catalog should work [I]; an
+automated comparison with WinUI's UIA tree will not match.
 
-| Platform | Who owns the loop | How the frame is driven | Surface source |
-|----------|-------------------|-------------------------|----------------|
-| Windows | .NET (Win32 pump) or `winit` | `WM_PAINT`/render thread calls `uno_render` | HWND via `raw-window-handle`; host creates GL/D3D/Vulkan context |
-| macOS | .NET or `winit` (NSApplication) | `CVDisplayLink` | NSView + CAMetalLayer |
-| Linux X11/Wayland | .NET or `winit` | Frame callback (Wayland) / timer (X11) | X11 window / `wl_surface` |
-| Android | Java/.NET Activity | `Choreographer` | `ANativeWindow*` over JNI |
-| iOS | UIKit/.NET | `CADisplayLink` | CAMetalLayer |
-| Browser | The browser | `requestAnimationFrame` exported to `uno_tick` | Canvas element; WebGL2 context created by the host JS |
+**When to write our own UIA provider:** if exact UIA parity on Windows becomes a requirement. The peers are already UIA-shaped, and Uno's
+provider is about 5,500 lines [C]. Do Windows only; the other platforms have no WinUI behaviour to copy.
 
-Do not call `winit`'s `pump_app_events` anywhere on the critical path. It is unavailable on iOS and web and "not a portable API" [D]. When the Rust app owns the process, use `winit::run_app` and route `about_to_wait`/`RedrawRequested` into the same `tick`/`render`.
+**Integration rules**
+- Use the plain adapters (`Adapter` or `SubclassingAdapter`), not `accesskit_winit`.
+- Build the tree only when a screen reader is active. Update from the `AutomationEventSinkFns` events the core already raises.
+- Handlers may run on another thread (Linux). They post a request and wake the core; they never touch a peer directly.
+- Android: use the low-level `Adapter` from our own Java view. Do not use the `embedded-dex` feature; it ships compiled Java from the crate.
+- Give every peer a stable number for as long as it lives. AccessKit needs stable node ids.
+- Text boxes need `TextRun` nodes with character positions, or VoiceOver and TalkBack cannot move by character.
 
-### WebAssembly
+## Dependencies to approve as one set
 
-| Technology | Version | Purpose | Why | Confidence |
-|------------|---------|---------|-----|------------|
-| Target `wasm32-unknown-emscripten` | Tier 2 (no host tools) [D] | The only target that can share a module with .NET's runtime | .NET's WASM runtime is Emscripten-based [D], and Uno links native `.a` files via `NativeFileReference` [D]. `wasm32-unknown-unknown` cannot join that module. | HIGH |
-| `libSkiaSharp.a` from `SkiaSharp.NativeAssets.WebAssembly` 4.159.0 | emsdk 6.0.2 (net11) / 3.1.56 (net9-10), `st`/`mt` x `simd` | Skia in both host modes | Built for the .NET SDK's flags; it also bundles the `emdawnwebgpu` port for a later WebGPU path [M: nupkg contents]. For the Rust-owned (no .NET) browser build, link the same archive with your own `emcc`. | MEDIUM |
-| Browser glue: `extern "C"` + an Emscripten JS library | n/a | Canvas, events, clipboard, IME | Works on emsdk 4.0+ and does not depend on `wasm-bindgen`. The `wasm-bindgen` Emscripten mode is **experimental** and needs Emscripten 6.0.10+ [D], newer than .NET's 6.0.2. Revisit `wasm-bindgen` 0.2.130 only if the hand-written glue gets large. FerroUI chose `wasm-bindgen` to reuse about 2,000 lines of Avalonia's TypeScript [D]; that reason does not apply here. | LOW |
-| Fonts | embedded or fetched | WASM has no system fonts | Same as Uno's WASM build. | MEDIUM |
+All versions were read on crates.io today. "New" means crates that are not in `Cargo.lock` yet, with everything they pull in.
 
-Do not use `winit` for the Emscripten target. Its web backend is the `wasm-bindgen`/`web-sys` one for `wasm32-unknown-unknown` [K; not confirmed against a doc]; FerroUI's workspace has no `winit` entry at all [M: grep of `Cargo.toml`].
+| # | Crate | Version | Licence | Last release | New crates | Replaces | Platforms |
+|---|---|---|---|---|---|---|---|
+| 1 | `accesskit` | 0.25.2 | MIT or Apache-2.0 | 2026-10-25 | 2 (with `uuid`) | own tree format | all, also browser |
+| 2 | `accesskit_windows` | 0.35.3 | MIT or Apache-2.0 | 2026-12-06 | 5 in total | ~5,500 lines of Uno UIA code | Windows |
+| 3 | `accesskit_macos` | 0.27.3 | MIT or Apache-2.0 | 2026-12-06 | 4 in total | ~2,900 lines (UNOAccessibility) | macOS |
+| 4 | `accesskit_unix` | 0.24.2 | MIT or Apache-2.0 | 2026-12-06 | **51 in total**, incl. `zbus` | ~3,600 lines (AtspiServer) | Linux |
+| 5 | `accesskit_android` | 0.10.0 | MIT or Apache-2.0 | 2026-12-06 | 4 in total | ~5,500 lines (ExploreByTouchHelper) | Android |
+| 6 | `accesskit_ios` | 0.3.0 | MIT or Apache-2.0 | 2026-12-06 | 4 in total | ~3,800 lines | iOS |
+| 7 | `zbus` | **5.19.0** | MIT | 2026-08-09 | 0 beyond #4 | own D-Bus code (theme, input methods) | Linux |
+| 8 | `arboard`, no default features | 3.7.0 | MIT or Apache-2.0 | 2026-10-15 | 5 | own X11 selection code | Linux |
+| 9 | `smithay-clipboard` | 0.7.3 | MIT | 2025-11-02 | 6 (a second `smithay-client-toolkit`) | own `wl_data_device` code | Linux |
+| 10 | `objc2` | 0.6.5 | MIT | 2026-10-05 | 0 | Objective-C sources | macOS, iOS |
+| 11 | `objc2-foundation` | 0.3.2 | MIT | 2025-10-04 | 0 | same | macOS, iOS |
+| 12 | `objc2-app-kit`, `objc2-quartz-core` | 0.3.2 | Zlib, Apache-2.0 or MIT | 2025-10-04 | 0 | same | macOS; quartz-core also iOS |
+| 13 | `objc2-ui-kit` | 0.3.2 | Zlib, Apache-2.0 or MIT | 2025-10-04 | 1 | same | iOS |
+| 14 | `objc2-metal` | 0.3.2 | Zlib, Apache-2.0 or MIT | 2025-10-04 | 1 | same | macOS, iOS |
+| 15 | `block2` | 0.6.2 | MIT | 2025-10-04 | 1 | hand-made blocks | macOS, iOS |
+| 16 | `jni` | 0.22.5 | MIT or Apache-2.0 | 2026-12-15 | 0 | hand-written JNI tables | Android |
 
-Uno itself already has precedent for the link mechanism: a 2020 Uno blog post links a Rust `staticlib` (`wasm32-unknown-emscripten`, `*.bc` content) into an Uno WASM app and calls it through `DllImport` [D]. That is a toy (`rust_add`), pre-dates Rust's EH change, and says nothing about exceptions. It contradicts HANDOFF 6.7's "nothing does it" only for the trivial case.
+**Already approved, but compiled on Linux and macOS for the first time:** in total 79 crates on Linux (winit alone 64, `softbuffer` 48, `glutin` 18,
+with overlap) and 43 on macOS. All are in `Cargo.lock` already. They are `winit` =0.30.13 (Apache-2.0, 2026-03-02), `softbuffer` =0.4.8 (2025-12-13), `glutin` =0.32.3
+(Apache-2.0, 2025-04-30), `glutin-winit` =0.5.0 (MIT, 2024-06-08), `raw-window-handle` =0.6.2, `fontique` =0.14.0 with `system`.
 
-### Supporting libraries
+**Not crates, but also to approve**
 
-| Library | Version | Purpose | When to Use |
-|---------|---------|---------|-------------|
-| `roxmltree` | 0.21.3 | XAML parsing with source positions | Build-time compiler and runtime loader; FerroUI uses it [M]. Error codes need line/column. |
-| `tracing` | 0.1.45 | Logging/spans | Behind a feature, off in size builds. |
-| `smallvec`, `rustc-hash`, `bitflags` | 1.16.6, 2.1.4, 2.13.2 | Small collections, fast hashing, flag types | Property system and visual tree; keep generics thin per PROJECT.md. |
-| `harfbuzz-sys` | 0.8.0 (`bundled`) | Real HarfBuzz as an oracle | Dev-dependency only, to diff against `harfrust` if Spike 5 finds divergence. |
-| `ash` | 0.38.0 | Vulkan loader types | Only when adding Vulkan; `loaded` feature, nothing linked. |
-| `cxx`, `uniffi` | n/a | Not used | See below. |
+| Item | Version | Licence | Use |
+|---|---|---|---|
+| SkiaSharp native packages for macOS, Android, iOS | 4.159.0 (2026-12-02) | MIT + notices | Skia per platform |
+| `cargo-ndk` | 4.1.2 (2025-08-09) | Apache-2.0 or MIT | Android build; the trial used it |
+| Android NDK | r30 LTS, 30.0.16248370 | Google SDK terms | latest LTS and on the Ubuntu runner. The trial used r28c, so repeat its build once |
+| Java source in the Android host | JDK 21 | n/a | Activity, view, input and accessibility classes |
+| `ReactiveCircus/android-emulator-runner` | v2.38.0 (2026-07-05), pinned by commit | Apache-2.0 | CI only |
 
----
-
-## Alternatives Considered
-
-| Category | Recommended | Alternative | Why Not |
-|----------|-------------|-------------|---------|
-| Skia binding | libSkiaSharp C API via `uno-skia` | `skia-safe` 0.159.0 | Best ergonomics and prebuilts, but a second Skia in any process that also runs SkiaSharp (C# phase), a second ~19 MB archive in WASM, no GPU-context sharing with C# code, and rust-skia #1287 on Emscripten. Remains the fallback, and the right choice if milestone two is dropped. |
-| Skia binding | libSkiaSharp C API | FerroUI's vendored `skia-bindings` | It is `skia-bindings` 0.153.3 (Skia m153) with one Graphite-on-Metal ownership patch [M: `FERROUI-PATCH.md`]. It is 6 milestones behind upstream, and the patch matters only to Graphite+Metal. PROJECT.md already scopes FerroUI to reference only. Take upstream if you go the rust-skia way; re-check the Metal issue then [U]. |
-| Skia binding | Skia | `vello` 0.12.1 / `wgpu` 31.0.1 | FerroUI's second backend [M]. Not Skia, so not the same pixels as Uno; PROJECT.md fixes Skia as the renderer. |
-| Shaping | `harfrust` | `rustybuzz` 0.20.1 | Last release 2024-11; HarfRust is its successor and shares the `read-fonts` stack. |
-| Shaping | `harfrust` | `harfbuzz-sys` (C, bundled) | Exact upstream behaviour, but a C++ build in every target including Emscripten. Keep as test oracle and as the escape hatch if Spike 5 fails. |
-| Shaping/layout | primitives + ported `UnicodeText` | `cosmic-text` 0.19.0 | Editor-oriented with its own font DB and cache; no Uno/WinUI behavioural match; I did not audit its internals [U]. |
-| Shaping/layout | primitives + ported `UnicodeText` | Skia `textlayout` (SkParagraph) | Not what Uno does, drags in ICU data and C++ HarfBuzz. |
-| Windowing | `winit` 0.30.13 | `sdl3` 0.23.0 | C dependency and a different event model; no accesskit bridge. Reasonable fallback if `winit` IME or Wayland behaviour blocks you. |
-| Windowing | `winit` | Per-platform native hosts (FerroUI: `windows-sys`, `x11-dl`, `wayland-client` 0.31.15, `ash`) | Correct and complete but large; that is a port of Avalonia's native backends. In this project the per-platform hosts are what .NET supplies in milestone two, so do not build both. |
-| Windowing | `winit` 0.30 | `winit` 0.31 beta now | Beta API churn, and the accesskit bridge is not released for it. Plan the move. |
-| C ABI | `cbindgen` + model generator | `safer-ffi` (0.2.0-alpha.1), `interoptopus` 0.16.7, `uniffi`, `cxx` | These generate one binding per exported function, which is the wrong shape for an ID-addressed generic ABI, and `cxx` is C++ only. `interoptopus` is the best of them if the typed surface ever becomes small. |
-| C# P/Invoke | `csbindgen` | hand-written `DllImport` | Only for ~100 raw functions; do not hand-write. |
-| WASM glue | `extern "C"` + JS library | `wasm-bindgen` Emscripten mode | Experimental, needs emsdk 6.0.10+; FerroUI proves it works but with Rust 1.99 + emsdk 6.0.10 + a custom sjlj shim [D]. |
-
-## What NOT to use
-
-- **`textlayout` / `skottie` / `svg` / `pdf` features of `skia-safe`.** Size, ICU data, and Uno does its own.
-- **A second Skia in any process that also loads SkiaSharp.** Valid on desktop, but it forfeits canvas interop and doubles memory.
-- **`wasm32-unknown-unknown` for the .NET-hosted browser build.** It cannot link into .NET's module.
-- **`pump_app_events` / `run_app_on_demand` as a hosting strategy.** Not available on iOS and web.
-- **`tokio`/`async-std` in the core.** The core is single-threaded with a dispatcher the host drives; on Emscripten, Tokio needs a patched toolchain [D].
-- **`panic = "unwind"` across the C ABI.** Catch at the boundary; build the WASM staticlib `panic=abort`.
-- **Vendoring FerroUI's patched `skia-bindings`.** Stale, single-purpose patch.
-- **`rustybuzz`, `font-kit`, `ttf-parser`.** Superseded or unmaintained (`rustybuzz` 2024-11, `font-kit` 2025-05, `ttf-parser` 2024-11, and skia-safe's own dev-deps avoid `ttf-parser` because of RUSTSEC-2026-0192 [D]).
-
----
-
-## Dependencies on HANDOFF section 14 (items the stack choice rests on)
-
-| HANDOFF section 14 item | What depends on it | State after this research |
-|-------------------------|--------------------|---------------------------|
-| "Whether `libSkiaSharp`'s C API covers every call Uno's paint code makes" | The whole Skia decision | **Partially answered.** ~70 `SK*` types in Uno's composition, hosts and `Uno.UI/UI/Xaml` [M]; headers exist for the families I checked (path/pathbuilder/pathop, typeface variations, runtime effect, font, textblob, surface, `gr_*` GL/Vulkan/Metal/D3D contexts). Not checked: every method. Includes callback streams (`SKManagedStream`) and `SKMatrix44`. **Spike 1 is a gate, not a formality.** |
-| "Linking Rust into an Uno WebAssembly app" | WASM milestone, shared-Skia story | **Reframed.** Mechanism has a (toy) precedent [D]. New blocker: legacy vs `exnref` EH between Rust and .NET 11. Spike 2. |
-| "No trimmed, published Uno app measured" | Every size-motivated choice (ICU4X data, HarfRust vs C HarfBuzz, feature flags, `panic=abort`) | **Unchanged.** All size-related picks here are provisional until the baseline exists. libSkiaSharp.a alone is ~19 MB per variant [M]. |
-| "Uno's non-Skia (native view) renderers" / "Skia-only share of `Uno.UI`" | Nothing in this file | No effect. |
-| "Whether C#/WinRT-style projection works off Windows" | `csbindgen` vs `LibraryImport`/generated projection | Deferred; choose at milestone two. |
-| "Whether FerroUI control methods are reachable through its ABI" | Nothing: we generate our own ABI model | No effect. |
-| HANDOFF 6.3: FerroUI ABI has no host-driven mode on iOS/browser | Hosting contract above | **Must differ from FerroUI**: tick-driven from the first commit. |
-| HANDOFF 5.6: bootstrapper links `.a` by P/Invoke; Emscripten must match .NET's | WASM toolchain pin | Confirmed; see emsdk table above. |
-
-Also relevant to the roadmap, not a stack item: the owner's rule "no new dependencies without asking" (PROJECT.md, AGENTS.md). The tables above are the ask; approve them as a set per phase rather than crate by crate.
-
-## Gating spikes (in order)
-
-1. **C API coverage (days).** `bindgen` over the 4.159.0 headers; render a headless raster scene with Uno's paint vocabulary (rounded-rect clip, image-filter shadow, path ops, `SKRuntimeEffect`, glyph run from `harfrust`) to PNG. Audit the full list of Uno `SK*` calls against exported symbols. Pass: go. Fail: switch `uno-skia` to `skia-safe` 0.159.0 and record why.
-2. **Rust in .NET 11 WASM (days).** `panic=abort` + `-Zbuild-std` staticlib, `NativeFileReference` into a `net11.0` browser-wasm app that already carries `libSkiaSharp.a/6.0.2`; call Rust from C# and `sk_*` from Rust; run in Chrome, Firefox, Safari. Record EH encoding of each object (`wasm-objdump`/`llvm-objdump`). This decides whether milestone two on WASM is feasible without a Rust toolchain change.
-3. **Rust-owned WASM (days).** Same Rust code plus `libSkiaSharp.a` linked by your own `emcc` (emsdk 6.0.2), no .NET. Confirms the single-Skia story works in both host modes.
-4. **Tick-driven host (days).** `winit` 0.30.13 + glutin + the five-call contract; confirm resize and modal-loop behaviour on Windows (the known `pump_events` resize artefact on macOS is avoided by not using it).
-5. **Text fidelity (week).** Corpus of Latin, Arabic, Devanagari, Thai, CJK and emoji strings; compare `harfrust` against HarfBuzzSharp, ICU4X against ICU 77 (line/word/grapheme), and `unicode-bidi` against `ubidi_*` on logical-to-visual maps. Decide bidi source here.
+**Rules for the set**
+- **Hold back brand-new D-Bus releases.** `zbus` 5.19.1 and 5.19.2 appeared yesterday and today, so pin 5.19.0. It still resolves
+  `zbus_macros` 5.19.2 and `zvariant` 5.15.2 (today); set these back in the lock file. Do not take `zbus` 6: `accesskit_unix` needs 5.19.
+- **Turn default features off for the `objc2-*` framework crates** and list the classes used. With defaults, UIKit pulls 9 new crates instead of 3.
+- **Watch the Linux size budget.** `apps/hello` may be 7,621,622 bytes there and measured 7,258,688, so 362,934 are left. That measurement has no
+  window host in it: the winit, `softbuffer` and `glutin` code is Windows-only today. The desktop host **and** AT-SPI with D-Bus will both add to it. I measured
+  neither. Put accessibility and D-Bus behind Cargo features of the hosts, measure each step, and bring any new budget to the owner.
+- Add AccessKit's Chromium notice (BSD) and the Skia notice files to `NOTICE`. `skia-gate` forbids none of these crates. [C]
 
 ## Installation
 
-```bash
-# Toolchain
-rustup toolchain install 1.100.1
-rustup target add wasm32-unknown-emscripten aarch64-linux-android aarch64-apple-ios
-cargo install cbindgen --version 0.29.4 --locked
+Workspace pins, once approved. Each host crate takes them under its own `[target.'cfg(...)'.dependencies]`.
 
-# Core text and ABI (workspace Cargo.toml dependencies)
-cargo add harfrust@0.16.2 fontique@0.14.0 icu_segmenter@2.4.0 icu_properties@2.4.0 icu_locale@2.4.0 \
-          unicode-bidi@0.3.18 slotmap@1.1.1 roxmltree@0.21.3 smallvec@1.16.6 rustc-hash@2.1.4
-
-# Skia seam (build-time, then check in generated output)
-cargo add --build bindgen@0.73.2
-cargo add libloading@0.9.1
-
-# Rust-owned desktop host crate only
-cargo add winit@=0.30.13 raw-window-handle@0.6.2 glutin@0.32.3 glutin-winit@0.5.0 softbuffer@0.4.8 \
-          accesskit@0.25.2 accesskit_winit@0.34.3
-
-# Fallback Skia (only if Spike 1 fails)
-cargo add skia-safe@=0.159.0 --no-default-features --features binary-cache,gl,jpeg,webp
-
-# C# side, milestone two
-dotnet add package SkiaSharp --version 4.159.0
-dotnet add package SkiaSharp.NativeAssets.WebAssembly --version 4.159.0
-cargo install csbindgen --version 1.9.8   # used as a build-dependency, not a binary
+```toml
+accesskit = "=0.25.2"
+accesskit_windows = "=0.35.3"
+accesskit_macos = "=0.27.3"
+accesskit_unix = "=0.24.2"
+accesskit_android = "=0.10.0"
+accesskit_ios = "=0.3.0"
+zbus = { version = "=5.19.0", default-features = false, features = ["async-io"] }
+arboard = { version = "=3.7.0", default-features = false }
+smithay-clipboard = "=0.7.3"
+jni = "=0.22.5"
+objc2 = "=0.6.5"
+block2 = "=0.6.2"
+# Start with these features and add classes as the code needs them.
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSAttributedString", "NSArray", "NSGeometry", "NSRange", "NSURL", "NSFileManager"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSView", "NSResponder", "NSEvent", "NSTextInputClient", "NSPasteboard", "NSWorkspace", "NSAppearance"] }
+objc2-ui-kit = { version = "=0.3.2", default-features = false, features = ["std", "UIApplication", "UIWindow", "UIView", "UIViewController", "UIResponder", "UITextInput", "UITextInputTraits", "UIPasteboard", "UITouch", "UIEvent", "UITraitCollection"] }
+objc2-quartz-core = { version = "=0.3.2", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CADisplayLink", "objc2-metal"] }
+objc2-metal = { version = "=0.3.2", default-features = false, features = ["std", "MTLDevice", "MTLCommandQueue", "MTLCommandBuffer", "MTLDrawable", "MTLTexture"] }
 ```
 
-Release profile for size builds (provisional, to be tuned against the Uno baseline): `opt-level = "z"`, `lto = "fat"`, `codegen-units = 1`, `strip = true`, `panic = "abort"`.
+The existing `winit = "=0.30.13"` entry changes to `default-features = false` with the five features named under Windowing. They affect only Linux.
+
+## Packaging, signing and toolchain
+
+| Platform | Package | Signing | Notes |
+|---|---|---|---|
+| Linux | plain folder or `tar.gz` with the binary and `libSkiaSharp.so` | none | Flatpak, deb and AppImage later. Build on the oldest system to support |
+| macOS | `.app`, library in `Contents/Frameworks` | `codesign`, then `notarytool` for others to run it | re-sign Microsoft's library with our identity [K] |
+| Android | APK with `aapt2`, `javac`, `d8`, `zipalign -P 16`, `apksigner` | debug key now, upload key later | no Gradle and no AndroidX. The trial script lacks only `javac` and `d8`. The Play Store wants an AAB: later |
+| iOS | `.app` with the framework in `Frameworks/` | development certificate and profile | `codesign`, `xcrun simctl`, `xcrun devicectl`; no Xcode project needed to start [K] |
+
+- Put these steps in `cargo xtask` or the existing PowerShell scripts. Do not add `cargo-bundle`, `cargo-packager`, `cargo-apk` or `xbuild`.
+- **Rust targets, all shipped by rustup for 1.100.1** [R]: `aarch64-apple-darwin` and `aarch64-unknown-linux-gnu` (tier 1); `aarch64-apple-ios`,
+  `aarch64-apple-ios-sim`, `aarch64-linux-android` and `x86_64-linux-android` (tier 2).
+- **Set minimum versions explicitly:** macOS 12.0 and iOS 15.0 (the Skia libraries decide this), Android API 26 (as in the trial).
+- **Android thread-locals:** the stock target still gives each `thread_local!` its own system key [R: rustc `base/android.rs`]; Android allows 128 and
+  the core has about 234 [T]. Use the pinned `nightly-2026-11-07` with `-Zhas-thread-local=yes` and `-Zbuild-std`; the browser build uses the same
+  nightly. The stable alternative is to merge the statics in the core. That is a core change; decide it before the Android phase.
+
+## CI (GitHub Actions)
+
+Standard runners are free and unlimited for public repositories, including macOS arm64 and Linux arm64 (GitHub docs; LOW, one page).
+This repo is public.
+
+| Job | Runner | How |
+|---|---|---|
+| Linux X11 | `ubuntu-26.04` | `xvfb` is on the image; Mesa's software GL from apt |
+| Linux Wayland | `ubuntu-26.04` | headless compositor from apt. Prefer `sway`, because `text-input-v3` is needed; check this first [K] |
+| Linux arm64 | `ubuntu-26.04-arm` | build and core tests |
+| macOS | `macos-26` (arm64, 3 cores, 7 GB, Xcode 26.6) | core tests, raster images, window start |
+| iOS simulator | `macos-26` | iOS 26.5 simulators are on the image; no signing identity needed |
+| Android | `ubuntu-26.04` x64 | emulator with KVM, `x86_64` build. It cannot run on the arm64 Mac runners: no nested virtualization (GitHub docs; LOW) |
+
+- Pin runner names instead of `-latest`, so images do not change on their own.
+- **Metal on hosted Macs is not proven.** Let the first job only create a Metal device and print its name. Until that passes, compare
+  software images in CI and check Metal on the M2. Never loosen a tolerance for it.
+- **Screen reader checks without a screen reader, and without new dependencies:** a UIA client from PowerShell on Windows, an AT-SPI
+  client in a private D-Bus session on Linux, `uiautomator dump` on Android, and the accessibility tree over CDP in Chromium. VoiceOver, TalkBack,
+  Narrator and Orca themselves stay manual checks on devices.
+- Real devices (iPhone 14, Pixel 10 Pro) stay manual. The Android emulator uses software GLES, so it says nothing about speed.
+
+## What NOT to add
+
+| Avoid | Why | Instead |
+|---|---|---|
+| `winit` 0.31 beta | API changes in each beta; no released `glutin-winit` | 0.30.13, then 0.31.0 stable |
+| `winit`, `android-activity`, `ndk`, `ndk-sys` on phones | no real text input; .NET owns the loop later; `ndk` last released 2024-04 | own Activity or View, a few FFI lines |
+| `accesskit_winit` | ties accessibility to the winit version | platform adapters |
+| `accesskit_xplat` 0.2.3 | one author's wrapper over the same adapters; needs `winit-core` 0.31 beta and `android-activity` | platform adapters |
+| `ash`, Vulkan, `wgpu`, ANGLE | second GPU path with no measured need | GL, GLES, Metal |
+| `ashpd` | brings `zbus` 6 beside 5 | direct portal calls with `zbus` 5.19 |
+| `open`, `webbrowser`, `dirs`, `dark-light` | each replaces a few lines | std, `objc2`, JNI, `zbus` |
+| `x11rb`, `wayland-client` as direct dependencies | winit and the clipboard crates cover them | only if winit's X11 or Wayland part fails a test |
+| Kotlin, Gradle, AndroidX | build weight; framework classes are enough | plain Java, `javac`, `d8` |
+| Xcode project, Swift, Objective-C sources | second language and build | `objc2` |
+| A second Skia, or a static Skia for iOS | ADR 0001; and there is no such package | the framework from NuGet |
+| `tokio` | `accesskit_unix` works with its default `async-io` | default features |
+
+## Alternatives considered
+
+| Recommended | Alternative | When to take it |
+|---|---|---|
+| winit + own text view on macOS | Own AppKit host with `objc2` (Uno's `UNOWindow.m`: 2,136 lines) | if the child text view conflicts with winit's focus or key handling |
+| winit's XIM on X11 | Direct IBus and Fcitx over D-Bus | if the CJK test fails |
+| AccessKit on Windows | Own UIA provider with `windows` 0.62.2 (already locked by `fontique`) | if exact UIA parity is required |
+| `arboard` + `smithay-clipboard` | winit 0.31's clipboard | when 0.31 is stable |
+| Nightly thread-local flag | Fewer statics in the core | if phone builds must use stable Rust |
+
+## Version compatibility
+
+| Item | Works with | Note |
+|---|---|---|
+| `accesskit_*` adapters | `accesskit` 0.25.x | update them only as a set |
+| `accesskit_unix` 0.24.2 | `zbus` 5.19, `atspi` 0.29 | not `zbus` 6 or `atspi` 0.30 |
+| `accesskit_macos`, `accesskit_ios` | `objc2` 0.5 inside | pass raw pointers across; the update is open as [AccessKit issue 616](https://github.com/AccessKit/accesskit/issues/616) |
+| `accesskit_android` 0.10.0 | `jni` 0.22 | same `jni` version as ours |
+| `glutin-winit` 0.5.0 | `winit` 0.30 | blocks 0.31 until its next release |
+| `libSkiaSharp` 4.159.0 | bindings generated for 4.159.0 | check the milestone at load |
+
+## Open points
+
+**For the owner**
+1. **Is AccessKit's reduced UI Automation tree enough on Windows for v2.0?** It drops Scroll, Grid, ItemContainer and Drag, although our peers have
+   them. This is the one recommendation that trades against "behaves like WinUI". I assume yes for v2.0. If no, we write our own Windows
+   provider and use AccessKit on the other four.
+2. Approve the dependency set above, in particular the 51 crates that AT-SPI and D-Bus bring on Linux?
+3. Is a small Java part in the Android host allowed? Without it there is no keyboard text and no TalkBack.
+4. Is there a paid Apple Developer account, and must v2.0 be installable by others (notarized app, TestFlight), or only on own devices?
+5. Are macOS 12, iOS 15 and Android 8 (API 26) acceptable minimum versions? Must Intel Macs and 32-bit Android be supported? I assume no for both.
+6. May phone builds use the pinned nightly compiler, or should the core's thread-locals be merged?
+
+**To test early in the phases**
+- The text view over winit's view on macOS.
+- The Android emulator job and the Metal device check in CI.
+- XIM with IBus and Fcitx, and buffer swap on a hidden Wayland window.
+- The size that the desktop host, AccessKit and `zbus` add to a Linux binary.
+- `accesskit` in the browser build. It resolves for `wasm32-unknown-emscripten` with only `uuid`, but I did not compile it.
+- What the iOS trial used for loading Skia and for its view. That branch is only on the Mac, so I could not read it.
 
 ## Sources
 
-- crates.io registry API, queried 2026-12-14 (versions and dates above): skia-safe, skia-bindings, winit, raw-window-handle, parley, fontique, harfrust, skrifa, read-fonts, swash, cosmic-text, rustybuzz, cbindgen, csbindgen, interoptopus, safer-ffi, accesskit, accesskit_winit, glutin, glutin-winit, softbuffer, bindgen, libloading, slotmap, roxmltree. HIGH.
-- NuGet flat container: SkiaSharp 4.159.0 (published 2026-12-02), HarfBuzzSharp 15.0.0.100; contents of `SkiaSharp.NativeAssets.WebAssembly` 4.159.0 opened locally. HIGH.
-- [rust-skia README and skia-safe Cargo.toml](https://github.com/rust-skia/rust-skia) (Skia m159, targets, features); [rust-skia #1287](https://github.com/rust-skia/rust-skia/issues/1287) (Emscripten EH conflict, open). HIGH.
-- [mono/skia `include/c`](https://github.com/mono/skia/tree/HEAD/include/c) (44 headers, counted via GitHub API); [SkiaSharp PR #4131](https://github.com/mono/SkiaSharp/pull/4131) (C API compiled into libSkiaSharp); [SkiaSharp 4.0 announcement](https://devblogs.microsoft.com/dotnet/skiasharp-4-0-stable/). MEDIUM.
-- [winit 0.31 beta release notes](https://github.com/rust-windowing/winit/releases) and docs.rs pages for [`EventLoopExtPumpEvents`](https://docs.rs/winit/0.30.13/winit/platform/pump_events/trait.EventLoopExtPumpEvents.html) and [`EventLoopExtRunOnDemand`](https://docs.rs/winit/0.30.13/winit/platform/run_on_demand/trait.EventLoopExtRunOnDemand.html). MEDIUM.
-- [Parley README](https://github.com/linebender/parley) and [HarfRust README](https://github.com/harfbuzz/harfrust) (stack layout, "Matches HarfBuzz 15.2.0"). MEDIUM.
-- [Rust platform support: `wasm32-unknown-emscripten`](https://doc.rust-lang.org/nightly/rustc/platform-support/wasm-unknown-emscripten.html); [rust-lang/rust #149674](https://github.com/rust-lang/rust/issues/149674) (wasm-eh default, 1.93); [rust-lang/rust #151707](https://github.com/rust-lang/rust/pull/151707) (exnref draft); [wasm-bindgen Emscripten guide](https://wasm-bindgen.github.io/wasm-bindgen/reference/emscripten.html). MEDIUM.
-- [dotnet/runtime #129851](https://github.com/dotnet/runtime/pull/129851) (exnref in .NET 11 browser) and `eng/Versions.props` (`EmsdkVersion` 6.0.2). MEDIUM.
-- [Uno: C# interop with C/C++ and Rust in WebAssembly](https://platform.uno/blog/c-interop-with-c-c-and-rust-in-webassembly/) (2020) and [Uno bootstrapper module linking](https://platform.uno/docs/articles/external/uno.wasm.bootstrap/doc/features-module-linking.html). MEDIUM (old).
-- Local, measured: `X:\src\uno\src\Directory.Packages.props` (SkiaSharp 4.158.1, HarfBuzzSharp 15.0.0.1, ICU 77.4.1); `Uno.UI/UI/Xaml/Documents/UnicodeText*.cs`; grep of `SK*`/`GR*` identifiers across Uno composition and runtime projects; `X:\src\FerroUI\Cargo.toml`, `.cargo/config.toml`, `external/rust-skia-bindings/FERROUI-PATCH.md`, `docs/porting/browser-platform.md`. HIGH for what they state.
-- [Cysharp/csbindgen](https://github.com/Cysharp/csbindgen) README. MEDIUM.
+- crates.io API and NuGet flat container, 2026-12-29: all versions, dates, licences. HIGH.
+- SkiaSharp 4.159.0 packages opened with `llvm-readobj`, `llvm-objdump` and `llvm-nm`: files, minimum versions, exports. HIGH.
+- `cargo tree` on a scratch manifest, compared with this repo's `Cargo.lock`: dependency counts. HIGH.
+- Crate sources: `winit` 0.30.13, `accesskit_windows` 0.35.3, `accesskit_android` 0.10.0, `accesskit_ios` 0.3.0, `fontique` 0.14.0. HIGH.
+- [winit 0.31 changelog](https://github.com/rust-windowing/winit/blob/v0.31.0-beta.5/winit/src/changelog/v0.31.md), [glutin](https://github.com/rust-windowing/glutin), [AccessKit README](https://github.com/AccessKit/accesskit), [AccessKit issue 616](https://github.com/AccessKit/accesskit/issues/616). HIGH.
+- [Runner images](https://github.com/actions/runner-images), read through the GitHub API: labels, Xcode, simulators, NDK builds, `xvfb`. HIGH.
+- [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners): free use, cores and memory, no nested virtualization. LOW (one page, read by a small model). Nothing found on Metal.
+- [RustSec advisory for `ttf-parser`](https://github.com/rustsec/advisory-db/tree/main/crates/ttf-parser). HIGH.
+- NDK build 30.0.16248370: listed on the Ubuntu 26.04 image, HIGH. That r30 is the LTS: [NDK downloads](https://developer.android.com/ndk/downloads), LOW (one page).
+- [Rust platform support](https://github.com/rust-lang/rust/blob/HEAD/src/doc/rustc/src/platform-support.md) and [Android target base](https://github.com/rust-lang/rust/blob/HEAD/compiler/rustc_target/src/spec/base/android.rs). HIGH.
+- This repo: host crates, `Cargo.lock`, `size-budget.toml`, `v1.0-CARRYOVER.md`; Android trial on `origin/spike/android`; Uno at `2644c82a6f`. HIGH.
+
+---
+*Stack research for: platform hosts and screen reader bridges*
+*Researched: 2026-12-29*

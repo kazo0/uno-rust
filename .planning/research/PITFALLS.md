@@ -1,637 +1,390 @@
 # Pitfalls Research
 
-**Domain:** From-scratch Rust port of a WinUI-compatible XAML UI framework (Uno Platform), native core first, C# projection later
-**Researched:** 2026-12-14
-**Confidence:** MEDIUM overall. Project-specific facts come from HANDOFF.md (read; its own tags [M]/[D]/[I]/[U]/[K] are kept where relevant). Rust/Emscripten facts were checked against the Rust platform docs and a live dotnet/runtime issue (HIGH). Everything tagged [K] is general knowledge of WinUI, Skia, .NET and Rust, not read from a file this session (MEDIUM). Nothing in HANDOFF.md was built or run, so no pitfall below has been reproduced on this codebase.
+**Domain:** Adding Linux, macOS, Android and iOS hosts and screen reader bridges to an existing Rust UI framework that draws everything itself (v2.0 "Every platform")
+**Researched:** 2026-12-29
+**Confidence:** HIGH for what is in this repo and in Uno's history; MEDIUM for the parts of Linux, macOS and iOS that nobody has tried with this code yet
 
-Phase names used in "Phase to address" are working names. The roadmapper should rename them, but the order is the point:
+## How to read this file
 
-| Tag | Working phase |
-|-----|---------------|
-| P0 | Spikes and baseline: WASM link spike, Skia binding spike, boundary lifetime/re-entrancy spike, measured Uno baseline, size and conformance harness |
-| P1 | Foundation: class model, property system, dispatcher, collections, object header |
-| P2 | Trees, routed events, resources and styling, XAML IR |
-| P3 | Layout and the core panels |
-| P4 | Composition, text, Skia, Skia Desktop host |
-| P5 | Controls, ported WinUI theme, control catalog |
-| P6 | XAML compiler (build time) and runtime loader |
-| P7 | C ABI, API model, bindings |
-| P8 | WebAssembly host |
-| P9 | `Uno.UWP` / `Uno.WinRT` |
-| P10 | Android / iOS / Linux hosts |
-| M2 | C# projection (milestone two) |
+Phase numbers do not exist yet. This file uses the owner's order:
+**Step 1** v1.0 faults that every host would copy, **Step 2** shared host layer, **Step 3** Linux and macOS, **Step 4** Android, **Step 5** iOS.
 
----
+Source tags: **[repo]** code or planning files here. **[trial]** the phone and Mac trials. **[uno hash]** a fix in Uno's own host projects, read at `2644c82a6f`; it proves that the fault happened to a team with the same design. **[doc]** official page, listed at the end. **[inference]** my conclusion, not tested.
+In tables, a number in brackets is the step that must deal with the row. CO-nn is a row in `v1.0-CARRYOVER.md`. Nothing was built or run for this research.
 
 ## Critical Pitfalls
 
-### Pitfall 1: Name coverage mistaken for behaviour (`todo!()` stubs, hollow ports)
+### Pitfall 1: The text contract only pushes, but every new platform also pulls
 
-**What goes wrong:**
-The tracking tool reports 99% of members present while controls do nothing. FerroUI is the live example: 30,292 of 36,188 in-scope members "ported", matched by name, not behaviour [D: HANDOFF §13]. Agents satisfy a name-based gate with `todo!()`, `unimplemented!()`, empty bodies that return `Default::default()`, `#[ignore]`d tests, or tests that assert only that the call does not panic.
+**What goes wrong:** The Windows IME sends text to the core and asks for little back. The other systems ask questions and rewrite text that is already committed: what is around the caret, what is selected, where is this range on screen, replace this range. If each host invents its own copy of the text to answer, the copy and the TextBox drift apart. Known results in Uno: text applied twice ("HelloHello") [uno bd3df08182], a passive autocorrect region treated as an IME session so the TextBox became read-only [uno e15cd8e005], Backspace dead on some Samsung keyboards [uno 128c0c0a13], a stray space on caret moves from iOS autocorrect [uno 4c1cfd9e43].
 
-**Why it happens:**
-The cheapest thing a tracker can measure is a symbol. Agents optimise whatever turns the dashboard green. A multi-agent swarm has no single reviewer who reads every body. Upstream tests that cannot run (Windows-only TAEF in WinUI, in-app runtime tests in Uno [U: HANDOFF §5.5, "how they run was not inspected"]) get skipped and nobody counts the skip.
+**Why it happens:** `HostServices` has only `set_ime_state(enabled, caret, scope)`, and `InputEvent` has only composition start, update, commit and cancel (`crates/uno-host/src/services.rs`, `input_event.rs`) [repo, HIGH]. There is no surrounding text, no selection, no rectangle for a range, and no "replace range". Android `InputConnection`, `UITextInput`, `NSTextInputClient`, Wayland `text-input-v3` and AT-SPI text all need them. Also, CO-01: the IME gets the caret of one edit ago.
 
 **How to avoid:**
-- Make `todo!`, `unimplemented!`, `unreachable!` used as a stub, and `#[ignore]` hard CI failures (`clippy::todo`, `clippy::unimplemented` at `deny`, plus a grep gate for `#[ignore]` without a linked waiver id).
-- Track three numbers per file, not one: members present, upstream tests ported, upstream tests that run and pass. Report "ported tests passing / upstream tests", never "members present" alone.
-- Add a stub-detector: for each ported test, run it once against a build where the function under test is replaced by a trivial body. A test that still passes is not evidence. Run this per PR for new tests.
-- Count a waiver as debt with an owner and an expiry (FerroUI's `member-waivers.toml` has 5,829 waived; audit them, see `waiver-audit.md`).
-- The PR template (FerroUI's `CLOUD-WORKERS.md` shape) must state exact test result lines and "what could not be verified". Reject PRs whose "could not verify" is empty on a layout or template change.
+- Step 1 fixes CO-01. Step 2 adds one text-input contract: read text, selection, composing range and rectangle for range; write "replace range", "set composing range", "delete around caret", batch begin and end. All offsets in UTF-16, with one rule for `\r` and `\n` (Uno's Android layer converts them).
+- Write one platform-neutral state machine, like the pure `ImeState` in `crates/uno-host-win32/src/ime.rs`. Hosts only translate.
+- **Check:** one conformance suite replays recorded traces through it: double apply, passive autocorrect region, delete-surrounding instead of a Backspace key, replacement of a committed word, dead key, Korean and Japanese composition, emoji (surrogate pair), password field. Each host adds traces from a real keyboard. Step 2 is not done until Windows and browser run on the new contract and pass.
 
-**Warning signs:**
-- Tracker percentage rises faster than the number of passing ported tests.
-- A control's catalog page renders but hover, press, focus and disabled look identical.
-- Many function bodies under ~3 lines in files whose C++ source is 500+ lines.
-- Ported test files with no assertions on state or geometry.
+**Warning signs:** A host file holds its own `String` of the text. A fix starts with "ignore the next change". An IME works in TextBox but not in NumberBox or AutoSuggestBox (CO-168: no tests today).
 
-**Phase to address:** P0 (build the gate and the tracker before any porting), enforced in every phase.
+**Phase to address:** Step 1 (caret), Step 2 (contract), then Steps 3, 4, 5. **Confidence:** HIGH
 
 ---
 
-### Pitfall 2: Theme XAML that loads but never changes state
+### Pitfall 2: One lost frame stops the window for good
 
-**What goes wrong:**
-A WinUI/Uno `ControlTemplate` parses, instantiates and renders its Normal state, then does nothing on hover, press, focus, disabled or checked. Nothing errors. The Themes library has 410 control templates, 1,420 `VisualState` and 3,589 `ThemeResource` uses [M: HANDOFF §11.1]; they only work if the core honours WinUI's template part names and `VisualState` names control by control [D: §11.2]. FerroUI controls mostly signal state with pseudo-classes (`^:pointerover`) and different part names (`PART_ContentPresenter`), so exactly this failure was predicted for them and never tested [I: §6.2; the importer was never run on such a file].
+**What goes wrong:** The host marks "a frame is in flight" and waits for an answer. One path never answers, so the window freezes while the app still runs. Uno had this on macOS (a nil drawable left the flag set; one test took down a 60-minute job) [uno 3759cbf999, 3d9731b874], on iOS (pausing the display link raced with a request) [uno 06e3bccb40], and on Android (the first-frame gate was not released after the activity was recreated) [uno 78e770fa4e]. The Android trial also lost the "next animation frame" request when it bypassed `frame` [trial].
 
-**Why it happens:**
-- `VisualStateManager.GoToState(this, "PointerOver", useTransitions)` is silently a no-op when the named state does not exist in the template. Missing `GetTemplateChild("ContentPresenter")` returns null and controls null-check and carry on. WinUI is deliberately permissive here, so a faithful port is also permissive and gives no signal.
-- Controls ported "from the theme side" or "from the control side" independently drift on the contract between them.
-- `ThemeResource` is re-resolved on theme change; if the port resolves it once at load (like `StaticResource`) the theme "loads" and never switches light/dark.
+**Why it happens here:** In `render_thread.rs` the only results are Presented and Failed. If `create_target` fails, the thread sends Failed and exits, so later submits get no answer [repo, HIGH]. CO-68 (blank window), CO-69, CO-72 (continuous mode stops on an empty frame) and CO-73 (wakes every second) are the same area. A phone or a Mac adds normal cases that are neither: no drawable now, surface gone, app in background.
 
 **How to avoid:**
-- Write a template-contract conformance suite in P0/P2 that is data-driven: for each control, from the ported C++ (`TemplatePart` attributes, `GoToState` call sites) extract the expected part names and state names; load the real Themes/Fluent XAML; assert (a) every expected part is found, (b) every state `GoToState` can request exists in some `VisualStateGroup`, (c) after `GoToState`, the Setter/Storyboard targets actually changed value on the target element.
-- Make diagnostics loud in the loader and compiler: unresolved `Storyboard.TargetName`, unresolved `TemplateBinding`, unknown `ThemeResource` key, and unmatched VSM state are build warnings promoted to errors in the catalog and tests (permissive in shipped runtime, strict in CI).
-- Add a theme-switch test: flip `RequestedTheme` and assert colours change on a sample of 20 `ThemeResource` consumers, including ones inside already-instantiated templates.
-- Run Material's `AppBarButton.xaml` (parts `Root`, `ContentRoot`, `ContentViewbox`, `ContentPresenter`, `IconPresenter`, `AppBarButtonInnerBorder`; states in `CommonStates`) through the loader in P2, before there are controls, as the first acceptance test of the XAML IR. This is the "cheap test that was proposed and not run" [D: HANDOFF §11.4].
+- Step 1 fixes CO-68, CO-69, CO-72 and CO-73 on Windows. Step 2 moves frame gating out of `host.rs` into one scheduler with four outcomes: presented, skipped (try again), surface lost (wait for a new one), failed (fall back or report). Every submit gets exactly one outcome.
+- Pace by the platform: Choreographer, `CADisplayLink`, Wayland frame callback. Do not count on `present` to block: MAILBOX gave 150-260 presents per second in Uno [uno 8f58403d82], and an unpaced macOS thread blocks up to about 1 s in `nextDrawable` [uno f0b23321f0].
+- **Check:** a fault-injection target returns "no drawable" N times, then "surface lost", then recovers. The test asserts that a frame arrives after recovery, that at most one frame is in flight, and that an idle page makes 0 wakes in 5 s.
 
-**Warning signs:**
-- Catalog screenshots are identical across interaction states.
-- Zero VSM state transitions in test logs.
-- Controls pass their ported unit tests but the catalog looks static.
-- `GetTemplateChild` returning `None` is never logged.
+**Warning signs:** The picture moves only when the mouse moves or the window is resized. A test ends by timeout and not by an assert.
 
-**Phase to address:** P2 (resources, VSM, `ThemeResource` semantics), P5 (per-control contract), P6 (loader diagnostics).
+**Phase to address:** Step 1 and Step 2; each host proves it in Steps 3, 4, 5. **Confidence:** HIGH
 
 ---
 
-### Pitfall 3: Importing FerroUI's (Avalonia's) object model by habit
+### Pitfall 3: The surface or the app goes away while the render thread uses it
 
-**What goes wrong:**
-The nearest Rust prior art is FerroUI, so its class macros, property store, selector-based styling, `bool` visibility, `FramePage` naming, `ControlTheme` and pseudo-class states get copied "temporarily". Each mismatch is a latent behaviour bug and the C# projection later needs WinUI's cross-language object model, not Avalonia's [D: HANDOFF §9.3, PROJECT.md out-of-scope].
+**What goes wrong:** Crashes on rotation, on Home, on window close and at exit. On Android the surface is invalid once `surfaceDestroyed` returns. On iOS the system refuses GPU work from the background. Uno examples: crash when native objects died before the render thread stopped [uno 0cf51d311c], a closed iOS window whose display link kept calling into Skia [uno 69316b4d9f], a Vulkan device destroyed before its backend [uno 4f1debff0e].
 
-**Why it happens:**
-Copying working Rust is faster than designing a class model. FerroUI's tooling (`ferro_class!`, `ferro_properties!`, `register_types.rs`) is attractive and its method is explicitly in scope. The line between "method" (keep) and "object model" (do not keep) blurs at the macro level.
+**Why it happens here:** A Windows window keeps its surface for life, so v1.0 has no pause, resume, "surface lost" or low-memory message [repo, HIGH]. CO-70 already destroys the window before the render thread stops. CO-65, CO-66 and CO-161 mean that the core cannot be started a second time cleanly in one process, but Android can recreate the activity, and `android_main` can run again in the same process [doc, HIGH].
 
 **How to avoid:**
-- Write a one-page "FerroUI: take / do not take" list in P0. Take: tracking pipeline, API-model + fingerprint shape, C ABI shape, size rules, porting-guide conventions. Do not take: class model, property store, styling model, `Visibility` as bool, type registry.
-- Derive the class model from WinUI's requirements, not from FerroUI: `DependencyObject`, `DependencyProperty` with value-precedence, `Visibility` enum, `Page` as `Page`, implicit `Style` keyed by exact `TargetType` (no CSS selectors), VSM as the only state mechanism, overridable members exposed as an "overrides" surface (see Pitfall 5).
-- A review rule: no PR introduces a name from Avalonia (`StyledProperty`, `ControlTheme`, `Classes`, pseudo-class) outside a `DEVIATIONS` entry.
+- Step 1: CO-65, CO-66, CO-70, CO-161. Step 2: life cycle messages in the shared layer: pause, resume, surface lost, new surface, low memory.
+- Rules: the surface callback returns only after the render thread has confirmed that it let go. The Skia context is made, used and freed on one thread with its GPU context current; if the GPU context is already lost, call `abandon()` and do not free GPU objects.
+- iOS: on background stop the link, finish the current frame, commit, call `waitUntilScheduled()`. Apple returns `notPermitted` for later command buffers [doc, HIGH].
+- Rotation: handle size, scale and insets as one change. On large Android screens orientation locks are ignored at target API 36 [doc, HIGH], so "portrait only" is not a way out.
+- **Check:** a device script does 50 cycles each of Home and return, rotate, and lock and unlock, plus one forced activity recreation. It asserts the same process id where expected, no tombstone, no Metal command buffer error, and a fresh frame after each cycle. A desktop test starts and stops the core 10 times in one process.
 
-**Warning signs:**
-- `^:pointerover`-style strings or `Classes` collections in new code.
-- Control state expressed as booleans instead of VSM state names.
-- Type registration written per crate at startup (also a size regression, Pitfall 9).
+**Warning signs:** Crashes only at exit. "Works unless I rotate". A `configChanges` list that grows to hide recreation.
 
-**Phase to address:** P0 (decision record), P1 (class model).
+**Phase to address:** Step 1, Step 2, then Steps 4 and 5; window close in Step 3. **Confidence:** HIGH
 
 ---
 
-### Pitfall 4: GC-versus-refcount lifetime at the language boundary
+### Pitfall 4: The system calls back while the core is busy, or on another thread
 
-**What goes wrong:**
-Once C# holds wrappers of native objects, and native objects hold C# delegates, view-model references (`DataContext`), and GC handles in the property store, cycles span two collectors and neither can see them: a refcounted native object keeps a GC handle alive, the GC object keeps the native object alive. Leaks are the mild outcome. Worse: finalizers run on the finalizer thread and release native objects off the UI thread; a native object is freed while a callback to its managed peer is in flight; a managed object is collected while native still holds a raw pointer. WinUI needs `IReferenceTracker` / `ReferenceTrackerManager` to let the two walk each other's graphs [D: HANDOFF §8.2].
+**What goes wrong:** Input disappears or the app panics. In the Win32 host `with_core` uses `try_borrow_mut` and silently skips the work if the core is already borrowed; one such loss was already a review finding (06-REVIEW WR-09) [repo, HIGH]. The Android trial used `borrow_mut()` in callbacks, which panics instead [trial].
 
-**Why it happens:**
-The projection is milestone two, so milestone one's object header is designed without it. Retrofitting reference tracking into an object model with `Rc<RefCell<..>>` everywhere is a rewrite, not a patch. Rust-only apps never exercise the cross-collector cycle, so nothing fails until M2.
+**Why it happens:** UIKit, AppKit and JNI call back synchronously far more than Win32: `becomeFirstResponder` asks for text, a resize runs inside a layout call, a screen reader asks for a node in the middle of a focus change. Some calls are on other threads: AccessKit's Linux adapter always calls its handlers from another thread [doc, HIGH]. With `android-activity`, `android_main` has its own thread, while `InputConnection` and TalkBack calls arrive on the Java side [doc for the first part; inference for the second]. The core is `Rc` and thread-local, so an answer from another thread is not possible. UIKit and AppKit views may only be used on the main thread, so on Apple systems the simplest place for the core is the main thread [inference].
 
 **How to avoid:**
-- Design the object header in P1 for both worlds: intrusive reference count, a pin/unpin ("this object is externally rooted") bit, a `weak` slot design, and a tracker hook (a function pointer a host can set) that enumerates an object's outgoing strong references. Even if it is unused in M1, it must exist and be tested.
-- Pick the cross-boundary ownership rule now and write it in the ABI doc: handles are 64-bit IDs (matches FerroUI's ABI shape) with generation counters so a stale handle fails safely instead of dereferencing freed memory.
-- Native-side parent links are weak, child links strong; event handler lists hold weak targets or explicit `detach`; template parent links weak. Add a live-object counter per class and a leak test that builds and drops a large tree (a 1,000-item `ListView` template cycle) and asserts the count returns to zero.
-- Finalizer-thread rule: any release from a managed finalizer must be marshalled to the UI thread's queue, never executed inline.
-- Spike (P0): C# console app holds a wrapper, native holds a managed callback, drop both, force GC, assert both are freed. Do this with a deliberate cycle and show the tracker hook breaks it. If this cannot be shown, M2 is at risk and the roadmap should say so.
+- Decide in Step 2: input that arrives while the core is busy goes in a queue and is never dropped. Questions that need an answer now are answered from a snapshot made at the end of each tick.
+- Decide at the start of Step 4 which thread owns the core. The Java main thread removes a whole class of cross-thread text and TalkBack calls, but long core work then risks a "not responding" dialog; the trial saw that dialog once.
+- **Check:** a counter of dropped events that every host test asserts to be 0. A test host that calls back into the shared layer from inside each `HostServices` entry. `Send` bounds only on the snapshot type, so that a cross-thread core access does not compile.
 
-**Warning signs:**
-- Live-object counts that grow across catalog navigation.
-- Process memory climbing when a `Page` is navigated to and away.
-- Any `Rc` strong cycle found by a debug-only graph checker.
-- "Works, but we never free that" comments.
+**Warning signs:** `try_borrow_mut` with an empty else branch. Sleeps or "post it again" in host code.
 
-**Phase to address:** P0 (spike), P1 (object header), P7 (ABI ownership rules), M2 (tracker implementation).
+**Phase to address:** Step 2; proven in Steps 3, 4, 5. **Confidence:** HIGH
 
 ---
 
-### Pitfall 5: Class model that cannot be overridden from outside the language
+### Pitfall 5: The screen reader tree is slow, old, or points at the wrong control
 
-**What goes wrong:**
-Apps derive from `Control`, `Panel`, `UserControl`, `Page` and override `MeasureOverride`, `ArrangeOverride`, `OnApplyTemplate`; each is a native-to-C# callback in the middle of a layout pass [D: HANDOFF §8.1]. FerroUI's ABI reaches 4 subclassable bases and 64 classes, with custom properties limited to four scalar kinds and no methods in the API model [D: §6.4, §11.3]; Toolkit alone needs more bases (`ContentControl`, `DependencyObject`, `Control`, `FrameworkElement`, `ItemsControl`, `Panel`, `MarkupExtension`, `Grid`, `ToggleButton`) and 243 `DependencyProperty.Register*` calls [M: §11.1].
+**What goes wrong:** Four separate faults, all seen in Uno:
+- *Slow without a client:* off-screen checks per arranged element cost 52.6 ms per layout, 1.8 ms after the fix [uno 93a38ef317]; bounds events on layout cost 386 ms, 148 ms after removal [uno 5936beeaad].
+- *Old:* the tree could be read but never updated because nobody switched the notifications on [uno 0b9ed76898]; bounds ignored scrolling and scale changes [uno 0af09bef81, 2300282db8].
+- *Wrong control:* ids were given again after a rebuild, so an action hit another element [uno 289f1c3802]. Recycled list containers keep an old identity unless items are keyed by item peer.
+- *Dead:* one peer that failed stopped the whole bridge [uno 0733db6b4d].
 
-**Why it happens:**
-Rust has no inheritance. A "class hierarchy as trait + struct embedding" works for Rust-only code, then collapses when an external language must be the derived class. WinUI's answer is that the framework object is composed with the subclass as its outer object and calls an "overrides" interface [D: §8.2].
+**Why it happens here:** No host has a bridge, and v1.0 ported the peers but never ran them against a real client [repo, HIGH]. The Narrator check was not done. Lists show only realised items, so a naive tree says "8 items" for 1,000. ComboBox does the opposite and realises everything (CO-76).
 
 **How to avoid:**
-- Model every overridable member as a call through a per-class vtable that a host can replace at construction time (the "overrides" table), not as a Rust trait method resolved statically. The default entry is the framework's own implementation; the same table serves Rust-defined and C#-defined subclasses.
-- Decide in P1 whether base-class behaviour is reachable from an override (the `base.MeasureOverride()` equivalent). Make it an explicit "call base" entry in the table. This is easy now and nearly impossible later.
-- Make the API model carry methods and overridable members from day one (FerroUI's model has no `methods` key [M: §13]). Without it, M2's generator has no source.
-- Custom `DependencyProperty` values must be `Object`-shaped (any value, including a host-owned handle), not limited to scalars. See Pitfall 6.
+- Build one shared projection from peers to nodes, once: ids that are never reused, item peers as keys for list items, failures caught per node, passwords always masked, updates in batches at the end of a tick. The bridges only translate it.
+- Send the events too. Only 22 source files use the event sink today [repo], so many changes are silent. Go through the list: focus move, page change, flyout open and close, text change, selection, value.
+- Start it on the first question from a client, through the existing `listener_exists` gate in `automation_event_sink.rs`.
+- Prove the shared part on the first bridge before the second begins. Windows has the richest peer mapping and an available machine; the roadmap should say where the Windows and browser bridges sit in the order.
+- **Check (automatic):** with no client, frame time on the list page changes by less than measurement noise and 0 nodes are built. A dump of the tree is compared after scroll, scale change, item insert and page change. A list test asserts position and set size for a 1,000-item list, and that ids stay the same through recycling. One peer that fails on purpose does not empty the tree. A recorded event list for focus move, page change, flyout open and close, and text change is compared on every host.
+- **Check (by hand):** the hands-on list in Pitfall 10, with Narrator, Orca, VoiceOver and TalkBack.
 
-**Warning signs:**
-- A Rust `trait` named like `ControlOverrides` with generic parameters (monomorphised, not host-replaceable).
-- API model without an overrides section.
-- Tests that subclass only in Rust.
+**Warning signs:** The reader says nothing after a page change. It reads the item that was there before the scroll. Layout gets slower when a password manager or a test tool is running.
 
-**Phase to address:** P1 (class model), P7 (API model), M2.
+**Phase to address:** Step 2 (shared projection and ids), then each host. Do not leave it for the end of a step. **Confidence:** HIGH
 
 ---
 
-### Pitfall 6: Re-entrancy meets Rust's borrow rules
+### Pitfall 6: Android runs out of thread-local keys after the first page
 
-**What goes wrong:**
-WinUI is saturated with re-entrancy: a property change callback sets another property, which raises another callback, which invalidates layout, which calls `MeasureOverride` (possibly app code), which adds a child, which fires `Loaded`. Ported with `Rc<RefCell<T>>`, this surfaces as `already borrowed` panics at run time, or the port "fixes" it by cloning state and silently diverging from WinUI's ordering. Alternatively, authors reach for `unsafe` aliasing to make it compile.
+**What goes wrong:** The app starts, draws, then aborts with "out of TLS keys" when a second page loads more controls [trial, HIGH].
+
+**Why it happens:** Rust's Android targets use emulated thread-locals without native support [doc, HIGH]. Each `thread_local!` takes a key when it is first used, and a process has 128 keys, shared with Android's own code. The trial counted 234 thread-local statics in the core crates; about 600 lines with `thread_local!` exist in the repo. Every new control adds some. Windows, Linux and Apple systems do not show the fault.
+
+**How to avoid:** There are three ways, and the choice is needed before Step 4 is planned:
+1. Pinned nightly with `-Zbuild-std` and `-Zhas-thread-local=yes`, plus the NDK's `libclang_rt.builtins`. Worked in the trial. The browser build already uses a pinned nightly.
+2. Stable Rust, with all thread-locals folded into a few structs. A large, mechanical change in the core; if chosen, it belongs in Step 2 at the latest.
+3. Native thread-locals with a minimum of API 29. Not tested.
+
+**Check:** a CI job on an emulator opens every catalog page in one process. A build or a first-page test does not catch this. With option 2, an `xtask` check also fails on a new `thread_local!` outside the allowed files.
+
+**Warning signs:** An abort with no Rust panic text after navigation. A new control "breaks" an unrelated page on Android only.
+
+**Phase to address:** decision in Step 2, build and check in the first plan of Step 4. **Confidence:** HIGH for the fault, MEDIUM for option 3
+
+---
+
+### Pitfall 7: "Android without Java" works for drawing and then stops
+
+**What goes wrong:** The trial drew at about 61 fps with no Java at all, so the plan may assume that this continues. Then the soft keyboard, TalkBack, window insets and the back gesture all turn out to need Java objects [trial and doc, HIGH].
 
 **Why it happens:**
-C++ and C# let any code touch any object at any time. Rust encodes the opposite. The property system, layout and VSM are the three places where WinUI depends most on this.
+- `NativeActivity` has no input method support [doc]. Google says never to rely on key events from a soft keyboard [doc, HIGH]. So letters, Backspace and autocorrect do not arrive as keys on many keyboards.
+- `AccessibilityNodeProvider` and `InputConnection` are Java classes that must be extended. That needs compiled Java code (dex) in the app; JNI calls alone are not enough (own knowledge, HIGH).
+- At target API 36, `KEYCODE_BACK` is no longer dispatched and there is no way out of edge-to-edge drawing [doc, HIGH]. A pure native app gets no Back unless it opts out in the manifest for now, and it draws under the system bars. The trial already drew under the gesture bar.
+
+**How to avoid:** Get the owner's yes or no to a small Java or Kotlin part before Step 4 is planned. If yes: one Activity and one View, with a fixed list of JNI entry points and no logic. AccessKit's Android crate has an `embedded-dex` feature; what it needs from the app was not verified, so check it in phase research.
+**Check:** on the target device: type with Gboard with autocorrect on, and with one other keyboard; Backspace over a committed word; back gesture closes a flyout first; TalkBack reads a page; the top bar is not under the status bar.
+
+**Warning signs:** The text demo is shown with a hardware keyboard or `adb shell input text`. The manifest targets API 34, as in the trial.
+
+**Phase to address:** owner decision before Step 4; first text plan in Step 4. **Confidence:** HIGH
+
+---
+
+### Pitfall 8: Taking the shared layer out of the Win32 host breaks the only good host
+
+**What goes wrong:** Windows gets small regressions (lost capture, wrong scale, IME position) that the tests do not see, and the "shared" layer is really Windows with another name.
+
+**Why it happens here:** `host.rs` (1,254 lines) mixes winit code, core state, timers and frame gating in thread-locals that allow one window per thread. `uno-host-win32` takes shared code from `uno-host-headless`, which is the wrong direction [repo, HIGH]. The browser host has its own frame loop, and the Android trial wrote a third one. The clipboard and link start on Windows have no automatic test (CO-145), and the hands-on window checks of v1.0 were never done.
 
 **How to avoid:**
-- Choose the storage model once, in P0/P1, by a torture test, not by taste. Test: a property-changed callback that sets 3 other properties, one of which triggers a `MeasureOverride` that sets a property on its parent. Both candidate designs must pass: (a) handle/arena with generational IDs and short borrows that never span a callout, (b) intrusive refcounted objects with per-field `Cell`/`UnsafeCell` and a documented "no `&mut` across a callout" rule.
-- Rule: no borrow (`RefCell::borrow*`, lock guard) is ever held across a call to a callback, override, event raise or property-changed notification. Enforce by a clippy-style lint or a review checklist item plus a debug-build re-entrancy detector.
-- Queue-and-flush only where WinUI does (layout and dispatcher), never as a general "fix". Queued work changes ordering; record any such change in `DEVIATIONS`.
-- Keep `unsafe` confined to a small, named set of modules with their invariants written down (FerroUI's guide names where `unsafe` is allowed).
+- First do the open hands-on checks on Windows, before the refactor, so that there is a known good state to compare with.
+- Move code in commits that only move, then change behaviour in separate commits. Do not mix with Step 1 fixes.
+- Take the shape from the two existing users (Windows and browser) plus the trial branches, not from guesses about later platforms. A contract lands in Step 2 only if something in that step uses it: reconversion (IMM32) or TSF (TREE-12) on Windows for reading text, the Windows screen reader bridge for the shared projection, a headless fault target for the scheduler and the life cycle messages. Anything else lands with the first host that needs it, and the C interface only grows at the end.
+- Fix the scale path here (CO-54, CO-71), because Wayland and macOS change scale at run time and phones start with an unusual one.
+- **Check:** `cargo tree -p uno-host-win32` shows no `uno-host-headless` outside dev-dependencies. No `winit` or Win32 type in the shared crate. All Win32 suites, goldens and size budgets pass unchanged; no golden or threshold is edited. The hands-on Windows list is repeated on the final commit. The browser host uses the same scheduler at the end of the step.
 
-**Warning signs:**
-- `RefCell` panic messages in test logs, or `.try_borrow_mut()` with a silent fallback.
-- `.clone()` of whole property bags before a callout.
-- Event ordering tests failing in ways that "fix themselves" when borrows are shortened.
+**Warning signs:** `cfg(windows)` in the shared crate. A flag that only one host sets. The step ends and only Windows uses the result.
 
-**Phase to address:** P0 (torture test picks the design), P1, P3 (layout is the main consumer).
+**Phase to address:** Step 2. **Confidence:** HIGH
 
 ---
 
-### Pitfall 7: Dependency-property semantics ported as a dictionary
+### Pitfall 9: Pixel tests fail on the new systems and someone widens the tolerance
 
-**What goes wrong:**
-The property system is treated as a typed key-value store. WinUI's is a value-precedence resolver: animation, local value, template/trigger setters, style setters, inherited value, default; plus inheritance through the logical tree, coercion, change callbacks, `ClearValue`, `ReadLocalValue`/`GetAnimationBaseValue`, and `DependencyProperty.UnsetValue`. Getting precedence wrong means a `Style` setter overrides a local value or an animation never "ends" back to the base. Per-type generic instantiation of the store is also the single biggest named size cost (observers and vtables 1.4 MB each in FerroUI [D: §6.8]).
+**What goes wrong:** Tests fail on macOS, Android or arm64 for reasons that are not faults. The quick fix is a wider tolerance, and then real faults pass on Windows too.
 
-**Why it happens:**
-The simple version passes the first fifty tests. Precedence bugs appear only when styles, templates and animations combine, which is Themes territory.
+**Why it happens here [repo, HIGH]:**
+- Skia uses DirectWrite, FreeType or CoreText for glyphs, so the same font file gives different pixels.
+- `skia_font.rs` uses Antialias edges on Windows and in the browser but SubpixelAntialias everywhere else, so text edges cannot match the Windows pictures on the new hosts.
+- The OpenGL limits come from one laptop (CO-136). 91 tests compare exact pixel values.
+
+**The two macOS failures [inference, not tested]:** they probably have different causes. `composition_underline_golden` measures the bounds of drawn text, so the text rasteriser is the first suspect. `ellipse_stroke_edge_does_not_bleed_fill` has no text at all and compares exact edge values, so arm64 arithmetic or the Skia build is the first suspect. Both pass on x64 Linux and Windows.
 
 **How to avoid:**
-- Port from WinUI's C++ `CDependencyObject`/effective-value code, using Uno's `DependencyObjectStore` as a cross-check, not from a design sketch.
-- Build one non-generic store keyed by property id holding a type-erased value (one `Variant`-like enum), with thin typed wrappers on top. This is both the fidelity design and FerroUI's size lesson.
-- Test matrix in P1: every pair of {default, inherited, style, template, local, animation, binding} sources, set then clear, asserting the effective value and the callback sequence.
+- Separate the causes before any change: run both tests on the free `ubuntu-24.04-arm` runner. If only the ellipse fails there, it is the processor and not macOS.
+- Do not touch the two tests until the cause is known. After that the choice is a fix, an own reference value for that platform, or a rewritten test; the last two need the owner's approval.
+- Reuse the browser method: its own reference set per platform, plus a limit on the difference from Windows. New sets are the owner's decision. Keep the Windows sets and limits as they are.
+- Fix CO-140 first: `image-diff --all` ignores `--policy` and stops at the first missing picture.
+- **Check:** each platform job prints its reference set, limits, GPU name and font hash. A deliberate 1-pixel shift fails on every platform.
 
-**Warning signs:**
-- Typed `PropertyStore<T>` generics in the core.
-- No test that sets a value from two sources and clears one.
-- Binding or animation implemented by overwriting the local value.
+**Warning signs:** A commit that changes a tolerance and a platform in one go. A reference set made on an emulator and used for devices.
 
-**Phase to address:** P1.
+**Phase to address:** CO-140 and the arm64 test in Step 1; reference sets in Steps 3, 4, 5. **Confidence:** HIGH for the mechanism, LOW for the cause of each failure
 
 ---
 
-### Pitfall 8: The XAML language is bigger and stranger than "parse tags into objects"
+### Pitfall 10: A step is called done before a person used it on a real device
 
-**What goes wrong:**
-A parser that handles the catalog's XAML fails on real Themes/Toolkit markup. The quirks that bite: implicit `Style` lookup by exact `TargetType` (no inheritance), `BasedOn` chains, `StaticResource` resolved at load vs `ThemeResource` re-resolved on theme change, `ResourceDictionary` lookup order (element up the tree, then `Application`, then theme dictionaries; `MergedDictionaries` and `ThemeDictionaries` precedence), `x:Name` namescopes inside templates, `TemplateBinding` vs `RelativeSource TemplatedParent`, content properties and implicit collections, attached properties, property-element syntax, type converters (e.g. `Thickness="1,2"`, `GridLength`, `CornerRadius`, `Duration`), `x:Bind` (compiled, no `{Binding}` engine), `x:Load`/`x:DeferLoadStrategy`, and platform prefixes with `mc:Ignorable` (`win:`, `skia:`, `wasm:`: 35 of 127 Themes files use them [M: §11.1]).
+**What goes wrong:** All tests are green and the platform is not usable. v1.0 had this: phases marked "passed" too early, ported tests that used another setup than real apps, and one root cause fixed once per symptom [repo, `RETROSPECTIVE.md`, HIGH]. Hands-on checks for window and mouse, touch, Japanese IME, Narrator, catalog look and browser IME are still open.
 
-**Why it happens:**
-XAML's spec (MS-XAML) is thin on behaviour, and real behaviour lives in WinUI's C++ and Uno's `Uno.Xaml` (a System.Xaml-derived parser) and its source generator, which was not inspected [U: §5.7].
+**Why it happens:** Injected events skip exactly the layer that is new here: the keyboard, the IME, the compositor, the screen reader. Uno found many of its accessibility faults only with a real Orca run [uno 0af09bef81].
 
 **How to avoid:**
-- One XAML front end, two back ends. Parse once into a typed IR (resolved types, resolved properties, resolved converters), then (a) emit Rust and (b) interpret at run time. Two independent parsers will diverge, and divergence shows up as "works in the compiled app, fails when the loader loads the same dictionary".
-- Build a corpus-driven acceptance test early: all 127 Themes XAML files + 49 Toolkit + the Uno Gallery/Chefs pages must parse to IR with zero `unknown` nodes before the compiler is declared done. Report unknown types/properties/converters as a ranked list; this list is the XAML work queue.
-- Port the conversion rules from WinUI's `xcp` parser and Uno's `Uno.Xaml`/generator tests, not from memory. Keep a "XAML quirks" regression file: each surprising behaviour found gets one test.
-- Generated code must call shared helpers and avoid inlining large literal initialisers: giant generated Rust is a compile-time and size trap (Pitfall 9).
-
-**Warning signs:**
-- Loader accepts markup that the compiler rejects, or vice versa.
-- Resource lookups work in the page but not inside a template or merged dictionary.
-- Theme switch does not update already-realised templates (Pitfall 2).
-
-**Phase to address:** P2 (resource model, IR shape), P6 (compiler and loader), corpus gate in P5.
-
----
-
-### Pitfall 9: Binary size is lost in the first thousand files
-
-**What goes wrong:**
-Size cannot be bolted on. FerroUI's hello world is 71.5 MB on Windows (51.1 MB macOS) and its catalog about 150 MB, larger than the C# gallery it was ported from [D: §6.8]. Named causes: observer pipelines instantiated per value type (~1.4 MB), per-class vtables (~1.4 MB), unwind tables (~1/6 of what loads), property system instantiated per value type, compiled themes, Skia. A native framework is not automatically smaller [D: §7.4].
-
-**Why it happens:**
-Idiomatic Rust (generics, closures, `dyn Trait` per type, `inventory`-style registration) is monomorphised and registered per type. Agents write idiomatic Rust. The cost is invisible per PR.
-
-**How to avoid:**
-- Put a size budget into CI in P1 before there are controls: build a `hello` with a representative slice, run `cargo bloat` and `twiggy`/`wasm-opt -Oz` analysis, and fail a PR that grows it by more than X KB without a justification line. Track native and wasm separately.
-- Adopt FerroUI's rules as lint-able conventions from file one: no per-type startup registration; thin generic wrapper over one non-generic core; function pointers instead of stored closures; virtual methods only where overridden; one type-erased observer; generated markup calls shared helpers; optional subsystems behind Cargo features [D: §7.4].
-- Release profile from P0: `opt-level = "z"` or `s` (measure both), `lto = "fat"`, `codegen-units = 1`, `strip`, `panic = "abort"` where compatible (see Pitfall 12 for Emscripten and FFI), `-C link-dead-code` off. Verify that `panic = "abort"` is acceptable at the C ABI (Pitfall 14).
-- Make "link only what the app uses" a design constraint (36.7 → 20.4 MB, theme parts 12.4 → 6.4 MB [D: §7.4]): themes as per-control feature-gated or data-driven modules, not one monolith.
-- Do not publish size or speed claims until the Uno baseline exists (Pitfall 17).
-
-**Warning signs:**
-- Hello world grows by more than 1% per merged phase with no new feature.
-- `cargo bloat` showing many near-identical monomorphised functions for different property types.
-- Closures stored in structs, `Box<dyn Fn>` in the property or event layer.
-
-**Phase to address:** P0 (budget harness, profile), P1 (rules enforced), P5 (theme trimming), P8 (wasm size).
-
----
-
-### Pitfall 10: Two Skia instances in one process (and Skia API gaps in the C-API route)
-
-**What goes wrong:**
-`rust-skia` ships its own Skia build (a specific milestone) and SkiaSharp ships its own `libSkiaSharp`. Both in one process (C# projection plus Rust compositor, or an app using `SKCanvasElement` [D: §5.4]) means two Skia version, two `GrDirectContext`s, two font managers/caches, and handles that are not interchangeable: a `SKSurface.Handle` from SkiaSharp is not a `rust-skia` `Surface`. Symptoms are crashes inside Skia, black frames, or doubled GPU memory. The C-API route (Rust calls the `sk_*` functions `libSkiaSharp` exports) does share one Skia, and has precedent: a MAUI+Rust article passes the same native `SKCanvas` handle to Rust and resolves `sk_*` symbols dynamically through `libloading` on desktop/Android and via normal static linking on iOS [source: taublast.github.io, MEDIUM]. But its coverage of Uno's paint calls is unverified [U: §14], and the C API is a subset of Skia's C++ API.
-
-**Why it happens:**
-Binding choice looks like a convenience decision (rust-skia has idiomatic safe wrappers) and its cost appears only when a second Skia enters. Conversely, the C-API route ties the Rust build to SkiaSharp's Skia milestone and to whatever SkiaSharp chose to wrap, which excludes newer Skia features.
-
-**How to avoid:**
-- Decide in P0 with a spike, not by preference: draw the 53 `.skia.cs` composition operations Uno's paint code uses [M: §5.3] through (a) `libSkiaSharp`'s `sk_*` C API and (b) rust-skia. Produce a coverage table: call, available in C API (yes/no/needs custom shim), cost. A "no" on text shaping/`SkParagraph`/runtime effects/`SkPicture` determines the answer.
-- If M2 (C# projection) must share a Skia with `SKCanvasElement` apps, the C-API route is the only route that satisfies it [D: §1 decision 6]. If M2 is deprioritised, rust-skia is acceptable for Rust-only apps but the compositor must hide Skia behind a narrow internal trait so the binding can be swapped. Whichever is chosen, put Skia behind a `Canvas`-shaped abstraction of roughly the surface Uno's composition uses, not Skia's whole API.
-- Build-matrix reality check for rust-skia: it needs a Skia build (clang, ninja, Python) or prebuilt binaries, which differ per target and are not available for every Emscripten/iOS combination [K]. Confirm prebuilts exist for `wasm32-unknown-emscripten` at the Skia milestone you need before depending on them.
-- Ensure exactly one HarfBuzz and one ICU path: Skia bundles/links its own HarfBuzz, SkiaSharp pairs with HarfBuzzSharp, and Rust crates bring a third. Pick one shaper and make the others unreachable [K].
-
-**Warning signs:**
-- Two `libskia`-like symbols in the link map, or two `GrDirectContext::MakeGL` call sites.
-- A Rust function taking `*mut c_void` surface handles that originate in C#.
-- Text measured by one shaper and drawn by another (text clipping, off-by-pixel caret).
-
-**Phase to address:** P0 (spike and coverage table), P4 (abstraction), M2 (shared-instance proof).
-
----
-
-### Pitfall 11: Skia threading and GPU-context ownership
-
-**What goes wrong:**
-Skia's `GrDirectContext`, `SkCanvas` and GL/Vulkan/Metal contexts are not thread-safe and are bound to the thread that made the GL context current. A render thread that draws a snapshot while the UI thread mutates (the design discussed in HANDOFF §9.5) will, if it shares mutable scene state, produce torn frames and use-after-free. A single-threaded WASM build (no `SharedArrayBuffer`, no pthreads) cannot use the same architecture at all [D: §9.5 "single-threaded mode still needed"].
-
-**Why it happens:**
-Uno's hosts already have render threads (Win32 `RenderThread`, browser `RenderWorker` [M: §5.4]), so the pattern looks solved. In C# the GC keeps the snapshot alive; in Rust ownership of the snapshot must be designed. The browser also splits on thread availability: threaded wasm needs cross-origin isolation headers (COOP/COEP), commonly not deployable [K].
-
-**How to avoid:**
-- Define the frame hand-off contract in P4: the UI thread commits an immutable scene snapshot (or a double-buffered display list) and never touches GPU objects; the render thread owns the Skia context for its lifetime. Rust's `Send`/`Sync` bounds should make "UI object touched from render thread" a compile error. Do not use `unsafe impl Send` on UI objects to make it compile.
-- Write the single-threaded path first and make threads an optimisation behind a Cargo feature. WASM-without-threads is then the default and Desktop gets the thread, not the other way round.
-- Frame pacing belongs to the host (as in Uno): `Win32RenderPacer`, `ChoreographerFramePacer`, `requestAnimationFrame`. Keep it out of the core.
-- GPU-context loss (browser tab backgrounded, Android surface destroyed) must be a first-class event that releases every GPU-backed resource and re-creates them, because Rust `Drop` of a GPU resource after context loss crashes in Skia [K].
-
-**Warning signs:**
-- `unsafe impl Send` on any UI type.
-- GPU resources stored in long-lived scene nodes.
-- Works on Desktop; WASM deadlocks on first frame waiting for a worker.
-
-**Phase to address:** P4 (hand-off contract), P8 (single-thread WASM), P10 (context loss on mobile).
-
----
-
-### Pitfall 12: Linking Rust into .NET's Emscripten runtime (unproven, riskiest assumption)
-
-**What goes wrong:**
-Rust static libraries built for `wasm32-unknown-emscripten` fail to link into the .NET wasm native relink, or link and fail at run time. Verified, current example: with `rustc >= 1.87`, `NativeFileReference` of a Rust `staticlib` fails the .NET relink with `Unknown option '--enable-bulk-memory-opt'` because rustc/LLVM emits target-feature metadata that `wasm-opt` only honours from Emscripten 3.1.74, while the .NET 10 `wasm-tools` workload ships Emscripten 3.1.56 and the .NET 11 preview band ships 6.0.2 and also fails; the only workaround found is replacing the bundled `wasm-opt` binary; the issue is open and untriaged [dotnet/runtime #132858, opened 2026-08-27, HIGH]. Separately, the Rust docs say the target is Tier 2, not extensively CI-tested; Emscripten has no clear semver for ABI breaks and one version can expose multiple ABIs depending on `-fwasm-exceptions` and `-sWASM_BIGINT`, and Rust enables `-fwasm-exceptions` by default unless `-Cpanic=abort`, so mismatched ABIs cause undefined behaviour [rustc book, HIGH]. Uno already requires the Emscripten version to match the .NET runtime's [D: §5.6].
-
-**Why it happens:**
-Three toolchains must agree: rustc's LLVM, Emscripten's clang/binaryen, and .NET's pinned Emscripten SDK. Rust's std is precompiled against one Emscripten; .NET pins another. Nobody in either repo does this today [U: §6.7].
-
-**How to avoid:**
-- Run the spike first (P0), with a precise pass criterion: a .NET `net10.0-browserwasm` Uno app that `NativeFileReference`s a Rust `staticlib`, calls a Rust function by P/Invoke, calls a managed `[UnmanagedCallersOnly]` function from Rust, runs a Rust panic path, and allocates/frees across the boundary, built from a clean machine with no hand-edited SDK files. Record rustc, Emscripten and .NET versions that pass.
-- Pin all three versions in the repo (`rust-toolchain.toml`, `global.json`, Emscripten version) and treat a bump as a tracked change. Prefer building Rust `std` locally with `-Zbuild-std` and matching flags if the pinned Emscripten is older than what rustc assumes [rustc book].
-- Pick the panic/exception ABI deliberately: `panic = "abort"` plus no `-fwasm-exceptions` is the simplest ABI intersection and smaller (Pitfall 9); but a Rust panic then terminates the whole wasm instance. Decide, document, test.
-- Two linking configurations exist and must both be tested: (a) Rust-only app, Rust owns `emcc` and the wasm module, no .NET; (b) .NET-hosted app (M2), .NET owns the link and Rust is a static archive. They may need different crate types (`bin`/`cdylib` vs `staticlib`) and different allocators. Do not assume one build covers both.
-- If the spike fails, the roadmap must degrade explicitly: M1 WASM ships Rust-only (a), and M2's WASM story is re-scoped. That is a legitimate outcome; discovering it in P8 is not.
-
-**Warning signs:**
-- A build that only works after editing a file inside `~/.dotnet/packs`.
-- Different `emcc` versions in different CI jobs.
-- Panics in wasm that print nothing.
-- wasm builds that "work in debug, fail in release" (LTO/wasm-opt differences).
-
-**Phase to address:** P0 (spike, gates the roadmap), P8 (implementation), M2 (hosted configuration).
-
----
-
-### Pitfall 13: Source-of-truth disagreement and the layout numerics trap
-
-**What goes wrong:**
-Three code bases are in play and they disagree: WinUI C++ (the stated truth, pinned at `winui3/release/1.6-stable` `14364e6c`), Uno C# (which deliberately deviates from WinUI where Uno needed to), and FerroUI (pinned to a newer WinUI, `winui3/main` `7e4b0c20…` [D: PROJECT.md]). Agents resolve conflicts differently, so the same control is "fixed" three ways. A concrete example of fidelity loss: WinUI's core uses 32-bit floats in places where Uno uses `double`, and layout rounding (`UseLayoutRounding`, `RoundLayoutValue`, epsilon comparisons) is where one-pixel differences originate [K: unverified in this repo; verify in the C++ before relying on it].
-
-**Why it happens:**
-"One upstream file to one Rust file" assumes one upstream. WinUI's `.h` + `.cpp` + generated `.g.h` + IDL, and Uno's `partial` classes split across platform files, do not map one-to-one. Missing source also hides: the 1.6-stable tree cannot be built outside Microsoft, the Windows compositor source may not be public, and `pal`/`plat` layers have only `win` implementations [D: §9.4].
-
-**How to avoid:**
-- Write the precedence rule in P0: WinUI C++ at the pinned SHA wins; Uno C# is consulted for edge cases and for anything the C++ delegates to code not in the repo; FerroUI is never consulted for behaviour. Any deliberate difference goes into `DEVIATIONS.md` with the three citations (WinUI file:line, Uno file:line, reason).
-- Decide numeric types per layer once: layout in `f32` or `f64`, document which matches the C++ and which matches Uno, and golden-test both at the extremes (fractional scale factors 1.25, 1.5, 1.75; ScrollViewer extents; text height rounding).
-- Record the pinned SHA in each Rust file header (`MUX Reference` marker equivalent) so drift is greppable; refuse silent re-pinning mid-phase.
-- For files whose C++ depends on missing internals (`MUXCustomBuildTasks`, `DCPP` packages), mark as "reconstructed from Uno" with an extra review step, not as "ported".
-- Port mapping rule for multi-file upstream units: one Rust module per upstream *class*, listing its source files in the header, instead of per file, where WinUI splits one class across `.h`/`.cpp`/`.g.h`.
-
-**Warning signs:**
-- Two PRs fixing the same behaviour differently.
-- Layout tests that pass at 100% scale and fail at 150%.
-- `DEVIATIONS.md` growing with entries that cite only one source.
-
-**Phase to address:** P0 (rules), P3 (numerics), every phase (headers).
-
----
-
-### Pitfall 14: Panics, `unsafe` and ABI at the C boundary
-
-**What goes wrong:**
-A Rust panic unwinding through an `extern "C"` function is undefined behaviour (or an abort, depending on edition and `extern "C-unwind"`); callbacks into C# that throw managed exceptions unwind through Rust frames and corrupt state. Struct layouts (`#[repr(C)]`), enum widths, `bool` vs 1-byte vs 4-byte, `char` vs UTF-16 code unit, and string ownership at the ABI are classic silent bugs. The ABI also freezes: once IDs are public (stable numeric IDs + fingerprint [D: §6.3]), changing semantics breaks every generated binding.
-
-**Why it happens:**
-M1 has no C# consumer, so ABI mistakes are not exercised. A Rust-only app calls the Rust API directly and never touches the ABI, so ABI rot is invisible until M2.
-
-**How to avoid:**
-- Every `extern "C"` entry point is generated, not hand-written, and wraps its body in `catch_unwind` returning an error code (or `panic = "abort"` consciously chosen and documented). Callbacks into the host are wrapped so a host exception becomes an error result, never unwinding through Rust.
-- Dogfood the ABI: build the Rust front end *on* the generated API model and bindings (as a thin layer), or at minimum run a C test harness through the real ABI in CI for each phase, so the ABI is exercised long before M2.
-- Fingerprint check in CI (FerroUI's model): the API model hash changes only with an explicit version bump; ID assignment is persisted (an ID table checked into the repo), never derived from declaration order.
-- String policy: the ABI uses UTF-16 (to match WinUI's `HSTRING`/C# `string`) or UTF-8 with explicit lengths; pick one and never NUL-terminate by hand. Selection and caret indices are UTF-16 code-unit offsets in WinUI; Rust `String` is UTF-8 and index bugs appear with emoji and surrogate pairs. Provide a single text-index bridge (the FerroUI guide notes UTF-16 offsets may need one without cloning `System.String`) [D: §12].
-- Chatty calls: design batching and signal-slot-style value channels (FerroUI frames/slots [D: §6.3]) before generating bindings; per-property calls are the default failure.
-
-**Warning signs:**
-- Hand-written `extern "C"` functions.
-- No test through the ABI in M1.
-- Index arithmetic on `String` byte offsets in text controls.
-
-**Phase to address:** P1 (string and text-index decision), P7 (ABI generation, fingerprint, C harness), M2.
-
----
-
-### Pitfall 15: Text, input and accessibility deferred until they are the architecture
-
-**What goes wrong:**
-Text layout, shaping, bidi, line breaking, caret/selection, IME composition, clipboard, font fallback and UI Automation are scheduled "after controls", then discovered to shape the controls (`TextBlock`, `TextBox`, `RichTextBlock`, `AutomationPeer` for every control). WinUI replaced DirectWrite by HarfBuzz plus a font layer [I: §9.4]; text is the surface where fidelity is hardest to verify without Windows reference output. In the browser there are no system fonts: fonts must be shipped (size) or fetched, and measurement must match rendering.
-
-**Why it happens:**
-It looks like a leaf concern. In WinUI each control owns an automation peer and text input is wired into focus, routed events and the dispatcher.
-
-**How to avoid:**
-- Scope a text subsystem phase explicitly (P4) with golden measurements from Uno on one reference host. Only after the metrics match does `TextBlock` count as ported.
-- Put `AutomationPeer` creation hooks in the class model in P1 (the override surface from Pitfall 5 must include `OnCreateAutomationPeer`), even though the bridges per platform come later.
-- Make fonts an explicit asset policy for WASM in P8 (a base font shipped, rest optional) and include it in the size budget.
-
-**Warning signs:**
-- `TextBox` implemented with a plain string and byte offsets.
-- No test that measures text at two DPIs.
-- Catalog screenshots differ from Uno's only in text.
-
-**Phase to address:** P1 (hooks), P4 (text), P10 (platform accessibility and IME).
-
----
-
-### Pitfall 16: Composition model mismatch (Uno's compositor vs WinUI's)
-
-**What goes wrong:**
-WinUI's core builds a tree of composition visuals and hands it to the Windows compositor, which renders and runs animations off the UI thread [D: §4.1]. Uno implements `Microsoft.UI.Composition` in C# and paints by walking the tree with Skia [D: §5.3]. Porting WinUI's C++ means depending on composition types that Uno only has as generated stubs (`CompositionDrawingSurface`, `CompositionGraphicsDevice`, `CompositionVirtualDrawingSurface`, `DropShadow`) and on `ExpressionAnimation` (31 WinUI files use it) whose completeness in Uno is unverified [M/U: §5.3, §14]. Independent animations (that WinUI runs on the compositor thread) are an architectural feature, not an optimisation: ignoring them changes when animation callbacks fire.
-
-**Why it happens:**
-Two reference implementations with different architectures; the port takes the C++ control logic from one and the compositor shape from the other.
-
-**How to avoid:**
-- In P4, write down which WinUI core calls go through which composition API and mark the ones Uno stubs; each is a new implementation, not a port. Budget them separately.
-- Keep the composition boundary narrow, as in Uno (create visual, set properties, attach children), so a native compositor can later move to a render thread without touching layer 1 [D/I: §5.3].
-- Test animation timing semantics (begin, completed, fill behaviour, easing) with a fake clock; do not depend on wall-clock in tests.
-
-**Warning signs:**
-- A composition type implemented only as a field bag.
-- Animations that work on the UI thread but never complete when the UI thread is busy.
-
-**Phase to address:** P4, P5.
-
----
-
-## Moderate Pitfalls
-
-### Pitfall 17: Size and speed claims before a baseline
-
-**What goes wrong:** The port is declared smaller/faster without a trimmed, published Uno app measured. HANDOFF's own numbers are untrimmed, Debug, and mixed (17.6 MB managed vs 22.3 MB WinUI native, not like-for-like) [M: §7]. A 102.6 MB Debug wasm total includes 10.1 MB of dev tooling that would never ship.
-
-**Prevention:** Build the baseline in P0: publish `X:\src\uno.chefs` and `X:\src\uno.gallery` for Skia Desktop and WASM with trimming/AOT as an Uno user would, record download size (brotli/gzip), cold start, first frame, and a frame-time trace. Freeze the numbers in the repo. Until then, requirements say "tracked", not "smaller".
-
-**Phase to address:** P0, re-measured at P5 and P8.
-
----
-
-### Pitfall 18: Scope sprawl through `Uno.UWP` / `Uno.WinRT`
-
-**What goes wrong:** The non-UI `Windows.*` APIs (storage, networking, sensors, clipboard, geolocation, etc.) have no natural end. Line count of `Uno.UWP` is unknown [U: §14]. Porting them breadth-first blocks the control catalog.
-
-**Prevention:** Port on demand from what the framework and the catalog need (`Windows.UI.Core`, `Dispatcher`, `Clipboard`, `Launcher`, `DisplayInformation`), and gate the rest behind a tracked list with explicit "not yet" stubs that return a typed `NotSupported` error (not `todo!()`, which violates Pitfall 1). Keep it out of the critical path to the catalog.
-
-**Phase to address:** P9 (scheduled after the catalog).
-
----
-
-### Pitfall 19: Build time and repository shape stall the agent loop
-
-**What goes wrong:** FerroUI has 14,297 `.rs` files. One large crate means minutes per edit and no incremental benefit; many tiny crates means dependency hell and slow linking. rust-skia builds are long. Agents waiting for builds drift and batch changes.
-
-**Prevention:** Split by dependency tier (core object model, layout, XAML, composition, controls, themes, hosts) with cargo features for optional pieces (also size, Pitfall 9). Use `cargo check` for the inner loop, `sccache`, a prebuilt Skia, `lld`/`mold`. Set a CI budget: PR build under N minutes, otherwise split. Keep generated code (XAML, API bindings) out of the hot crates.
-
-**Phase to address:** P0 (repo layout), P1.
-
----
-
-### Pitfall 20: Multi-agent merge and convention drift
-
-**What goes wrong:** Parallel agents add to shared registries (type tables, `mod.rs`, API model, tracking files) and conflict; each agent invents a naming or error-handling convention; tracker pages go stale; agents "fix" a failing upstream test by changing the test.
-
-**Prevention:** Generated, not hand-edited, shared files (registry by build script from the API model); a `--check` mode that fails when tracking pages are stale (FerroUI pattern [D: §12]); tests ported verbatim with a diff check against the upstream (a ported test may only differ by a mechanical translation recorded in the file header); CODEOWNERS or equivalent for the object model crate so only one lane changes it; the PR template from Pitfall 1. Respect the agent rules in `C:\Users\steve\.agents\AGENTS.md` (Conventional Commits, no new dependencies without asking, no pushes or PRs without asking); in particular dependency additions need a recorded decision, since every dependency is also a size cost.
-
-**Phase to address:** P0.
-
----
-
-### Pitfall 21: C# idioms translated literally (delegates, events, LINQ, `Nullable`, reflection)
-
-**What goes wrong:** The port rebuilds `Task`, `IEnumerable`, delegates, `Nullable<T>` and reflection in Rust. FerroUI's guide forbids this: "do not recreate the CLR or BCL in Rust" [D: §12]. The opposite error is also real: translating C++ `HRESULT`/`IInspectable` plumbing into Rust unchanged.
-
-**Prevention:** Follow the guide: `Option`, `Result`, traits, iterators, `Rc`/`Weak`, RAII; `Duration`, std collections; names stay close to .NET and XAML names never change. For events, use one type-erased event token list with function-pointer-plus-context handlers (size, Pitfall 9) and an explicit `RemoveHandler`-by-token. Keep `HRESULT`-shaped error codes only at the ABI.
-
-**Phase to address:** P1.
-
----
-
-### Pitfall 22: Control catalog as the only validation app
-
-**What goes wrong:** The catalog exercises happy paths of controls the team chose. It misses third-party XAML (Toolkit, Material), custom templates, large item sets, and theme/DPI changes.
-
-**Prevention:** Add three validation inputs beyond the catalog: the Themes/Toolkit XAML corpus (Pitfall 8), image-comparison tests using the headless host and golden images from real Uno/WinUI on Windows (Uno's headless runtime makes this feasible [I: §5.4]), and a large-list stress page (virtualised `ItemsRepeater`/`ListView` with 100k items and templated rows). Keep golden-image provenance (host, DPI, theme, font) in the filename.
-
-**Phase to address:** P4 (headless image tests), P5.
-
----
-
-## Minor Pitfalls
-
-### Pitfall 23: Licence and provenance bookkeeping
-**What goes wrong:** Files derived from WinUI (MIT) and Uno (Apache-2.0) lose attribution; the three libraries Toolkit/Themes/Extensions have unread licences [U: §14].
-**Prevention:** Per-file header naming source file and SHA; a generated NOTICE; check licences of Toolkit/Themes/Extensions before they ship through the projection.
-
-### Pitfall 24: Wasm startup and download size ignored until late
-**What goes wrong:** Even a small wasm runs 10+ MB uncompressed with fonts and theme; start-up compile time matters in browsers [K].
-**Prevention:** Track compressed download size and instantiate time in the P8 CI; stream-compile, lazy-load optional features/fonts.
-
-### Pitfall 25: Platform-conditional XAML and code (`win:`, `skia:`, `wasm:`, `#if IS_WINUI`)
-**What goes wrong:** 106 Toolkit files switch on `IS_WINUI`; 13 have platform code [M: §11.1]. A loader that ignores `mc:Ignorable` prefixes mis-resolves types.
-**Prevention:** Implement the prefix/`mc:Ignorable` semantics once in the XAML IR, with a defined platform id for the Rust core (decide whether it presents as `skia`, `wasm`, or a new prefix).
-
-### Pitfall 26: Hot Reload and tooling expectations leak back in
-**What goes wrong:** Users expect Hot Reload; the port has no managed code to patch. Out of scope [D: PROJECT.md]; scope creep returns through "a quick dev server".
-**Prevention:** Keep it in Out of Scope; if wanted, the runtime XAML loader is the only reload surface in M1.
-
----
+- Each host step has a short written hands-on list as an exit criterion, with name, date, device, OS version and commit: type with an IME, autocorrect or dead key; two fingers; rotate or change monitor; clipboard with another app; screen reader through one page, one list and one text box; theme change while running; five minutes idle.
+- Verification is about one commit. Repeat it on the last commit of the step.
+- Put the risky, never tried part of each step first: iOS typing, clipboard and two fingers were not in the trial.
+- Fix a fault in shared code where all hosts pass, and say in the summary which other hosts were checked.
+- Keep one list of open points. v1.0 had about 60 files.
+- **Check:** the step's VERIFICATION file has the filled list with the commit hash equal to the merged one.
+
+**Warning signs:** "Not tested on a device" in a summary of a finished plan. The hands-on list moves to the next step.
+
+**Phase to address:** every step. **Confidence:** HIGH
 
 ## Technical Debt Patterns
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |----------|-------------------|----------------|-----------------|
-| `Rc<RefCell<T>>` for every object | Compiles fast | Re-entrancy panics (P6), no FFI-stable handles, no tracker hook (P4), per-type size | Never in the public object graph; acceptable inside a leaf module with no callouts |
-| Generic `Property<T>` store | Typed ergonomics | Monomorphisation size (P9), harder ID-based ABI | Only as a thin wrapper over one non-generic store |
-| `todo!()` / empty body to keep the tracker green | "Done" status | Invisible behaviour hole (P1) | Never |
-| Copy a FerroUI control "for now" | Fast catalog | Avalonia semantics baked in (P3) | Never for controls; only for tooling scripts |
-| Resolve `ThemeResource` once at load | Simple resolver | Theme never switches (P2) | Never |
-| Hand-written `extern "C"` | Quick demo | Panic UB, ID drift (P14) | Spike code only, deleted before P7 |
-| Separate compiler and loader parsers | Parallel work | Divergent XAML behaviour (P8) | Never; one IR |
-| Two Skia builds in one process | Idiomatic bindings | Crashes, double memory (P10) | Never in a shipping config |
-| `panic = "unwind"` everywhere | Safer panics | Size, ABI mismatch with Emscripten and C# (P12, P14) | Dev builds only |
-| Skip the baseline "to move faster" | Time | No defensible size/speed claim (P17) | Never; it is a core-value requirement |
+| Copy `uno-host-win32` for each platform | Fast first window | CO-65 to CO-73 fixed five times | Never |
+| Hidden native text field as the iOS or Android text source | Keyboard works in a day | Two copies of the text; Uno needed a long series of sync fixes [uno 46543edc02, 088225cbb8, 931cc3dec5] | Only as a trial, thrown away |
+| Copy Uno's macOS text client | Known code | It ignores `replacementRange`, returns nil for text ranges, and outside an IME reads one UTF-16 unit per key, which loses dead keys and emoji [uno source] | Never; use it as a list of cases |
+| X11 through XWayland instead of real Wayland | One Linux host | Blurry at fractional scale; Wayland is in scope by decision | Only as run-time fallback |
+| Large `configChanges` list to stop activity recreation | Rotation works | The process can still be killed and restored; the fault returns in the field | Yes, together with one forced recreation test |
+| `enableOnBackInvokedCallback="false"` | Old Back key works | Google calls it temporary | First Android plan only |
+| CPU drawing as the default on Android | No GPU faults | The trial saw a "not responding" dialog | Emulator fallback only |
+| Skip Linux or macOS entries in `size-budget.toml` | No approval needed | Growth is not seen | Until the first measured release build, then the owner approves a number |
 
 ## Integration Gotchas
 
-| Integration | Common Mistake | Correct Approach |
-|-------------|----------------|------------------|
-| WinUI C++ at `1.6-stable` | Assuming it builds or that all internals are present | Treat as read-only reference; mark files with missing internals "reconstructed" (P13) |
-| Uno C# as guide | Copying its GC-reliant code or deviations as WinUI behaviour | WinUI C++ wins; Uno consulted for edge cases and logged in `DEVIATIONS` |
-| FerroUI | Taking code, macros, object model | Take method, ABI shape, API-model shape, size rules only (P3) |
-| rust-skia | Assuming prebuilts exist for every target and match SkiaSharp | Verify per target; decide by spike (P10) |
-| `libSkiaSharp` C API | Assuming it covers Uno's paint calls | Coverage table from spike; shim what is missing (P10) |
-| .NET Emscripten SDK | Using a newer rustc than the pinned Emscripten supports | Pin versions; test `NativeFileReference` of a Rust staticlib in CI (P12) |
-| HarfBuzz / ICU | Three shapers in one binary | One shaper chosen at design time (P10) |
-| Browser | Requiring threads (COOP/COEP) | Single-thread path first; threads optional (P11) |
-| Headless host | Treating screenshots as ground truth | Golden images only from real Uno/WinUI on Windows, with provenance (P22) |
+| Integration | Common Mistake | Correct Approach (step) |
+|-------------|----------------|-------------------------|
+| Wayland configure | Acknowledge at once and draw later. Weston ends the connection [uno 85e72fc041] | Send `ack_configure` only with the frame that uses that size (3) |
+| Wayland hidden window | Wait for frame callbacks; none come, so animations never complete [uno b82120685a] | One-shot timer while hidden; test a minimised window with a running Storyboard (3) |
+| Wayland decorations | Assume that the compositor draws the title bar. The protocol is optional; GNOME does not offer it (MEDIUM, own knowledge) | Client-side title bar and resize edges; test on GNOME and on KDE or Sway (3) |
+| Wayland fractional scale | Round the scale to a whole number, or relayout only the root (CO-54) | `wp_fractional_scale_v1` with a viewport; compare pictures at 125 % and 150 % and after a move to another monitor (3) |
+| Wayland text input | Batch in the wrong order, or switch off and on during composition, which cancels it [uno 106c7b9898, 09025df330] | Apply all changes at `done`; check the serial; replay recorded sessions (3) |
+| Wayland clipboard | Set it without focus or without a valid serial [uno d8d345e350] | Keep it pending until focus; note that `clipboard_get` is synchronous in `HostServices` and needs a time limit (2, 3) |
+| X11 input methods | Trust the environment variables. They can name an IME that is not running [uno a82f051e18] | Ask D-Bus which service runs, IBus or Fcitx; do it without blocking start; caret in root window pixels (3) |
+| X11 keyboard and mouse | Auto-repeat seen as release and press [uno ac564bba37]; pointer id of the wrong device broke NavigationView [uno b6ba75ee3f]; an X error ends the process [uno ba0313d7d1] | Detectable auto-repeat; master pointer id; own error handler (3) |
+| Keyboard layouts | Shortcuts by physical key; Ctrl+1 fails on AZERTY [uno 17a356be86] | Map by layout with fallback to other levels; test AZERTY and a Cyrillic layout (3) |
+| macOS Cmd | Control is hard-coded for editing keys and accelerator priority in `text_editing/mod.rs:101`, `text_box.rs:1637` and `1793`, `password_box.rs:915` [repo, HIGH], so Cmd+C would do nothing | One "platform command key" in shared code, as Uno's `PlatformCommandModifier`; Step 2, because three controls copy the test |
+| macOS Option, dead keys, marked text | Option treated as Alt: types and also starts access keys (see CO-06) | Text comes only from `interpretKeyEvents`; marked text goes through the shared contract with its `replacementRange`; test Option+E then E, Option+L on a German layout, and Japanese (1, 3) |
+| macOS responder | System beep on arrow keys [uno 7aeffeb529]; Cmd+Q and Cmd+W do nothing | Implement `doCommandBySelector`; app menu with Quit and Close (3) |
+| Metal drawable | Take the drawable at frame start and keep it. The pool has 2-3 | Draw in an own texture, take the drawable only to present; size from the drawable, not the layout; `contentsScale` on monitor change [uno 8ad470b894, 576f22a095] (3, 5) |
+| Skia on GLES | `assemble_gl_interface` fails on GLES | `assemble_interface`; already found in the trial (4) |
+| Skia library name | `locate_library` gives macOS the Linux name, and a missing symbol is seen only when it is called (CO-74) | Names for macOS and iOS; check all needed symbols at start, with a test that uses a cut-down library (1) |
+| iOS keyboard | Page stays under the keyboard; no `occluded rect` in `HostServices` | Add insets and keyboard area in Step 2; update when the keyboard changes size, not only when it opens [uno 926aa2f0ae] (5) |
+| iOS size | Size reported before the scale gives a first frame of 0 x 0 [uno 1f6d7fdbe3] | One message with size, scale and insets (2) |
+| iOS life cycle | App-level callbacks only. Apple: in "the next major release following iOS 26" an app built with the latest SDK must use scenes or "won't launch" [doc] | Scene manifest and scene delegate from the first commit (5) |
+| VoiceOver and TalkBack focus | Screen reader focus and keyboard focus made the same thing, which loops or opens the keyboard | Two separate states with a guard; test: swipe over a TextBox does not open the keyboard (4, 5) |
 
 ## Performance Traps
 
 | Trap | Symptoms | Prevention | When It Breaks |
 |------|----------|------------|----------------|
-| Property set per call over the ABI | High CPU in marshalling, slow startup of a C# app | Frames and signal slots (batching) before bindings (P14) | M2, thousands of properties during template expansion |
-| Per-type generic instantiation | Binary and compile-time growth | One non-generic core (P9) | Already at hello-world: ~1.4 MB per pipeline in FerroUI |
-| Layout invalidation storms | Frame time spikes, `LayoutUpdated` loops | Port WinUI's layout queue and cycle limit exactly; test with nested `Grid`/`StackPanel` | A few thousand elements, or any app with re-entrant `MeasureOverride` |
-| Non-virtualised item lists | Memory and startup blow up | Port `ItemsRepeater`/`ListView` virtualisation from C++ early and stress-test | ~10k items |
-| Large generated markup | Slow compile, big binary | Generated code calls helpers; data tables over code (P8, P9) | Themes (410 templates) compiled in |
-| GPU resource churn on frame | Allocations per frame; GC-like pauses via Skia caches | Retain resources on visuals; cap caches; measure with traces | Animated scenes at 60 Hz |
-| Text measure on every pass | Slow layout with text-heavy pages | Cache shaping results per (text, font, width) as WinUI does | Pages with thousands of `TextBlock`s |
+| Loop that asks "is an animation active" (2, 4) | Battery use; phone gets warm | Use `next_tick_ns()`; held animations count as active today. Stop indeterminate progress when it is off screen. Check: 0 frames in 5 s on an idle page | Any page with a finished, held animation [trial] |
+| Page build in one tick (4, 5) | 100-480 ms with no response on an iPhone 14 [trial] | Measure per page on the phone; set a target with the owner; load in parts only where the measurement says so | Large catalog pages |
+| ComboBox makes all items (CO-76) (1, before 4) | 1,000 items take 0.2 s and 2,000 take 1.1 s on a desktop release build | Fix before Step 4; it is a large item | Some hundred items on a phone |
+| Accessibility work with no client (2) | Slow layout everywhere | Pitfall 5 | Any long list |
+| Per-item screen reader events during a fling (4, 5) | Reader talks late; frames drop | Join structure changes into one per tick [uno 5b8ae3a09b] | Fast scroll with TalkBack |
+| GPU memory kept in background (4) | App is killed while hidden; the trial used 404 MB with GPU | Free the Skia cache on pause and on low memory; check with `dumpsys meminfo` | Phones with little memory |
+| Desktop numbers used for phones (4, 5) | Slow frames are found late, as in v1.0 | Frame time check on the phone in the first plan of Steps 4 and 5 | Text-heavy or right-to-left pages |
+| High refresh rate forgotten (5) | 60 Hz on a 120 Hz iPhone | `CADisableMinimumFrameDurationOnPhone`; ask for the range | Pro iPhones |
+
+## CI and Release Traps
+
+| Trap | Symptoms | Prevention |
+|------|----------|------------|
+| Full test run on every system (3) | Queue: 5 macOS jobs at once at most [doc]. The size job here already takes up to 110 minutes | On pull requests, new systems run only tests that touch the platform, as Uno does [uno 85c38cf306, 123f2c407e]; full run each night |
+| Many small emulator jobs (4) | Uno: 4-5 minutes of setup for about 5 minutes of tests [uno a1bf388cb6] | One emulator job per pull request; split only when it nears its time limit |
+| Android emulator on macOS runners (4) | It cannot start: no nested virtualisation on arm64 [doc] | Use Linux runners, which have hardware acceleration |
+| Emulator as proof for the GPU (4) | Emulator drivers report false features [uno 9583cd24a7] | Emulator for logic, start-up, 16 KB pages and thread keys; device for speed and pictures |
+| A job that dies without a reason (3, 4, 5) | "exit code 255" [uno e1453484d3] | Time limit per test, crash log and full device log as artifact, clear message when the emulator is lost |
+| Accessibility tests that wait for idle (4) | Random failures on Android [uno 8517508634] | Wait for the expected record with a time limit |
+| "Run it again" as the answer to a flaky test (all) | Real races stay (see Pitfall 2) | A retry is counted and reported; a test that needed it twice gets a row in the one open list |
+| macOS runner limits (1) | 3 cores, 7 GB memory, 14 GB disk [doc]; a workspace test build may not fit | Measure once in Step 1; build only the crates of that host |
+| Optional job red, merge still possible (1) | CO-132 | Decide per job: required, or nightly with an owner. No third kind |
+
+**Store and packaging rules [doc, HIGH unless marked] (Android 4, iOS 5, macOS 3):**
+- *Android 16 KB pages:* new apps and updates that target API 35 or higher need it on 64-bit; from 1 February 2027 updates without it cannot be released. NDK r28 and later align by default; `libSkiaSharp.so` 4.159.0 (64-bit) is aligned [trial]. **Check in CI:** `llvm-objdump -p` shows `2**14` for every `.so`, `zipalign -c -P 16 -v 4` passes, and the app starts on a 16 KB emulator image. The trial phone uses 4 KB pages, so it proves nothing here.
+- *Android target:* Google Play asks for API 36 since 31 August 2026. The trial used 34. Start with 36, because it changes Back, insets and orientation.
+- *iOS library:* a loose `.dylib` is rejected; it must be a framework in the app. SkiaSharp 4.159.0 ships `libSkiaSharp.framework`, a dynamic library with a minimum of iOS 15.0 [read from the package]. So the app needs iOS 15 or later, must embed and sign the framework, and must load it by its framework path. **Check:** Xcode validation of an archive, not only a run from Xcode.
+- *App size:* the trial APK was about 29 MB for one processor type. Skia alone is 10.0 MB on Android arm64, 6.6 MB on iOS and 16.1 MB on macOS [package listing]. Ship an app bundle, not one APK with all types. Record a size per platform from the first release build; the limit itself is the owner's decision.
+- *iOS privacy manifest:* the package has no `PrivacyInfo.xcprivacy`. Whether Skia or our code calls a listed API is not checked: phase research in Step 5.
+- *macOS:* app outside the store needs signing, hardened runtime and notarisation. The Skia library must be signed with the same identity (MEDIUM).
 
 ## Security Mistakes
 
 | Mistake | Risk | Prevention |
 |---------|------|------------|
-| `unsafe` spread outside designated modules | Memory unsafety in a framework with a C ABI | Name the allowed modules; require invariants in comments and a PR line "new unsafe" (FerroUI PR template) |
-| ABI trusts handle IDs from the host | Use-after-free or type confusion on a stale handle | Generational 64-bit handles validated on every call (P4, P14) |
-| ABI trusts string/length from the host | Out-of-bounds read | Explicit lengths, UTF validation at the boundary |
-| Runtime XAML loader instantiating arbitrary types | Remote XAML as code execution (types with side effects, `x:Bind` strings, resource URIs) | Whitelist loadable types per the API model; no file/URI resolution outside app-supplied roots; loader is opt-in |
-| `ResourceDictionary Source=` / image URIs from untrusted markup | Path traversal, SSRF | Resolve only against package/asset roots |
-| Native-hosting APIs (`Win32NativeWindow` etc.) | Foreign window handles | Hosts own validation; not in core |
+| Signing keys in jobs that run on pull requests of a public repo (before the first signed build) | Stolen certificate or upload key | No workflow uses `secrets.` today; keep it so. Pull requests use the Android debug key and the iOS simulator. Signing only from `main` or a tag, in a GitHub environment with a required reviewer [doc]. **Check:** a CI test fails if `secrets.` appears outside the release workflow |
+| `pull_request_target` with checkout of the pull request (1) | Foreign code runs with secrets | Do not use it [doc]. Same CI test |
+| The owner's Mac or phone as self-hosted runner (3, 4, 5) | Foreign code on a private machine. GitHub: "should almost never be used for public repositories" | Device tests are started by hand by the owner |
+| Certificates, profiles or team id in the repo (before the first signed build) | Cannot be taken back from history | `.gitignore` for `*.p12`, `*.mobileprovision`, `*.keystore`, `*.jks`; secret scanning on; team id from a local file |
+| Password in debug output (CO-81) (1) | On phones the log is collected by support tools | Fix in Step 1; test that no log line has the typed text |
+| Password in the screen reader tree or the text pull (2) | Real text is given to any client. Uno wrote the mask back over the real password [uno 0b9ed76898] | Shared layer gives only the mask and length, and refuses "read text" to the IME; one test per bridge |
+| Links that skip the Launcher check (CO-75) (1) | App opens any address type through the system | Fix in Step 1; every host uses the one checked path |
+| Unsafe JNI and Objective-C callbacks that panic (4, 5) | Crash or undefined behaviour | Catch at every entry, as the C interface does; test one panic per host |
 
 ## UX Pitfalls
 
 | Pitfall | User Impact | Better Approach |
 |---------|-------------|-----------------|
-| Controls render but do not respond to state | App feels dead (P2) | State conformance suite |
-| Focus, keyboard and access keys differ from WinUI | Keyboard users blocked | Port focus manager and `KeyboardAccelerator` behaviour from C++; tab-order tests |
-| Wrong DPI/rounding | Blurry 1px borders, misaligned text | Layout rounding golden tests at 125/150/175% (P13) |
-| IME/text input missing in browser and mobile | CJK input broken | Dedicated input phase with a hidden native text element on WASM (P15) |
-| No screen reader | Excludes users; legal risk | Automation peers in class model from P1; platform bridges in P10 |
-| Slow first paint on WASM | Users leave | Track time-to-first-frame, lazy-load fonts and optional features (P24) |
+| Desktop scroll by whole items under a finger (CO-15, CO-155) (1) | List jumps | One pixel-based path; fix in Step 1, test by finger |
+| Click runs although the finger left the button (CO-62) (1) | Wrong action by touch | Fix in Step 1 |
+| NavigationView at phone width: page title cut, back arrow over the menu button [trial]; long pane title over the content (CO-106); narrow and top modes not complete (CO-101, CO-105) (before 4) | First page looks broken | Fix before Step 4; add a 390-pixel-wide picture test |
+| No pinch zoom (CO-110) (4) | Expected on phones | Decide scope; two fingers must at least not break scroll |
+| Keyboard opens for a read-only TextBox, or flickers between two boxes (4, 5) | Screen jumps [uno e50cc2c940] | Decide show or hide once per tick, after the focus is final |
+| Theme change at run time not complete (CO-42, CO-43) (1) | Phones switch at sunset | Fix in Step 1; hands-on list |
+| Missing characters after the first fallback range (CO-11) (1) | Squares in Chinese or Japanese text | Fix in Step 1; new systems have other fallback fonts |
+| No custom selection handles or copy menu for touch (4, 5) | Text cannot be copied on a phone | Name it as a requirement or as out of scope; do not leave it silent |
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **Control ported:** Often missing state transitions and template parts. Verify the template-contract test (part names present, states exist, setter targets change) passes for the real Themes XAML, not just a test template.
-- [ ] **Property system:** Often missing precedence, inheritance and coercion. Verify the source-pair matrix test and re-entrancy torture test pass.
-- [ ] **XAML loader:** Often missing `ThemeResource` re-evaluation, implicit style lookup and namescopes in templates. Verify the 127 Themes files parse with zero unknowns and a theme-flip test changes realised templates.
-- [ ] **Layout:** Often missing rounding and DPI. Verify golden geometry at fractional scales against Uno/WinUI numbers.
-- [ ] **Tests ported:** Often skipped or non-asserting. Verify count of upstream tests ported, run, passing; zero `#[ignore]`; stub-detector passes (P1).
-- [ ] **C ABI:** Often only exercised by Rust. Verify a C (or C#) harness drives it in CI and the fingerprint check is green.
-- [ ] **Lifetime:** Often untested across a collector. Verify the cross-collector cycle spike frees both sides and live-object counters return to zero.
-- [ ] **WASM:** Often built only in the Rust-only configuration. Verify the .NET-hosted `NativeFileReference` configuration separately, from a clean machine.
-- [ ] **Skia:** Often two copies. Verify the link map has one Skia and one shaper.
-- [ ] **Binary size:** Often measured on hello world only. Verify the budget CI covers a representative slice with themes and a catalog page, native and wasm.
-- [ ] **Text:** Often "renders" but metrics differ. Verify measured widths/heights match Uno at two DPIs.
-- [ ] **Accessibility:** Often absent from controls. Verify each control exposes an automation peer hook.
+- [ ] **Text input:** often shown with a hardware keyboard. Verify with Gboard autocorrect, a Samsung keyboard if one is available, iOS autocorrect and dictation, Pinyin, Japanese, Korean
+- [ ] **IME popup:** verify its place after scroll, on a second monitor, in an empty TextBox (CO-01) and at 150 %
+- [ ] **Rendering:** verify after lock and unlock, after an hour in the background, and with a window fully covered
+- [ ] **Two windows (desktop):** the Win32 state holds one window per thread. Verify that closing one does not stop the other, or write "one window" as a limit
+- [ ] **Screen reader:** verify that focus is spoken after a page change, that a list says "3 of 1,000", that a flyout takes and returns focus, and that a changed text is spoken
+- [ ] **Virtualised list:** verify that a reader can swipe past the last visible item
+- [ ] **Clipboard:** verify with another app in both directions, also after our app has closed (X11 and Wayland lose the content)
+- [ ] **Linux:** verify on a real GNOME and a real KDE or Sway session. WSLg is not enough: Uno needed special cases for it [uno 583386ac83]
+- [ ] **No GPU:** verify that software drawing starts and says so. Uno fell to it in silence [uno 8f8381225d]
+- [ ] **Start again:** verify Android with "Don't keep activities"
+- [ ] **Settings:** LocalSettings is in memory only (CO-159). Verify that a value is there after the system kills the app
+- [ ] **XAML prefixes:** platform prefixes always count as Desktop (CO-156). Verify one per platform
+- [ ] **Release build:** verify the signed, stripped release build, not the debug build
+- [ ] **Ported tests:** 280 tests are marked not applicable for reasons that are no longer true (CO-166). Check the list when a host starts
 
 ## Recovery Strategies
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| Hollow ports (P1) | MEDIUM | Freeze new porting; add stub-detector and test-pass metrics; sweep `todo!`/empty bodies into a ranked list; re-port the worst by criticality |
-| Avalonia object model leaked in (P3) | HIGH | Identify the leaked layer (store, styling, state); rewrite behind the existing trait boundary; re-run template contract suite; avoid partial migration |
-| `Rc<RefCell>` re-entrancy (P6) | HIGH | Introduce handle/arena for the offending subsystem; convert callers one tier at a time; the torture test is the gate |
-| Lifetime cycles discovered at M2 (P4) | HIGH | Add tracker hook and weak edges; audit every handler list and template parent link; add leak test to CI |
-| Theme state broken (P2) | LOW-MEDIUM | Add contract suite; fix control-side `GoToState` names and part lookups; usually localised per control |
-| Size bloat (P9) | MEDIUM | `cargo bloat` top-N; collapse generics to non-generic cores; feature-gate; theme trimming. Cheaper if budget CI existed |
-| Two Skia (P10) | MEDIUM-HIGH | Introduce `Canvas` abstraction if absent; switch binding; re-test shaping metrics |
-| Emscripten link failure (P12) | MEDIUM | Pin matching toolchains; build std locally; fall back to Rust-only wasm for M1 and re-scope M2 wasm |
-| ABI drift (P14) | HIGH after public use | Fingerprint check; versioned ABI; never reuse IDs |
-| Layout numerics differ (P13) | MEDIUM | Switch numeric type per layer; regenerate goldens; audit rounding call sites |
+| 1 Text contract too small | HIGH after two hosts exist | Stop host work; extend the contract; move all hosts; the C interface may only be extended at the end |
+| 2 Frozen window | LOW with one scheduler, HIGH with five | Add the missing outcome and a fault test; run on all hosts |
+| 3 Surface crash | MEDIUM | Add the wait in the callback; run the 50-cycle script |
+| 4 Lost events | MEDIUM | Turn on the counter; replace skip with queue |
+| 5 Reader tree | HIGH if ids are wrong, LOW if only events are missing | Change the id source once in the shared layer; repeat all hands-on lists |
+| 6 Thread keys | LOW with nightly, HIGH with folding | Use nightly to continue; plan the folding apart |
+| 7 No Java | MEDIUM | Add the small Activity; keep the native part |
+| 8 Broken Windows host | LOW if commits only move code | Find the commit with `git bisect`; revert it |
+| 9 Tolerance widened | MEDIUM | Restore the old limit from history; run all pictures again; sort by cause |
+| 10 Done too early | MEDIUM | Open the step again; do the hands-on list on the current commit |
+| Signing key leaked | HIGH | Revoke the certificate, reset the Play upload key, look at the last builds |
 
 ## Pitfall-to-Phase Mapping
 
 | Pitfall | Prevention Phase | Verification |
 |---------|------------------|--------------|
-| 1 Name coverage vs behaviour | P0, all | Gate: zero `todo!`/`#[ignore]`; ported-tests-passing metric; stub-detector |
-| 2 Theme XAML never changes state | P2, P5, P6 | Template-contract suite on real Themes XAML; theme-flip test |
-| 3 FerroUI object model imported | P0, P1 | Take/do-not-take record; no Avalonia names outside `DEVIATIONS` |
-| 4 GC vs refcount lifetime | P0 (spike), P1, P7, M2 | Cross-collector cycle spike frees both sides; live-object counters |
-| 5 Class model not overridable externally | P1, P7 | Subclass-from-C test; API model has overrides/methods |
-| 6 Re-entrancy vs borrow rules | P0, P1, P3 | Torture test passes in chosen design; no borrows across callouts |
-| 7 Property precedence | P1 | Source-pair matrix; callback sequence tests |
-| 8 XAML breadth | P2, P6 | 127 Themes + 49 Toolkit files parse with zero unknowns; one IR, two back ends |
-| 9 Binary size | P0, P1, P5, P8 | Size-budget CI fails on regression; bloat report per phase |
-| 10 Two Skia / C-API coverage | P0, P4, M2 | Coverage table; link map shows one Skia/shaper |
-| 11 Skia threading | P4, P8, P10 | Single-thread path default; Send/Sync enforced; context-loss test |
-| 12 Rust into .NET Emscripten | P0, P8, M2 | Clean-machine spike passes; versions pinned; both link configs tested |
-| 13 Source-of-truth and numerics | P0, P3 | Precedence rule recorded; goldens at fractional DPI; SHA in headers |
-| 14 Panics, unsafe, ABI | P1, P7 | Generated `extern "C"` wrappers with `catch_unwind`; C harness in CI; fingerprint check |
-| 15 Text/input/a11y deferred | P1, P4, P10 | Peer hook in class model; text metrics golden vs Uno |
-| 16 Composition mismatch | P4, P5 | Table of composition calls and Uno stubs; fake-clock animation tests |
-| 17 Claims before baseline | P0 | Baseline numbers committed before any size/speed claim |
-| 18 `Uno.UWP` sprawl | P9 | On-demand list; typed `NotSupported`, no `todo!` |
-| 19 Build time | P0, P1 | PR build time budget; crate-tier layout |
-| 20 Multi-agent drift | P0 | Generated shared files; stale-tracker `--check`; upstream-test diff check |
-| 21 C# idioms literally | P1 | Review rule from porting guide; no BCL clones |
-| 22 Catalog only | P4, P5 | Corpus, golden images, large-list stress |
-| 23 Licence/provenance | P0, ongoing | Per-file header; generated NOTICE |
-| 24 Wasm startup | P8 | TTFF and compressed size tracked |
-| 25 Platform-conditional XAML | P2, P6 | `mc:Ignorable` tests on the Themes platform-prefixed files |
-| 26 Hot Reload leakage | roadmap | Remains in Out of Scope |
+| 1 Text contract | Step 1 caret, Step 2 contract | Trace suite passes on Windows and browser; each host adds its own traces |
+| 2 Lost frame | Step 1 faults, Step 2 scheduler | Fault-injection test; 0 idle wakes |
+| 3 Surface and life cycle | Step 1 teardown, Step 2 messages, Steps 4 and 5 | 10 starts in one process; 50-cycle device script |
+| 4 Callbacks into a busy core | Step 2 | Dropped-event counter is 0; re-entry test host |
+| 5 Screen reader tree | Step 2 shared projection, one bridge per host | Tree dumps, 1,000-item list, no cost without client, hands-on list |
+| 6 Thread keys | Step 2 decision, Step 4 first plan | All catalog pages in one process on an emulator |
+| 7 No Java | Owner decision before Step 4 | Gboard, TalkBack, Back and insets on a device |
+| 8 Host refactor | Step 2 | `cargo tree`, unchanged goldens and budgets, Windows hands-on list before and after |
+| 9 Pixel tests | Step 1 tool and arm64 run, Steps 3 to 5 sets | 1-pixel shift fails everywhere; Windows limits unchanged |
+| 10 Done too early | Every step | VERIFICATION with device, date and merged commit |
+| Cmd and Option keys | Step 2 command key, Step 3 macOS | Cmd+C, V, X, A, Z in TextBox, PasswordBox and NumberBox |
+| Wayland and X11 details | Step 3 | Hands-on on GNOME plus KDE or Sway; replayed protocol sessions |
+| 16 KB pages, API 36 | Step 4 first plan | `llvm-objdump`, `zipalign`, 16 KB emulator |
+| Framework, scenes | Step 5 first plan | Archive validation; start with the newest SDK |
+| Signing secrets | Before the first signed build | CI test on `secrets.` and `pull_request_target` |
 
-## Phase-Specific Research Flags
+**Phases that need their own research:** Step 2 (text contract across five systems; thread that owns the core on Android), Step 3 Linux (Wayland decorations and input methods), Step 4 (Java part, thread-locals), Step 5 (`UITextInput`, privacy manifest). Step 1 needs none.
 
-| Phase | Needs deeper research? | Why |
-|-------|------------------------|-----|
-| P0 spikes | Yes, each spike is research | WASM link, Skia coverage, cross-collector lifetime, baseline: none has been built [U: HANDOFF §14] |
-| P1 class model | Yes | Re-entrancy-safe storage design and overrides table have no Rust precedent for a WinUI-shaped model |
-| P2 resources/XAML IR | Yes | MS-XAML behaviour lives in C++ and Uno.Xaml; the generator was not inspected [U] |
-| P3 layout | Moderate | Source is clear; numeric types and rounding need checking in the C++ |
-| P4 composition/text | Yes | Uno stubs for several composition types; text metrics oracle |
-| P5 controls | Standard patterns once P1-P4 hold | Volume, not novelty |
-| P6 compiler/loader | Moderate | IR is the risk, not the emission |
-| P7 ABI | Moderate | FerroUI's design is documented; adapt to WinUI model |
-| P8 WASM | Yes | Gated by the P0 spike |
-| P9 `Uno.UWP` | Standard, large | Breadth |
-| P10 hosts | Yes per platform | Context loss, IME, accessibility bridges |
-| M2 projection | Yes | Lifetime tracker, subclassing, binding to C# objects; whole of HANDOFF §8 |
+**New dependencies:** this file recommends none. Candidates and their versions belong in `STACK.md` and need the owner's approval as a set.
+
+## Questions Only the Owner Can Answer
+
+1. Is a store release part of v2.0, or only builds on own devices? This decides signing, notarisation and store checks.
+2. Is a small Java or Kotlin part allowed in the Android host? Without it there is no soft keyboard text and no TalkBack.
+3. Android thread-locals: pinned nightly Rust, or a large change in the core on stable Rust? What is the lowest Android version? (iOS cannot go below 15 with the present Skia package.)
+4. Where do the Windows and browser screen reader bridges go in the fixed order (Windows in Step 2 would prove the shared part), and may the bridges use the AccessKit crates or must we write our own?
+5. Who does the hands-on checks with Narrator, Orca, VoiceOver, TalkBack and the input methods, and can a step wait for them?
+6. Which Linux desktops must pass, and is there a real Linux machine? WSL is not enough for Wayland.
+7. Are separate reference pictures per platform approved, and which new CI jobs must pass before a merge?
 
 ## Sources
 
-- X:/src/uno-rust-port-handoff/HANDOFF.md, sections 1, 4-14 (read; claim tags carried over) and X:/src/uno-rust-port-handoff/.planning/PROJECT.md.
-- [dotnet/runtime #132858: NativeFileReference of a `wasm32-unknown-emscripten` staticlib built with rustc >= 1.87 fails native relink (`--enable-bulk-memory-opt`)](https://github.com/dotnet/runtime/issues/132858), opened 2026-08-27, open and untriaged when fetched (HIGH).
-- [The rustc book: wasm32-unknown-emscripten](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-emscripten.html), Tier 2, example Emscripten 3.1.68, ABI warnings, `-fwasm-exceptions` default unless `-Cpanic=abort` (HIGH).
-- [Using Rust Inside .NET MAUI Apps (Nick Kovalsky)](https://taublast.github.io/posts/MauiRust/): precedent for Rust calling `sk_*` symbols on a SkiaSharp-owned canvas, dynamic loading on desktop/Android and static linking on iOS (MEDIUM; one author's report, not a Skia compatibility guarantee).
-- [rust-skia/rust-skia](https://github.com/rust-skia/rust-skia/) and [rust-skia issue #1242 (duplicate symbols with LLD)](https://github.com/rust-skia/rust-skia/issues/1242): evidence that rust-skia bundles its own Skia and has linker-level duplicate-symbol sensitivity (LOW-MEDIUM; titles only, not read in full).
-- [K] items (WinUI float/rounding behaviour, Skia thread rules, browser threading/COOP-COEP, `catch_unwind` at FFI) are general knowledge, not verified this session; verify against the WinUI C++ and Skia docs in the relevant phase research.
+**This repo:** `PROJECT.md`, `RETROSPECTIVE.md`, `v1.0-CARRYOVER.md`, `crates/uno-host*`, `crates/uno-gfx-skia`, `crates/uno-element/src/automation` and `text_editing`, `.github/workflows`, `size-budget.toml`, branch `origin/spike/android`, and the trial notes in the milestone brief.
+**Uno:** `git log` and source of the macOS, X11, Wayland, Android and Apple UIKit Skia hosts at `2644c82a6f`. Commits are cited in the text; dates run to 2026-12-09.
+**SkiaSharp 4.159.0** native packages from NuGet, opened and listed (not run).
+
+**Official pages, read 2026-12-29:**
+- [Android 16 KB page sizes](https://developer.android.com/guide/practices/page-sizes), [Play target API](https://developer.android.com/google/play/requirements/target-sdk), [changes at target API 36](https://developer.android.com/about/versions/16/behavior-changes-16), [soft keyboards and key events](https://developer.android.com/training/keyboard-input/commands)
+- [Rust Android target base](https://raw.githubusercontent.com/rust-lang/rust/HEAD/compiler/rustc_target/src/spec/base/android.rs), [android-activity](https://docs.rs/android-activity), [accesskit_unix](https://docs.rs/accesskit_unix)
+- [Metal in the background](https://developer.apple.com/documentation/metal/preparing-your-metal-app-to-run-in-the-background), [TN3187 scene life cycle](https://developer.apple.com/documentation/technotes/tn3187-migrating-to-the-uikit-scene-based-life-cycle), [TN2435 embedded frameworks](https://developer.apple.com/library/archive/technotes/tn2435/_index.html), [App Store upcoming requirements](https://developer.apple.com/news/upcoming-requirements/)
+- [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [Actions limits](https://docs.github.com/en/actions/reference/limits), [secure use of Actions](https://docs.github.com/en/actions/reference/security/secure-use)
+
+**Not verified:** the cause of the two macOS test failures; native thread-locals at API 29; what `accesskit_android` needs from the app; GNOME decoration behaviour in current versions; Metal behaviour on hosted macOS runners; whether a privacy manifest is needed.
 
 ---
-*Pitfalls research for: Rust port of Uno Platform / WinUI-compatible framework*
-*Researched: 2026-12-14*
+*Pitfalls research for: platform hosts and screen reader bridges, v2.0*
+*Researched: 2026-12-29*
