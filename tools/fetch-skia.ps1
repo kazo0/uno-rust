@@ -16,7 +16,8 @@ $system = if ($IsMacOS) { 'macOS' } elseif ($IsLinux) { 'Linux' } else { 'Window
 $processor = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
 # The file goes to the path that `locate_library` in crates/uno-skia-sys/src/lib.rs reads.
 switch ("$system $processor") {
-    'Windows X64' { $id = 'skiasharp.nativeassets.win32'; $entryPath = 'runtimes/win-x64/native/libSkiaSharp.dll' }
+    # The x64 library also on Arm64: it runs there with an x64 toolchain.
+    { $_ -in 'Windows X64', 'Windows Arm64' } { $id = 'skiasharp.nativeassets.win32'; $entryPath = 'runtimes/win-x64/native/libSkiaSharp.dll' }
     'Linux X64' { $id = 'skiasharp.nativeassets.linux'; $entryPath = 'runtimes/linux-x64/native/libSkiaSharp.so' }
     'Linux Arm64' { $id = 'skiasharp.nativeassets.linux'; $entryPath = 'runtimes/linux-arm64/native/libSkiaSharp.so' }
     # One library for both processors.
@@ -42,15 +43,17 @@ if ($system -eq 'macOS') {
 }
 
 $dll = Join-Path $cache "$id.$Version/$(Split-Path $entryPath -Leaf)"
-if (-not (Test-Path $dll)) {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    New-Item -ItemType Directory -Force (Split-Path $dll) | Out-Null
-    $zip = [IO.Compression.ZipFile]::OpenRead($nupkg)
-    try {
-        $entry = $zip.GetEntry($entryPath)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+New-Item -ItemType Directory -Force (Split-Path $dll) | Out-Null
+$zip = [IO.Compression.ZipFile]::OpenRead($nupkg)
+try {
+    $entry = $zip.GetEntry($entryPath)
+    # x64 and arm64 Linux share this path, so a file that is there can be for the other processor.
+    # The same file is not written again: Windows locks a library that is in use.
+    if (-not (Test-Path $dll) -or (Get-FileHash $dll).Hash -ne (Get-FileHash -InputStream $entry.Open()).Hash) {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dll, $true)
-    } finally { $zip.Dispose() }
-}
+    }
+} finally { $zip.Dispose() }
 $dll = [IO.Path]::GetFullPath($dll)
 $env:UNO_SKIA_LIB = $dll
 if ($env:GITHUB_ENV) { "UNO_SKIA_LIB=$dll" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
