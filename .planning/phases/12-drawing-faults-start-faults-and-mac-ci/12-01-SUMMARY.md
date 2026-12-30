@@ -138,7 +138,13 @@ Red after Task 1 (12 passed, 3 failed):
 
 The six other new cases were green at once, because Task 1 had covered them: creation error, failed present, job without a target, `detach` after the drop, old pixels, ten jobs. All 15 are green after the fix.
 
+### Is the page at rest when the test reads it?
+
+A trial run (not committed) read the grid in every frame callback. The last change was the first picture itself, at frame 3 (1.0 s); nothing changed from there to frame 61 (16.2 s). So the first presented frame equals the last one on the grid, and the reading from frame 50 on does not depend on the pace. This machine presents one frame in about 260 ms, with the code before this plan as well (measured with the `scene` example); a runner is faster.
+
 ## Verify results
+
+Both verify commands of Task 1 passed on the content of `630993ee` before Task 2 began (the tracer gate): clippy's fix of two casts in the test file came after the run of the `uno-host-win32` tests and does not touch that crate.
 
 | Command | Result |
 |---|---|
@@ -172,7 +178,7 @@ Run in addition:
 
 **2. One more export:** `CreateTarget`, a type alias for the function that `attach` takes. Internal to the host crate and its tests.
 
-**3. Two commits per task** (red, then green), because both tasks have `tdd="true"`. The red evidence is above; the GSD classifier for red evidence has no adapter for the output of cargo, so it was judged by reading.
+**3. Two commits per task** (red, then green), because both tasks have `tdd="true"`. The red evidence is above and was judged by reading. `gsd_run check tdd-red-evidence` was not run: the formats that its reference lists do not include the output of `cargo test`.
 
 No file outside the plan was changed. STATE.md and ROADMAP.md are left to the orchestrator.
 
