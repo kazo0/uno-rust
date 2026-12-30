@@ -197,6 +197,7 @@ None yet.
 | 261228-k83 | Move focus and selection with Home, End and the page keys in scrolling lists | 2026-12-28 | 25829921 | [261228-k83-move-focus-and-selection-with-home-end-a](./quick/261228-k83-move-focus-and-selection-with-home-end-a/) |
 | 261229-cmo | Keep port-status and the plan gate working after a milestone is archived | 2026-12-29 | 76379f2e | [261229-cmo-keep-port-status-seeing-completed-plans](./quick/261229-cmo-keep-port-status-seeing-completed-plans/) |
 | 261229-kfx | Free disk space on the Linux CI runners | 2026-12-29 | 7478f79c | [261229-kfx-free-disk-space-on-the-linux-ci-runners](./quick/261229-kfx-free-disk-space-on-the-linux-ci-runners/) |
+| 261229-owo | Split the CI tests from the size check; full CI each night | 2026-12-29 | 94337c1d | [261229-owo-split-tests-from-the-size-job-and-run-th](./quick/261229-owo-split-tests-from-the-size-job-and-run-th/) |
 
 ### Roadmap Evolution
 
