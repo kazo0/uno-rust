@@ -235,6 +235,8 @@ struct Core {
     presented: u64,
     last_present_ns: Option<u64>,
     failed: Option<String>,
+    /// The last error of a capture file, so that a run prints it once and not for each frame.
+    capture_error: Option<String>,
     modifiers: ModifiersState,
     pressed_keys: PressedKeys,
 }
@@ -592,9 +594,28 @@ impl Core {
     fn on_render_event(&mut self, event: RenderEvent) -> bool {
         let shown = match event {
             RenderEvent::Presented { frame_id } => self.show_pixels().map(|()| frame_id),
+            RenderEvent::PresentedWithoutCapture { frame_id, message } => {
+                let shown = self.show_pixels().map(|()| frame_id);
+                let over = self.finish_frame(shown);
+                return self.capture_failed(message) || over;
+            }
             RenderEvent::Failed { message } => Err(message),
         };
         self.finish_frame(shown)
+    }
+
+    /// A capture file is not written: no fault of the surface, but a run with `max_frames` ends with
+    /// it, because such a run is for its result. `true` when the run is over.
+    fn capture_failed(&mut self, message: String) -> bool {
+        if self.capture_error.as_ref() != Some(&message) {
+            eprintln!("capture failed: {message}");
+        }
+        let over = self.config.max_frames.is_some();
+        if over && self.failed.is_none() {
+            self.failed = Some(message.clone());
+        }
+        self.capture_error = Some(message);
+        over
     }
 
     /// Software: copies the pixels of the render thread to the window. GL has presented itself.
@@ -1175,6 +1196,7 @@ pub fn run_with_input<A: 'static>(
         presented: 0,
         last_present_ns: None,
         failed: None,
+        capture_error: None,
         modifiers: ModifiersState::empty(),
         pressed_keys: PressedKeys::new(),
     };
@@ -1379,6 +1401,7 @@ mod tests {
             presented: 0,
             last_present_ns: None,
             failed: None,
+            capture_error: None,
             modifiers: ModifiersState::empty(),
             pressed_keys: PressedKeys::new(),
         }
@@ -1454,6 +1477,20 @@ mod tests {
             assert_eq!(job.on_render_event(RenderEvent::Failed { message }), over);
             assert_eq!((copy.failures, &copy.failed), (job.failures, &job.failed));
             assert_eq!(copy.failed.is_some(), over);
+        }
+    }
+
+    #[test]
+    fn a_capture_that_fails_is_no_fault_of_the_surface() {
+        for bounded in [None, Some(60)] {
+            let mut core = core_without_window(bounded);
+            core.surface = Some(SurfaceState::Gl);
+            core.gl_attempts = 1;
+            let event = RenderEvent::PresentedWithoutCapture { frame_id: 1, message: "write x.png".to_string() };
+            assert_eq!(core.on_render_event(event), bounded.is_some());
+            assert_eq!((core.presented, core.surface_frames, core.failures, core.gl_attempts), (1, 1, 0, 1));
+            assert!(matches!(core.surface, Some(SurfaceState::Gl)));
+            assert_eq!(core.failed.as_deref(), bounded.map(|_| "write x.png"));
         }
     }
 

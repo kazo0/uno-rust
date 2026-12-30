@@ -25,10 +25,10 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   `RenderEvent::Presented` arrives through the `EventLoopProxy`. A submit that arrives while a
   frame is in flight is held (newest wins) and rendered after `Presented`, matching Uno's
   re-enqueue flag; a redraw requested meanwhile is remembered and re-requested on `Presented`.
-- **Failure reporting.** Each job that the thread takes gives one event, `Presented` or
-  `Failed { message }`. The creation, the frame and the drop of a target run inside `catch_unwind`,
-  so an error or a panic there does not end the thread (T-03-24, CO-68). A creation that failed
-  sends no event of its own: its message is the `Failed` event of the jobs until the next
+- **Failure reporting.** Each job that the thread takes gives one event: `Presented`,
+  `PresentedWithoutCapture { message }` or `Failed { message }`. The creation, the frame and the
+  drop of a target run inside `catch_unwind`, so an error or a panic there does not end the
+  thread (T-03-24, CO-68). A creation that failed sends no event of its own: its message is the `Failed` event of the jobs until the next
   `attach`. Nothing unwinds across FFI. (The `dist` profile aborts on a panic, so faults that can
   happen are errors, not panics.)
 - **The walk over the surfaces.** One rule (`next_step`) serves the start and each fault. The host
@@ -55,10 +55,12 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   `continuous` run or when a redraw had waited for it. `Core::pump` asks for the redraw when the
   time has come, so it also comes while Windows runs its own loop during a resize. No thread sleeps.
   After a failure other redraw requests do not shorten the pause; after an empty frame they do.
-- **Errors that end a run with `max_frames`.** Software that fails ends it at once. 20 empty frames in
-  a row end it after 14 s, the sum of the pauses; a frame that another request makes during a pause
-  does not count. `run` returns the error. A run that is not `continuous` rests after an empty frame
-  instead, because there it means that nothing changed.
+- **A capture file that cannot be written** is not a fault of the surface: the frame is presented,
+  the surface stays, and the host prints `capture failed: ...` once.
+- **Errors that end a run with `max_frames`.** Software that fails ends it at once, and so does a
+  capture that fails. 20 empty frames in a row end it after 14 s, the sum of the pauses; a frame
+  that another request makes during a pause does not count. `run` returns the error. A run that is
+  not `continuous` rests after an empty frame instead, because there it means that nothing changed.
 - **`HostConfig::gl_target`.** The injection point for tests and for the check on a real GPU: a
   plain `fn` that gets the attempt number (from 1) and the real result of the GL creation on the
   render thread, and returns what takes its place. It has an effect only with `gl`, and only the

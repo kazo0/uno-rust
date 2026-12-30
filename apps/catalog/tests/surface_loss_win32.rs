@@ -94,6 +94,8 @@ mod window {
         continuous: bool,
         /// The window is only read, and compared with the capture, from [`READ_FROM`] frames on.
         max_frames: u64,
+        /// The directory of the capture does not exist.
+        bad_capture: bool,
         /// The run ends with an error that begins with this; empty: it ends well.
         error: &'static str,
         /// For a person: the window stays open until it is closed, and nothing reads its pixels.
@@ -110,6 +112,7 @@ mod window {
         empty: |_| false,
         continuous: true,
         max_frames: MAX_FRAMES,
+        bad_capture: false,
         error: "",
         by_hand: false,
         check: || Ok(()),
@@ -160,6 +163,15 @@ mod window {
             gl_target: Some(close_order),
             attempts: &[1],
             check: check_close_order,
+            ..SCENARIO
+        },
+        // The target works, so there is no line on stderr that begins with "GL ".
+        Scenario {
+            name: "bad_capture",
+            gl_target: Some(close_order),
+            attempts: &[1],
+            bad_capture: true,
+            error: "write ",
             ..SCENARIO
         },
     ];
@@ -474,7 +486,10 @@ mod window {
 
     /// The scenario itself: the catalog shell in a real window, then window against capture.
     fn run_scenario(scenario: &Scenario) -> Result<(), String> {
-        let capture = capture_path(std::process::id());
+        let mut capture = capture_path(std::process::id());
+        if scenario.bad_capture {
+            capture = capture.join("missing.png");
+        }
         let title = format!("uno-rust surface loss {}", std::process::id());
         let reading = Rc::new(RefCell::new(None));
         let config = HostConfig {
