@@ -15,18 +15,24 @@ use std::rc::Rc;
 use std::sync::{Arc, Weak};
 
 use uno_base::Strong;
-use uno_element::{Image, StackPanel, UIElement, composition_target};
+use uno_dispatch::DispatcherQueue;
+use uno_element::{
+    Border, ContentRoot, Image, ImageBrush, Panel, StackPanel, UIElement, UIElementCollection, composition_target,
+};
 use uno_gfx::{
     DrawingFactory, FrameDecoder, GfxError, Image as GfxImage, ImageEncoderDecoder, ImageFrames, ImageSampling,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
+use uno_host::HostCallbacks;
 use uno_imaging::{
     AnimatedFrames, AssetLoader, BitmapImage, LoadError, WicAnimatedGifDecoder, complete_load, install_asset_loader,
-    install_image_decoder, set_display_scale,
+    install_image_decoder, set_display_scale, set_enable_bitmap_image_cache,
 };
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_BITMAPIMAGE_DECODEPIXELWIDTH, PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH, PROP_STACKPANEL_ORIENTATION,
+    PROP_BITMAPIMAGE_DECODEPIXELWIDTH, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGEBRUSH_IMAGESOURCE,
+    PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH, PROP_STACKPANEL_ORIENTATION,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::{RectF, SizeF};
@@ -175,6 +181,8 @@ struct Window {
     /// What each frame of the file looks like, at the drawn size.
     expected: Vec<Arc<dyn GfxImage>>,
     players: Vec<Player>,
+    /// Elements that have a brush of the file, at the size of its pictures.
+    brushed: Vec<Strong<DependencyObject>>,
 }
 
 impl Window {
@@ -197,6 +205,7 @@ impl Window {
             row,
             now: 0,
             players: Vec::new(),
+            brushed: Vec::new(),
         }
     }
 
@@ -217,6 +226,39 @@ impl Window {
     /// Puts an `Image` of `source` into the window; it begins to play now.
     fn show(&mut self, source: &Strong<DependencyObject>) {
         let image = image_of(source);
+        support::append_child(&self.row, &image);
+        self.settle();
+        self.players.push(Player { image, start: self.now });
+        self.check();
+    }
+
+    /// Puts an element with an `ImageBrush` of `source` into the window.
+    fn show_brush(&mut self, source: &Strong<DependencyObject>) {
+        let brush = ImageBrush::create();
+        brush.set_value(PropertyIndex(PROP_IMAGEBRUSH_IMAGESOURCE), Value::Object(source.clone())).expect("ImageSource");
+        let border = Border::create();
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, f64::from(self.expected[0].width()));
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, f64::from(self.expected[0].height()));
+        support::set_enum(&border, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+        border.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), Value::Object(brush)).expect("Background");
+        support::append_child(&self.row, &border);
+        self.settle();
+        self.brushed.push(border);
+        self.check();
+    }
+
+    /// Takes the first `Image` out of the window.
+    fn remove_first(&mut self) -> Strong<DependencyObject> {
+        let children = Panel::children(&self.row).expect("children");
+        UIElementCollection::remove_at(&children, 0).expect("remove");
+        self.settle();
+        let player = self.players.remove(0);
+        self.check();
+        player.image
+    }
+
+    /// Puts an `Image` into the window again; it begins to play from the first frame.
+    fn show_again(&mut self, image: Strong<DependencyObject>) {
         support::append_child(&self.row, &image);
         self.settle();
         self.players.push(Player { image, start: self.now });
@@ -258,16 +300,20 @@ impl Window {
         decodes() - before
     }
 
-    /// Each `Image` has the frame that is due, and the window has the pixels of these frames.
+    /// Each `Image` has the frame that is due, each brush has the first one, and the window has the
+    /// pixels of these frames.
     fn check(&self) {
         let mut target = self.factory.create_software_target(SIZE.0, SIZE.1).expect("software target");
         let session = target.session();
-        for (number, player) in self.players.iter().enumerate() {
+        let players = self.players.iter().enumerate().map(|(number, player)| {
             let index = self.due(player, self.now);
             assert_eq!(Image::frame_index(&player.image), index, "Image {number} at {} ns", self.now);
+            (&player.image, index)
+        });
+        for (element, index) in players.chain(self.brushed.iter().map(|element| (element, 0))) {
             let picture = self.expected[index].as_ref();
             let full = RectF { x: 0.0, y: 0.0, width: picture.width() as f32, height: picture.height() as f32 };
-            let offset = UIElement::layout_offset(&player.image);
+            let offset = UIElement::layout_offset(element);
             session.save();
             session.translate(offset.x, offset.y);
             session.draw_image(picture, full, full, ImageSampling::Linear, 1.0);
@@ -435,4 +481,109 @@ fn a_late_tick_decodes_at_most_the_missed_frames() {
     }
     assert_eq!(late_by_three_frames(&mut window, [false, false]), 6, "three for each Image");
     assert!(living() <= 4);
+}
+
+/// A brush shows frame 0, which the playing `Image` has taken: it is decoded once more and kept.
+#[test]
+fn a_brush_paints_the_first_frame_while_an_image_plays() {
+    for target in [None, Some((60, 60))] {
+        DECODES.with(|decodes| decodes.set(0));
+        let source = bitmap(ANIMATED_GIF, target.map(|(width, _)| width));
+        let mut window = Window::new(ANIMATED_GIF, target);
+        window.show(&source);
+        window.advance_to(window.next_change());
+        let before = decodes();
+        window.show_brush(&source);
+        assert_eq!(decodes() - before, 1, "the brush needs frame 0 again");
+        for _ in 0..40 {
+            UIElement::invalidate_render(&window.brushed[0]);
+            assert_eq!(window.advance_to(window.next_change()), 1, "the brush decodes nothing when it is painted again");
+            assert!(living() <= 2, "{} pictures live for an Image and a brush", living());
+        }
+        PICTURES.with(|pictures| pictures.borrow_mut().clear());
+    }
+}
+
+/// Without an `Image` the brush has the picture of the load.
+#[test]
+fn a_brush_alone_decodes_nothing() {
+    for (path, target) in [(ANIMATED_GIF, None), (ANIMATED_GIF, Some((60, 60))), (RESTORE_PREVIOUS_GIF, None)] {
+        let mut window = Window::new(path, target);
+        window.show_brush(&bitmap(path, target.map(|(width, _)| width)));
+        UIElement::invalidate_render(&window.brushed[0]);
+        window.check();
+        assert_eq!(decodes(), 0);
+    }
+}
+
+/// An `Image` that comes back plays from the first frame, before the source let go of the file and
+/// after that. It has a picture as soon as the window is drawn: `check` compares the pixels.
+#[test]
+fn an_image_that_comes_back_plays_again() {
+    set_enable_bitmap_image_cache(false);
+    let mut window = Window::new(ANIMATED_GIF, None);
+    let source = bitmap(ANIMATED_GIF, None);
+    window.show(&source);
+    for (opened, away_ms) in [(1, 500), (2, 1_500)] {
+        window.advance_to(window.next_change());
+        window.advance_to(window.next_change());
+        assert_eq!(living(), 1);
+
+        let image = window.remove_first();
+        assert_eq!(living(), 0, "the pictures go with the Image");
+        assert_eq!(window.advance_to(window.now + away_ms * 1_000_000), 0, "nothing plays outside the window");
+        window.settle();
+        assert_eq!(OPEN.with(Cell::get), usize::from(away_ms < 1_000), "open files after {away_ms} ms");
+
+        window.show_again(image);
+        assert_eq!(OPENED.with(Cell::get), opened, "files opened so far");
+        for _ in 0..3 {
+            assert_eq!(window.advance_to(window.next_change()), 1);
+            assert_eq!(living(), 1);
+        }
+    }
+}
+
+extern "C" fn no_wake(_: *mut c_void) {}
+
+/// Without a dispatcher queue there is no timer: the `Image` shows the first frame.
+#[test]
+fn an_image_without_a_dispatcher_queue_shows_the_first_frame() {
+    for target in [None, Some((60, 60))] {
+        let factory = install_host();
+        // The root needs a queue; it is gone when the source is opened.
+        let callbacks = HostCallbacks { ctx: std::ptr::null_mut(), wake: no_wake, request_frame: no_wake };
+        let queue = DispatcherQueue::create_on_current_thread(callbacks);
+        let root = ContentRoot::new();
+        root.set_size(SizeF { width: 480.0, height: 480.0 });
+        root.set_rasterization_scale(1.0);
+        let image = Image::create();
+        root.set_root_visual(Some(image.clone())).expect("root visual");
+        drop(queue);
+        assert!(DispatcherQueue::get_for_current_thread().is_none());
+
+        image.set_value(PropertyIndex(PROP_IMAGE_STRETCH), Value::Enum(0)).expect("Stretch");
+        let source = bitmap(ANIMATED_GIF, target.map(|(width, _)| width));
+        image.set_value(PropertyIndex(PROP_IMAGE_SOURCE), Value::Object(source)).expect("Source");
+        let draw = || {
+            UIElement::invalidate_render(&image);
+            let snapshot = composition_target::frame(&root, &factory, 0).expect("frame");
+            let mut drawn = factory.create_software_target(480, 480).expect("software target");
+            uno_composition::frame_snapshot::replay(&snapshot, drawn.session());
+            drawn.read_pixels()
+        };
+
+        let frames = factory.create_image_decoder().decode(&file(ANIMATED_GIF).expect("the file")).expect("it decodes");
+        let expected = WicAnimatedGifDecoder::new(target).decode_frame(&frames, 0).expect("frame 0");
+        let first = draw();
+        let mut wanted = factory.create_software_target(480, 480).expect("software target");
+        let (width, height) = (expected.width() as f32, expected.height() as f32);
+        let full = RectF { x: 0.0, y: 0.0, width, height };
+        let offset = UIElement::layout_offset(&image);
+        wanted.session().translate(offset.x, offset.y);
+        wanted.session().draw_image(expected.as_ref(), full, full, ImageSampling::Linear, 1.0);
+        assert!(first == wanted.read_pixels(), "the first frame, target {target:?}");
+        assert!(draw() == first, "the same when it is drawn again");
+        assert_eq!(decodes(), 0, "it is the picture of the load");
+    }
 }

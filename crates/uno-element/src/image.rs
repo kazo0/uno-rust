@@ -35,7 +35,9 @@
 //! current pump (`DispatcherQueue::now_ns`), maps the elapsed time to a frame
 //! (`AnimatedFrames::frame_at`) and re-arms the timer for the next frame boundary. No clock is
 //! read here (D-18); the headless host advances a fake clock. The tick decodes the frame it shows
-//! (`WicAnimatedGifDecoder`).
+//! (`WicAnimatedGifDecoder`) with the frames of the surface, which it asks for each time: the image
+//! holds pictures, never the file. The pictures go when the image leaves the live tree. An image that
+//! does not play, for want of a dispatcher queue, draws the first picture of its surface.
 //!
 //! `NineGrid` draws a nine-slice (WinUI `CImageBase` nine-grid rendering); Uno's Skia `Image`
 //! does not implement it (`[NotImplemented("__SKIA__")]`).
@@ -455,7 +457,11 @@ extern "C" fn animation_tick(ctx: *mut c_void) {
         return;
     };
     let step = image
-        .class_data::<ImageState, _>(|data| {
+        .class_data_mut::<ImageState, _>(|data| {
+            // A released surface has no file to decode from: the animation ends, with its pictures.
+            if data.current.as_ref().is_none_or(|surface| surface.is_released()) {
+                data.animation = None;
+            }
             data.animation.as_ref().map(|animation| {
                 let elapsed = now.saturating_sub(animation.start_ns);
                 let frame = animation.timing.frame_at(elapsed);
@@ -844,5 +850,101 @@ impl Image {
     /// The current `MonochromeColor`, if set.
     pub fn monochrome_color(image: &DependencyObject) -> Option<uno_gfx::Color> {
         image.class_data::<ImageState, _>(|data| data.monochrome).flatten()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::any::Any;
+
+    use uno_gfx::{FrameDecoder, FrameRule, ImageEncoderDecoder};
+    use uno_host::HostCallbacks;
+
+    use super::*;
+
+    thread_local! {
+        static DECODES: Cell<u32> = const { Cell::new(0) };
+        static CLOSED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    struct Pixel;
+
+    impl uno_gfx::Image for Pixel {
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+        fn width(&self) -> u32 {
+            1
+        }
+        fn height(&self) -> u32 {
+            1
+        }
+        fn copy_pixels(&self, destination: &mut [u8]) {
+            destination.fill(0xFF);
+        }
+    }
+
+    struct Frames;
+
+    impl FrameDecoder for Frames {
+        fn decode_frame(
+            &self,
+            _: u32,
+            _: Option<(u32, &dyn uno_gfx::Image)>,
+        ) -> Result<Arc<dyn uno_gfx::Image>, GfxError> {
+            DECODES.set(DECODES.get() + 1);
+            Ok(Arc::new(Pixel))
+        }
+    }
+
+    impl Drop for Frames {
+        fn drop(&mut self) {
+            CLOSED.set(true);
+        }
+    }
+
+    /// Any bytes are an image with three frames of 100 ms.
+    struct Decoder;
+
+    impl ImageEncoderDecoder for Decoder {
+        fn decode(&self, _: &[u8]) -> Result<ImageFrames, GfxError> {
+            let rule = FrameRule { required: None, restore_previous: false };
+            ImageFrames::animated(Arc::new(Pixel), vec![100; 3], None, vec![rule; 3], Box::new(Frames))
+        }
+        fn decode_header(&self, _: &[u8]) -> Result<(u32, u32, u32), GfxError> {
+            Ok((1, 1, 3))
+        }
+        fn encode_png(&self, _: &dyn uno_gfx::Image) -> Result<Vec<u8>, GfxError> {
+            Err(GfxError::PngEncode)
+        }
+    }
+
+    extern "C" fn no_wake(_: *mut c_void) {}
+
+    /// The subscription of an `Image` keeps its surface from being released, so the surface is given
+    /// to the `Image` without one here.
+    #[test]
+    fn a_tick_that_finds_a_released_surface_ends_the_animation() {
+        const MS: u64 = 1_000_000;
+        let callbacks = HostCallbacks { ctx: std::ptr::null_mut(), wake: no_wake, request_frame: no_wake };
+        let queue = DispatcherQueue::create_on_current_thread(callbacks);
+        uno_imaging::install_image_decoder(Box::new(Decoder));
+        let source = BitmapImage::create();
+        BitmapImage::set_source(&source, b"any");
+        queue.pump(0).expect("pump");
+        let surface = BitmapImage::image_data(&source).surface().cloned().expect("a surface");
+
+        let image = Image::create();
+        set_current(&image, Some(Rc::clone(&surface)));
+        queue.pump(100 * MS).expect("pump");
+        assert_eq!((Image::frame_index(&image), DECODES.get()), (1, 1), "it plays");
+
+        drop(source);
+        assert!(surface.is_released() && CLOSED.get(), "the source releases what it owns when it is dropped");
+        queue.pump(200 * MS).expect("pump");
+        assert_eq!((Image::frame_index(&image), DECODES.get()), (1, 1), "nothing is decoded");
+        assert!(image.class_data::<ImageState, _>(|data| data.animation.is_none()).unwrap_or(false), "it has ended");
+        assert_eq!(queue.next_wake(), Some(1_000 * MS), "only the wait that the source began is left");
+        uno_imaging::uninstall_image_decoder();
     }
 }

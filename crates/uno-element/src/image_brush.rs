@@ -273,8 +273,9 @@ fn alignment_ratio(alignment: i64) -> f64 {
     }
 }
 
-/// What the brush paints over `bounds`: its source's first frame, placed by stretch and alignment
-/// (Uno `CompositionSurfaceBrush.TryPaint`), or nothing before the source opens.
+/// What the brush paints over `bounds`: its source's first frame, which the surface keeps for the next
+/// paint, placed by stretch and alignment (Uno `CompositionSurfaceBrush.TryPaint`), or nothing before
+/// the source opens.
 pub(crate) fn paint(brush: &DependencyObject, bounds: RectF) -> Option<Paint> {
     let image = drawn_surface(brush)?.first_picture()?;
     let source_size = (f64::from(image.width()), f64::from(image.height()));
