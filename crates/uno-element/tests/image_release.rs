@@ -565,12 +565,15 @@ fn when_brush_of_animated_image_replaced_then_its_picture_goes_with_the_file() {
         window.render();
         assert_eq!((kept(480, 480), open_files()), (1, 1), "the brush paints the picture of the load");
         assert_eq!(decodes(480, 480), 1);
+        // Held here, as an Image outside the tree holds what it drew.
+        let surface = surface_of(&bitmap).expect("a surface");
 
         set_brush_source(&brush, None);
         window.settle();
         window.advance(2_000 * MS);
         let left = if cached { (1, 1) } else { (0, 0) };
         assert_eq!((kept(480, 480), open_files()), left, "cached: {cached}");
+        assert_eq!(surface.is_released(), !cached);
         TRACKED.with(|tracked| tracked.borrow_mut().clear());
     }
 }
