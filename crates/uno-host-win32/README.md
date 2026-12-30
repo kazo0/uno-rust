@@ -130,8 +130,9 @@ callback. Each frame forwards the window's physical size and scale to the root
 non-positive scale is ignored), pumps posted work (asset-load completions) until the tree settles
 (at most 8 passes) and commits through `composition_target::frame`. Fonts are the system's
 through `fontique` (D-09), or the committed set with `committed_fonts` (D-08, for captures that
-are diffed). `ms-appx:///` assets load from the executable's directory, or from `package_root`,
-through the headless host's loader (canonical-root containment, T-03-50). `HostConfig::continuous`
+are diffed; the Windows text size is then ignored, also when it changes during the run, and a scale
+that the app sets itself stays). `ms-appx:///` assets load from the executable's directory, or from
+`package_root`, through the headless host's loader (canonical-root containment, T-03-50). `HostConfig::continuous`
 requests the next frame on every present (the render target paces it). `apps/hello` is the
 embedder:
 

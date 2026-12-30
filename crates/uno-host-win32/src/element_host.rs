@@ -9,8 +9,9 @@
 //! `XamlRoot.Changed`), runs posted work until the tree settles and commits through
 //! `composition_target::frame`; the 03-11 render thread replays the snapshot. Fonts come from
 //! the system through `fontique` (D-09) unless committed fonts are asked for (captures that are
-//! diffed against goldens, D-08). `ms-appx:///` assets load from a package root (the executable's
-//! directory by default), and each load completes through the thread's `DispatcherQueue`.
+//! diffed against goldens, D-08); then the Windows text size is ignored too. `ms-appx:///`
+//! assets load from a package root (the executable's directory by default), and each load
+//! completes through the thread's `DispatcherQueue`.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -29,7 +30,7 @@ use uno_props::DependencyObject;
 use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
 use uno_types::SizeF;
 
-use crate::host::FrameInfo;
+use crate::host::{FrameInfo, ignore_platform_text_scale};
 
 /// Upper bound on pump + layout passes inside one frame (posted loader completions re-measure
 /// images, which may post more work). A tree that never settles still presents every frame.
@@ -38,8 +39,10 @@ const SETTLE_PASSES: u32 = 8;
 /// How an [`ElementHost`] sets up fonts and package assets.
 #[derive(Clone, Debug, Default)]
 pub struct ElementHostOptions {
-    /// Use the committed font files (D-08) instead of system fonts; for captures that are
-    /// diffed against goldens.
+    /// Use the committed font files (D-08) instead of system fonts, and ignore the Windows text
+    /// size, at the start and when it changes; for captures that are diffed against goldens. An
+    /// app can still set its own scale with `uno_text::set_text_scale_factor` after
+    /// [`ElementHost::new`].
     pub committed_fonts: bool,
     /// Root of the `ms-appx:///` package; `None` = the executable's directory.
     pub package_root: Option<PathBuf>,
@@ -57,6 +60,7 @@ impl ElementHost {
     /// thread and creates an empty content root. Call inside `run`'s app factory: the thread's
     /// `DispatcherQueue` must exist.
     pub fn new(options: &ElementHostOptions) -> Result<ElementHost, String> {
+        ignore_platform_text_scale(options.committed_fonts);
         if options.committed_fonts {
             uno_host_headless::install_committed_fonts().map_err(|e| e.to_string())?;
         } else {

@@ -196,6 +196,8 @@ thread_local! {
     /// The native window, outside `CORE`, so a frame request never needs the core borrow.
     static REDRAW_WINDOW: RefCell<Option<Rc<Window>>> = const { RefCell::new(None) };
     static TIMER_ID: Cell<usize> = const { Cell::new(0) };
+    /// See [`ignore_platform_text_scale`].
+    static IGNORE_TEXT_SCALE: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Borrow the host core unless something up the stack already has it (re-entrancy from a
@@ -837,22 +839,42 @@ impl ApplicationHandler<HostEvent> for Handler {
 /// Reads the OS theme, high contrast, palette and text scale and applies them through the
 /// shared host path (`uno_host_headless::apply_system_settings`, D-04): once at init and again
 /// after every `WM_SETTINGCHANGE` (A11Y-02). The host crate may read OS state, the core never
-/// does (D-02).
+/// does (D-02). The text scale is left out after [`ignore_platform_text_scale`].
 fn apply_platform_system_settings() {
-    uno_host_headless::apply_system_settings(
-        read_platform_system_settings(),
-        read_platform_text_scale(),
-    );
+    apply_settings(read_platform_system_settings(), read_platform_text_percent());
+}
+
+/// [`apply_platform_system_settings`] with the values that were read, so a test can give its own.
+fn apply_settings(
+    settings: Arc<dyn uno_styling::framework_theming::SystemSettingsProvider>,
+    text_percent: Option<u32>,
+) {
+    let text_scale = if IGNORE_TEXT_SCALE.with(Cell::get) {
+        // Not 1.0: the app may have set its own scale.
+        uno_text::text_scale_factor()
+    } else {
+        text_percent
+            .filter(|percent| (100..=225).contains(percent))
+            .map_or(1.0, |percent| percent as f32 / 100.0)
+    };
+    uno_host_headless::apply_system_settings(settings, text_scale);
+}
+
+/// Whether this thread ignores the Windows text size (`ElementHostOptions::committed_fonts`).
+/// `true` also takes back the scale that the start of the run applied before the host was made.
+pub(crate) fn ignore_platform_text_scale(ignore: bool) {
+    IGNORE_TEXT_SCALE.with(|cell| cell.set(ignore));
+    if ignore {
+        uno_text::set_text_scale_factor(1.0);
+    }
 }
 
 /// The OS text scale (Settings > Accessibility > Text size): the `TextScaleFactor` DWORD under
 /// `HKCU\Software\Microsoft\Accessibility`, a percentage from 100 to 225. Windows writes the
 /// value only once the size has been changed from 100% (checked 2026-12-19: the key exists with
-/// no value on a default machine), so a missing value is 1.0.
-fn read_platform_text_scale() -> f32 {
+/// no value on a default machine), so a missing value means 100%.
+fn read_platform_text_percent() -> Option<u32> {
     read_reg_dword("Software\\Microsoft\\Accessibility", "TextScaleFactor")
-        .filter(|percent| (100..=225).contains(percent))
-        .map_or(1.0, |percent| percent as f32 / 100.0)
 }
 
 #[cfg(windows)]
@@ -1311,6 +1333,38 @@ mod tests {
         assert_eq!(CLOSED.with(Cell::get), 2);
         BOUND_WINDOW.with(|bound| bound.borrow_mut().take());
         assert!(close_bound_window(), "no bound window: close the native window");
+    }
+
+    /// The start of a run and each `WM_SETTINGCHANGE` apply the Windows text size, here 114 %.
+    #[test]
+    fn committed_fonts_ignore_the_windows_text_size() {
+        let _queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+            ctx: std::ptr::null_mut(),
+            wake: noop,
+            request_frame: noop,
+        });
+        let settings_change = |percent| {
+            apply_settings(Arc::new(uno_styling::framework_theming::FixedSystemSettings::light()), percent);
+            uno_text::text_scale_factor()
+        };
+        let host = |committed_fonts| {
+            ElementHost::new(&ElementHostOptions { committed_fonts, package_root: None }).expect("host")
+        };
+        let scales = [Some(114), Some(225), Some(226), None].map(settings_change);
+        assert_eq!(scales, [1.14, 2.25, 1.0, 1.0], "before a host");
+
+        settings_change(Some(114));
+        let committed = host(true);
+        assert_eq!(uno_text::text_scale_factor(), 1.0, "a new host with committed fonts");
+        assert_eq!(settings_change(Some(114)), 1.0, "a later settings change");
+        // `--text-scale 150` of the catalog, after the host was made.
+        uno_text::set_text_scale_factor(1.5);
+        assert_eq!(settings_change(Some(114)), 1.5, "an explicit text scale stays");
+        drop(committed);
+
+        let _system = host(false);
+        assert_eq!(settings_change(Some(114)), 1.14, "system fonts follow Windows");
+        assert_eq!(settings_change(Some(150)), 1.5, "system fonts follow Windows live");
     }
 
     #[test]
