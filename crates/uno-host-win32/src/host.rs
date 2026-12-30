@@ -103,7 +103,7 @@ pub struct HostConfig {
     pub max_frames: Option<u64>,
     /// Write the last replayed frame as PNG from the render thread.
     pub capture_path: Option<PathBuf>,
-    /// Also write frame number `N` (1-based, counted in commit order) as PNG to the path.
+    /// Also write the `N`th presented frame (from 1) as PNG to the path.
     pub capture_at: Option<(u64, PathBuf)>,
     /// Use the GL context instead of the software softbuffer context.
     pub gl: bool,
@@ -338,42 +338,27 @@ impl Core {
                 .map_err(|e| format!("create window: {e}"))?
         };
         let window = Rc::new(window);
-        let surface = if gl_parts.is_some() {
-            SurfaceState::Gl
-        } else {
-            SurfaceState::Software(SoftwareSurface::new(window.clone())?)
-        };
-        let capture = self.config.capture_path.clone();
-        let hook = self.config.gl_target;
-        let render = if let Some(parts) = gl_parts {
-            RenderThread::spawn(
-                Box::new(move || {
-                    let target = parts
-                        .and_then(GlSurface::new)
-                        .map(|target| Box::new(target) as Box<dyn RenderTarget>);
-                    match hook {
-                        Some(hook) => hook(1, target),
-                        None => target,
-                    }
-                }),
-                notify_render,
-                self.proxy_ctx,
-                capture,
-            )
-        } else {
-            RenderThread::spawn(
-                Box::new(|| {
-                    RasterTarget::new().map(|target| Box::new(target) as Box<dyn RenderTarget>)
-                }),
-                notify_render,
-                self.proxy_ctx,
-                capture,
-            )
-        };
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));
         self.window = Some(window);
-        self.surface = Some(surface);
-        self.render = Some(render);
+        let render =
+            RenderThread::spawn(notify_render, self.proxy_ctx, self.config.capture_path.clone());
+        if let Some(parts) = gl_parts {
+            let hook = self.config.gl_target;
+            render.attach(Box::new(move || {
+                let target = parts
+                    .and_then(GlSurface::new)
+                    .map(|target| Box::new(target) as Box<dyn RenderTarget>);
+                match hook {
+                    Some(hook) => hook(1, target),
+                    None => target,
+                }
+            }));
+            self.surface = Some(SurfaceState::Gl);
+            self.render = Some(render);
+        } else {
+            self.render = Some(render);
+            self.attach_software()?;
+        }
         if let Some(window) = &self.window
             && let Ok(handle) = window.window_handle()
             && let RawWindowHandle::Win32(win32) = handle.as_raw()
@@ -395,6 +380,18 @@ impl Core {
         }
         arm_timer(0, self.disp.next_wake());
         Ok(true)
+    }
+
+    /// Draws in software from now on: Skia raster on the render thread, softbuffer here.
+    fn attach_software(&mut self) -> Result<(), String> {
+        let (Some(window), Some(render)) = (&self.window, &self.render) else {
+            return Err("the host has no window".to_string());
+        };
+        self.surface = Some(SurfaceState::Software(SoftwareSurface::new(window.clone())?));
+        render.attach(Box::new(|| {
+            RasterTarget::new().map(|target| Box::new(target) as Box<dyn RenderTarget>)
+        }));
+        Ok(())
     }
 
     fn redraw(&mut self) {
@@ -428,7 +425,7 @@ impl Core {
             return;
         };
         if let Some((frame, path)) = &self.config.capture_at
-            && *frame == self.next_frame_id
+            && *frame == self.presented + 1
         {
             render.capture_next(path.clone());
         }
@@ -475,8 +472,25 @@ impl Core {
         }
     }
 
-    fn on_failed(&mut self, message: String, el: &ActiveEventLoop) {
+    fn on_failed(&mut self, mut message: String, el: &ActiveEventLoop) {
         self.in_flight = false;
+        // GL that has not shown a frame yet: the same way out as without GL at the start. The run
+        // goes on, also a bounded one; it ends only when software fails too.
+        if matches!(self.surface, Some(SurfaceState::Gl)) && self.presented == 0 {
+            eprintln!("GL context unavailable ({message}); falling back to the software context");
+            if let Some(render) = &self.render {
+                render.detach();
+            }
+            match self.attach_software() {
+                Ok(()) => {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    return;
+                }
+                Err(error) => message = error,
+            }
+        }
         eprintln!("render failed: {message}");
         // A bounded example run must not hang on a render failure; normal apps keep running.
         if self.config.max_frames.is_some() {

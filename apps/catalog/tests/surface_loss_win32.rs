@@ -274,7 +274,7 @@ mod window {
         let frames =
             factory.create_image_decoder().decode(png).map_err(|e| format!("decode the capture: {e}"))?;
         let image = &frames.frames()[0];
-        let size = (image.width() as u32, image.height() as u32);
+        let size = (image.width(), image.height());
         if reading.size != size {
             return Err(format!("the window has {:?} pixels, the capture {size:?}", reading.size));
         }

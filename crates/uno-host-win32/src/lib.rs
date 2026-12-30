@@ -26,6 +26,7 @@ pub use host::{
 pub use uno_host::input_event::InputEvent;
 pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
 pub use render_thread::{
-    FramePixels, NotifyFn, RenderEvent, RenderJob, RenderTarget, RenderThread, SubmitOutcome,
+    CreateTarget, FramePixels, NotifyFn, RenderEvent, RenderJob, RenderTarget, RenderThread,
+    SubmitOutcome,
 };
 pub use surfaces::{GlSurface, RasterTarget, SoftwareSurface};

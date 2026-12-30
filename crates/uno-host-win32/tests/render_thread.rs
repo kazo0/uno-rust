@@ -168,14 +168,10 @@ fn spawn_render_thread(
     let (sender, receiver) = mpsc::channel();
     let sender = Box::leak(Box::new(sender));
     let ctx = sender as *const mpsc::Sender<RenderEvent> as usize;
-    let thread = RenderThread::spawn(
-        Box::new(move || {
-            TestTarget::new(observed, gate).map(|target| Box::new(target) as Box<dyn RenderTarget>)
-        }),
-        notify,
-        ctx,
-        None,
-    );
+    let thread = RenderThread::spawn(notify, ctx, None);
+    thread.attach(Box::new(move || {
+        TestTarget::new(observed, gate).map(|target| Box::new(target) as Box<dyn RenderTarget>)
+    }));
     (thread, receiver)
 }
 
