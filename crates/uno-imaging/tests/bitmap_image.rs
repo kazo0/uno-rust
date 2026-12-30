@@ -186,6 +186,31 @@ fn decode_pixel_width_scales_height_by_aspect_ratio() {
     assert_eq!(first.height(), expected_h as u32);
 }
 
+/// An animated image counts one picture at its size and the file, however many frames it has. The size
+/// is the scaled one.
+#[test]
+fn an_animated_image_counts_one_picture_and_the_file() {
+    let file = std::fs::read(support::images_root().join("animated.gif")).expect("fixture").len() as u64;
+    support::install_skia_decoder();
+    support::reset();
+    support::auto_serve(Some(support::images_root()));
+    for (decode_width, side) in [(None, 480), (Some(60), 60)] {
+        let image = BitmapImage::create();
+        if let Some(width) = decode_width {
+            image
+                .set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), Value::I32(width))
+                .expect("DecodePixelWidth is writable");
+        }
+        support::attach_handlers(&image);
+        BitmapImage::set_uri_source(&image, Some(Uri::parse("ms-appx:///animated.gif").expect("valid uri")));
+        assert_eq!((BitmapImage::pixel_width(&image), BitmapImage::pixel_height(&image)), (side, side));
+        let data = BitmapImage::image_data(&image);
+        let surface = data.surface().expect("a surface");
+        assert_eq!(surface.size(), (side as u32, side as u32));
+        assert_eq!(surface.decoded_byte_count(), side as u64 * side as u64 * 4 + file, "{side} pixels wide");
+    }
+}
+
 /// WR-04 regression: one decode dimension scaled by an extreme (untrusted) aspect ratio is held
 /// to the decoder's caps and raises ImageFailed instead of allocating a multi-terabyte buffer.
 #[test]

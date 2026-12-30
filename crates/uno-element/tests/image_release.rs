@@ -25,7 +25,7 @@ use std::sync::{Arc, Weak};
 use uno_base::Strong;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_element::{Image, ImageBrush, Panel, StackPanel, UIElement, UIElementCollection};
-use uno_gfx::{DrawingFactory, GfxError, Image as GfxImage, ImageEncoderDecoder, ImageFrames};
+use uno_gfx::{DrawingFactory, FrameDecoder, GfxError, Image as GfxImage, ImageEncoderDecoder, ImageFrames};
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_imaging::pending_image_releases;
 use uno_imaging::{
@@ -44,6 +44,8 @@ use uno_types::SizeF;
 const ASSET: &str = "ms-appx:///Assets/my500x200.jpg";
 const SQUARE: &str = "ms-appx:///Assets/square100.png";
 const TALL: &str = "ms-appx:///Assets/test_image_100_150.png";
+/// 480 x 480; the first eight frames are shown for 60 or 70 ms each.
+const ANIMATED: &str = "ms-appx:///Assets/Formats/animated.gif";
 const MISSING: &str = "ms-appx:///Assets/does-not-exist.png";
 /// `server.Uri`: held while the gate is closed, then served the 100x100 square.
 const SERVER: &str = "ms-appx:///Gated/server.png";
@@ -69,6 +71,8 @@ thread_local! {
     static SERVER_REQUESTS: Cell<u32> = const { Cell::new(0) };
     static REQUESTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static TRACKED: RefCell<Vec<Tracked>> = const { RefCell::new(Vec::new()) };
+    /// Animated files whose decoder object lives.
+    static OPEN_FILES: Cell<u32> = const { Cell::new(0) };
     static NOW: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -145,19 +149,43 @@ fn requests_for(path: &str) -> usize {
     REQUESTS.with(|requests| requests.borrow().iter().filter(|p| *p == path).count())
 }
 
+fn track(picture: &Arc<dyn GfxImage>) {
+    let tracked = (picture.width(), picture.height(), Arc::downgrade(picture));
+    TRACKED.with(|pictures| pictures.borrow_mut().push(tracked));
+}
+
+/// Records the frames that are decoded while an animated image plays.
+struct TrackingFrames(ImageFrames);
+
+impl Drop for TrackingFrames {
+    fn drop(&mut self) {
+        OPEN_FILES.with(|count| count.set(count.get() - 1));
+    }
+}
+
+impl FrameDecoder for TrackingFrames {
+    fn decode_frame(&self, index: u32, base: Option<(u32, &dyn GfxImage)>) -> Result<Arc<dyn GfxImage>, GfxError> {
+        let picture = self.0.decode_frame(index, base)?;
+        track(&picture);
+        Ok(picture)
+    }
+}
+
 /// Uno's `TrackingDecoder`: records a weak reference to every frame it decodes.
 struct TrackingDecoder(Box<dyn ImageEncoderDecoder>);
 
 impl ImageEncoderDecoder for TrackingDecoder {
     fn decode(&self, bytes: &[u8]) -> Result<ImageFrames, GfxError> {
         let frames = self.0.decode(bytes)?;
-        TRACKED.with(|tracked| {
-            let mut tracked = tracked.borrow_mut();
-            for frame in frames.frames() {
-                tracked.push((frame.width(), frame.height(), Arc::downgrade(frame)));
-            }
-        });
-        Ok(frames)
+        let first = frames.take_first_picture()?;
+        track(&first);
+        if frames.len() < 2 {
+            return Ok(frames);
+        }
+        let rules = (0..frames.len() as u32).map(|index| frames.rule(index).expect("a rule for each frame")).collect();
+        let (durations, loop_count) = (frames.durations_ms().to_vec(), frames.loop_count());
+        OPEN_FILES.with(|count| count.set(count.get() + 1));
+        ImageFrames::animated(first, durations, loop_count, rules, Box::new(TrackingFrames(frames)))
     }
 
     fn decode_header(&self, bytes: &[u8]) -> Result<(u32, u32, u32), GfxError> {
@@ -462,6 +490,92 @@ fn when_unloaded_then_decoded_image_released() {
     window.load(&image);
     assert!(BitmapImage::is_opened(&bitmap), "An Image that is loaded again must decode its source again");
     assert!(surface_of(&bitmap).is_some_and(|surface| !surface.is_released()));
+}
+
+/// Animated files that are open.
+fn open_files() -> u32 {
+    OPEN_FILES.with(Cell::get)
+}
+
+/// An `Image` of the 480 x 480 animated.gif that has played some frames in `window`.
+fn playing_image(window: &Window, source: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let image = sized_image(source);
+    load_and_wait_for_opened(window, &image);
+    for _ in 0..3 {
+        window.advance(70 * MS);
+        window.render();
+    }
+    assert!(Image::frame_index(&image) > 1, "Pre-condition: the Image plays");
+    assert_eq!((kept(480, 480), open_files()), (1, 1), "Pre-condition: one picture of one open file");
+    image
+}
+
+/// The pictures belong to the `Image`, so they go when it leaves. The file belongs to the source and
+/// waits as a still image does.
+#[test]
+fn when_animated_image_unloaded_then_its_pictures_go_and_later_the_file() {
+    let window = Window::new();
+    set_enable_bitmap_image_cache(false);
+    pending_image_releases::set_max_undisplayed_image_bytes(UNLIMITED);
+    pending_image_releases::set_release_delay_ns(1_000 * MS);
+    let bitmap = bitmap(ANIMATED);
+    let _image = playing_image(&window, &bitmap);
+    let surface = surface_of(&bitmap).expect("a surface");
+    let decoded = decodes(480, 480);
+
+    window.set_content(None);
+    assert_eq!(kept(480, 480), 0, "the pictures go at once");
+    window.settle();
+    window.advance(999 * MS);
+    assert_eq!((kept(480, 480), open_files()), (0, 1), "the source waits before it lets go of the file");
+    assert!(!surface.is_released());
+
+    window.advance(MS);
+    assert!(surface.is_released());
+    assert_eq!((kept(480, 480), open_files()), (0, 0), "the decoder object is dropped with the file");
+    assert_eq!(decodes(480, 480), decoded, "nothing was decoded outside the tree");
+}
+
+/// The bitmap cache keeps the file for the next source, and no picture of the `Image`.
+#[test]
+fn when_cached_animated_image_unloaded_then_only_the_file_stays() {
+    let window = Window::new();
+    pending_image_releases::set_release_delay_ns(1_000 * MS);
+    let bitmap = bitmap(ANIMATED);
+    let _image = playing_image(&window, &bitmap);
+
+    window.set_content(None);
+    assert_eq!(kept(480, 480), 0, "the pictures go at once");
+    window.settle();
+    window.advance(2_000 * MS);
+    assert_eq!((kept(480, 480), open_files()), (0, 1), "the cache keeps the file");
+}
+
+/// The first picture that a brush paints belongs to the surface: it goes with the file, or stays in
+/// the bitmap cache.
+#[test]
+fn when_brush_of_animated_image_replaced_then_its_picture_goes_with_the_file() {
+    for cached in [false, true] {
+        let window = Window::new();
+        set_enable_bitmap_image_cache(cached);
+        pending_image_releases::set_release_delay_ns(1_000 * MS);
+        let bitmap = bitmap(ANIMATED);
+        let brush = brush(Some(&bitmap));
+        window.load(&border(&brush));
+        window.render();
+        assert_eq!((kept(480, 480), open_files()), (1, 1), "the brush paints the picture of the load");
+        assert_eq!(decodes(480, 480), 1);
+        // Held here, as an Image outside the tree holds what it drew.
+        let surface = surface_of(&bitmap).expect("a surface");
+
+        set_brush_source(&brush, None);
+        window.settle();
+        window.advance(2_000 * MS);
+        let left = if cached { (1, 1) } else { (0, 0) };
+        assert_eq!((kept(480, 480), open_files()), left, "cached: {cached}");
+        assert_eq!(surface.is_released(), !cached);
+        TRACKED.with(|tracked| tracked.borrow_mut().clear());
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

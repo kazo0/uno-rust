@@ -204,10 +204,31 @@ fn a_restore_previous_frame_is_no_base() {
     assert_eq!(frames.decode_frame(6, Some((5, fifth.as_ref()))).err(), Some(GfxError::Decode));
 }
 
+/// An animated image holds frame 0 from the load until somebody takes it; then it is decoded again for
+/// each caller. A still image keeps its picture.
+#[test]
+fn the_first_picture_is_held_until_it_is_taken() {
+    let frames = factory().create_image_decoder().decode(ANIMATED_GIF).expect("animated.gif decodes");
+    let first = frames.first_picture().expect("frame 0");
+    let pixels = first.read_pixels();
+    assert!(Arc::ptr_eq(&first, &frames.first_picture().expect("frame 0")));
+    assert!(Arc::ptr_eq(&first, &frames.take_first_picture().expect("frame 0")));
+    assert_eq!(Arc::strong_count(&first), 1, "the image does not hold it any longer");
+    for again in [frames.first_picture(), frames.take_first_picture()] {
+        let again = again.expect("frame 0 again");
+        assert!(!Arc::ptr_eq(&first, &again) && again.read_pixels() == pixels);
+        assert_eq!(Arc::strong_count(&again), 1, "nor the one that was decoded again");
+    }
+
+    let (_, still) = nine_slice_source();
+    let picture = still.take_first_picture().expect("a still picture");
+    assert!(Arc::ptr_eq(&picture, &still.take_first_picture().expect("a still picture")));
+}
+
 /// The rules come from a file: a frame that needs itself, a later frame or one that is taken away
 /// again would never end or have no base.
 #[test]
-fn with_decoder_refuses_rules_that_cannot_be_followed() {
+fn an_animated_image_refuses_rules_that_cannot_be_followed() {
     struct NoFrames;
     impl FrameDecoder for NoFrames {
         fn decode_frame(&self, _: u32, _: Option<(u32, &dyn Image)>) -> Result<Arc<dyn Image>, GfxError> {
@@ -221,9 +242,7 @@ fn with_decoder_refuses_rules_that_cannot_be_followed() {
             .iter()
             .map(|&(required, restore_previous)| FrameRule { required, restore_previous })
             .collect();
-        ImageFrames::new(vec![picture.clone(); 3], vec![100; 3], None)
-            .with_decoder(rules, Box::new(NoFrames))
-            .map(|frames| frames.len())
+        ImageFrames::animated(picture.clone(), vec![100; 3], None, rules, Box::new(NoFrames)).map(|frames| frames.len())
     };
     assert_eq!(with_rules(&[(None, false), (Some(0), true), (Some(0), false)]), Ok(3));
     let refused = Err(GfxError::Decode);

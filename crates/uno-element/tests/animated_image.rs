@@ -1,34 +1,74 @@
-//! An `Image` plays an animated file one frame at a time (LAYT-14, plan 12.1-01): it draws the
-//! pictures of the list of all frames, with one decode for each frame change.
+//! An `Image` plays an animated file one frame at a time (LAYT-14, phase 12.1): it holds the current
+//! picture and at most one saved one, however long the file is, and each frame change costs one
+//! decode. Two `Image`s play apart, also with one source.
+//!
+//! The pictures that are expected come from a second player over a decoder that counts nothing;
+//! `animated_player.rs` in uno-imaging checks the player against the loop over all frames.
 
 mod support;
+#[path = "../../uno-imaging/tests/support/animated_files.rs"]
+mod animated_files;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
-use std::sync::Arc;
+use std::rc::Rc;
+use std::sync::{Arc, Weak};
 
 use uno_base::Strong;
-use uno_element::{Image, UIElement, composition_target};
+use uno_dispatch::DispatcherQueue;
+use uno_element::{
+    Border, ContentRoot, Image, ImageBrush, Panel, StackPanel, UIElement, UIElementCollection, composition_target,
+};
 use uno_gfx::{
     DrawingFactory, FrameDecoder, GfxError, Image as GfxImage, ImageEncoderDecoder, ImageFrames, ImageSampling,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
+use uno_host::HostCallbacks;
 use uno_imaging::{
-    AnimatedFrames, AssetLoader, BitmapImage, LoadError, complete_load, install_asset_loader, install_image_decoder,
-    set_display_scale,
+    AnimatedFrames, AssetLoader, BitmapImage, LoadError, WicAnimatedGifDecoder, complete_load, install_asset_loader,
+    install_image_decoder, set_display_scale, set_enable_bitmap_image_cache,
 };
 use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::{PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH};
+use uno_meta::tables::{
+    PROP_BITMAPIMAGE_DECODEPIXELWIDTH, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGEBRUSH_IMAGESOURCE,
+    PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH, PROP_STACKPANEL_ORIENTATION,
+};
 use uno_props::{DependencyObject, Value};
 use uno_types::{RectF, SizeF};
 
-const ANIMATED_GIF: &str = "ms-appx:///Assets/Formats/animated.gif";
-/// The size of the window. animated.gif is 480 x 480.
-const SIZE: u32 = 500;
+/// 480 x 480, 33 frames. Each frame is drawn onto the one before.
+const ANIMATED_GIF: &str = "Assets/Formats/animated.gif";
+/// `animated_files::gif_with_rows_of_restore_previous`: 26 x 22, 12 frames.
+const RESTORE_PREVIOUS_GIF: &str = "Generated/restore-previous.gif";
+/// The size of the window: room for two images side by side.
+const SIZE: (u32, u32) = (970, 490);
 
 thread_local! {
-    /// Frames decoded one at a time on this test thread.
+    /// Frames decoded one at a time on this test thread. The decode at load is not one of them.
     static DECODES: Cell<usize> = const { Cell::new(0) };
+    /// Every picture at the size of the file that the decoder gave.
+    static PICTURES: RefCell<Vec<Weak<dyn GfxImage>>> = const { RefCell::new(Vec::new()) };
+    /// Animated files that were opened, and those that are still open.
+    static OPENED: Cell<usize> = const { Cell::new(0) };
+    static OPEN: Cell<usize> = const { Cell::new(0) };
+}
+
+fn add(count: &'static std::thread::LocalKey<Cell<usize>>, change: isize) {
+    count.with(|count| count.set(count.get().strict_add_signed(change)));
+}
+
+fn track(picture: &Arc<dyn GfxImage>) {
+    PICTURES.with(|pictures| pictures.borrow_mut().push(Arc::downgrade(picture)));
+}
+
+fn decodes() -> usize {
+    DECODES.with(Cell::get)
+}
+
+/// How many pictures at the size of the file live.
+fn living() -> usize {
+    PICTURES.with(|pictures| pictures.borrow().iter().filter(|picture| picture.strong_count() > 0).count())
 }
 
 /// Passes each call on to the frames of the Skia decoder and counts those that gave a picture.
@@ -37,9 +77,27 @@ struct CountingFrames(ImageFrames);
 impl FrameDecoder for CountingFrames {
     fn decode_frame(&self, index: u32, base: Option<(u32, &dyn GfxImage)>) -> Result<Arc<dyn GfxImage>, GfxError> {
         let picture = self.0.decode_frame(index, base)?;
-        DECODES.with(|count| count.set(count.get() + 1));
+        add(&DECODES, 1);
+        track(&picture);
         Ok(picture)
     }
+}
+
+impl Drop for CountingFrames {
+    fn drop(&mut self) {
+        add(&OPEN, -1);
+    }
+}
+
+/// `frames` of an animated image with the counter around them.
+fn counted(frames: ImageFrames) -> Result<ImageFrames, GfxError> {
+    let rules = (0..frames.len() as u32).map(|index| frames.rule(index).expect("a rule for each frame")).collect();
+    add(&OPENED, 1);
+    add(&OPEN, 1);
+    let first = frames.take_first_picture()?;
+    track(&first);
+    let durations = frames.durations_ms().to_vec();
+    ImageFrames::animated(first, durations, frames.loop_count(), rules, Box::new(CountingFrames(frames)))
 }
 
 /// The Skia decoder with a counter around the frames of an animated image.
@@ -48,12 +106,7 @@ struct CountingDecoder(Box<dyn ImageEncoderDecoder>);
 impl ImageEncoderDecoder for CountingDecoder {
     fn decode(&self, bytes: &[u8]) -> Result<ImageFrames, GfxError> {
         let frames = self.0.decode(bytes)?;
-        if frames.len() < 2 {
-            return Ok(frames);
-        }
-        let rules = (0..frames.len() as u32).map(|index| frames.rule(index).expect("a rule for each frame")).collect();
-        ImageFrames::new(frames.frames().to_vec(), frames.durations_ms().to_vec(), frames.loop_count())
-            .with_decoder(rules, Box::new(CountingFrames(frames)))
+        if frames.len() > 1 { counted(frames) } else { Ok(frames) }
     }
 
     fn decode_header(&self, bytes: &[u8]) -> Result<(u32, u32, u32), GfxError> {
@@ -65,12 +118,19 @@ impl ImageEncoderDecoder for CountingDecoder {
     }
 }
 
-/// Serves `tests/assets/package`.
+/// A file of `tests/assets/package`, or a generated one.
+fn file(path: &str) -> std::io::Result<Vec<u8>> {
+    if path == RESTORE_PREVIOUS_GIF {
+        return Ok(animated_files::gif_with_rows_of_restore_previous());
+    }
+    std::fs::read(support::repo_root().join("tests/assets/package").join(path))
+}
+
 extern "C" fn package_loader(_ctx: *mut c_void, request_id: u64, _ptr: *const u8, _len: usize) {
     let Some(path) = uno_imaging::request_path(request_id) else {
         return;
     };
-    let result = match std::fs::read(support::repo_root().join("tests/assets/package").join(path.as_str())) {
+    let result = match file(path.as_str()) {
         Ok(bytes) => Ok(Arc::from(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(LoadError::NotFound),
         Err(error) => Err(LoadError::Io(error.to_string())),
@@ -87,80 +147,443 @@ fn install_host() -> SkiaDrawingFactory {
     factory
 }
 
-fn decodes() -> usize {
-    DECODES.with(Cell::get)
+fn bitmap(path: &str, decode_width: Option<u32>) -> Strong<DependencyObject> {
+    let source = BitmapImage::create();
+    if let Some(width) = decode_width {
+        let width = Value::I32(width as i32);
+        source.set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), width).expect("DecodePixelWidth");
+    }
+    BitmapImage::set_uri_source_from_string(&source, Some(&format!("ms-appx:///{path}")));
+    source
 }
 
-/// A window whose content is an `Image` of `uri` with `Stretch` None, loaded at host time 0.
-fn window_with(uri: &str) -> (support::TestRoot, Strong<DependencyObject>) {
-    let root = support::TestRoot::new(SizeF { width: SIZE as f32, height: SIZE as f32 }, 1.0);
-    let source = BitmapImage::create();
-    BitmapImage::set_uri_source_from_string(&source, Some(uri));
+/// An `Image` of `source` that is drawn at the size of its pictures.
+fn image_of(source: &Strong<DependencyObject>) -> Strong<DependencyObject> {
     let image = Image::create();
     image.set_value(PropertyIndex(PROP_IMAGE_STRETCH), Value::Enum(0)).expect("Stretch");
-    image.set_value(PropertyIndex(PROP_IMAGE_SOURCE), Value::Object(source)).expect("Source");
-    root.set_content(&image);
-    root.layout().expect("layout");
-    for _ in 0..256 {
-        if !root.has_posted_work() {
-            break;
+    image.set_value(PropertyIndex(PROP_IMAGE_SOURCE), Value::Object(source.clone())).expect("Source");
+    image
+}
+
+/// An `Image` in the window and the time it began to play.
+struct Player {
+    image: Strong<DependencyObject>,
+    start: u64,
+}
+
+/// A window that shows one animated file in one or more `Image`s, with a clock.
+struct Window {
+    factory: SkiaDrawingFactory,
+    root: support::TestRoot,
+    row: Strong<DependencyObject>,
+    now: u64,
+    timing: AnimatedFrames,
+    /// What each frame of the file looks like, at the drawn size.
+    expected: Vec<Arc<dyn GfxImage>>,
+    players: Vec<Player>,
+    /// Elements that have a brush of the file, at the size of its pictures.
+    brushed: Vec<Strong<DependencyObject>>,
+}
+
+impl Window {
+    /// A window for the file at `path`, scaled to `target`, that shows nothing yet.
+    fn new(path: &str, target: Option<(u32, u32)>) -> Window {
+        let factory = install_host();
+        let root = support::TestRoot::new(SizeF { width: SIZE.0 as f32, height: SIZE.1 as f32 }, 1.0);
+        let row = StackPanel::create();
+        support::set_enum(&row, PROP_STACKPANEL_ORIENTATION, 1);
+        root.set_content(&row);
+
+        let frames = factory.create_image_decoder().decode(&file(path).expect("the file")).expect("it decodes");
+        let mut player = WicAnimatedGifDecoder::new(target);
+        let expected = (0..frames.len() as u32).map(|index| player.decode_frame(&frames, index).expect("a frame"));
+        Window {
+            expected: expected.collect(),
+            timing: AnimatedFrames::from_image_frames(&frames),
+            factory,
+            root,
+            row,
+            now: 0,
+            players: Vec::new(),
+            brushed: Vec::new(),
         }
-        root.pump();
-        root.layout().expect("layout");
     }
-    (root, image)
+
+    /// Runs layout and what is posted until nothing is, at the present time.
+    fn settle(&self) {
+        self.root.pump_at(self.now);
+        self.root.layout().expect("layout");
+        for _ in 0..256 {
+            if !self.root.has_posted_work() {
+                return;
+            }
+            self.root.pump_at(self.now);
+            self.root.layout().expect("layout");
+        }
+        panic!("the window does not become idle");
+    }
+
+    /// Puts an `Image` of `source` into the window; it begins to play now.
+    fn show(&mut self, source: &Strong<DependencyObject>) {
+        let image = image_of(source);
+        support::append_child(&self.row, &image);
+        self.settle();
+        self.players.push(Player { image, start: self.now });
+        self.check();
+    }
+
+    /// Puts an element with an `ImageBrush` of `source` into the window.
+    fn show_brush(&mut self, source: &Strong<DependencyObject>) {
+        let brush = ImageBrush::create();
+        brush.set_value(PropertyIndex(PROP_IMAGEBRUSH_IMAGESOURCE), Value::Object(source.clone())).expect("ImageSource");
+        let border = Border::create();
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, f64::from(self.expected[0].width()));
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, f64::from(self.expected[0].height()));
+        support::set_enum(&border, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+        border.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), Value::Object(brush)).expect("Background");
+        support::append_child(&self.row, &border);
+        self.settle();
+        self.brushed.push(border);
+        self.check();
+    }
+
+    /// Takes the first `Image` out of the window.
+    fn remove_first(&mut self) -> Strong<DependencyObject> {
+        let children = Panel::children(&self.row).expect("children");
+        UIElementCollection::remove_at(&children, 0).expect("remove");
+        self.settle();
+        let player = self.players.remove(0);
+        self.check();
+        player.image
+    }
+
+    /// Puts an `Image` into the window again; it begins to play from the first frame.
+    fn show_again(&mut self, image: Strong<DependencyObject>) {
+        support::append_child(&self.row, &image);
+        self.settle();
+        self.players.push(Player { image, start: self.now });
+        self.check();
+    }
+
+    /// The frame that is due for `player` at `time`.
+    fn due(&self, player: &Player, time: u64) -> usize {
+        self.timing.frame_at(time - player.start)
+    }
+
+    /// The next time at which an `Image` has another frame.
+    fn next_change(&self) -> u64 {
+        self.change_after(self.now)
+    }
+
+    fn change_after(&self, time: u64) -> u64 {
+        let durations = self.timing.durations_ns();
+        let next = |player: &Player| {
+            let mut left = (time - player.start) % durations.iter().sum::<u64>();
+            for &duration in durations {
+                if left < duration {
+                    return time + duration - left;
+                }
+                left -= duration;
+            }
+            unreachable!("the time is inside one of the frames")
+        };
+        self.players.iter().map(next).min().expect("an Image")
+    }
+
+    /// Moves the clock to `time`, records the window again and checks what it shows. Returns the
+    /// number of frames that were decoded.
+    fn advance_to(&mut self, time: u64) -> usize {
+        let before = decodes();
+        self.now = time;
+        self.root.pump_at(time);
+        self.check();
+        decodes() - before
+    }
+
+    /// Each `Image` has the frame that is due, each brush has the first one, and the window has the
+    /// pixels of these frames.
+    fn check(&self) {
+        let mut target = self.factory.create_software_target(SIZE.0, SIZE.1).expect("software target");
+        let session = target.session();
+        let players = self.players.iter().enumerate().map(|(number, player)| {
+            let index = self.due(player, self.now);
+            assert_eq!(Image::frame_index(&player.image), index, "Image {number} at {} ns", self.now);
+            (&player.image, index)
+        });
+        for (element, index) in players.chain(self.brushed.iter().map(|element| (element, 0))) {
+            let picture = self.expected[index].as_ref();
+            let full = RectF { x: 0.0, y: 0.0, width: picture.width() as f32, height: picture.height() as f32 };
+            let offset = UIElement::layout_offset(element);
+            session.save();
+            session.translate(offset.x, offset.y);
+            session.draw_image(picture, full, full, ImageSampling::Linear, 1.0);
+            session.restore();
+        }
+        assert!(self.render() == target.read_pixels(), "the window has other pixels at {} ns", self.now);
+    }
+
+    /// Records the window and gives its pixels.
+    fn render(&self) -> Vec<u8> {
+        let snapshot = composition_target::frame(&self.root.content_root(), &self.factory, 0).expect("frame");
+        let mut target = self.factory.create_software_target(SIZE.0, SIZE.1).expect("software target");
+        uno_composition::frame_snapshot::replay(&snapshot, target.session());
+        target.read_pixels()
+    }
 }
 
-/// The pixels of the window.
-fn render(root: &support::TestRoot, factory: &SkiaDrawingFactory) -> Vec<u8> {
-    let snapshot = composition_target::frame(&root.content_root(), factory, 0).expect("frame");
-    let mut target = factory.create_software_target(SIZE, SIZE).expect("software target");
-    uno_composition::frame_snapshot::replay(&snapshot, target.session());
-    target.read_pixels()
+/// Plays the file twice and a bit more in one `Image`. At most `most` pictures of the size of the file
+/// live at any time, and each frame change costs one decode, also at the loop.
+fn plays_with(path: &str, target: Option<(u32, u32)>, most: usize) {
+    let mut window = Window::new(path, target);
+    window.show(&bitmap(path, target.map(|(width, _)| width)));
+    let count = window.expected.len();
+    let mut held = living();
+    assert!(held <= 2, "{held} pictures live after the load of {count} frames");
+    assert_eq!(decodes(), 0, "the Image starts with the picture of the load");
+    let mut before = window.render();
+    for step in 1..2 * count + 3 {
+        let time = window.next_change();
+        assert_eq!(window.advance_to(time - 1), 0, "nothing is decoded before frame {step} is due");
+        assert_eq!(window.advance_to(time), 1, "one decode for the change to frame {step}");
+        assert_eq!(window.due(&window.players[0], time), step % count);
+        assert!(living() <= 2, "{} pictures live at frame {step}", living());
+        held = held.max(living());
+        assert_eq!(window.advance_to(time), 0, "a tick without a frame change decodes nothing");
+        // Scaled, some frames of the GIF look like the one before.
+        let drawn = window.render();
+        assert!(target.is_some() || drawn != before, "frame {step} differs from the one before");
+        before = drawn;
+    }
+    assert_eq!(held, most, "the most pictures that lived");
 }
 
-/// The pixels of a window with `picture` at the place of `image`.
-fn render_picture(picture: &dyn GfxImage, image: &DependencyObject, factory: &SkiaDrawingFactory) -> Vec<u8> {
-    let offset = UIElement::layout_offset(image);
-    let full = RectF { x: 0.0, y: 0.0, width: picture.width() as f32, height: picture.height() as f32 };
-    let mut target = factory.create_software_target(SIZE, SIZE).expect("software target");
-    let session = target.session();
-    session.translate(offset.x, offset.y);
-    session.draw_image(picture, full, full, ImageSampling::Linear, 1.0);
-    target.read_pixels()
-}
-
-/// Each frame of animated.gif, and the first three after the loop, is drawn as the list of all
-/// frames has it, and each frame change costs one decode, also at the loop.
 #[test]
 fn an_animated_gif_plays_one_frame_at_a_time() {
-    let factory = install_host();
-    let (root, image) = window_with(ANIMATED_GIF);
-    let frames = Image::frames(&image).expect("animated frames");
-    let durations = AnimatedFrames::from_image_frames(&frames).durations_ns().to_vec();
-    assert_eq!(durations.len(), 33);
-    assert_eq!(decodes(), 1, "the image starts with frame 0");
-    let mut now = 0;
-    let mut before = Vec::new();
-    for step in 0..33 + 3 {
-        let index = step % 33;
-        let count = decodes();
-        if step > 0 {
-            root.pump_at(now - 1);
-            assert_eq!(decodes(), count, "nothing is decoded before frame {step} is due");
-            root.pump_at(now);
-            assert_eq!(decodes(), count + 1, "one decode for the change to frame {step}");
-            root.pump_at(now);
-            assert_eq!(decodes(), count + 1, "a tick without a frame change decodes nothing");
+    plays_with(ANIMATED_GIF, None, 1);
+}
+
+#[test]
+fn restore_previous_frames_need_one_saved_picture() {
+    plays_with(RESTORE_PREVIOUS_GIF, None, 2);
+}
+
+/// The scaled copies are made inside uno-imaging; `animated_player.rs` counts them.
+#[test]
+fn a_scaled_animated_gif_plays_one_frame_at_a_time() {
+    plays_with(ANIMATED_GIF, Some((60, 60)), 1);
+    let source = bitmap(ANIMATED_GIF, Some(60));
+    let mut window = Window::new(ANIMATED_GIF, Some((60, 60)));
+    window.show(&source);
+    assert_eq!(UIElement::render_size(&window.players[0].image), SizeF { width: 60.0, height: 60.0 });
+    assert_eq!((BitmapImage::pixel_width(&source), BitmapImage::pixel_height(&source)), (60, 60));
+}
+
+#[test]
+fn scaled_restore_previous_frames_need_one_saved_picture() {
+    plays_with(RESTORE_PREVIOUS_GIF, Some((13, 11)), 2);
+}
+
+/// Shows `first`, and `second` in the middle of a later frame of the first.
+fn window_with_two(path: &str, first: &Strong<DependencyObject>, second: &Strong<DependencyObject>) -> Window {
+    let mut window = Window::new(path, None);
+    window.show(first);
+    assert!(living() <= 2, "{} pictures live for one Image", living());
+    assert_eq!(decodes(), 0, "the first Image starts with the picture of the load");
+    for _ in 0..5 {
+        window.advance_to(window.next_change());
+    }
+    window.advance_to((window.now + window.next_change()) / 2);
+    let before = decodes();
+    window.show(second);
+    assert_eq!(decodes() - before, 1, "the second Image decodes frame 0 again");
+    window
+}
+
+/// Both `Image`s of `window` change their frame at their own times, over two loops, with one decode
+/// for each change.
+fn both_play(mut window: Window) {
+    let changes = 2 * 2 * window.expected.len() + 6;
+    let mut done = [0, 0];
+    for _ in 0..changes {
+        let time = window.next_change();
+        let changed: Vec<bool> = window
+            .players
+            .iter()
+            .map(|player| window.due(player, time) != window.due(player, window.now))
+            .collect();
+        let expected = changed.iter().filter(|&&changed| changed).count();
+        assert_eq!(window.advance_to(time), expected, "one decode for each change, at {time} ns");
+        assert!(living() <= 4, "{} pictures live for two Images", living());
+        for (done, changed) in done.iter_mut().zip(changed) {
+            *done += usize::from(changed);
         }
-        assert_eq!(Image::frame_index(&image), index);
-        let drawn = render(&root, &factory);
-        assert!(
-            drawn == render_picture(frames.frames()[index].as_ref(), &image, &factory),
-            "frame {step} is drawn with other pixels than the list has"
-        );
-        assert!(drawn != before, "frame {step} differs from the one before");
-        before = drawn;
-        now += durations[index];
+    }
+    assert!(done.iter().all(|&done| done > window.expected.len()), "both went over the loop: {done:?}");
+}
+
+#[test]
+fn two_images_with_one_source_play_apart() {
+    let source = |path| {
+        let source = bitmap(path, None);
+        (source.clone(), source)
+    };
+    for path in [ANIMATED_GIF, RESTORE_PREVIOUS_GIF] {
+        DECODES.with(|decodes| decodes.set(0));
+        let (first, second) = source(path);
+        both_play(window_with_two(path, &first, &second));
+    }
+}
+
+/// Two sources of one URI: the bitmap cache gives both the same opened file.
+#[test]
+fn two_sources_with_one_cached_file_play_apart() {
+    let (first, second) = (bitmap(ANIMATED_GIF, None), bitmap(ANIMATED_GIF, None));
+    let window = window_with_two(ANIMATED_GIF, &first, &second);
+    assert_eq!(OPENED.with(Cell::get), 1, "one opened file");
+    assert_eq!(OPEN.with(Cell::get), 1, "one opened file");
+    let surface = |image| Image::current_surface(image).expect("a surface");
+    assert!(Rc::ptr_eq(&surface(&window.players[0].image), &surface(&window.players[1].image)));
+    both_play(window);
+}
+
+/// Lets both `Image`s play until one tick can be late by exactly three frames for each of them, while
+/// those in `over_the_loop` go over the loop. Gives the decodes of that tick.
+fn late_by_three_frames(window: &mut Window, over_the_loop: [bool; 2]) -> usize {
+    let count = window.expected.len();
+    for _ in 0..2 * 2 * count {
+        let mut late = window.now;
+        for _ in 0..6 {
+            late = window.change_after(late);
+            let is_right = window.players.iter().zip(over_the_loop).all(|(player, over)| {
+                let (from, to) = (window.due(player, window.now), window.due(player, late));
+                (from + 3) % count == to && (to < from) == over
+            });
+            if is_right {
+                return window.advance_to(late);
+            }
+        }
+        window.advance_to(window.next_change());
+    }
+    panic!("no such moment in two loops");
+}
+
+/// A late tick costs each `Image` one decode for each missed frame in the middle of the file, where
+/// each frame needs the one before, and fewer over the loop.
+#[test]
+fn a_late_tick_decodes_at_most_the_missed_frames() {
+    let source = bitmap(ANIMATED_GIF, None);
+    let mut window = window_with_two(ANIMATED_GIF, &source, &source);
+    assert_eq!(late_by_three_frames(&mut window, [false, false]), 6, "three for each Image");
+    // The missed frames before the loop are not needed.
+    for over_the_loop in [[true, false], [false, true]] {
+        let decodes = late_by_three_frames(&mut window, over_the_loop);
+        assert!((4..=6).contains(&decodes), "{decodes} decodes, over the loop: {over_the_loop:?}");
+    }
+    assert_eq!(late_by_three_frames(&mut window, [false, false]), 6, "three for each Image");
+    assert!(living() <= 4);
+}
+
+/// A brush shows frame 0, which the playing `Image` has taken: it is decoded once more and kept.
+#[test]
+fn a_brush_paints_the_first_frame_while_an_image_plays() {
+    for target in [None, Some((60, 60))] {
+        DECODES.with(|decodes| decodes.set(0));
+        let source = bitmap(ANIMATED_GIF, target.map(|(width, _)| width));
+        let mut window = Window::new(ANIMATED_GIF, target);
+        window.show(&source);
+        window.advance_to(window.next_change());
+        let before = decodes();
+        window.show_brush(&source);
+        assert_eq!(decodes() - before, 1, "the brush needs frame 0 again");
+        for _ in 0..40 {
+            UIElement::invalidate_render(&window.brushed[0]);
+            assert_eq!(window.advance_to(window.next_change()), 1, "the brush decodes nothing when it is painted again");
+            assert!(living() <= 2, "{} pictures live for an Image and a brush", living());
+        }
+        PICTURES.with(|pictures| pictures.borrow_mut().clear());
+    }
+}
+
+/// Without an `Image` the brush has the picture of the load.
+#[test]
+fn a_brush_alone_decodes_nothing() {
+    for (path, target) in [(ANIMATED_GIF, None), (ANIMATED_GIF, Some((60, 60))), (RESTORE_PREVIOUS_GIF, None)] {
+        let mut window = Window::new(path, target);
+        window.show_brush(&bitmap(path, target.map(|(width, _)| width)));
+        UIElement::invalidate_render(&window.brushed[0]);
+        window.check();
+        assert_eq!(decodes(), 0);
+    }
+}
+
+/// An `Image` that comes back plays from the first frame, before the source let go of the file and
+/// after that. It has a picture as soon as the window is drawn: `check` compares the pixels.
+#[test]
+fn an_image_that_comes_back_plays_again() {
+    set_enable_bitmap_image_cache(false);
+    let mut window = Window::new(ANIMATED_GIF, None);
+    let source = bitmap(ANIMATED_GIF, None);
+    window.show(&source);
+    for (opened, away_ms) in [(1, 500), (2, 1_500)] {
+        window.advance_to(window.next_change());
+        window.advance_to(window.next_change());
+        assert_eq!(living(), 1);
+
+        let image = window.remove_first();
+        assert_eq!(living(), 0, "the pictures go with the Image");
+        assert_eq!(window.advance_to(window.now + away_ms * 1_000_000), 0, "nothing plays outside the window");
+        window.settle();
+        assert_eq!(OPEN.with(Cell::get), usize::from(away_ms < 1_000), "open files after {away_ms} ms");
+
+        window.show_again(image);
+        assert_eq!(OPENED.with(Cell::get), opened, "files opened so far");
+        for _ in 0..3 {
+            assert_eq!(window.advance_to(window.next_change()), 1);
+            assert_eq!(living(), 1);
+        }
+    }
+}
+
+extern "C" fn no_wake(_: *mut c_void) {}
+
+/// Without a dispatcher queue there is no timer: the `Image` shows the first frame.
+#[test]
+fn an_image_without_a_dispatcher_queue_shows_the_first_frame() {
+    for target in [None, Some((60, 60))] {
+        let factory = install_host();
+        // The root needs a queue; it is gone when the source is opened.
+        let callbacks = HostCallbacks { ctx: std::ptr::null_mut(), wake: no_wake, request_frame: no_wake };
+        let queue = DispatcherQueue::create_on_current_thread(callbacks);
+        let root = ContentRoot::new();
+        root.set_size(SizeF { width: 480.0, height: 480.0 });
+        root.set_rasterization_scale(1.0);
+        let image = Image::create();
+        root.set_root_visual(Some(image.clone())).expect("root visual");
+        drop(queue);
+        assert!(DispatcherQueue::get_for_current_thread().is_none());
+
+        image.set_value(PropertyIndex(PROP_IMAGE_STRETCH), Value::Enum(0)).expect("Stretch");
+        let source = bitmap(ANIMATED_GIF, target.map(|(width, _)| width));
+        image.set_value(PropertyIndex(PROP_IMAGE_SOURCE), Value::Object(source)).expect("Source");
+        let draw = || {
+            UIElement::invalidate_render(&image);
+            let snapshot = composition_target::frame(&root, &factory, 0).expect("frame");
+            let mut drawn = factory.create_software_target(480, 480).expect("software target");
+            uno_composition::frame_snapshot::replay(&snapshot, drawn.session());
+            drawn.read_pixels()
+        };
+
+        let frames = factory.create_image_decoder().decode(&file(ANIMATED_GIF).expect("the file")).expect("it decodes");
+        let expected = WicAnimatedGifDecoder::new(target).decode_frame(&frames, 0).expect("frame 0");
+        let first = draw();
+        let mut wanted = factory.create_software_target(480, 480).expect("software target");
+        let (width, height) = (expected.width() as f32, expected.height() as f32);
+        let full = RectF { x: 0.0, y: 0.0, width, height };
+        let offset = UIElement::layout_offset(&image);
+        wanted.session().translate(offset.x, offset.y);
+        wanted.session().draw_image(expected.as_ref(), full, full, ImageSampling::Linear, 1.0);
+        assert!(first == wanted.read_pixels(), "the first frame, target {target:?}");
+        assert!(draw() == first, "the same when it is drawn again");
+        assert_eq!(decodes(), 0, "it is the picture of the load");
     }
 }

@@ -78,7 +78,10 @@ impl WicAnimatedGifDecoder {
             first = required;
         }
         while let Some(next) = missing.pop() {
-            let picture = frames.decode_frame(next, self.base(frames, next))?;
+            let picture = match next {
+                0 => frames.take_first_picture()?, // the one of the load, if it is still there
+                _ => frames.decode_frame(next, self.base(frames, next))?,
+            };
             self.keep(frames, next, picture);
         }
         Ok(())
