@@ -132,6 +132,7 @@ Key facts that shape the work:
 | The roadmap of v2.0 (phases 12 to 32) is approved | 21 phases, 54 requirements | ✓ Decided — owner, 2026-12-29 |
 | Animated images are decoded one frame at a time, as in WinUI, in phase 12.1 right after phase 12 | Uno keeps all frames in memory without a limit; the limit of 512 MB from phase 12 stays until then | ✓ Decided — owner, 2026-12-29 |
 | The two tests that fail on the Mac are repaired at their cause (plan 12-10): native colour order for software drawing, underline compared with the text advance | No tolerance and no own values for macOS | ✓ Decided — owner, 2026-12-29 |
+| The browser keeps the colour order BGRA for software drawing, unlike the other systems | In its native order (RGBA) 3 of its 65 software pages differ from the references by more than the policy allows | ✓ Decided — owner, 2026-12-30 |
 
 ## Evolution
 

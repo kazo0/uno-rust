@@ -30,7 +30,7 @@ key-files:
     - crates/uno-host-headless/tests/text_input.rs
     - .planning/phases/12-drawing-faults-start-faults-and-mac-ci/12-10-PLAN.md
 key-decisions:
-  - "The browser keeps BGRA for now. This is not approved: it waits for the owner"
+  - "The browser keeps BGRA (owner, 2026-12-30)"
   - "The start of the underline is 18.8125 and not 18.816, because the text engine rounds each letter to 512 units"
 requirements-completed: []
 duration: about 20 min (second executor only)
@@ -43,13 +43,13 @@ completed: 2026-12-29
 
 Two executors worked on this plan. The first wrote and tested both tasks and stopped at the browser result. The second committed task 2, made the variant of task 1 and ran all verify commands on it.
 
-## Open decision: the colour order in the browser (waits for the owner)
+## Decision: the browser keeps its colour order (owner, 2026-12-30)
 
-The plan wanted the native order everywhere. In the browser that is RGBA, and there the pictures then fail the checks. The code now keeps BGRA in the browser, as before this plan. **The owner has not decided this.**
+The plan wanted the native order everywhere. In the browser that is RGBA, and there the pictures then fail the checks. The code therefore keeps BGRA in the browser, as before this plan. The owner approved this on 2026-12-30. The choices were:
 
 | Choice | What it means |
 | --- | --- |
-| BGRA in the browser (in the code now) | No picture changes. The browser is an exception: it blends with Skia's other code, unlike the other systems and unlike Uno, which uses the native order (`SKImageInfo.PlatformColorType`). |
+| BGRA in the browser (**chosen**) | No picture changes. The browser is an exception: it blends with Skia's other code, unlike the other systems and unlike Uno, which uses the native order (`SKImageInfo.PlatformColorType`). |
 | RGBA in the browser | The same rule for all systems. The browser references and the measured differences from Windows must be made again, and only the owner may approve that (D-04). In the code it is one condition in `SkiaSoftwareTarget::new`. |
 
 ## Commits
@@ -130,7 +130,7 @@ The browser in detail:
 
 ## Deviations from Plan
 
-1. **The browser does not use the native order.** The first point under `must_haves` is therefore true for all systems except the browser. See the open decision above.
+1. **The browser does not use the native order.** The first point under `must_haves` is therefore true for all systems except the browser. See the decision above.
 2. **18.8125 in place of 18.816**, and the plan file is changed for it. The orchestrator gave this correction.
 3. **Task 2 was committed before task 1.**
 

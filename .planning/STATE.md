@@ -5,16 +5,16 @@ milestone_name: Every platform
 current_phase: 12
 current_phase_name: Drawing Faults, Start Faults and Mac CI
 status: executing
-stopped_at: Roadmap of v2.0 written; next is /gsd-plan-phase 12
+stopped_at: Plan 12-10 merged; next is 12-09 after the CI run
 last_updated: "2026-12-30T01:39:22.872Z"
-last_activity: 2026-12-29
-last_activity_desc: Roadmap of v2.0 written, phases 12 to 32
+last_activity: 2026-12-30
+last_activity_desc: Plan 12-10 merged, the browser keeps its colour order
 state_head: b6580307c7e7ee8e83dcfd28a83e7d056f121804
 progress:
   total_phases: 22
   completed_phases: 0
   total_plans: 10
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 12 (Drawing Faults, Start Faults and Mac CI) — EXECUTING
-Plan: 8 of 10 done; next 12-10, then 12-09
+Plan: 9 of 10 done; next 12-09
 Status: Executing
-Last activity: 2026-12-29 — Roadmap of v2.0 written, phases 12 to 32
+Last activity: 2026-12-30 — Plan 12-10 merged, the browser keeps its colour order
 
 Progress: [░░░░░░░░░░] 0% (0 of 21 phases)
 

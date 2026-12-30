@@ -30,7 +30,7 @@ impl SkiaSoftwareTarget {
     pub(crate) fn new(lib: Arc<SkiaLibrary>, width: u32, height: u32) -> Result<Self, GfxError> {
         // The browser keeps BGRA, although its native order is RGBA: its reference pictures were drawn
         // in BGRA, and in RGBA 3 of the 65 software pages differ from them by more than the policy
-        // allows. The final choice waits for the owner (12-10-SUMMARY.md).
+        // allows. Decided by the owner on 2026-12-30 (12-10-SUMMARY.md).
         let color_type = if cfg!(target_os = "emscripten") {
             sys::sk_colortype_t_BGRA_8888_SK_COLORTYPE
         } else {
