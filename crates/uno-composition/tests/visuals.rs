@@ -11,7 +11,8 @@
 
 use uno_composition::frame_snapshot::replay;
 use uno_composition::{
-    CompositionMappingMode, CompositionStrokeCap, CompositionStrokeLineJoin, Compositor, Visual,
+    CompositionMappingMode, CompositionStrokeCap, CompositionStrokeLineJoin, Compositor,
+    ContainerVisual, Visual, VisualCollectionError,
 };
 use uno_gfx::{DrawingFactory, GeometryFillRule, PathCommand, PathData, PointF};
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -56,7 +57,7 @@ fn transform_order_rotates_around_center_then_offset() {
     sprite.set_rotation_angle(std::f32::consts::FRAC_PI_2);
     let brush = compositor.create_color_brush_with_color(0xFF00_00FF);
     sprite.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
     let pixels = render(&compositor, &root, &factory, 32, 32, 1.0);
     assert_eq!(pixel(&pixels, 32, 2, 6), [0, 0, 255, 255], "rotated sprite covers (2,6)");
     assert_eq!(pixel(&pixels, 32, 6, 6), [0, 0, 0, 0], "rotated sprite leaves (6,6) clear");
@@ -70,7 +71,7 @@ fn transform_order_rotates_around_center_then_offset() {
     sprite2.set_brush(Some(&brush.as_brush()));
     let root2 = compositor.create_container_visual();
     root2.set_size(32.0, 32.0);
-    root2.children().insert_at_top(&sprite2);
+    root2.children().insert_at_top(&sprite2).expect("insert");
     let pixels2 = render(&compositor, &root2, &factory, 32, 32, 1.0);
     assert_eq!(pixel(&pixels2, 32, 8, 8), [0, 0, 255, 255], "center-rotated sprite covers (8,8)");
     assert_eq!(pixel(&pixels2, 32, 2, 2), [0, 0, 0, 0], "center-rotated sprite leaves (2,2) clear");
@@ -94,7 +95,7 @@ fn inset_clip_leaves_inner_square() {
     clip.set_right_inset(2.0);
     clip.set_bottom_inset(2.0);
     sprite.set_clip(Some(&clip.as_clip()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
 
     let pixels = render(&compositor, &root, &factory, 16, 16, 1.0);
     assert_eq!(pixel(&pixels, 16, 7, 7), [0, 0, 255, 255], "the inner 4x4 square is visible");
@@ -123,7 +124,7 @@ fn rectangle_clip_corner_radius_clips_corners() {
     clip.set_bottom_right_radius(8.0, 8.0);
     clip.set_bottom_left_radius(8.0, 8.0);
     sprite.set_clip(Some(&clip.as_clip()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
 
     let pixels = render(&compositor, &root, &factory, 16, 16, 1.0);
     assert_eq!(pixel(&pixels, 16, 0, 0), [0, 0, 0, 0], "the rounded corner is clipped");
@@ -142,14 +143,14 @@ fn container_opacity_applies_one_layer() {
     red.set_size(8.0, 8.0);
     let red_brush = compositor.create_color_brush_with_color(0xFFFF_0000);
     red.set_brush(Some(&red_brush.as_brush()));
-    root.children().insert_at_top(&red);
+    root.children().insert_at_top(&red).expect("insert");
 
     let blue = compositor.create_sprite_visual();
     blue.set_size(8.0, 8.0);
     blue.set_offset(4.0, 0.0, 0.0);
     let blue_brush = compositor.create_color_brush_with_color(0xFF00_00FF);
     blue.set_brush(Some(&blue_brush.as_brush()));
-    root.children().insert_at_top(&blue);
+    root.children().insert_at_top(&blue).expect("insert");
 
     let pixels = render(&compositor, &root, &factory, 16, 16, 1.0);
     let red_px = pixel(&pixels, 16, 2, 2);
@@ -195,7 +196,7 @@ fn shape_visual_ellipse_fills_center_and_strokes_edge() {
     shape.set_stroke_end_cap(CompositionStrokeCap::Flat);
     shape.set_stroke_line_join(CompositionStrokeLineJoin::Miter);
     shape_visual.shapes().add(&shape);
-    root.children().insert_at_top(&shape_visual);
+    root.children().insert_at_top(&shape_visual).expect("insert");
 
     let pixels = render(&compositor, &root, &factory, 32, 32, 1.0);
     assert_eq!(pixel(&pixels, 32, 16, 16), [0, 0, 255, 255], "ellipse center is filled blue");
@@ -233,7 +234,7 @@ fn geometric_clip_path_clips_to_path() {
     let clip = compositor.create_geometric_clip();
     clip.set_geometry(Some(&path_geometry.as_geometry()));
     sprite.set_clip(Some(&clip.as_clip()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
 
     let pixels = render(&compositor, &root, &factory, 16, 16, 1.0);
     assert_eq!(pixel(&pixels, 16, 8, 8), [0, 0, 255, 255], "inside the path clip is visible");
@@ -254,7 +255,7 @@ fn gradient_linear_and_radial_map_stops() {
     linear.add_color_stop(0.0, 0xFF00_0000);
     linear.add_color_stop(1.0, 0xFFFF_FFFF);
     sprite.set_brush(Some(&linear.as_brush()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
     let pixels = render(&compositor, &root, &factory, 64, 8, 1.0);
     assert!(pixel(&pixels, 64, 0, 4)[0] < 10, "left stop is black");
     assert!(pixel(&pixels, 64, 63, 4)[0] > 245, "right stop is white");
@@ -273,7 +274,7 @@ fn gradient_linear_and_radial_map_stops() {
     sprite_abs.set_brush(Some(&absolute.as_brush()));
     let root_abs = compositor.create_container_visual();
     root_abs.set_size(64.0, 8.0);
-    root_abs.children().insert_at_top(&sprite_abs);
+    root_abs.children().insert_at_top(&sprite_abs).expect("insert");
     let pixels_abs = render(&compositor, &root_abs, &factory, 64, 8, 1.0);
     assert!(pixel(&pixels_abs, 64, 32, 4)[0] > 245, "absolute gradient reaches white at x=32");
     assert!(pixel(&pixels_abs, 64, 63, 4)[0] > 245, "absolute gradient clamps past the end");
@@ -289,7 +290,7 @@ fn gradient_linear_and_radial_map_stops() {
     sprite_radial.set_brush(Some(&radial.as_brush()));
     let root_radial = compositor.create_container_visual();
     root_radial.set_size(32.0, 32.0);
-    root_radial.children().insert_at_top(&sprite_radial);
+    root_radial.children().insert_at_top(&sprite_radial).expect("insert");
     let pixels_radial = render(&compositor, &root_radial, &factory, 32, 32, 1.0);
     let center = pixel(&pixels_radial, 32, 16, 16);
     assert!(center[0] > 220, "radial center is near white, got {center:?}");
@@ -303,9 +304,9 @@ fn visual_collection_keeps_uno_order_semantics() {
     let a = compositor.create_sprite_visual();
     let b = compositor.create_sprite_visual();
     let c = compositor.create_sprite_visual();
-    container.children().insert_at_top(&a);
-    container.children().insert_at_top(&b);
-    container.children().insert_at_top(&c);
+    container.children().insert_at_top(&a).expect("insert");
+    container.children().insert_at_top(&b).expect("insert");
+    container.children().insert_at_top(&c).expect("insert");
     let order = |container: &uno_composition::ContainerVisual| -> Vec<Visual> {
         container.children().to_vec()
     };
@@ -319,7 +320,7 @@ fn visual_collection_keeps_uno_order_semantics() {
     assert_eq!(position(&list, c.as_visual()), Some(2), "insert_at_top is rendered last");
 
     let bottom = compositor.create_sprite_visual();
-    container.children().insert_at_bottom(&bottom);
+    container.children().insert_at_bottom(&bottom).expect("insert");
     let list = order(&container);
     assert_eq!(list.len(), 4);
     assert_eq!(position(&list, bottom.as_visual()), Some(0), "insert_at_bottom puts the new child at index 0");
@@ -359,7 +360,7 @@ fn when_insert_above_then_directly_above_sibling() {
         let container = compositor.create_container_visual();
         let children: Vec<_> = (0..3).map(|_| compositor.create_sprite_visual()).collect();
         for child in &children {
-            container.children().insert_at_top(child);
+            container.children().insert_at_top(child).expect("insert");
         }
         let new_child = compositor.create_sprite_visual();
         container
@@ -390,7 +391,7 @@ fn when_insert_below_then_directly_below_sibling() {
         let container = compositor.create_container_visual();
         let children: Vec<_> = (0..3).map(|_| compositor.create_sprite_visual()).collect();
         for child in &children {
-            container.children().insert_at_top(child);
+            container.children().insert_at_top(child).expect("insert");
         }
         let new_child = compositor.create_sprite_visual();
         container
@@ -430,7 +431,7 @@ fn when_insert_above_then_drawn_over_sibling() {
     let blue_brush = compositor.create_color_brush_with_color(0xFF00_00FF);
     blue.set_brush(Some(&blue_brush.as_brush()));
 
-    root.children().insert_at_top(&red);
+    root.children().insert_at_top(&red).expect("insert");
     root.children().insert_above(&blue, red.as_visual()).expect("red is a sibling");
 
     let pixels = render(&compositor, &root, &factory, 100, 40, 1.0);
@@ -456,7 +457,7 @@ fn when_insert_below_then_drawn_under_sibling() {
     let blue_brush = compositor.create_color_brush_with_color(0xFF00_00FF);
     blue.set_brush(Some(&blue_brush.as_brush()));
 
-    root.children().insert_at_top(&red);
+    root.children().insert_at_top(&red).expect("insert");
     root.children().insert_below(&blue, red.as_visual()).expect("red is a sibling");
 
     let pixels = render(&compositor, &root, &factory, 100, 40, 1.0);
@@ -474,14 +475,15 @@ fn when_sibling_not_in_collection_then_throws() {
             let container = compositor.create_container_visual();
             let children: Vec<_> = (0..2).map(|_| compositor.create_sprite_visual()).collect();
             for child in &children {
-                container.children().insert_at_top(child);
+                container.children().insert_at_top(child).expect("insert");
             }
             let sibling = compositor.create_sprite_visual();
             if sibling_in_other_container {
                 compositor
                     .create_container_visual()
                     .children()
-                    .insert_at_top(&sibling);
+                    .insert_at_top(&sibling)
+                    .expect("insert");
             }
             let new_child = compositor.create_sprite_visual();
             let result = if above {
@@ -499,6 +501,126 @@ fn when_sibling_not_in_collection_then_throws() {
     }
 }
 
+type Insert = fn(&ContainerVisual, &Visual) -> Result<(), VisualCollectionError>;
+
+/// The four inserts; the sibling of the last two is the first child of the collection.
+const INSERTS: [(&str, Insert); 4] = [
+    ("top", |to, child| to.children().insert_at_top(child)),
+    ("bottom", |to, child| to.children().insert_at_bottom(child)),
+    ("above", |to, child| to.children().insert_above(child, &to.children().at(0).expect("sibling"))),
+    ("below", |to, child| to.children().insert_below(child, &to.children().at(0).expect("sibling"))),
+];
+
+/// `ROOT` > `PARENT` > `CHILD` > `GRANDCHILD` and `ROOT` > `OTHER` > `INNER`. Each of them has one
+/// more child, below the named ones.
+struct Family {
+    compositor: Compositor,
+    all: Vec<ContainerVisual>,
+}
+
+const ROOT: usize = 0;
+const PARENT: usize = 1;
+const CHILD: usize = 2;
+const GRANDCHILD: usize = 3;
+const OTHER: usize = 4;
+const INNER: usize = 5;
+
+impl Family {
+    fn new() -> Family {
+        let compositor = Compositor::new();
+        let all: Vec<_> = (0..6).map(|_| compositor.create_container_visual()).collect();
+        for visual in &all {
+            let first = compositor.create_container_visual();
+            visual.children().insert_at_top(&first).expect("first child");
+        }
+        for (to, child) in
+            [(ROOT, PARENT), (PARENT, CHILD), (CHILD, GRANDCHILD), (ROOT, OTHER), (OTHER, INNER)]
+        {
+            all[to].children().insert_at_top(&all[child]).expect("insert");
+        }
+        Family { compositor, all }
+    }
+
+    /// The child lists in order and the parents, by address.
+    fn shape(&self) -> Vec<(Option<usize>, Vec<usize>)> {
+        let address = |visual: &Visual| &raw const *visual.composition_object() as usize;
+        self.all
+            .iter()
+            .map(|visual| {
+                let parent = visual.parent().map(|parent| address(&parent));
+                (parent, visual.children().to_vec().iter().map(address).collect())
+            })
+            .collect()
+    }
+
+    /// Each insert of `child` into `to` answers `error` and changes nothing; a commit then ends.
+    fn refuses(&self, to: usize, child: usize, error: VisualCollectionError) {
+        let before = self.shape();
+        for (name, insert) in INSERTS {
+            let result = insert(&self.all[to], &self.all[child]);
+            // Before the commit: a commit of a tree with a cycle does not end.
+            assert_eq!(result, Err(error), "{name}: {child} into {to}");
+            assert_eq!(self.shape(), before, "{name}: {child} into {to} changes nothing");
+        }
+        let snapshot = self.compositor.commit(&self.all[ROOT], &factory(), (8, 8), 1.0);
+        assert!(!snapshot.items.is_empty());
+    }
+}
+
+#[test]
+fn insert_refuses_a_visual_into_itself() {
+    let family = Family::new();
+    family.refuses(ROOT, ROOT, VisualCollectionError::Cycle);
+    family.refuses(CHILD, CHILD, VisualCollectionError::Cycle);
+    // Without children and without a parent.
+    let compositor = Compositor::new();
+    let lone = compositor.create_sprite_visual();
+    assert_eq!(lone.children().insert_at_top(&lone), Err(VisualCollectionError::Cycle));
+    assert_eq!((lone.children().count(), lone.parent().is_none()), (0, true));
+}
+
+#[test]
+fn insert_refuses_a_visual_into_its_descendants() {
+    let family = Family::new();
+    for (to, child) in [(PARENT, ROOT), (GRANDCHILD, ROOT), (CHILD, PARENT), (GRANDCHILD, PARENT)] {
+        family.refuses(to, child, VisualCollectionError::Cycle);
+    }
+}
+
+#[test]
+fn insert_refuses_a_visual_with_a_parent() {
+    let family = Family::new();
+    for (to, child) in [(OTHER, CHILD), (CHILD, OTHER), (ROOT, INNER), (PARENT, CHILD), (ROOT, OTHER)] {
+        family.refuses(to, child, VisualCollectionError::AlreadyParented);
+    }
+}
+
+#[test]
+fn insert_refuses_no_visual_that_lost_its_parent() {
+    let compositor = Compositor::new();
+    let (first, second) = (compositor.create_container_visual(), compositor.create_container_visual());
+    let child = compositor.create_sprite_visual();
+    first.children().insert_at_top(&child).expect("new");
+    assert!(first.children().remove(&child));
+    second.children().insert_at_top(&child).expect("after remove");
+    second.children().remove_all();
+    first.children().insert_at_bottom(&child).expect("after remove_all");
+    drop(first);
+    second.children().insert_at_top(&child).expect("after the drop of the parent");
+    assert_eq!(second.children().count(), 1);
+    assert!(child.parent().is_some_and(|parent| parent.same_object(&second)));
+}
+
+#[test]
+fn insert_refuses_an_unknown_sibling_before_a_cycle() {
+    let compositor = Compositor::new();
+    let visual = compositor.create_container_visual();
+    let stranger = compositor.create_container_visual();
+    let error = Err(VisualCollectionError::SiblingNotInCollection);
+    assert_eq!(visual.children().insert_above(&visual, &stranger), error);
+    assert_eq!(visual.children().insert_below(&visual, &stranger), error);
+}
+
 /// uno Given_ContainerVisual.When_Children_Change.
 #[test]
 fn when_children_change() {
@@ -507,13 +629,13 @@ fn when_children_change() {
     assert!(!container.is_children_render_order_dirty());
 
     let shape = compositor.create_shape_visual();
-    container.children().insert_at_top(&shape);
+    container.children().insert_at_top(&shape).expect("insert");
     assert!(container.is_children_render_order_dirty());
     let children = container.children_in_render_order();
     assert!(!container.is_children_render_order_dirty());
     assert_eq!(children.len(), 1);
 
-    container.children().insert_at_top(&compositor.create_shape_visual());
+    container.children().insert_at_top(&compositor.create_shape_visual()).expect("insert");
     assert!(container.is_children_render_order_dirty());
     let children = container.children_in_render_order();
     assert!(!container.is_children_render_order_dirty());
@@ -526,7 +648,8 @@ fn when_children_change() {
     assert_eq!(children.len(), 1);
 }
 
-/// uno Given_ContainerVisual.When_Child_Removed_TotalMatrix_Updated.
+/// uno Given_ContainerVisual.When_Child_Removed_TotalMatrix_Updated. Uno inserts the child into
+/// the second parent while the first still has it; WinUI refuses that, so it is removed first.
 #[test]
 fn when_child_removed_total_matrix_updated() {
     let compositor = Compositor::new();
@@ -535,10 +658,11 @@ fn when_child_removed_total_matrix_updated() {
     let child = compositor.create_sprite_visual();
     parent2.set_offset(100.0, 0.0, 0.0);
 
-    parent1.children().insert_at_top(&child);
+    parent1.children().insert_at_top(&child).expect("insert");
     assert!(child.total_matrix() == uno_gfx::IDENTITY_4X4, "child of an identity parent is identity");
 
-    parent2.children().insert_at_top(&child);
+    assert!(parent1.children().remove(&child));
+    parent2.children().insert_at_top(&child).expect("insert");
     let matrix = child.total_matrix();
     assert!(matrix != uno_gfx::IDENTITY_4X4, "re-parented child picks up the new parent offset");
     assert_eq!(matrix[12], 100.0, "world translation X follows parent2.Offset");
