@@ -239,40 +239,30 @@ fn decode_pixel_width_with_extreme_aspect_ratio_raises_image_failed() {
     assert_eq!(BitmapImage::pixel_width(&image), 0);
 }
 
-/// CO-78: the scaled frames are counted together too. `animated.gif` is accepted at its own size and
-/// one frame of the scaled size is accepted; all scaled frames together are over the limit.
+/// LAYT-14: the scaled size is limited for one picture too, not for all frames together. All 33 frames of
+/// `animated.gif` together have more than 128 Mi pixels at a width of 2017, and 8192 x 8192 is the largest single picture.
 #[test]
-fn decode_pixel_width_too_large_for_all_frames_raises_image_failed() {
-    let bytes = std::fs::read(support::images_root().join("animated.gif")).expect("fixture");
-    let decoded = support::decoded_frames(&bytes);
-    let frames = decoded.len() as u32;
-    let first = decoded.first_picture().expect("first picture");
-    assert_eq!(first.width(), first.height(), "the fixture is square");
-    // The smallest width over the limit, so that a run without the check stays near 512 MB.
-    let side = (1u32..)
-        .find(|&side| {
-            u64::from(side) * u64::from(side) * u64::from(frames) > uno_gfx::MAX_ANIMATION_PIXELS
-        })
-        .expect("a width over the limit");
-    assert_eq!(uno_gfx::check_image_caps(side, side, 1), Ok(()), "one frame is accepted");
-
+fn decode_pixel_width_of_an_animated_image_is_limited_for_one_picture() {
     support::install_skia_decoder();
-    support::reset();
-    support::auto_serve(Some(support::images_root()));
-    let image = BitmapImage::create();
-    image
-        .set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), Value::I32(side as i32))
-        .expect("DecodePixelWidth is writable");
-    support::attach_handlers(&image);
-    BitmapImage::set_uri_source(
-        &image,
-        Some(Uri::parse("ms-appx:///animated.gif").expect("valid uri")),
-    );
-    assert_eq!(support::opened(), 0, "ImageOpened does not fire");
-    let failed = support::failed();
-    assert_eq!(failed.len(), 1, "ImageFailed fires once");
-    assert!(failed[0].contains("caps"), "the scaled frames are reported as too large: {failed:?}");
-    assert_eq!(BitmapImage::pixel_width(&image), 0);
+    for (side, opens) in [(2_017, true), (8_192, true), (8_193, false)] {
+        support::reset();
+        support::auto_serve(Some(support::images_root()));
+        let image = BitmapImage::create();
+        image
+            .set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), Value::I32(side))
+            .expect("DecodePixelWidth is writable");
+        support::attach_handlers(&image);
+        BitmapImage::set_uri_source(&image, Some(Uri::parse("ms-appx:///animated.gif").expect("valid uri")));
+        let failed = support::failed();
+        if opens {
+            assert_eq!((support::opened(), failed.len()), (1, 0), "{side} pixels wide: {failed:?}");
+            assert_eq!((BitmapImage::pixel_width(&image), BitmapImage::pixel_height(&image)), (side, side));
+        } else {
+            assert_eq!((support::opened(), failed.len()), (0, 1), "{side} pixels wide");
+            assert!(failed[0].contains("caps"), "the scaled size is reported as too large: {failed:?}");
+            assert_eq!(BitmapImage::pixel_width(&image), 0);
+        }
+    }
 }
 
 #[test]

@@ -283,3 +283,64 @@ fn the_missing_part_of_a_damaged_frame_shows_the_picture_before() {
     assert_eq!([0, 1, 2].map(|index| shown(&mut player, index)), [first.clone(), second.clone(), second]);
     assert_eq!(shown(&mut WicAnimatedGifDecoder::new(None), 2), first, "after a jump");
 }
+
+/// A picture made of random bytes.
+struct Noise {
+    size: (u32, u32),
+    pixels: Vec<u8>,
+}
+
+impl Image for Noise {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn width(&self) -> u32 {
+        self.size.0
+    }
+
+    fn height(&self) -> u32 {
+        self.size.1
+    }
+
+    fn copy_pixels(&self, destination: &mut [u8]) {
+        destination.copy_from_slice(&self.pixels);
+    }
+}
+
+/// The player scales as before, byte for byte: down, up, and to sizes that are far from the ratio of
+/// the picture.
+#[test]
+fn scaling_has_the_same_pixels() {
+    struct NoFrames;
+    impl FrameDecoder for NoFrames {
+        fn decode_frame(&self, _: u32, _: Option<(u32, &dyn Image)>) -> Result<Arc<dyn Image>, GfxError> {
+            Err(GfxError::Decode)
+        }
+    }
+    let mut random = Random::new(3);
+    for case in 0..=300 {
+        let mut size = |most| (1 + random.below(most), 1 + random.below(most));
+        let (from, to) = match case % 10 {
+            // Wider than the strips that the picture is scaled in.
+            _ if case == 300 => ((64, 5), (5_000, 7)),
+            0 => ((1, size(64).0), (size(96).0, 1)),
+            1 => ((size(64).0, 1), (1, size(96).0)),
+            // To half the size, where many values lie in the middle between two whole numbers.
+            2 => {
+                let (width, height) = size(32);
+                ((2 * width, 2 * height), (width, height))
+            }
+            _ => (size(64), size(96)),
+        };
+        let pixels: Vec<u8> = (0..from.0 * from.1 * 4).map(|_| random.below(256) as u8).collect();
+        let expected = all_frames::scale_image(&pixels, from.0, from.1, to.0, to.1);
+        let rule = FrameRule { required: None, restore_previous: false };
+        let first = Arc::new(Noise { size: from, pixels });
+        let frames =
+            ImageFrames::animated(first, vec![100; 2], None, vec![rule; 2], Box::new(NoFrames)).expect("the rules");
+        let picture = WicAnimatedGifDecoder::new(Some(to)).decode_frame(&frames, 0).expect("the first frame");
+        assert_eq!((picture.width(), picture.height()), to);
+        assert!(picture.read_pixels() == expected, "case {case}: {from:?} to {to:?} has other pixels");
+    }
+}

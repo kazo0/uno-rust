@@ -88,6 +88,17 @@ pub struct WebpFrame {
 
 /// An animated WebP that repeats for ever.
 pub fn webp(width: u32, height: u32, frames: &[WebpFrame]) -> Vec<u8> {
+    let picture = |frame: &WebpFrame| {
+        let mut picture = Vec::new();
+        chunk(&mut picture, b"VP8L", &lossless(frame.rect[2], frame.rect[3], frame.argb));
+        picture
+    };
+    webp_of_pictures(width, height, frames, &frames.iter().map(picture).collect::<Vec<_>>())
+}
+
+/// The same with a picture for each frame, a `VP8 ` or `VP8L` chunk, in place of its colour.
+pub fn webp_of_pictures(width: u32, height: u32, frames: &[WebpFrame], pictures: &[Vec<u8>]) -> Vec<u8> {
+    assert_eq!(frames.len(), pictures.len());
     let u24 = |out: &mut Vec<u8>, value: u32| out.extend_from_slice(&value.to_le_bytes()[..3]);
     let mut body = b"WEBP".to_vec();
     let mut header = vec![0x12, 0, 0, 0]; // animation and alpha
@@ -95,7 +106,7 @@ pub fn webp(width: u32, height: u32, frames: &[WebpFrame]) -> Vec<u8> {
     u24(&mut header, height - 1);
     chunk(&mut body, b"VP8X", &header);
     chunk(&mut body, b"ANIM", &[0; 6]);
-    for frame in frames {
+    for (frame, picture) in frames.iter().zip(pictures) {
         let [x, y, width, height] = frame.rect;
         assert!(x % 2 == 0 && y % 2 == 0, "the file has half the offset");
         let mut data = Vec::new();
@@ -103,7 +114,7 @@ pub fn webp(width: u32, height: u32, frames: &[WebpFrame]) -> Vec<u8> {
             u24(&mut data, value);
         }
         data.push(u8::from(!frame.blend) << 1 | u8::from(frame.dispose));
-        chunk(&mut data, b"VP8L", &lossless(width, height, frame.argb));
+        data.extend_from_slice(picture);
         chunk(&mut body, b"ANMF", &data);
     }
     let mut out = Vec::new();

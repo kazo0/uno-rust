@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use uno_gfx::{
     check_image_caps, DrawingFactory, EdgeExtend, FrameDecoder, FrameRule, GfxError, Image,
-    ImageFrames, ImageSampling, RectF, MAX_ANIMATION_PIXELS, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS,
+    ImageFrames, ImageSampling, RectF, MAX_IMAGE_PIXELS,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_skia_sys as sys;
@@ -265,16 +265,12 @@ fn invalid_image_returns_decode_error() {
 #[test]
 fn too_large_header_is_rejected_before_allocation() {
     assert_eq!(MAX_IMAGE_PIXELS, 64 * 1024 * 1024);
-    assert_eq!(check_image_caps(70_000, 70_000, 1), Err(GfxError::TooLarge));
-    assert_eq!(check_image_caps(8192, 8192, 1), Ok(()));
-    assert_eq!(check_image_caps(8192, 8193, 1), Err(GfxError::TooLarge));
-    assert_eq!(check_image_caps(16, 16, MAX_GIF_FRAMES), Ok(()));
-    assert_eq!(
-        check_image_caps(16, 16, MAX_GIF_FRAMES + 1),
-        Err(GfxError::TooLarge)
-    );
-    assert_eq!(check_image_caps(0, 16, 1), Err(GfxError::Decode));
-    assert_eq!(check_image_caps(16, 16, 0), Err(GfxError::Decode));
+    assert_eq!(check_image_caps(70_000, 70_000), Err(GfxError::TooLarge));
+    assert_eq!(check_image_caps(8192, 8192), Ok(()));
+    assert_eq!(check_image_caps(8192, 8193), Err(GfxError::TooLarge));
+    assert_eq!(check_image_caps(u32::MAX, u32::MAX), Err(GfxError::TooLarge), "no overflow");
+    assert_eq!(check_image_caps(0, 16), Err(GfxError::Decode));
+    assert_eq!(check_image_caps(16, 0), Err(GfxError::Decode));
 
     // A synthetic image header claiming a 30000x30000 screen (900 Mpx, over MAX_IMAGE_PIXELS) is
     // rejected by decode_header from the header alone, before any pixel allocation (T-03-09).
@@ -283,34 +279,28 @@ fn too_large_header_is_rejected_before_allocation() {
     assert_eq!(decoder.decode_header(&header), Err(GfxError::TooLarge));
 }
 
-/// CO-78: all frames of an animation are held in memory, so the limit counts them together.
+/// LAYT-14: an animated image has no limit on its length, as in WinUI, nor on all its frames together.
+/// The limit is for one picture.
 #[test]
-fn too_large_animation_is_rejected_by_the_sum_of_its_frames() {
-    assert_eq!(MAX_ANIMATION_PIXELS, 128 * 1024 * 1024);
-    assert_eq!(check_image_caps(1024, 1024, 128), Ok(()), "equal to the limit");
-    assert_eq!(check_image_caps(1024, 1024, 129), Err(GfxError::TooLarge));
-    assert_eq!(check_image_caps(800, 600, 140), Ok(()));
-    assert_eq!(
-        check_image_caps(u32::MAX, u32::MAX, MAX_GIF_FRAMES),
-        Err(GfxError::TooLarge),
-        "no overflow"
-    );
+fn a_long_animation_is_accepted() {
+    let decoder = factory().create_image_decoder();
+    for (width, height, frames) in [(16, 16, 2_000), (1024, 1024, 129), (800, 600, 2_000)] {
+        let file = synthetic_gif_header(width, height, frames);
+        assert_eq!(decoder.decode_header(&file), Ok((width.into(), height.into(), frames as u32)));
+        let decoded = decoder.decode(&file).unwrap_or_else(|error| panic!("{width} x {height}, {frames}: {error}"));
+        assert_eq!(decoded.len(), frames);
+    }
 }
 
-/// The same limit for a file: the error comes from the header, before a frame is decoded.
+/// One picture at the limit is accepted and one above it is refused, however many frames there are.
 #[test]
-fn too_large_animation_file_is_rejected_from_the_header() {
+fn each_picture_of_a_long_animation_keeps_the_limit() {
     let decoder = factory().create_image_decoder();
-    for (width, height, frames) in [(1024, 1024, 128), (800, 600, 140)] {
-        let accepted = synthetic_gif_header(width, height, frames);
-        assert_eq!(
-            decoder.decode_header(&accepted),
-            Ok((width.into(), height.into(), frames as u32))
-        );
-    }
-    let refused = synthetic_gif_header(1024, 1024, 129);
-    assert_eq!(decoder.decode_header(&refused), Err(GfxError::TooLarge));
-    assert_eq!(decoder.decode(&refused).err(), Some(GfxError::TooLarge));
+    let at_the_limit = synthetic_gif_header(8192, 8192, 2_000);
+    assert_eq!(decoder.decode_header(&at_the_limit), Ok((8192, 8192, 2_000)));
+    let above = synthetic_gif_header(8192, 8193, 2_000);
+    assert_eq!(decoder.decode_header(&above), Err(GfxError::TooLarge));
+    assert_eq!(decoder.decode(&above).err(), Some(GfxError::TooLarge));
 }
 
 /// A minimal GIF89a header claiming a `width` x `height` logical screen with `frames` 1x1 frame

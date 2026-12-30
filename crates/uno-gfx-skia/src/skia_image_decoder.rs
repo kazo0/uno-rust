@@ -1,5 +1,5 @@
-//! `SkiaImageDecoder`: image decode through libSkiaSharp's `sk_codec` with header-first size and
-//! frame-count caps (LAYT-09, T-03-09).
+//! `SkiaImageDecoder`: image decode through libSkiaSharp's `sk_codec` with a header-first cap
+//! on the size (LAYT-09, T-03-09).
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaImageDecoder.cs
@@ -46,7 +46,7 @@ impl SkiaImageDecoder {
         }
         // FrameInfo can be zero for single-frame images; a valid codec always has at least one frame.
         let frames = codec.frame_count().max(1) as u32;
-        check_image_caps(width as u32, height as u32, frames)?;
+        check_image_caps(width as u32, height as u32)?;
         Ok((width as u32, height as u32, frames))
     }
 }
