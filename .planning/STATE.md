@@ -4,16 +4,16 @@ milestone: v2.0
 milestone_name: Every platform
 current_phase: "12.1"
 current_phase_name: Animated Images One Frame at a Time
-status: planning
+status: executing
 stopped_at: Phase 12 complete, ready to plan Phase 12.1
-last_updated: "2026-12-30T15:32:44.557Z"
+last_updated: "2026-12-30T16:58:33.562Z"
 last_activity: 2026-12-30
-last_activity_desc: Phase 12 complete, transitioned to Phase 12.1
-state_head: 62eb3785cb246e14bc5667a43e547ae1bc8d4e06
+last_activity_desc: Phase 12.1 execution started
+state_head: 14d19783173b1ceefc494aad77c9bc2f25dc9312
 progress:
   total_phases: 22
   completed_phases: 1
-  total_plans: 10
+  total_plans: 16
   completed_plans: 10
   percent: 5
 ---
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 12, Drawing Faults, Start Faults and Mac CI
+**Current focus:** Phase 12.1 — Animated Images One Frame at a Time
 
 ## Current Position
 
-Phase: 12.1 — Animated Images One Frame at a Time
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-30 — Phase 12 complete, transitioned to Phase 12.1
+Phase: 12.1 (Animated Images One Frame at a Time) — EXECUTING
+Plan: 1 of 6
+Status: Executing Phase 12.1
+Last activity: 2026-12-30 — Phase 12.1 execution started
 
 Progress: [█░░░░░░░░░] 5% (1 of 22 phases)
 
