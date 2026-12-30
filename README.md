@@ -137,7 +137,8 @@ Every claim reduces to a gate that runs in CI
 - **Tracker** — `xtask port-status` keeps a per-file ledger of upstream
   coverage; `stub-gate` fails the build on unported surface, `core-purity` on
   platform leakage.
-- **Size** — `xtask size` enforces the budget against the measured baseline.
+- **Size** — `xtask size` enforces the budget against the measured baseline each
+  night.
 
 ## Roadmap
 
