@@ -70,7 +70,7 @@ coverage:
         ref: "cargo xtask image-diff --all, and --compare-dirs for the compiled catalog"
         status: pass
     human_judgment: false
-duration: 47min
+duration: 31min
 completed: 2026-12-29
 status: complete
 ---
