@@ -24,8 +24,8 @@ does not move host code (phases 15 and 16) and adds no host for a new system.
 ### Limits
 - **D-04:** No golden, reference, tolerance, policy or size budget changes. Only the owner may approve one.
 - **D-05:** The two tests that fail on the Mac: find the cause and write it down, on arm64 Linux as well as on macOS. What happens with them is the
-  - **Decided on 2026-12-29 by the owner:** both causes are repaired in plan 12-10, without a tolerance.
   owner's decision at the end of the phase. No plan may assume the answer.
+  - **Decided on 2026-12-29 by the owner:** both causes are repaired in plan 12-10, without a tolerance.
 - **D-06:** No new crate. A plan that needs one stops and asks.
 - **D-07:** WinUI's C++ and Uno's C# are the reference for behaviour. Upstream tests come with the code. Each deviation is written down.
 
