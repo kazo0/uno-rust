@@ -27,7 +27,7 @@ an explicit scale that stays, and a host with system fonts that follows Windows.
 |---|---|
 | `cargo test -p uno-host-win32 --no-fail-fast` | 96 passed, 0 failed |
 | `cargo test -p hello` | 5 passed, 0 failed |
-| `cargo test -p catalog --test surface_loss_win32` | all 8 cases ok |
+| `cargo test -p catalog --test surface_loss_win32` | all 8 cases ok, exit code 0 |
 | clippy for the three crates, `-D warnings` | no warnings |
 | plan gate | 0 findings |
 | `hello --committed-fonts` against `combined-basic-100.png` | 1 of 70,236 pixels differs, PASS |
@@ -39,11 +39,13 @@ did not change a Windows setting.
 
 - **Theme:** the catalog follows Windows when neither `--theme` nor `--text-scale` is given: 737,171 of 737,280 pixels differ
   from `--theme light`.
-- **Accent colour:** the same capture differs from `--theme dark` in 2,624 pixels, because `--theme` uses the fixed accent colour.
+- **Accent colour:** the same capture differs from `--theme dark` in 2,624 pixels. In the
+  code only the accent colours differ between the two, because `--theme` uses fixed ones; the pixels were not looked at.
 - **High contrast and its colours:** they come in the same way, from the code; not measured.
 - **`--theme` protects only until the next `WM_SETTINGCHANGE`:** then the host installs the settings of Windows again. Read in
   the code, not measured.
-- **`hello`** is not affected by the theme: its scene sets its own colours, and the capture on the dark PC passed.
+- **`hello`** is not affected by the dark theme: its scene sets its own colours, and the capture passed. High contrast was not
+  measured.
 - **Display scale:** it still sets the size of the picture, as `12-OWNER-CHECKS.md` says.
 
 Commits: `0037820e` (plan), `8eae4294` (fix and test).
