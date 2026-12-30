@@ -7,7 +7,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/SkiaGeometrySource2D.Stroke.cs
 
 use uno_gfx::{
-    ClipOp, DrawingFactory, GeometryFillRule, PointF, RectF, RoundRect, StrokeCap,
+    ClipOp, Color, DrawingFactory, GeometryFillRule, GfxError, PointF, RectF, RoundRect, StrokeCap,
     StrokeJoin, StrokeStyle, IDENTITY_3X2,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -173,6 +173,94 @@ fn radial_gradient_fills_center_and_edge() {
     let center = pixel(&pixels, 64, 32, 32);
     assert!(center[0] > 220, "center is near the white stop, got {center:?}");
     assert_eq!(pixel(&pixels, 64, 0, 0), [0, 0, 255, 255], "corner is the blue stop");
+}
+
+/// The error of each gradient kind for the same lists: linear, radial, radial with a moved origin,
+/// and radial with a zero radius (which paints the last colour only).
+fn gradient_errors(colors: &[Color], positions: &[f32]) -> [Option<GfxError>; 4] {
+    let factory = factory();
+    let clamp = uno_gfx::GradientTileMode::Clamp;
+    let radial = |origin: PointF, radius: f32| {
+        factory
+            .create_radial_gradient_shader(
+                point(32.0, 32.0),
+                origin,
+                radius,
+                radius,
+                colors,
+                positions,
+                clamp,
+                &IDENTITY_3X2,
+            )
+            .err()
+    };
+    [
+        factory
+            .create_linear_gradient_shader(
+                point(0.0, 0.0),
+                point(64.0, 0.0),
+                colors,
+                positions,
+                clamp,
+                &IDENTITY_3X2,
+            )
+            .err(),
+        radial(point(32.0, 32.0), 30.0),
+        radial(point(40.0, 32.0), 30.0),
+        radial(point(32.0, 32.0), 0.0),
+    ]
+}
+
+const INVALID: [Option<GfxError>; 4] = [const { Some(GfxError::InvalidGradient) }; 4];
+
+/// CO-77: Skia reads as many positions as there are colours, so a shorter list is foreign memory.
+#[test]
+fn gradient_with_too_few_positions_is_an_error() {
+    // The slice is cut from a longer array: without the check the read past it stays in this test.
+    let positions = [0.0, 1.0];
+    assert_eq!(gradient_errors(&[0xFF00_0000, 0xFFFF_FFFF], &positions[..1]), INVALID);
+}
+
+#[test]
+fn gradient_with_too_many_positions_is_an_error() {
+    assert_eq!(gradient_errors(&[0xFF00_0000, 0xFFFF_FFFF], &[0.0, 0.5, 1.0]), INVALID);
+}
+
+#[test]
+fn gradient_without_colors_is_an_error() {
+    assert_eq!(gradient_errors(&[], &[]), INVALID, "no positions");
+    assert_eq!(gradient_errors(&[], &[0.0, 1.0]), INVALID, "two positions");
+}
+
+#[test]
+fn gradient_with_matching_or_no_positions_is_accepted() {
+    let colors = [0xFF00_0000, 0xFFFF_FFFF];
+    assert_eq!(gradient_errors(&colors, &[0.0, 1.0]), [const { None }; 4]);
+    assert_eq!(gradient_errors(&colors, &[]), [const { None }; 4]);
+}
+
+#[test]
+fn gradient_without_positions_spaces_the_colors_evenly() {
+    let factory = factory();
+    let shader = factory
+        .create_linear_gradient_shader(
+            point(0.0, 0.0),
+            point(256.0, 0.0),
+            &[0xFF00_0000, 0xFFFF_FFFF, 0xFF00_0000],
+            &[],
+            uno_gfx::GradientTileMode::Clamp,
+            &IDENTITY_3X2,
+        )
+        .expect("linear gradient shader");
+    let mut target = factory.create_software_target(256, 1).expect("target");
+    target
+        .session()
+        .draw_rect_shader(&rect(0.0, 0.0, 256.0, 1.0), shader.as_ref());
+    let pixels = target.read_pixels();
+    let red = |x| pixel(&pixels, 256, x, 0)[0];
+    assert!((126..=130).contains(&red(64)), "halfway to the second colour, got {}", red(64));
+    assert!(red(128) >= 253, "the second colour is in the middle, got {}", red(128));
+    assert!((126..=130).contains(&red(192)), "halfway to the third colour, got {}", red(192));
 }
 
 #[test]

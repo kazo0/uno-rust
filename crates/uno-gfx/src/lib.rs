@@ -79,6 +79,8 @@ pub enum GfxError {
     Decode,
     /// The image header exceeds `MAX_IMAGE_PIXELS` or `MAX_GIF_FRAMES` (T-03-09).
     TooLarge,
+    /// A gradient has no colours, or its number of positions is neither zero nor its number of colours.
+    InvalidGradient,
 }
 
 impl fmt::Display for GfxError {
@@ -92,6 +94,9 @@ impl fmt::Display for GfxError {
             GfxError::PngEncode => write!(f, "sk_pngencoder_encode failed"),
             GfxError::Decode => write!(f, "image could not be decoded"),
             GfxError::TooLarge => write!(f, "image header exceeds the decode caps"),
+            GfxError::InvalidGradient => {
+                write!(f, "a gradient needs colours, and one position for each colour or none at all")
+            }
         }
     }
 }
