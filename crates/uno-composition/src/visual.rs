@@ -394,6 +394,19 @@ impl Visual {
         }
     }
 
+    /// The bounds in which the last commit of `root` drew this visual and what is below it, in the
+    /// coordinates of `root`. `None` when it drew nothing: hidden, transparent, clipped away or not
+    /// below `root`.
+    pub fn drawn_bounds(&self, root: &Visual) -> Option<RectF> {
+        // A visual that was taken out keeps its last bounds, and so does everything below it.
+        let mut current = self.object.clone();
+        while !current.ptr_eq(&root.object) {
+            let parent = Visual::from_object(current).with_data(|v| v.parent.clone());
+            current = parent?.upgrade()?;
+        }
+        self.with_data(|v| v.last_bounds)
+    }
+
     /// This visual's world matrix: `local * parent_total` (Uno `Visual.TotalMatrix`).
     pub fn total_matrix(&self) -> Matrix4x4 {
         let mut chain = Vec::new();

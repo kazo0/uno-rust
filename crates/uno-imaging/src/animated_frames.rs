@@ -6,12 +6,11 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaImageDecoder.cs
 //!   winui@14364e6c src/dxaml/xcp/components/imaging/AsyncImageDecoder.cpp
 //!
-//! The core reads no clock (D-18): the host passes the elapsed time (in nanoseconds) and
-//! [`AnimatedFrames::frame_at`] maps it to a frame index from the durations `sk_codec`
-//! reported. Zero-duration frames use the 100 ms minimum Uno and browsers apply
-//! (`SkiaImageDecoder.cs:94`: `durations[i] = duration > 0 ? duration : 100`). `loop_count` is
-//! `None` for an infinite animation, or `Some(n)` for `n` repeats after the first play
-//! (`Some(0)` plays once); after the last allowed play the final frame stays.
+//! The core reads no clock (D-18): the host passes its time (in nanoseconds), and the durations
+//! `sk_codec` reported say which frame is shown. Zero-duration frames use the 100 ms minimum Uno
+//! and browsers apply (`SkiaImageDecoder.cs:94`: `durations[i] = duration > 0 ? duration : 100`).
+//! `loop_count` is `None` for an infinite animation, or `Some(n)` for `n` repeats after the first
+//! play (`Some(0)` plays once); after the last allowed play the final frame stays.
 //!
 //! [`FrameClock`] is the clock of an image that plays. As WinUI's `SharedState` it knows the frame,
 //! when that ends and the plays that are left, so a step does not add up the durations of the file.
@@ -22,10 +21,16 @@ use uno_gfx::ImageFrames;
 /// `SkiaImageDecoder.cs:94`; the GIF/browser minimum).
 pub const MIN_FRAME_DURATION_MS: u32 = 100;
 
-/// How many missed frames a playing image catches up. After more of them, for example when the window
-/// was hidden, it goes on with the next frame. Without a limit one tick would decode everything that was
-/// missed, up to the whole file, and frames that take longer to decode than they are shown would leave
-/// each tick more to catch up than the one before.
+/// How long a frame is shown at least, for each pixel that a change has to touch. That is every pixel
+/// of the picture, also when the frame is one pixel in a file of 2 KB: 0.8 to 2.8 ns for each on the PC
+/// where it was measured. So such a file leaves the UI thread time for the app
+/// (`tracking/deviations/12.1-large-frame-time.md`). For 1920 x 1080 it is 8.3 ms.
+pub const MIN_NS_PER_PIXEL: u64 = 4;
+
+/// How many missed frames a playing image catches up. After more of them, for example when the page
+/// was in a background tab, it goes on with the next frame. Without a limit one tick would decode
+/// everything that was missed, up to the whole file, and frames that take longer to decode than they are
+/// shown would leave each tick more to catch up than the one before.
 pub const MAX_MISSED_FRAMES: usize = 4;
 
 /// Frame durations and loop count for an animated image; pure time -> frame index.
@@ -58,6 +63,16 @@ impl AnimatedFrames {
         Self::new(frames.durations_ms(), frames.loop_count())
     }
 
+    /// The timing of an image whose change of the frame touches `pixels` pixels: no frame is shorter
+    /// than [`MIN_NS_PER_PIXEL`] for each of them.
+    pub fn for_pixels(mut self, pixels: u64) -> Self {
+        let shortest = pixels.saturating_mul(MIN_NS_PER_PIXEL);
+        for duration in &mut self.durations_ns {
+            *duration = shortest.max(*duration);
+        }
+        self
+    }
+
     /// Per-frame durations in nanoseconds (after the zero-duration minimum is applied).
     pub fn durations_ns(&self) -> &[u64] {
         &self.durations_ns
@@ -78,7 +93,8 @@ impl AnimatedFrames {
         self.durations_ns.is_empty()
     }
 
-    /// The frame displayed at `elapsed_ns` since the animation started.
+    /// The frame that belongs to `elapsed_ns` since the animation started. An `Image` has a
+    /// [`FrameClock`], which differs after a long pause; this is what its tests compare it with.
     ///
     /// A frame's interval is half-open: at the exact sum of the earlier durations the next
     /// frame is shown. After the last frame the animation loops per the loop count; once a
@@ -131,7 +147,7 @@ pub struct FrameClock {
 
 #[derive(Clone, Copy, Debug)]
 struct Position {
-    frame: usize,
+    frame: u32,
     /// The host time at which the frame ends.
     ends_ns: u64,
     /// The plays after this one; `None` for an endless animation.
@@ -155,7 +171,7 @@ impl FrameClock {
     ///
     /// Up to [`MAX_MISSED_FRAMES`] frame changes are caught up, and the ends of the frames stay as they
     /// were. After more of them the next frame begins now, also when the animation would be over.
-    pub fn advance(&mut self, now_ns: u64) -> (usize, Option<u64>) {
+    pub fn advance(&mut self, now_ns: u64) -> (u32, Option<u64>) {
         let mut position = self.position;
         for _ in 0..=MAX_MISSED_FRAMES {
             if now_ns < position.ends_ns {
@@ -174,9 +190,16 @@ impl FrameClock {
         (self.position.frame, Some(self.position.ends_ns.saturating_sub(now_ns)))
     }
 
+    /// Goes on at `now_ns` after a stop, however long that was: a frame that has ended meanwhile ends
+    /// now, so the next step shows the one after it. Returns the time until the end of the frame.
+    pub fn resume(&mut self, now_ns: u64) -> u64 {
+        self.position.ends_ns = self.position.ends_ns.max(now_ns);
+        self.position.ends_ns - now_ns
+    }
+
     /// The frame after `position`, shown from `starts_ns`; `None` after the last frame of the last play.
     fn after(&self, position: Position, starts_ns: u64) -> Option<Position> {
-        let (frame, plays_left) = if position.frame + 1 < self.timing.len() {
+        let (frame, plays_left) = if position.frame as usize + 1 < self.timing.len() {
             (position.frame + 1, position.plays_left)
         } else {
             let plays_left = match position.plays_left {
@@ -185,7 +208,7 @@ impl FrameClock {
             };
             (0, plays_left)
         };
-        let duration = *self.timing.durations_ns.get(frame)?;
+        let duration = *self.timing.durations_ns.get(frame as usize)?;
         Some(Position { frame, ends_ns: starts_ns.saturating_add(duration), plays_left })
     }
 }

@@ -8,8 +8,8 @@
 mod animated_files;
 mod support;
 
-use animated_files::Random;
-use uno_imaging::{AnimatedFrames, BitmapImage, FrameClock, ImageSource};
+use animated_files::{DISPOSE_NONE, GifFrame, Random};
+use uno_imaging::{AnimatedFrames, BitmapImage, FrameClock, ImageSource, set_enable_bitmap_image_cache};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_BITMAPIMAGE_DECODEPIXELTYPE, PROP_BITMAPIMAGE_DECODEPIXELWIDTH,
@@ -189,15 +189,16 @@ fn decode_pixel_width_scales_height_by_aspect_ratio() {
     assert_eq!(first.height(), expected_h as u32);
 }
 
-/// An animated image counts one picture at its size and the file, however many frames it has. The size
-/// is the scaled one.
+/// An animated image counts one picture and the file, however many frames it has. With `DecodePixelWidth`
+/// it still holds the picture of the load at the size of the file (480 x 480), until somebody shows it.
+/// So the larger one of the two pictures counts.
 #[test]
 fn an_animated_image_counts_one_picture_and_the_file() {
     let file = std::fs::read(support::images_root().join("animated.gif")).expect("fixture").len() as u64;
     support::install_skia_decoder();
     support::reset();
     support::auto_serve(Some(support::images_root()));
-    for (decode_width, side) in [(None, 480), (Some(60), 60)] {
+    for (decode_width, side, largest) in [(None, 480, 480), (Some(60), 60, 480), (Some(600), 600, 600)] {
         let image = BitmapImage::create();
         if let Some(width) = decode_width {
             image
@@ -210,8 +211,51 @@ fn an_animated_image_counts_one_picture_and_the_file() {
         let data = BitmapImage::image_data(&image);
         let surface = data.surface().expect("a surface");
         assert_eq!(surface.size(), (side as u32, side as u32));
-        assert_eq!(surface.decoded_byte_count(), side as u64 * side as u64 * 4 + file, "{side} pixels wide");
+        let held = surface.frames().and_then(|frames| frames.first_picture().ok()).expect("the picture of the load");
+        assert_eq!((held.width(), held.height()), (480, 480));
+        assert_eq!(surface.decoded_byte_count(), largest * largest * 4 + file, "{side} pixels wide");
     }
+}
+
+/// How long the frames of a GIF with two frames of 1 x 1 pixel are shown.
+fn shown_for(canvas: (u16, u16), decode_width: Option<i32>, delays: [u16; 2]) -> Vec<u64> {
+    support::reset();
+    let frame = |delay| GifFrame {
+        rect: [0, 0, 1, 1],
+        disposal: DISPOSE_NONE,
+        delay,
+        transparent: None,
+        pixels: vec![1],
+    };
+    support::serve_bytes("Assets/canvas.gif", animated_files::gif(canvas.0, canvas.1, &delays.map(frame)));
+    let image = BitmapImage::create();
+    if let Some(width) = decode_width {
+        image
+            .set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), Value::I32(width))
+            .expect("DecodePixelWidth is writable");
+    }
+    support::attach_handlers(&image);
+    BitmapImage::set_uri_source(&image, Some(Uri::parse("ms-appx:///Assets/canvas.gif").expect("valid uri")));
+    assert_eq!((support::opened(), support::failed().len()), (1, 0));
+    let data = BitmapImage::image_data(&image);
+    data.surface().and_then(|surface| surface.timing()).expect("a timing").durations_ns().to_vec()
+}
+
+/// A small file can have a huge canvas, and a small width can make a tall picture. Each change of the
+/// frame then costs the time for all pixels, so the frames stay for 4 ns for each pixel of the larger
+/// picture. The times of usual files stay as they are.
+#[test]
+fn a_frame_is_shown_for_4_ns_a_pixel_at_least() {
+    support::install_skia_decoder();
+    set_enable_bitmap_image_cache(false); // each case has the same URI
+    let shown = |canvas, decode_width| shown_for(canvas, decode_width, [1, 2]);
+    assert_eq!(shown((1_920, 1_080), None), [10 * MS, 20 * MS], "8.3 ms");
+    assert_eq!(shown((1_920, 1_080), Some(960)), [10 * MS, 20 * MS], "the file is the larger one");
+    assert_eq!(shown((4_096, 4_096), None), [67_108_864; 2]);
+    assert_eq!(shown((4_096, 4_096), Some(100)), [67_108_864; 2], "the file is the larger one");
+    assert_eq!(shown((1, 1_600), None), [10 * MS, 20 * MS]);
+    assert_eq!(shown((1, 1_600), Some(200)), [256 * MS; 2], "drawn at 200 x 320000");
+    assert_eq!(shown_for((4_096, 4_096), None, [7, 6]), [70 * MS, 67_108_864], "a longer frame keeps its time");
 }
 
 /// WR-04 regression: one decode dimension scaled by an extreme (untrusted) aspect ratio is held
@@ -326,6 +370,8 @@ fn frame_at_zero_duration_uses_100ms_minimum() {
     // Uno SkiaImageDecoder.cs:94 clamps zero-duration frames to 100 ms.
     let frames = AnimatedFrames::new(&[0, 100], None);
     assert_eq!(frames.durations_ns(), &[100 * MS, 100 * MS]);
+    // Only those: WinUI shows a frame of 10 ms for 100 ms too (12.1-03-short-frames.md).
+    assert_eq!(AnimatedFrames::new(&[10, 100], None).durations_ns(), &[10 * MS, 100 * MS]);
     assert_eq!(frames.frame_at(99 * MS), 0);
     assert_eq!(frames.frame_at(100 * MS), 1);
 }
@@ -363,7 +409,7 @@ fn frame_clock_gives_frame_at_without_a_long_pause() {
             let left = changes.get(passed).map(|change| change - now);
             assert_eq!(
                 clock.advance(now),
-                (timing.frame_at(now - start), left),
+                (timing.frame_at(now - start) as u32, left),
                 "seed {seed}, {durations:?}, {loop_count:?}, {now} ns after a start at {start} ns"
             );
             if left.is_none() || (loop_count.is_none() && passed + 5 >= changes.len()) {
@@ -409,7 +455,7 @@ fn frame_clock_ends_after_a_long_pause() {
         if left > 4 {
             for frame in 9 - left..9 {
                 let duration = timing.durations_ns()[frame % 3];
-                assert_eq!(clock.advance(now), (frame % 3, Some(duration)), "{left} changes left");
+                assert_eq!(clock.advance(now), ((frame % 3) as u32, Some(duration)), "{left} changes left");
                 now += duration;
             }
         }
@@ -427,7 +473,7 @@ fn frame_clock_does_not_overflow() {
         // Together the 5,000 frames last longer than the clock can count.
         let mut clock = FrameClock::new(timing.clone(), 0);
         for step in 1..4_000u64 {
-            assert_eq!(clock.advance(step * longest), (step as usize, Some(longest)));
+            assert_eq!(clock.advance(step * longest), (step as u32, Some(longest)));
         }
         let start = u64::MAX - 3 * longest;
         let mut clock = FrameClock::new(timing, start);

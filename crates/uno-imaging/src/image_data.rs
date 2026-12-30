@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use uno_gfx::{GfxError, Image, ImageFrames};
 
+use crate::animated_frames::AnimatedFrames;
 use crate::bitmap_image::scale_image;
 
 /// A decoded image (Uno `CompositionImageSurface`): its frames until released, and its pixel size.
@@ -32,6 +33,8 @@ pub struct ImageSurface {
     first_picture: RefCell<Option<Arc<dyn Image>>>,
     width: u32,
     height: u32,
+    /// The pixels of the larger one of the picture in the file and the drawn one.
+    largest_picture: u64,
     byte_count: u64,
 }
 
@@ -45,6 +48,8 @@ impl ImageSurface {
     ) -> Result<Rc<ImageSurface>, GfxError> {
         let first = frames.first_picture()?;
         let (width, height) = target.unwrap_or((first.width(), first.height()));
+        let pixels = |width, height| u64::from(width) * u64::from(height);
+        let largest_picture = pixels(first.width(), first.height()).max(pixels(width, height));
         // An animated image keeps its file to decode the other frames.
         let file = if frames.len() > 1 { file_len as u64 } else { 0 };
         Ok(Rc::new(ImageSurface {
@@ -53,7 +58,8 @@ impl ImageSurface {
             first_picture: RefCell::new(None),
             width,
             height,
-            byte_count: u64::from(width) * u64::from(height) * 4 + file,
+            largest_picture,
+            byte_count: largest_picture * 4 + file,
         }))
     }
 
@@ -65,6 +71,13 @@ impl ImageSurface {
     /// The size to scale the pictures of an animated image to; `None` for their own size.
     pub fn target(&self) -> Option<(u32, u32)> {
         self.target
+    }
+
+    /// How long each frame is shown. A change of the frame costs the time for the whole picture, in the
+    /// file and as it is drawn, so the larger one of them says how short a frame can be. `None` once
+    /// released.
+    pub fn timing(&self) -> Option<AnimatedFrames> {
+        Some(AnimatedFrames::from_image_frames(&*self.frames()?).for_pixels(self.largest_picture))
     }
 
     /// The first picture at the drawn size, kept for later calls: what a brush paints, and an `Image`
@@ -93,7 +106,8 @@ impl ImageSurface {
     }
 
     /// Uno `DecodedByteCount`: 4 bytes per pixel of one picture (the port draws the pictures
-    /// themselves, so there is no separate texture to count), and the file of an animated image.
+    /// themselves, so there is no separate texture to count), and the file of an animated image. That one
+    /// holds the picture of the load at the size of the file or the drawn one, so the larger one counts.
     pub fn decoded_byte_count(&self) -> u64 {
         self.byte_count
     }
