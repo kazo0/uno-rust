@@ -211,7 +211,7 @@ fn replay_clears_to_the_job_background() {
     thread.submit(RenderJob {
         frame_id: 1,
         background: uno_types::Color::from_argb(255, 0, 0, 0),
-        snapshot,
+        snapshot: snapshot.into(),
     });
     assert_eq!(
         events.recv_timeout(Duration::from_secs(10)).unwrap(),
@@ -232,7 +232,7 @@ fn render_thread_replays_off_thread() {
         thread.submit(RenderJob {
             frame_id: 1,
             background: uno_types::Color::default(),
-            snapshot,
+            snapshot: snapshot.into(),
         }),
         SubmitOutcome::Submitted
     );
@@ -289,7 +289,7 @@ fn resize_applies_on_render_thread() {
     thread.submit(RenderJob {
         frame_id: 1,
         background: uno_types::Color::default(),
-        snapshot: first,
+        snapshot: first.into(),
     });
     assert_eq!(
         events
@@ -300,7 +300,7 @@ fn resize_applies_on_render_thread() {
     thread.submit(RenderJob {
         frame_id: 2,
         background: uno_types::Color::default(),
-        snapshot: second,
+        snapshot: second.into(),
     });
     assert_eq!(
         events
@@ -337,7 +337,7 @@ fn replay_panic_is_reported() {
     thread.submit(RenderJob {
         frame_id: 1,
         background: uno_types::Color::default(),
-        snapshot: panicking,
+        snapshot: panicking.into(),
     });
     match events
         .recv_timeout(Duration::from_secs(10))
@@ -355,7 +355,7 @@ fn replay_panic_is_reported() {
     thread.submit(RenderJob {
         frame_id: 2,
         background: uno_types::Color::default(),
-        snapshot: good,
+        snapshot: good.into(),
     });
     assert_eq!(
         events
@@ -381,14 +381,14 @@ fn one_frame_in_flight() {
     thread.submit(RenderJob {
         frame_id: 1,
         background: uno_types::Color::default(),
-        snapshot: first,
+        snapshot: first.into(),
     });
     gate.wait_until_entered();
     assert_eq!(
         thread.submit(RenderJob {
             frame_id: 2,
             background: uno_types::Color::default(),
-            snapshot: second,
+            snapshot: second.into(),
         }),
         SubmitOutcome::Held,
         "a submit before Presented is held, not dropped"
@@ -486,7 +486,7 @@ fn submit_empty(thread: &RenderThread, frame_id: u64) {
     let outcome = thread.submit(RenderJob {
         frame_id,
         background: uno_types::Color::default(),
-        snapshot: FrameSnapshot { items: Vec::new(), damage: Vec::new(), size_px: (8, 8), scale: 1.0 },
+        snapshot: FrameSnapshot { items: Vec::new(), damage: Vec::new(), size_px: (8, 8), scale: 1.0 }.into(),
     });
     assert_eq!(outcome, SubmitOutcome::Submitted, "frame {frame_id}");
 }

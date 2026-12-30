@@ -26,7 +26,8 @@ pub struct RenderJob {
     pub frame_id: u64,
     /// The root visual background resolved by the UI thread.
     pub background: uno_types::Color,
-    pub snapshot: FrameSnapshot,
+    /// Shared, because the host keeps it for the next surface.
+    pub snapshot: Arc<FrameSnapshot>,
 }
 
 /// Completion reported back to the host.

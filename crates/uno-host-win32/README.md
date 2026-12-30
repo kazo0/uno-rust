@@ -46,6 +46,10 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   such a run is never taken for a GPU run. A GL surface that is made again prints
   `GL surface lost (...); making it again`. What Uno does:
   `tracking/deviations/12-06-lost-surface.md`.
+- **A new surface is never blank because nothing changed.** The host shares the last snapshot with
+  the job (`Arc`, no copy). When the frame callback gives `None` and the surface has presented
+  nothing yet, the host draws that snapshot again, with the size and scale that the window has now.
+  Its layout is the old one: where the window has grown it shows the background until the app draws.
 - **Pause before a retry.** 16 ms, doubled after each fault in a row up to 1 s; a presented frame
   ends it. It holds for software that fails, and for a frame callback that gives no picture in a
   `continuous` run or when a redraw had waited for it. `Core::pump` asks for the redraw when the

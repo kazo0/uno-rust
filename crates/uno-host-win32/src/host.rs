@@ -57,7 +57,8 @@ pub struct FrameInfo {
     pub scale: f32,
 }
 
-/// Embedder frame callback: build and commit a snapshot, or return `None` when nothing changed.
+/// Embedder frame callback: build and commit a snapshot, or return `None` when nothing changed. The
+/// host keeps the last snapshot, so `None` is right also when it has made the surface again.
 pub type FrameCallback<A> = fn(&mut A, FrameInfo) -> Option<FrameSnapshot>;
 
 /// Embedder input callback: deliver one host input event to the app's element tree. `window` is
@@ -229,6 +230,8 @@ struct Core {
     /// Empty frames and failures since the last presented frame.
     failures: u32,
     next_frame_id: u64,
+    /// The last picture of the app, for a new surface when nothing changed.
+    last_snapshot: Option<Arc<FrameSnapshot>>,
     presented: u64,
     last_present_ns: Option<u64>,
     failed: Option<String>,
@@ -277,6 +280,12 @@ const RETRY_MAX_NS: u64 = 1_000_000_000;
 /// most 1 s. So a fault that stays does not keep a processor core busy or fill the log.
 fn retry_delay(failures: u32) -> u64 {
     (RETRY_FIRST_NS << failures.saturating_sub(1).min(6)).min(RETRY_MAX_NS)
+}
+
+/// The last picture of the app for the window as it is now. The layout is that of the last picture:
+/// where the window has grown it shows the background, until the app draws again.
+fn repeated(last: &FrameSnapshot, info: FrameInfo) -> FrameSnapshot {
+    FrameSnapshot { size_px: info.size_px, scale: info.scale, ..last.clone() }
 }
 
 fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
@@ -533,6 +542,9 @@ impl Core {
         };
         let pending = std::mem::take(&mut self.redraw_pending);
         let snapshot = self.app.frame(info).filter(|s| s.size_px.0 != 0 && s.size_px.1 != 0);
+        // A new surface is empty, also when nothing changed for the app.
+        let last = self.last_snapshot.as_ref().filter(|_| self.surface_frames == 0);
+        let snapshot = snapshot.or_else(|| last.map(|last| repeated(last, info))).map(Arc::new);
         let Some(snapshot) = snapshot else {
             // No picture means "nothing changed", so only a run that wants the next frame anyway,
             // or a redraw that waited for this one, asks again.
@@ -541,6 +553,7 @@ impl Core {
             }
             return;
         };
+        self.last_snapshot = Some(Arc::clone(&snapshot));
         self.next_frame_id += 1;
         let Some(render) = &self.render else {
             return;
@@ -1140,6 +1153,7 @@ pub fn run_with_input<A: 'static>(
         retry_at_ns: None,
         failures: 0,
         next_frame_id: 0,
+        last_snapshot: None,
         presented: 0,
         last_present_ns: None,
         failed: None,
@@ -1179,6 +1193,7 @@ mod tests {
     //! one loop per process.
 
     use super::*;
+    use uno_composition::SnapshotItem;
     use uno_element::text_editing::TextBox;
     use uno_element::{FocusState, UIElement};
     use uno_host::input_event::InputKind;
@@ -1342,12 +1357,23 @@ mod tests {
             retry_at_ns: None,
             failures: 0,
             next_frame_id: 0,
+            last_snapshot: None,
             presented: 0,
             last_present_ns: None,
             failed: None,
             modifiers: ModifiersState::empty(),
             pressed_keys: PressedKeys::new(),
         }
+    }
+
+    #[test]
+    fn a_repeated_picture_has_the_size_of_the_window() {
+        let push = SnapshotItem::Push { matrix: uno_gfx::IDENTITY_4X4, clip: None, opacity: 1.0 };
+        let items = vec![push, SnapshotItem::Pop];
+        let last = FrameSnapshot { items, damage: Vec::new(), size_px: (640, 480), scale: 1.0 };
+        let again = repeated(&last, FrameInfo { now_ns: 0, size_px: (1200, 900), scale: 1.5 });
+        assert_eq!((again.size_px, again.scale), ((1200, 900), 1.5));
+        assert_eq!(again.items.len(), 2);
     }
 
     /// `show_pixels` hands an error of `present_rgba` to `finish_frame`, like the message of a job.

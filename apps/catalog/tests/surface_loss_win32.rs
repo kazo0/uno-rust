@@ -89,8 +89,11 @@ mod window {
         attempts: &'static [u32],
         /// All lines on stderr that begin with "GL ", in this order.
         stderr: &'static [&'static str],
-        /// The frame callback gives no picture for the calls in [`EMPTY`].
-        empty_frames: bool,
+        /// The calls of the frame callback (from 1) that give no picture.
+        empty: fn(u64) -> bool,
+        continuous: bool,
+        /// The window is only read, and compared with the capture, from [`READ_FROM`] frames on.
+        max_frames: u64,
         /// For a person: the window stays open until it is closed, and nothing reads its pixels.
         by_hand: bool,
         /// Looks at what the run left behind.
@@ -102,7 +105,9 @@ mod window {
         gl_target: None,
         attempts: &[],
         stderr: &[],
-        empty_frames: false,
+        empty: |_| false,
+        continuous: true,
+        max_frames: MAX_FRAMES,
         by_hand: false,
         check: || Ok(()),
     };
@@ -133,7 +138,18 @@ mod window {
             stderr: &[LOST],
             ..SCENARIO
         },
-        Scenario { name: "empty_frames", empty_frames: true, check: check_pauses, ..SCENARIO },
+        Scenario { name: "empty_frames", empty: |call| EMPTY.contains(&call), check: check_pauses, ..SCENARIO },
+        // The one picture went to the GL surface; the app does not give it again to the next one.
+        Scenario {
+            name: "nothing_changed",
+            gl_target: Some(creation_fails),
+            attempts: &[1],
+            stderr: &[SOFTWARE],
+            empty: |call| call > 1,
+            continuous: false,
+            max_frames: 1,
+            ..SCENARIO
+        },
         Scenario {
             name: "close_order",
             gl_target: Some(close_order),
@@ -446,7 +462,7 @@ mod window {
     struct App {
         host: ElementHost,
         title: Vec<u16>,
-        empty_frames: bool,
+        empty: fn(u64) -> bool,
         frame: u64,
         reading: Rc<RefCell<Option<Reading>>>,
     }
@@ -462,9 +478,9 @@ mod window {
             height: WINDOW.1,
             gl: scenario.gl_target.is_some(),
             gl_target: scenario.gl_target,
-            max_frames: (!scenario.by_hand).then_some(MAX_FRAMES),
+            max_frames: (!scenario.by_hand).then_some(scenario.max_frames),
             capture_path: (!scenario.by_hand).then(|| capture.clone()),
-            continuous: true,
+            continuous: scenario.continuous,
             ..HostConfig::default()
         };
         if scenario.by_hand {
@@ -474,7 +490,7 @@ mod window {
             );
         }
         let app_reading = Rc::clone(&reading);
-        let empty_frames = scenario.empty_frames;
+        let empty = scenario.empty;
         let result = run_with_input(
             move || {
                 let host = ElementHost::new(&ElementHostOptions {
@@ -487,7 +503,7 @@ mod window {
                 Ok(App {
                     host,
                     title: title.encode_utf16().chain(std::iter::once(0)).collect(),
-                    empty_frames,
+                    empty,
                     frame: 0,
                     reading: app_reading,
                 })
@@ -508,6 +524,9 @@ mod window {
             return Ok(());
         }
         let png = png.map_err(|e| format!("read the capture: {e}"))?;
+        if scenario.max_frames < READ_FROM {
+            return Ok(());
+        }
         let reading = reading.borrow_mut().take().ok_or("the window was not read")?;
         compare(&reading, &png)
     }
@@ -545,7 +564,7 @@ mod window {
         if app.frame >= READ_FROM {
             *app.reading.borrow_mut() = read_window(info.size_px);
         }
-        if app.empty_frames && EMPTY.contains(&app.frame) {
+        if (app.empty)(app.frame) {
             return None;
         }
         match app.host.frame(info) {
