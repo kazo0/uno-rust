@@ -868,12 +868,7 @@ fn decode_frames(
         return Ok((frames, Some((dst_width, dst_height))));
     }
     let scaled = scale_image(first.as_ref(), dst_width, dst_height);
-    Ok((still(scaled, &frames), None))
-}
-
-/// `picture` in the place of the one in `frames`.
-fn still(picture: PixelImage, frames: &ImageFrames) -> ImageFrames {
-    ImageFrames::new(vec![Arc::new(picture)], frames.durations_ms().to_vec(), frames.loop_count())
+    Ok((ImageFrames::still(Arc::new(scaled)), None))
 }
 
 /// Uno `SkiaImageDecoder.GetImage`: the decoded picture remapped for the JPEG's EXIF orientation,
@@ -890,12 +885,11 @@ fn orient(frames: ImageFrames, orientation: u16) -> Result<ImageFrames, GfxError
         picture.height() as usize,
         orientation,
     );
-    let picture = PixelImage {
+    Ok(ImageFrames::still(Arc::new(PixelImage {
         width: width as u32,
         height: height as u32,
         pixels,
-    };
-    Ok(still(picture, &frames))
+    })))
 }
 
 /// Uno `SkiaImageDecoder.ComputeTargetDimensions`: both targets are taken as given; one target

@@ -74,7 +74,7 @@ impl ImageSurface {
         if let Some(picture) = &*self.first_picture.borrow() {
             return Some(Arc::clone(picture));
         }
-        let mut picture = frames.first_picture().ok()?;
+        let mut picture = frames.take_first_picture().ok()?;
         if let Some((width, height)) = self.target {
             picture = Arc::new(scale_image(picture.as_ref(), width, height));
         }

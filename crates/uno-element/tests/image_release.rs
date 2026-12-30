@@ -25,7 +25,7 @@ use std::sync::{Arc, Weak};
 use uno_base::Strong;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_element::{Image, ImageBrush, Panel, StackPanel, UIElement, UIElementCollection};
-use uno_gfx::{DrawingFactory, GfxError, Image as GfxImage, ImageEncoderDecoder, ImageFrames};
+use uno_gfx::{DrawingFactory, FrameDecoder, GfxError, Image as GfxImage, ImageEncoderDecoder, ImageFrames};
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_imaging::pending_image_releases;
 use uno_imaging::{
@@ -145,19 +145,36 @@ fn requests_for(path: &str) -> usize {
     REQUESTS.with(|requests| requests.borrow().iter().filter(|p| *p == path).count())
 }
 
+fn track(picture: &Arc<dyn GfxImage>) {
+    let tracked = (picture.width(), picture.height(), Arc::downgrade(picture));
+    TRACKED.with(|pictures| pictures.borrow_mut().push(tracked));
+}
+
+/// Records the frames that are decoded while an animated image plays.
+struct TrackingFrames(ImageFrames);
+
+impl FrameDecoder for TrackingFrames {
+    fn decode_frame(&self, index: u32, base: Option<(u32, &dyn GfxImage)>) -> Result<Arc<dyn GfxImage>, GfxError> {
+        let picture = self.0.decode_frame(index, base)?;
+        track(&picture);
+        Ok(picture)
+    }
+}
+
 /// Uno's `TrackingDecoder`: records a weak reference to every frame it decodes.
 struct TrackingDecoder(Box<dyn ImageEncoderDecoder>);
 
 impl ImageEncoderDecoder for TrackingDecoder {
     fn decode(&self, bytes: &[u8]) -> Result<ImageFrames, GfxError> {
         let frames = self.0.decode(bytes)?;
-        TRACKED.with(|tracked| {
-            let mut tracked = tracked.borrow_mut();
-            for frame in frames.frames() {
-                tracked.push((frame.width(), frame.height(), Arc::downgrade(frame)));
-            }
-        });
-        Ok(frames)
+        let first = frames.take_first_picture()?;
+        track(&first);
+        if frames.len() < 2 {
+            return Ok(frames);
+        }
+        let rules = (0..frames.len() as u32).map(|index| frames.rule(index).expect("a rule for each frame")).collect();
+        let (durations, loop_count) = (frames.durations_ms().to_vec(), frames.loop_count());
+        ImageFrames::animated(first, durations, loop_count, rules, Box::new(TrackingFrames(frames)))
     }
 
     fn decode_header(&self, bytes: &[u8]) -> Result<(u32, u32, u32), GfxError> {

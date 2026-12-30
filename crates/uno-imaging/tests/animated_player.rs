@@ -69,28 +69,23 @@ impl Opener {
         }
     }
 
-    /// Opens `bytes`. The reference has to be what the decoder gives for all frames.
+    /// Opens `bytes` with the frames that the reference has.
     fn open(&self, name: String, bytes: &[u8]) -> File {
         let frames = self.factory.create_image_decoder().decode(bytes).unwrap_or_else(|error| panic!("{name}: {error}"));
         let reference = all_frames::all_frames(&self.skia, bytes).unwrap_or_else(|| panic!("{name}: no reference"));
         assert!(frames.len() > 1, "{name} is animated");
         assert_eq!(frames.durations_ms(), reference.durations_ms, "{name}: the durations");
-        assert_eq!(frames.frames().len(), reference.frames.len(), "{name}: the number of frames");
-        for (index, (picture, expected)) in frames.frames().iter().zip(&reference.frames).enumerate() {
-            assert_eq!((picture.width(), picture.height()), (reference.width, reference.height), "{name}");
-            assert!(picture.read_pixels() == *expected, "{name}: frame {index} of the decoder and of the reference");
-        }
+        assert_eq!(frames.len(), reference.frames.len(), "{name}: the number of frames");
+        let first = frames.take_first_picture().unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!((first.width(), first.height()), (reference.width, reference.height), "{name}");
+        assert!(first.read_pixels() == reference.frames[0], "{name}: the picture of the load");
 
         let log = Rc::new(Log::default());
         let rules: Vec<FrameRule> = (0..frames.len() as u32).filter_map(|index| frames.rule(index)).collect();
+        let (durations, loop_count) = (frames.durations_ms().to_vec(), frames.loop_count());
         let counting = CountingFrames { frames, log: Rc::clone(&log) };
-        let frames = ImageFrames::new(
-            counting.frames.frames().to_vec(),
-            counting.frames.durations_ms().to_vec(),
-            counting.frames.loop_count(),
-        )
-        .with_decoder(rules, Box::new(counting))
-        .expect("the rules of the file");
+        let frames = ImageFrames::animated(first, durations, loop_count, rules, Box::new(counting))
+            .expect("the rules of the file");
         File { name, frames, log, reference }
     }
 }
@@ -106,6 +101,8 @@ fn play(file: &File, target: Option<(u32, u32)>) {
     let expected = scaled.as_ref().unwrap_or(&reference.frames);
     let size = target.unwrap_or((reference.width, reference.height));
 
+    // Somebody else took the picture of the load, so each frame that is shown has to be decoded.
+    drop(file.frames.take_first_picture());
     let count = expected.len();
     let mut random = Random::new(12);
     let in_order = (0..3 * count).map(|step| step % count);
