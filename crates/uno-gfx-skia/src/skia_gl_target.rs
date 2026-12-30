@@ -76,7 +76,7 @@ fn validated(
 }
 
 impl SkiaGlTarget {
-    /// Desktop: assembles a desktop GL interface through `get_proc`.
+    /// Desktop: assembles a GL or GLES interface through `get_proc`, whichever the context is.
     /// Browser (Emscripten): the WebGL2 context made current on this thread; the archive's
     /// native WebGL interface first, then the WebGL assembler resolving through `get_proc` (the
     /// host passes Emscripten's resolver).
@@ -99,8 +99,8 @@ impl SkiaGlTarget {
         #[cfg(not(target_os = "emscripten"))]
         let (interface, what, kind) = unsafe {
             (
-                lib.sk.gr_glinterface_assemble_gl_interface(loader_ptr, Some(gl_get_proc_trampoline)),
-                "gr_glinterface_assemble_gl_interface",
+                lib.sk.gr_glinterface_assemble_interface(loader_ptr, Some(gl_get_proc_trampoline)),
+                "gr_glinterface_assemble_interface",
                 "assembled-gl",
             )
         };
