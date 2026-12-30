@@ -14,6 +14,7 @@ use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::{Arc, Weak};
 
+use animated_files::{DISPOSE_NONE, DISPOSE_PREVIOUS, GifFrame};
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
@@ -50,6 +51,8 @@ const OTHER_GIF: &str = "Generated/other.gif";
 const CUT_GIF: &str = "Generated/cut.gif";
 /// `ANIMATED_GIF`, but the load waits for `complete_held_load`.
 const HELD_GIF: &str = "Held/animated.gif";
+/// `long_large_gif`: 1920 x 1080, 100 frames.
+const LONG_GIF: &str = "Generated/long.gif";
 /// The size of the window: room for two images side by side.
 const SIZE: (u32, u32) = (970, 490);
 
@@ -144,6 +147,24 @@ impl ImageEncoderDecoder for CountingDecoder {
     }
 }
 
+/// 1920 x 1080, 100 frames of 20 ms: one that covers the picture, then small ones at different places.
+/// Each tenth one is "restore previous".
+fn long_large_gif() -> Vec<u8> {
+    let frames: Vec<GifFrame> = (0..100u16)
+        .map(|index| {
+            let rect = if index == 0 { [0, 0, 1920, 1080] } else { [index * 61 % 1856, index * 37 % 1016, 64, 64] };
+            GifFrame {
+                rect,
+                disposal: if index % 10 == 5 { DISPOSE_PREVIOUS } else { DISPOSE_NONE },
+                delay: 2,
+                transparent: None,
+                pixels: vec![index as u8; usize::from(rect[2]) * usize::from(rect[3])],
+            }
+        })
+        .collect();
+    animated_files::gif(1920, 1080, &frames)
+}
+
 /// A file of `tests/assets/package`, or a generated one.
 fn file(path: &str) -> std::io::Result<Vec<u8>> {
     let restore_previous = animated_files::gif_with_rows_of_restore_previous;
@@ -158,6 +179,7 @@ fn file(path: &str) -> std::io::Result<Vec<u8>> {
             bytes[after + 2..after + 4].copy_from_slice(&[1, 0]);
             Ok(bytes)
         }
+        LONG_GIF => Ok(long_large_gif()),
         OTHER_GIF | HELD_GIF => asset(ANIMATED_GIF),
         CUT_GIF => asset(ANIMATED_GIF).map(|mut bytes| {
             bytes.truncate(bytes.len() - 4_000);
@@ -470,6 +492,48 @@ fn a_scaled_animated_gif_plays_one_frame_at_a_time() {
 #[test]
 fn scaled_restore_previous_frames_need_one_saved_picture() {
     plays_with(RESTORE_PREVIOUS_GIF, Some((13, 11)), 2);
+}
+
+/// The length of the file does not matter (success criterion 1 of phase 12.1): 100 frames of 1920 x 1080
+/// play through and three frames past the loop. `Window` would keep all these pictures, so here a second
+/// player goes along and gives the one that is expected.
+#[test]
+fn a_long_large_animation_plays() {
+    let factory = install_host();
+    let bytes = file(LONG_GIF).expect("the file");
+    let decoder = factory.create_image_decoder();
+    assert_eq!(decoder.decode_header(&bytes), Ok((1920, 1080, 100)));
+    let frames = decoder.decode(&bytes).expect("it decodes");
+    let mut player = WicAnimatedGifDecoder::new(None);
+
+    let root = support::TestRoot::new(SizeF { width: 1920.0, height: 1080.0 }, 1.0);
+    let source = bitmap(LONG_GIF, None);
+    let image = image_of(&source);
+    root.set_content(&image);
+    root.layout().expect("layout");
+    assert_eq!((BitmapImage::pixel_width(&source), BitmapImage::pixel_height(&source)), (1920, 1080));
+    let full = RectF { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 };
+    let mut most = 0;
+    for step in 0..103 {
+        let before = decodes();
+        root.pump_at(step * 20_000_000);
+        let snapshot = composition_target::frame(&root.content_root(), &factory, 0).expect("frame");
+        let mut drawn = factory.create_software_target(1920, 1080).expect("software target");
+        uno_composition::frame_snapshot::replay(&snapshot, drawn.session());
+        drop(snapshot);
+        let index = step as usize % 100;
+        assert_eq!(Image::frame_index(&image), index, "step {step}");
+        // The Image starts with the picture of the load.
+        assert_eq!(decodes() - before, usize::from(step > 0), "one decode for the change of step {step}");
+        assert!(living() <= 2, "{} pictures live at step {step}", living());
+        most = most.max(living());
+
+        let expected = player.decode_frame(&frames, index as u32).expect("a frame");
+        let mut wanted = factory.create_software_target(1920, 1080).expect("software target");
+        wanted.session().draw_image(expected.as_ref(), full, full, ImageSampling::Linear, 1.0);
+        assert!(drawn.read_pixels() == wanted.read_pixels(), "the window has other pixels at step {step}");
+    }
+    assert_eq!(most, 2, "a picture was saved below the frames that are \"restore previous\"");
 }
 
 /// Shows `first`, and `second` in the middle of a later frame of the first.

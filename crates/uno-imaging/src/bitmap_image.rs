@@ -880,12 +880,12 @@ fn decode_frames(
     if dst_width == native_width && dst_height == native_height {
         return Ok((frames, None));
     }
-    // One target scales the other by the (untrusted) aspect ratio: apply the same caps the
+    // One target scales the other by the (untrusted) aspect ratio: apply the same cap the
     // decoder applies to the native size before allocating a scaled picture (WR-04).
     let (Ok(dst_width), Ok(dst_height)) = (u32::try_from(dst_width), u32::try_from(dst_height)) else {
         return Err(GfxError::TooLarge);
     };
-    uno_gfx::check_image_caps(dst_width, dst_height, u32::try_from(frames.len()).unwrap_or(u32::MAX))?;
+    uno_gfx::check_image_caps(dst_width, dst_height)?;
     if frames.len() > 1 {
         return Ok((frames, Some((dst_width, dst_height))));
     }
