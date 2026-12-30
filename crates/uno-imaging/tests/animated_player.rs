@@ -251,3 +251,35 @@ fn a_file_that_ends_inside_its_last_frame_plays_the_others() {
         }
     }
 }
+
+/// The third frame covers the second one, so Skia asks for the first one below it, and the file ends
+/// inside it. In order, the part that is missing shows the picture before, which is not the frame Skia
+/// asks for. After a jump the player has only that one (tracking/deviations/12.1-03-damaged-frame.md).
+#[test]
+fn the_missing_part_of_a_damaged_frame_shows_the_picture_before() {
+    let frame = |rect: [u16; 4], color| animated_files::GifFrame {
+        rect,
+        disposal: animated_files::DISPOSE_NONE,
+        delay: 4,
+        transparent: None,
+        pixels: vec![color; usize::from(rect[2]) * usize::from(rect[3])],
+    };
+    let whole = [frame([0, 0, 40, 40], 10), frame([10, 10, 10, 10], 20), frame([5, 5, 30, 30], 30)];
+    let bytes = animated_files::gif(40, 40, &whole);
+    let file = Opener::new().open("damaged".into(), &bytes[..bytes.len() - 600]);
+    assert_eq!(file.frames.rule(2).and_then(|rule| rule.required), Some(0));
+
+    // Inside the second frame, in the lower part of the third.
+    let at = (18 * 40 + 15) * 4;
+    let pixel = |pixels: &[u8]| pixels[at..at + 4].to_vec();
+    let [first, second, asked_for] = [0, 1, 2].map(|index| pixel(&file.reference.frames[index]));
+    assert_ne!(first, second);
+    assert_eq!(asked_for, first, "the loop over all frames");
+
+    let shown = |player: &mut WicAnimatedGifDecoder, index| {
+        pixel(&player.decode_frame(&file.frames, index).expect("a frame").read_pixels())
+    };
+    let mut player = WicAnimatedGifDecoder::new(None);
+    assert_eq!([0, 1, 2].map(|index| shown(&mut player, index)), [first.clone(), second.clone(), second]);
+    assert_eq!(shown(&mut WicAnimatedGifDecoder::new(None), 2), first, "after a jump");
+}
