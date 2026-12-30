@@ -55,6 +55,8 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   `continuous` run or when a redraw had waited for it. `Core::pump` asks for the redraw when the
   time has come, so it also comes while Windows runs its own loop during a resize. No thread sleeps.
   After a failure other redraw requests do not shorten the pause; after an empty frame they do.
+- **The number of a frame** (`FrameInfo::frame`) counts presented frames, and `capture_at` uses the
+  same number. After an empty frame or a lost one the next call has the same number again.
 - **A capture file that cannot be written** is not a fault of the surface: the frame is presented,
   the surface stays, and the host prints `capture failed: ...` once.
 - **Errors that end a run with `max_frames`.** Software that fails ends it at once, and so does a

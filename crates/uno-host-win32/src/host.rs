@@ -49,6 +49,9 @@ use crate::wndproc_hook;
 /// Per-frame information the host passes to the embedder's frame callback.
 #[derive(Clone, Copy, Debug)]
 pub struct FrameInfo {
+    /// The number that the frame gets when it is presented, from 1. The next call has the same
+    /// number when this frame is not presented, because it was empty or its surface failed.
+    pub frame: u64,
     /// Host clock in nanoseconds, relative to host start.
     pub now_ns: u64,
     /// Window client size in physical pixels.
@@ -105,7 +108,7 @@ pub struct HostConfig {
     pub max_frames: Option<u64>,
     /// Write the last replayed frame as PNG from the render thread.
     pub capture_path: Option<PathBuf>,
-    /// Also write the `N`th presented frame (from 1) as PNG to the path.
+    /// Also write the presented frame with this number ([`FrameInfo::frame`]) as PNG to the path.
     pub capture_at: Option<(u64, PathBuf)>,
     /// Use the GL context instead of the software softbuffer context.
     pub gl: bool,
@@ -540,6 +543,7 @@ impl Core {
             return false;
         }
         let info = FrameInfo {
+            frame: self.presented + 1,
             now_ns: self.now_ns(),
             size_px: (size.width, size.height),
             scale: window.scale_factor() as f32,
@@ -558,7 +562,7 @@ impl Core {
             return false;
         };
         if let Some((frame, path)) = &self.config.capture_at
-            && *frame == self.presented + 1
+            && *frame == info.frame
         {
             render.capture_next(path.clone());
         }
@@ -1412,7 +1416,7 @@ mod tests {
         let push = SnapshotItem::Push { matrix: uno_gfx::IDENTITY_4X4, clip: None, opacity: 1.0 };
         let items = vec![push, SnapshotItem::Pop];
         let last = FrameSnapshot { items, damage: Vec::new(), size_px: (640, 480), scale: 1.0 };
-        let again = repeated(&last, FrameInfo { now_ns: 0, size_px: (1200, 900), scale: 1.5 });
+        let again = repeated(&last, FrameInfo { frame: 2, now_ns: 0, size_px: (1200, 900), scale: 1.5 });
         assert_eq!((again.size_px, again.scale), ((1200, 900), 1.5));
         assert_eq!(again.items.len(), 2);
     }

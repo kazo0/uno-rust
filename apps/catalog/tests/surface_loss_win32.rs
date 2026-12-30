@@ -142,6 +142,7 @@ mod window {
             gl_target: Some(lost_then_again),
             attempts: &[1, 2],
             stderr: &[LOST],
+            check: check_frame_numbers,
             ..SCENARIO
         },
         Scenario { name: "empty_frames", empty: |call| EMPTY.contains(&call), check: check_pauses, ..SCENARIO },
@@ -203,6 +204,8 @@ mod window {
     static INPUTS: AtomicU32 = AtomicU32::new(0);
     /// The time of each call of the frame callback, and the input events before it.
     static CALLS: Mutex<Vec<(Instant, u32)>> = Mutex::new(Vec::new());
+    /// The number of the frame in each call of the frame callback.
+    static NUMBERS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
     fn creation_fails(attempt: u32, _real: Target) -> Target {
         ATTEMPTS.lock().unwrap().push(attempt);
@@ -577,6 +580,17 @@ mod window {
         Ok(())
     }
 
+    /// The call after the lost frame has its number again.
+    fn check_frame_numbers() -> Result<(), String> {
+        let numbers = NUMBERS.lock().unwrap();
+        let lost = u64::from(LOST_AT);
+        let expected: Vec<u64> = (1..=lost).chain([lost]).collect();
+        if !numbers.starts_with(&expected) {
+            return Err(format!("frame numbers {numbers:?}, expected {expected:?} first"));
+        }
+        Ok(())
+    }
+
     fn count_input(_: &mut App, _: u64, _: &InputEvent<'_>) -> Result<InputResult, String> {
         INPUTS.fetch_add(1, Ordering::Relaxed);
         Ok(InputResult::default())
@@ -585,6 +599,7 @@ mod window {
     fn frame(app: &mut App, info: FrameInfo) -> Option<FrameSnapshot> {
         app.frame += 1;
         CALLS.lock().unwrap().push((Instant::now(), INPUTS.load(Ordering::Relaxed)));
+        NUMBERS.lock().unwrap().push(info.frame);
         if app.frame == 1 {
             // SAFETY: `title` ends with NUL; a null class name matches every class.
             let hwnd = unsafe { FindWindowW(std::ptr::null(), app.title.as_ptr()) };
