@@ -217,6 +217,24 @@ fn malformed_event_size_smaller_than_v1_is_rejected_and_larger_tail_ignored() {
     assert_eq!(uno_window_destroy(window), UNO_OK);
 }
 
+/// The size a C host built with the first header sends. A literal, so that a field added to the
+/// structure cannot move it.
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn an_event_of_the_first_size_is_accepted_and_one_byte_less_is_refused() {
+    let _guard = lock();
+    init();
+    let window = create_window(100.0, 100.0);
+
+    let mut first = event(UNO_INPUT_POINTER_MOVE);
+    first.size = 160;
+    let (status, _) = send_handled(window, &first);
+    assert_eq!(status, UNO_OK, "160 bytes");
+    first.size = 159;
+    assert_rejected(send(window, &first), "159 bytes");
+    assert_eq!(uno_window_destroy(window), UNO_OK);
+}
+
 #[test]
 fn malformed_unknown_kind_and_device_are_rejected() {
     let _guard = lock();
