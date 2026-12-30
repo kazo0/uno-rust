@@ -215,6 +215,8 @@ The test only asks for a lower bound of 15 ms, so a slow machine cannot break it
 
 **4. Two commits per task** (red, then green), as in plan 12-01.
 
+**5. The key link from `host.rs` to `surfaces.rs`** goes through `create_gl_parts`, which calls `pick_config`. A search for `pick_config` in `host.rs` finds nothing.
+
 No file outside the plan was changed. STATE.md and ROADMAP.md are left to the orchestrator.
 
 ## Issues Encountered
@@ -229,8 +231,15 @@ None.
 
 - `SkiaGlTarget::abandon` in the error paths of `GlSurface`: it needs a GL 2.0 context.
 - The kept configuration for the second GL surface: here each real GL creation fails at the version check, so there is nothing to keep.
+- `no GL configuration fits` in a real window: only the unit test of `pick_config` reaches the empty list.
 - The single retry after an empty frame in a run that is not continuous.
 - The retry while Windows runs its own loop for a resize: read in the code, not run.
+
+## Open points
+
+- A redraw that the app asks for shortens the pause after an empty frame. So an app that asks for a redraw in each frame that gives no picture is not paced.
+- The scenarios `driver` and `driver-again` still read 100 points of the window in each frame callback from the 50th on, and do not use them. If the window is slow on a GPU in plan 12-09, look there first.
+- `.claude/CLAUDE.md` still lists `glutin-winit` in its table of the stack.
 
 ## Next Phase Readiness
 
