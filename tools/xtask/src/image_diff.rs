@@ -14,13 +14,15 @@
 //! The diff image is always
 //! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
 //! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
-//! A candidate that is missing or not a picture fails, and the run goes on.
+//! A candidate that is missing, not a picture, or the reference itself fails, and the run goes on. So does
+//! a candidate under `target/` that is older than `UNO_ORACLE_STARTED` (milliseconds since 1970); without
+//! that variable one line says that the age was not checked.
 //! In pair mode, a reference with a sibling sidecar (`<reference>.json`) keeps its exclusions.
 //! Directory mode compares compiled renders with loader renders. It requires matching, nonempty
 //! sets of PNG names and writes diffs separately from the Uno comparisons.
 //!
 //! Exit codes: 0 pass, 1 fail (differences, nothing compared, SIZE MISMATCH, missing provenance, and with
-//! `--all` a missing candidate), 3 usage or I/O error (with `--all` also a broken reference or sidecar).
+//! `--all` a missing, old or identical candidate file), 3 usage or I/O error (with `--all` also a broken reference or sidecar).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -111,7 +113,7 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
 fn run_with(
     args: &[String],
     root: &Path,
-    _started: Option<&str>,
+    started: Option<&str>,
     print: Print,
 ) -> Result<ExitCode, String> {
     let (mut pos, mut out, mut measure_flag, mut policy_file) = (Vec::new(), None, false, None);
@@ -141,7 +143,13 @@ fn run_with(
     let policy =
         &load_policy_file(&root.join(policy_file.unwrap_or_else(|| PathBuf::from(POLICY_FILE))))?;
     if every {
-        return all(root, policy, measure_flag, print);
+        let started = started
+            .map(|s| {
+                s.parse::<u64>()
+                    .map_err(|_| format!("{STARTED_VAR} `{s}` is not a number of milliseconds"))
+            })
+            .transpose()?;
+        return all(root, policy, measure_flag, started, print);
     }
     let [cand, reference] = pos.as_slice() else {
         return Err("usage: cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--policy file.toml] [--measure] | --all [--policy file.toml] [--measure] | --compare-dirs <candidates> <references> [--only=prefix] [--policy file.toml]".into());
@@ -406,6 +414,7 @@ fn all(
     root: &Path,
     policy: &PolicyFile,
     measure_flag: bool,
+    started: Option<u64>,
     print: Print,
 ) -> Result<ExitCode, String> {
     let dir = root.join(GOLDEN_DIR);
@@ -420,6 +429,11 @@ fn all(
             "image-diff --all: no goldens in {GOLDEN_DIR}; refusing to pass"
         ));
         return Ok(ExitCode::from(1));
+    }
+    if started.is_none() {
+        print(format!(
+            "image-diff --all: {STARTED_VAR} is not set, the age of the candidates was not checked"
+        ));
     }
     let mut failed = 0;
     for reference in &goldens {
@@ -447,7 +461,7 @@ fn all(
             }
         };
         let cand = root.join(&side.candidate);
-        let c = match decode(&cand) {
+        let c = match decode_candidate(root, &cand, reference, started) {
             Ok(c) => c,
             Err(e) => {
                 print(format!(
@@ -483,6 +497,39 @@ fn all(
     } else {
         ExitCode::from(1)
     })
+}
+
+/// Reads a candidate of `--all`. An error is a FAIL of this candidate: it is missing, not a picture, the
+/// reference itself, or a file under `target/` from before the start of the run. The time of a file outside
+/// `target/` is not checked, because a checkout sets it.
+fn decode_candidate(
+    root: &Path,
+    cand: &Path,
+    reference: &Path,
+    started: Option<u64>,
+) -> Result<Image, String> {
+    let io = |e: std::io::Error| format!("{}: {e}", cand.display());
+    let path = cand.canonicalize().map_err(io)?;
+    if reference.canonicalize().is_ok_and(|r| r == path) {
+        return Err(format!("{} is the reference itself", cand.display()));
+    }
+    let in_target = root
+        .join("target")
+        .canonicalize()
+        .is_ok_and(|target| path.starts_with(target));
+    if let Some(started) = started.filter(|_| in_target) {
+        let time = path.metadata().and_then(|m| m.modified()).map_err(io)?;
+        let time = time
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        if time < u128::from(started) {
+            return Err(format!(
+                "{} is an old picture: written at {time}, the run started at {started}",
+                cand.display()
+            ));
+        }
+    }
+    decode(cand)
 }
 
 #[derive(Debug)]
@@ -849,7 +896,7 @@ mod tests {
 
     /// `all` and `diff_pair` in the form that the older tests call.
     fn all(root: &Path, policy: Policy, measure: bool) -> Result<ExitCode, String> {
-        super::all(root, &named(policy), measure, &mut |_| {})
+        super::all(root, &named(policy), measure, None, &mut |_| {})
     }
 
     fn named(policy: Policy) -> PolicyFile {
