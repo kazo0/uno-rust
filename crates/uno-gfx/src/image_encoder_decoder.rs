@@ -16,6 +16,11 @@ pub const MAX_IMAGE_PIXELS: u64 = 64 * 1024 * 1024;
 /// Applied to every multi-frame codec (GIF/APNG/WebP); named for GIF per the phase plan.
 pub const MAX_GIF_FRAMES: u32 = 1024;
 
+/// Largest number of pixels accepted for all frames of an animated image together: 512 MB at 4 bytes
+/// per pixel (CO-78). It is twice `MAX_IMAGE_PIXELS`, so that a file of 800 x 600 with 140 frames plays.
+// ponytail: all frames stay in memory; decode one at a time when real files are refused.
+pub const MAX_ANIMATION_PIXELS: u64 = 128 * 1024 * 1024;
+
 /// Rejects zero-dimension/zero-frame headers and decompression bombs from the header size alone,
 /// before the backend allocates any pixel buffer (T-03-09).
 pub fn check_image_caps(width: u32, height: u32, frames: u32) -> Result<(), GfxError> {

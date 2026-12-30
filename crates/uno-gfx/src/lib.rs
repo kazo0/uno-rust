@@ -52,7 +52,7 @@ pub use graphics_context::{
 };
 pub use image::{EdgeExtend, Image, ImageSampling};
 pub use image_encoder_decoder::{
-    ImageEncoderDecoder, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS, check_image_caps,
+    ImageEncoderDecoder, MAX_ANIMATION_PIXELS, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS, check_image_caps,
 };
 pub use image_frames::ImageFrames;
 pub use path_builder::{PathBuilder, PrimitiveGeometryBuilder};
