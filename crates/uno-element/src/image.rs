@@ -32,8 +32,8 @@
 //! passes that surface to its new subscription, which keeps it until the replacement is drawn.
 //!
 //! A multi-frame source animates on a `DispatcherQueueTimer`: each tick reads the host time of the
-//! current pump (`DispatcherQueue::now_ns`), maps the elapsed time to a frame
-//! (`AnimatedFrames::frame_at`) and re-arms the timer for the next frame boundary. No clock is
+//! current pump (`DispatcherQueue::now_ns`), takes the frame for it from its `FrameClock` and re-arms
+//! the timer for the end of that frame. After a long pause that is the next frame. No clock is
 //! read here (D-18); the headless host advances a fake clock. The tick decodes the frame it shows
 //! (`WicAnimatedGifDecoder`) with the frames of the surface, which it asks for each time: the image
 //! holds pictures, never the file. The pictures go when the image leaves the live tree. An image that
@@ -54,7 +54,7 @@ use std::sync::Arc;
 use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueueTimer};
 use uno_gfx::{DrawingFactory, DrawingSession, GfxError, ImageFrames, ImageSampling, PointF, RectF};
-use uno_imaging::{AnimatedFrames, BitmapImage, ImageData, ImageSurface, Subscription, WicAnimatedGifDecoder};
+use uno_imaging::{AnimatedFrames, BitmapImage, FrameClock, ImageData, ImageSurface, Subscription, WicAnimatedGifDecoder};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_IMAGE_IMAGEFAILED, EVENT_IMAGE_IMAGEOPENED, PROP_FRAMEWORKELEMENT_HEIGHT,
@@ -110,9 +110,8 @@ fn image_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
 
 /// A running multi-frame animation (Uno `AnimatedImageFrameProvider`).
 struct Animation {
-    timing: AnimatedFrames,
-    /// Host time the animation started at (the pump time when the frames were taken).
-    start_ns: u64,
+    /// Which frame is shown, from the pump time when the image took the frames.
+    clock: FrameClock,
     timer: DispatcherQueueTimer,
     /// The tick handler's link id, released with the animation.
     link: u64,
@@ -407,7 +406,7 @@ fn start_animation(
     target: Option<(u32, u32)>,
 ) -> Option<Animation> {
     let queue = DispatcherQueue::get_for_current_thread()?;
-    let start_ns = queue.now_ns()?;
+    let now = queue.now_ns()?;
     let timing = AnimatedFrames::from_image_frames(frames);
     let weak = image.class_data::<ImageState, _>(|data| data.self_weak.clone())?;
     let timer = DispatcherQueueTimer::new();
@@ -419,8 +418,7 @@ fn start_animation(
     let id = new_link(&weak);
     timer.add_tick(animation_tick, link_ctx(id));
     Some(Animation {
-        timing,
-        start_ns,
+        clock: FrameClock::new(timing, now),
         timer,
         link: id,
         player,
@@ -428,27 +426,44 @@ fn start_animation(
     })
 }
 
-/// Makes frame `index` the shown one and returns whether that changed something. When it cannot be
-/// decoded, the image keeps the frame it shows.
-fn show_frame(state: &mut ImageState, index: usize) -> Result<bool, GfxError> {
-    if state.frame_index == index {
-        return Ok(false);
-    }
-    if let Some(animation) = &mut state.animation {
-        let frames = state.current.as_ref().and_then(|surface| surface.frames()).ok_or(GfxError::Decode)?;
-        let frame = u32::try_from(index).map_err(|_| GfxError::Decode)?;
-        animation.picture = animation.player.decode_frame(&frames, frame)?;
-    }
-    state.frame_index = index;
-    Ok(true)
-}
-
 fn ticks(ns: u64) -> i64 {
     i64::try_from(ns.div_ceil(NS_PER_TICK).max(1)).unwrap_or(i64::MAX)
 }
 
+/// Shows the frame that is due at the host time `now` and sets the timer to its end. Returns whether
+/// the frame changed. When it cannot be decoded, the image keeps the frame it shows and the timer
+/// stops.
+fn show_due_frame(state: &mut ImageState, now: u64) -> Result<bool, GfxError> {
+    let Some(animation) = &mut state.animation else {
+        return Ok(false);
+    };
+    let Some(frames) = state.current.as_ref().and_then(|surface| surface.frames()) else {
+        // A released surface has no file to decode from: the animation ends, with its pictures.
+        state.animation = None;
+        return Ok(false);
+    };
+    let (frame, left) = animation.clock.advance(now);
+    let changed = frame != state.frame_index;
+    if changed {
+        let index = u32::try_from(frame).map_err(|_| GfxError::Decode)?;
+        let picture = animation.player.decode_frame(&frames, index);
+        if picture.is_err() {
+            let _ = animation.timer.stop();
+        }
+        animation.picture = picture?;
+        state.frame_index = frame;
+    }
+    let _ = match left {
+        Some(left) => animation.timer.set_interval(ticks(left)),
+        None => animation.timer.stop(),
+    };
+    Ok(changed)
+}
+
 /// Uno `AnimatedImageFrameProvider.OnTimerCallback`: show the frame for the current host time and
-/// re-arm the timer for the next frame boundary (or stop once a finite loop count is played out).
+/// re-arm the timer for the end of that frame (or stop once a finite loop count is played out). When
+/// the frame cannot be decoded, the source has failed, as in WinUI: the error comes back to each image
+/// that shows the source, for the next measure.
 extern "C" fn animation_tick(ctx: *mut c_void) {
     let Some(image) = image_for(ctx) else {
         return;
@@ -456,66 +471,17 @@ extern "C" fn animation_tick(ctx: *mut c_void) {
     let Some(now) = DispatcherQueue::get_for_current_thread().and_then(|queue| queue.now_ns()) else {
         return;
     };
-    let step = image
-        .class_data_mut::<ImageState, _>(|data| {
-            // A released surface has no file to decode from: the animation ends, with its pictures.
-            if data.current.as_ref().is_none_or(|surface| surface.is_released()) {
-                data.animation = None;
-            }
-            data.animation.as_ref().map(|animation| {
-                let elapsed = now.saturating_sub(animation.start_ns);
-                let frame = animation.timing.frame_at(elapsed);
-                (frame, next_boundary(&animation.timing, elapsed))
-            })
-        })
-        .flatten();
-    let Some((frame, next)) = step else {
-        return;
-    };
-    let shown = image
-        .class_data_mut::<ImageState, _>(|data| show_frame(data, frame))
-        .unwrap_or(Ok(false));
-    if shown == Ok(true) {
-        UIElement::invalidate_render(&image);
-    }
-    // A frame that cannot be decoded ends the animation.
-    let next = next.filter(|_| shown.is_ok());
-    image.class_data::<ImageState, _>(|data| {
-        if let Some(animation) = &data.animation {
-            match next {
-                Some(due) => {
-                    let _ = animation.timer.set_interval(ticks(due));
-                }
-                None => {
-                    let _ = animation.timer.stop();
-                }
+    let step = image.class_data_mut::<ImageState, _>(|state| (show_due_frame(state, now), state.current.clone()));
+    match step {
+        Some((Ok(true), _)) => UIElement::invalidate_render(&image),
+        // The borrow has ended: the event of the source may change the image. So this comes last.
+        Some((Err(_), Some(surface))) => {
+            if let Some(source) = source_of(&image) {
+                BitmapImage::fail_playback(&source, &surface);
             }
         }
-    });
-}
-
-/// Time from `elapsed_ns` to the next frame change, or `None` when the animation has ended.
-fn next_boundary(timing: &AnimatedFrames, elapsed_ns: u64) -> Option<u64> {
-    let durations = timing.durations_ns();
-    let total: u64 = durations.iter().sum();
-    if total == 0 {
-        return None;
+        _ => {}
     }
-    if let Some(repeats) = timing.loop_count() {
-        let plays = u64::from(repeats) + 1;
-        if elapsed_ns >= total.saturating_mul(plays) {
-            return None;
-        }
-    }
-    let in_loop = elapsed_ns % total;
-    let mut boundary = 0u64;
-    for duration in durations {
-        boundary += duration;
-        if in_loop < boundary {
-            return Some(boundary - in_loop);
-        }
-    }
-    Some(total - in_loop)
 }
 
 fn raise(image: &DependencyObject, event: u32) {

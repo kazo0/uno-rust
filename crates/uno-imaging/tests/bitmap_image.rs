@@ -4,9 +4,12 @@
 //!   uno@2644c82a6f src/Uno.UI.UnitTests/BitmapImageTests/Given_BitmapImage.cs
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Imaging/Given_BitmapImage.cs
 
+#[path = "support/animated_files.rs"]
+mod animated_files;
 mod support;
 
-use uno_imaging::{AnimatedFrames, BitmapImage, ImageSource};
+use animated_files::Random;
+use uno_imaging::{AnimatedFrames, BitmapImage, FrameClock, ImageSource};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_BITMAPIMAGE_DECODEPIXELTYPE, PROP_BITMAPIMAGE_DECODEPIXELWIDTH,
@@ -335,6 +338,113 @@ fn frame_at_zero_duration_uses_100ms_minimum() {
     assert_eq!(frames.durations_ns(), &[100 * MS, 100 * MS]);
     assert_eq!(frames.frame_at(99 * MS), 0);
     assert_eq!(frames.frame_at(100 * MS), 1);
+}
+
+/// The host times at which `timing` changes its frame, over at most `plays` plays, and then the end of
+/// the last frame.
+fn changes(timing: &AnimatedFrames, start: u64, plays: u32) -> Vec<u64> {
+    let plays = timing.loop_count().map_or(plays, |repeats| repeats + 1);
+    let mut time = start;
+    (0..plays)
+        .flat_map(|_| timing.durations_ns())
+        .map(|duration| {
+            time += duration;
+            time
+        })
+        .collect()
+}
+
+/// Without a pause of more than four frames the clock gives the frame of `frame_at` and the time until
+/// the next change, at any times.
+#[test]
+fn frame_clock_gives_frame_at_without_a_long_pause() {
+    for seed in 0..500 {
+        let mut random = Random::new(seed);
+        let count = 2 + random.below(9);
+        let durations: Vec<u32> = (0..count).map(|_| random.below(300)).collect();
+        let loop_count = random.below(4).checked_sub(1);
+        let timing = AnimatedFrames::new(&durations, loop_count);
+        let start = u64::from(random.below(1_000)) * MS;
+        let changes = changes(&timing, start, 8);
+        let mut clock = FrameClock::new(timing.clone(), start);
+        let mut now = start;
+        loop {
+            let passed = changes.iter().filter(|&&change| change <= now).count();
+            let left = changes.get(passed).map(|change| change - now);
+            assert_eq!(
+                clock.advance(now),
+                (timing.frame_at(now - start), left),
+                "seed {seed}, {durations:?}, {loop_count:?}, {now} ns after a start at {start} ns"
+            );
+            if left.is_none() || (loop_count.is_none() && passed + 5 >= changes.len()) {
+                break;
+            }
+            // At most four changes further: any time, a change itself, or just before one.
+            let missed = random.below(5) as usize;
+            let last = changes.get(passed + missed).map_or(changes[changes.len() - 1] + MS, |change| change - 1);
+            now = match random.below(3) {
+                0 if missed > 0 => changes[(passed + missed - 1).min(changes.len() - 1)],
+                1 => last,
+                _ => now + (last - now) * u64::from(random.below(1_000)) / 1_000,
+            };
+        }
+    }
+}
+
+/// Five missed changes: the next frame begins now, and all that follow move with it.
+#[test]
+fn frame_clock_goes_on_with_the_next_frame_after_a_long_pause() {
+    let timing = AnimatedFrames::new(&[100, 200, 300], None);
+    let mut clock = FrameClock::new(timing.clone(), 0);
+    // The changes are at 100, 300, 600, 700 and 900 ms.
+    assert_eq!(clock.clone().advance(899 * MS), (1, Some(MS)), "four changes are caught up");
+    assert_eq!(clock.advance(900 * MS), (1, Some(200 * MS)), "five are not, that would be frame 2");
+    assert_eq!(clock.advance(1_099 * MS), (1, Some(MS)), "it is shown for its whole time");
+    assert_eq!(clock.advance(1_100 * MS), (2, Some(300 * MS)));
+    // From the last frame it is the first one.
+    assert_eq!(clock.advance(1_000_000 * MS), (0, Some(100 * MS)));
+}
+
+/// 3 plays of 3 frames are 8 changes; the clock is paused with some of them left, far past the end.
+#[test]
+fn frame_clock_ends_after_a_long_pause() {
+    let timing = AnimatedFrames::new(&[100, 200, 300], Some(2));
+    let changes = changes(&timing, 0, 3);
+    for left in (0..=8).rev() {
+        let mut clock = FrameClock::new(timing.clone(), 0);
+        for &change in &changes[..8 - left] {
+            clock.advance(change);
+        }
+        let mut now = 1_000_000 * MS;
+        if left > 4 {
+            for frame in 9 - left..9 {
+                let duration = timing.durations_ns()[frame % 3];
+                assert_eq!(clock.advance(now), (frame % 3, Some(duration)), "{left} changes left");
+                now += duration;
+            }
+        }
+        assert_eq!(clock.advance(now), (2, None), "{left} changes left");
+        assert_eq!(clock.advance(u64::MAX), (2, None), "it stays");
+    }
+}
+
+#[test]
+fn frame_clock_does_not_overflow() {
+    let durations = vec![u32::MAX; 5_000];
+    let longest = u64::from(u32::MAX) * MS;
+    for loop_count in [None, Some(0), Some(u32::MAX)] {
+        let timing = AnimatedFrames::new(&durations, loop_count);
+        // Together the 5,000 frames last longer than the clock can count.
+        let mut clock = FrameClock::new(timing.clone(), 0);
+        for step in 1..4_000u64 {
+            assert_eq!(clock.advance(step * longest), (step as usize, Some(longest)));
+        }
+        let start = u64::MAX - 3 * longest;
+        let mut clock = FrameClock::new(timing, start);
+        assert_eq!(clock.advance(start + longest), (1, Some(longest)));
+        assert_eq!(clock.advance(u64::MAX - 1), (2, Some(1)));
+        assert_eq!(clock.advance(u64::MAX), (3, Some(0)));
+    }
 }
 
 #[test]

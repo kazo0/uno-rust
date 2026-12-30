@@ -4,6 +4,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/ImageFrames.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/AnimatedImageFrameProvider.skia.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaImageDecoder.cs
+//!   winui@14364e6c src/dxaml/xcp/components/imaging/AsyncImageDecoder.cpp
 //!
 //! The core reads no clock (D-18): the host passes the elapsed time (in nanoseconds) and
 //! [`AnimatedFrames::frame_at`] maps it to a frame index from the durations `sk_codec`
@@ -11,12 +12,21 @@
 //! (`SkiaImageDecoder.cs:94`: `durations[i] = duration > 0 ? duration : 100`). `loop_count` is
 //! `None` for an infinite animation, or `Some(n)` for `n` repeats after the first play
 //! (`Some(0)` plays once); after the last allowed play the final frame stays.
+//!
+//! [`FrameClock`] is the clock of an image that plays. As WinUI's `SharedState` it knows the frame,
+//! when that ends and the plays that are left, so a step does not add up the durations of the file.
 
 use uno_gfx::ImageFrames;
 
 /// Minimum frame duration in milliseconds for a zero-duration frame (Uno
 /// `SkiaImageDecoder.cs:94`; the GIF/browser minimum).
 pub const MIN_FRAME_DURATION_MS: u32 = 100;
+
+/// How many missed frames a playing image catches up. After more of them, for example when the window
+/// was hidden, it goes on with the next frame. Without a limit one tick would decode everything that was
+/// missed, up to the whole file, and frames that take longer to decode than they are shown would leave
+/// each tick more to catch up than the one before.
+pub const MAX_MISSED_FRAMES: usize = 4;
 
 /// Frame durations and loop count for an animated image; pure time -> frame index.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,5 +118,74 @@ impl AnimatedFrames {
             remaining -= duration;
         }
         count - 1
+    }
+}
+
+/// Which frame of a playing image is shown, and until when (WinUI `m_currentFrame`, `m_currentLoop` and
+/// `m_nextDesiredPresentTime`). The host passes its time to each step.
+#[derive(Clone, Debug)]
+pub struct FrameClock {
+    timing: AnimatedFrames,
+    position: Position,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Position {
+    frame: usize,
+    /// The host time at which the frame ends.
+    ends_ns: u64,
+    /// The plays after this one; `None` for an endless animation.
+    plays_left: Option<u32>,
+}
+
+impl FrameClock {
+    /// Begins with the first frame at the host time `now_ns`.
+    pub fn new(timing: AnimatedFrames, now_ns: u64) -> Self {
+        let first = timing.durations_ns.first().copied().unwrap_or(0);
+        let position = Position {
+            frame: 0,
+            ends_ns: now_ns.saturating_add(first),
+            plays_left: timing.loop_count,
+        };
+        Self { timing, position }
+    }
+
+    /// Goes to the frame that is shown at `now_ns`. Returns it with the time until it ends, or with
+    /// `None` when the animation is over and its last frame stays.
+    ///
+    /// Up to [`MAX_MISSED_FRAMES`] frame changes are caught up, and the ends of the frames stay as they
+    /// were. After more of them the next frame begins now, also when the animation would be over.
+    pub fn advance(&mut self, now_ns: u64) -> (usize, Option<u64>) {
+        let mut position = self.position;
+        for _ in 0..=MAX_MISSED_FRAMES {
+            if now_ns < position.ends_ns {
+                self.position = position;
+                return (position.frame, Some(position.ends_ns - now_ns));
+            }
+            let Some(next) = self.after(position, position.ends_ns) else {
+                self.position = position;
+                return (position.frame, None);
+            };
+            position = next;
+        }
+        if let Some(next) = self.after(self.position, now_ns) {
+            self.position = next;
+        }
+        (self.position.frame, Some(self.position.ends_ns.saturating_sub(now_ns)))
+    }
+
+    /// The frame after `position`, shown from `starts_ns`; `None` after the last frame of the last play.
+    fn after(&self, position: Position, starts_ns: u64) -> Option<Position> {
+        let (frame, plays_left) = if position.frame + 1 < self.timing.len() {
+            (position.frame + 1, position.plays_left)
+        } else {
+            let plays_left = match position.plays_left {
+                None => None,
+                Some(left) => Some(left.checked_sub(1)?),
+            };
+            (0, plays_left)
+        };
+        let duration = *self.timing.durations_ns.get(frame)?;
+        Some(Position { frame, ends_ns: starts_ns.saturating_add(duration), plays_left })
     }
 }

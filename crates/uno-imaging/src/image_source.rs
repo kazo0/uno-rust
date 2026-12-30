@@ -402,6 +402,20 @@ impl SourceCore {
         self.data_version += 1;
     }
 
+    /// Starts an open that takes the place of `surface`, a frame of which cannot be decoded, and
+    /// returns its token. `None` when the source does not hold this surface any longer.
+    ///
+    /// The source is opening until [`complete`] stores the error. So a handler of `ImageFailed` that
+    /// makes something subscribe does not find a source that is empty and could be loaded again.
+    pub(crate) fn begin_failed_open(&mut self, surface: &Rc<ImageSurface>) -> Option<u64> {
+        if self.is_opening || !self.image_data.same_surface(Some(surface)) {
+            return None;
+        }
+        self.release_image_data();
+        self.is_opening = true;
+        Some(self.opening)
+    }
+
     /// Whether `token` is still the source's open (Uno `!ct.IsCancellationRequested`).
     pub(crate) fn is_current_open(&self, token: u64) -> bool {
         self.opening == token
