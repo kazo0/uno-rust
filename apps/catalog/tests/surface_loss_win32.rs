@@ -37,15 +37,22 @@ mod window {
     use std::process::{Command, ExitCode, Stdio};
     use std::rc::Rc;
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
     use std::time::{Duration, Instant};
 
     use uno_composition::FrameSnapshot;
     use uno_gfx::DrawingFactory;
     use uno_gfx_skia::SkiaDrawingFactory;
+    use uno_element::InputResult;
     use uno_host_win32::{
-        ElementHost, ElementHostOptions, FrameInfo, GlTargetHook, HostConfig, RenderTarget, run_with_input,
+        ElementHost, ElementHostOptions, FrameInfo, GlTargetHook, HostConfig, InputEvent, RasterTarget, RenderTarget,
+        run_with_input,
     };
-    use windows_sys::Win32::Graphics::Gdi::{CLR_INVALID, GetDC, GetPixel, ReleaseDC};
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLR_INVALID, DIB_RGB_COLORS, GetDC, GetPixel, ReleaseDC,
+        SetDIBitsToDevice,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
 
     use crate::{settings, shell};
@@ -61,31 +68,175 @@ mod window {
     const GRID: u32 = 10;
     const TIME_LIMIT: Duration = Duration::from_secs(120);
 
+    /// The present of an injected target that fails, counted from 1.
+    const LOST_AT: u32 = 4;
+    /// The calls of the frame callback without a picture: late, when the page is at rest, so no
+    /// other code asks for a redraw.
+    const EMPTY: std::ops::RangeInclusive<u64> = 20..=22;
+    /// The host waits at least 16 ms after an empty frame.
+    const MIN_PAUSE: Duration = Duration::from_millis(15);
+
+    type Target = Result<Box<dyn RenderTarget>, String>;
+
     struct Scenario {
         name: &'static str,
-        gl_target: GlTargetHook,
+        /// `None`: the run draws in software from the start.
+        gl_target: Option<GlTargetHook>,
         /// The attempts the hook must have seen.
         attempts: &'static [u32],
-        /// A line that must be on stderr.
-        stderr: &'static str,
+        /// All lines on stderr that begin with "GL ", in this order.
+        stderr: &'static [&'static str],
+        /// The frame callback gives no picture for the calls in [`EMPTY`].
+        empty_frames: bool,
     }
 
-    const SCENARIOS: &[Scenario] = &[Scenario {
-        name: "creation_fails",
-        gl_target: creation_fails,
-        attempts: &[1],
-        stderr: "GL context unavailable (surface refused (injected)); falling back to the software context",
-    }];
+    const SCENARIO: Scenario =
+        Scenario { name: "", gl_target: None, attempts: &[], stderr: &[], empty_frames: false };
+
+    const LOST: &str = "GL surface lost (frame 4 refused (injected)); making it again";
+    const SOFTWARE: &str =
+        "GL context unavailable (surface refused (injected)); falling back to the software context";
+
+    const SCENARIOS: &[Scenario] = &[
+        Scenario {
+            name: "creation_fails",
+            gl_target: Some(creation_fails),
+            attempts: &[1],
+            stderr: &[SOFTWARE],
+            ..SCENARIO
+        },
+        Scenario {
+            name: "lost_then_software",
+            gl_target: Some(lost_then_software),
+            attempts: &[1, 2],
+            stderr: &[LOST, SOFTWARE],
+            ..SCENARIO
+        },
+        Scenario {
+            name: "lost_then_again",
+            gl_target: Some(lost_then_again),
+            attempts: &[1, 2],
+            stderr: &[LOST],
+            ..SCENARIO
+        },
+        Scenario { name: "empty_frames", empty_frames: true, ..SCENARIO },
+    ];
 
     /// The attempt numbers the hook was called with, in this process.
     static ATTEMPTS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+    /// The window of this process; 0 before the first frame callback.
+    static HWND_OF_RUN: AtomicIsize = AtomicIsize::new(0);
+    /// Input events so far. The host draws at once after one, so it can shorten a pause.
+    static INPUTS: AtomicU32 = AtomicU32::new(0);
+    /// The time of each call of the frame callback, and the input events before it.
+    static CALLS: Mutex<Vec<(Instant, u32)>> = Mutex::new(Vec::new());
 
-    fn creation_fails(
-        attempt: u32,
-        _real: Result<Box<dyn RenderTarget>, String>,
-    ) -> Result<Box<dyn RenderTarget>, String> {
+    fn creation_fails(attempt: u32, _real: Target) -> Target {
         ATTEMPTS.lock().unwrap().push(attempt);
         Err("surface refused (injected)".to_string())
+    }
+
+    fn lost_then_software(attempt: u32, real: Target) -> Target {
+        if attempt == 1 { lost_then_again(attempt, real) } else { creation_fails(attempt, real) }
+    }
+
+    /// The first target does not touch the window, so a page in the window comes from the second.
+    fn lost_then_again(attempt: u32, _real: Target) -> Target {
+        ATTEMPTS.lock().unwrap().push(attempt);
+        if attempt == 1 {
+            Ok(Box::new(FailAt { inner: Box::new(RasterTarget::new()?), frame: 0, at: LOST_AT }))
+        } else {
+            Ok(Box::new(WindowTarget(RasterTarget::new()?)))
+        }
+    }
+
+    /// Hands everything to `inner`; the present number `at` fails.
+    struct FailAt {
+        inner: Box<dyn RenderTarget>,
+        frame: u32,
+        at: u32,
+    }
+
+    impl RenderTarget for FailAt {
+        fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
+            self.inner.resize(width, height)
+        }
+        fn replay(&mut self, snapshot: &FrameSnapshot, background: u32) -> Result<(), String> {
+            self.inner.replay(snapshot, background)
+        }
+        fn present(&mut self) -> Result<(), String> {
+            self.frame += 1;
+            if self.frame == self.at {
+                return Err(format!("frame {} refused (injected)", self.at));
+            }
+            self.inner.present()
+        }
+        fn after_present(&mut self) {
+            self.inner.after_present();
+        }
+        fn encode_png(&self) -> Result<Vec<u8>, String> {
+            self.inner.encode_png()
+        }
+    }
+
+    /// Stands in for GL, which CI does not have: draws with Skia raster and puts the pixels into
+    /// the window itself, on the render thread.
+    struct WindowTarget(RasterTarget);
+
+    impl RenderTarget for WindowTarget {
+        fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
+            self.0.resize(width, height)
+        }
+        fn replay(&mut self, snapshot: &FrameSnapshot, background: u32) -> Result<(), String> {
+            self.0.replay(snapshot, background)
+        }
+        fn present(&mut self) -> Result<(), String> {
+            let mut pixels = self.0.take_pixels().ok_or("no pixels")?;
+            for pixel in pixels.rgba.as_chunks_mut::<4>().0 {
+                pixel.swap(0, 2); // A DIB is BGRA.
+            }
+            let info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: pixels.width as i32,
+                    biHeight: -(pixels.height as i32), // The top row comes first.
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB,
+                    ..BITMAPINFOHEADER::default()
+                },
+                ..BITMAPINFO::default()
+            };
+            let hwnd = HWND_OF_RUN.load(Ordering::Relaxed) as HWND;
+            // SAFETY: the host keeps the window while a target lives; the buffer holds
+            // width * height pixels of 32 bits, as `info` says.
+            let lines = unsafe {
+                let dc = GetDC(hwnd);
+                let lines = SetDIBitsToDevice(
+                    dc,
+                    0,
+                    0,
+                    pixels.width,
+                    pixels.height,
+                    0,
+                    0,
+                    0,
+                    pixels.height,
+                    pixels.rgba.as_ptr().cast(),
+                    &info,
+                    DIB_RGB_COLORS,
+                );
+                ReleaseDC(hwnd, dc);
+                lines
+            };
+            if lines == 0 { Err("SetDIBitsToDevice copied nothing".to_string()) } else { Ok(()) }
+        }
+        fn after_present(&mut self) {
+            self.0.after_present();
+        }
+        fn encode_png(&self) -> Result<Vec<u8>, String> {
+            self.0.encode_png()
+        }
     }
 
     pub fn main() -> ExitCode {
@@ -153,11 +304,12 @@ mod window {
         };
         let stderr = reader.join().unwrap_or_default();
         eprint!("{stderr}");
+        let gl_lines: Vec<&str> = stderr.lines().filter(|line| line.starts_with("GL ")).collect();
         match status {
             None => Err(format!("no end after {} s", TIME_LIMIT.as_secs())),
             Some(status) if !status.success() => Err(format!("the scenario ended with {status}")),
-            Some(_) if !stderr.lines().any(|line| line == scenario.stderr) => {
-                Err(format!("stderr has no line {:?}", scenario.stderr))
+            Some(_) if gl_lines != scenario.stderr => {
+                Err(format!("GL lines on stderr {gl_lines:?}, expected {:?}", scenario.stderr))
             }
             Some(_) => Ok(()),
         }
@@ -176,6 +328,7 @@ mod window {
     struct App {
         host: ElementHost,
         title: Vec<u16>,
+        empty_frames: bool,
         frame: u64,
         reading: Rc<RefCell<Option<Reading>>>,
     }
@@ -189,14 +342,15 @@ mod window {
             title: title.clone(),
             width: WINDOW.0,
             height: WINDOW.1,
-            gl: true,
-            gl_target: Some(scenario.gl_target),
+            gl: scenario.gl_target.is_some(),
+            gl_target: scenario.gl_target,
             max_frames: Some(MAX_FRAMES),
             capture_path: Some(capture.clone()),
             continuous: true,
             ..HostConfig::default()
         };
         let app_reading = Rc::clone(&reading);
+        let empty_frames = scenario.empty_frames;
         let result = run_with_input(
             move || {
                 let host = ElementHost::new(&ElementHostOptions {
@@ -209,12 +363,13 @@ mod window {
                 Ok(App {
                     host,
                     title: title.encode_utf16().chain(std::iter::once(0)).collect(),
+                    empty_frames,
                     frame: 0,
                     reading: app_reading,
                 })
             },
             frame,
-            None,
+            Some(count_input),
             config,
         );
         let png = std::fs::read(&capture);
@@ -224,15 +379,48 @@ mod window {
         if attempts != scenario.attempts {
             return Err(format!("attempts {attempts:?}, expected {:?}", scenario.attempts));
         }
+        if scenario.empty_frames {
+            check_pauses(&CALLS.lock().unwrap())?;
+        }
         let png = png.map_err(|e| format!("read the capture: {e}"))?;
         let reading = reading.borrow_mut().take().ok_or("the window was not read")?;
         compare(&reading, &png)
     }
 
+    /// The call after an empty frame comes, and not at once.
+    fn check_pauses(calls: &[(Instant, u32)]) -> Result<(), String> {
+        for call in EMPTY {
+            let index = call as usize; // Of the call after it: calls count from 1.
+            let [(empty, inputs), (next, inputs_then)] = calls[index - 1..=index] else {
+                return Err(format!("no call after the empty frame {call}"));
+            };
+            let pause = next - empty;
+            println!("{} us from call {call} to the next", pause.as_micros());
+            if pause < MIN_PAUSE && inputs == inputs_then {
+                return Err(format!("only {} us after the empty frame {call}", pause.as_micros()));
+            }
+        }
+        Ok(())
+    }
+
+    fn count_input(_: &mut App, _: u64, _: &InputEvent<'_>) -> Result<InputResult, String> {
+        INPUTS.fetch_add(1, Ordering::Relaxed);
+        Ok(InputResult::default())
+    }
+
     fn frame(app: &mut App, info: FrameInfo) -> Option<FrameSnapshot> {
         app.frame += 1;
+        CALLS.lock().unwrap().push((Instant::now(), INPUTS.load(Ordering::Relaxed)));
+        if app.frame == 1 {
+            // SAFETY: `title` ends with NUL; a null class name matches every class.
+            let hwnd = unsafe { FindWindowW(std::ptr::null(), app.title.as_ptr()) };
+            HWND_OF_RUN.store(hwnd as isize, Ordering::Relaxed);
+        }
         if app.frame >= READ_FROM {
-            *app.reading.borrow_mut() = read_window(&app.title, info.size_px);
+            *app.reading.borrow_mut() = read_window(info.size_px);
+        }
+        if app.empty_frames && EMPTY.contains(&app.frame) {
+            return None;
         }
         match app.host.frame(info) {
             Ok(snapshot) => Some(snapshot),
@@ -249,10 +437,9 @@ mod window {
         (0..GRID).flat_map(move |row| (0..GRID).map(move |col| (middle(col, size.0), middle(row, size.1))))
     }
 
-    /// Reads the grid from the window with this title; `None` when there is no such window.
-    fn read_window(title: &[u16], size: (u32, u32)) -> Option<Reading> {
-        // SAFETY: `title` ends with NUL; a null class name matches every class.
-        let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+    /// Reads the grid from the window; `None` when there is none.
+    fn read_window(size: (u32, u32)) -> Option<Reading> {
+        let hwnd = HWND_OF_RUN.load(Ordering::Relaxed) as HWND;
         if hwnd.is_null() {
             return None;
         }
