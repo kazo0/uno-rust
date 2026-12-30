@@ -105,7 +105,8 @@ The extra fields are not in any commit.
 | Command | Result |
 |---|---|
 | `cargo test -p uno-element --test rendering frame_status` | exit 0, `6 passed; 0 failed` |
-| `cargo test -p uno-host-wasm -p uno-capi --no-fail-fast` | exit 0, no FAILED line (uno-capi 1, 28, 8, 26, 1, 4 passed; uno-host-wasm 33, 7, 10 passed). Run after task 1 |
+| `cargo test -p uno-host-wasm -p uno-capi --no-fail-fast` | exit 0, no FAILED line, after task 1 (uno-capi 1, 28, 8, 26, 1, 4 passed; uno-host-wasm 33, 7, 10 passed). After task 2 both ran again in the full run below |
+| `cargo test -p uno-element -p uno-host -p uno-host-wasm -p uno-capi --no-fail-fast`, after both tasks | exit 0; 123 targets, 3633 passed, 0 failed, 1 ignored |
 | `cargo test -p uno-element --test rendering --test storyboard_frame --test theme_animations --test visual_sync` | exit 0; 10, 10, 52 and 29 passed, 0 failed |
 | `cargo check --locked --target wasm32-unknown-emscripten -p uno-host-wasm --features browser` | exit 0, no warning, after both tasks |
 | `cargo test -p uno-capi --test host_contract --test host_contract_preinit` | exit 0; 27 and 1 passed, 0 failed |
@@ -115,7 +116,7 @@ The extra fields are not in any commit.
 | `cargo xtask capi-header-check` (cbindgen 0.29.4 is installed) | `capi-header-check: ok` |
 
 Also run: `cargo check --locked --target wasm32-unknown-emscripten -p uno-capi`, exit 0, so the assertions hold on a 32-bit system too.
-The other test targets of uno-element, and the picture comparison, were not run. `bindings/c/uno_generic.h` and `Cargo.lock` did not change.
+The picture comparison was not run. `bindings/c/uno_generic.h` and `Cargo.lock` did not change.
 
 ## Deviations from Plan
 
