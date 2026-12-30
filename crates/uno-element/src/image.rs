@@ -39,6 +39,13 @@
 //! holds pictures, never the file. The pictures go when the image leaves the live tree. An image that
 //! does not play, for want of a dispatcher queue, draws the first picture of its surface.
 //!
+//! An image that nobody sees does not play. WinUI puts a source on a list for each new frame, drawing it
+//! takes it off, and what is still there after the drawing is suspended (imagesource.cpp:3787 and
+//! 3883-3884, xcpcore.cpp:9780-9783). Here [`on_frame_drawn`] asks the visual of each playing image after
+//! each drawn frame whether something of it was in the window, stops its timer or starts it again. Only a
+//! drawn frame says that, so ticks without one, on a slow PC or in a host that does not draw, stop
+//! nothing. [`on_window_hidden`] is for a host that pumps on without drawing.
+//!
 //! `NineGrid` draws a nine-slice (WinUI `CImageBase` nine-grid rendering); Uno's Skia `Image`
 //! does not implement it (`[NotImplemented("__SKIA__")]`).
 //!
@@ -64,6 +71,7 @@ use uno_meta::tables::{
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, StructValue, Value};
 use uno_types::{SizeF, Thickness};
 
+use crate::content_root::{ContentRoot, root_state_for_element};
 use crate::event_manager::raise_direct_event;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
 use crate::routed_event::EventIndex;
@@ -118,11 +126,32 @@ struct Animation {
     player: WicAnimatedGifDecoder,
     /// The picture that is shown.
     picture: Arc<dyn uno_gfx::Image>,
+    /// The timer is stopped, because nobody sees the image.
+    suspended: bool,
+}
+
+impl Animation {
+    /// WinUI `AsyncImageDecoder::SuspendAnimation`.
+    fn suspend(&mut self) {
+        if !std::mem::replace(&mut self.suspended, true) {
+            let _ = self.timer.stop();
+        }
+    }
+
+    /// WinUI `AsyncImageDecoder::ResumeAnimation`: goes on with the next frame. The timer shows it, so
+    /// that drawing the window decodes nothing and raises no event.
+    fn resume(&mut self, now: u64) {
+        if std::mem::replace(&mut self.suspended, false) {
+            let _ = self.timer.set_interval(ticks(self.clock.resume(now)));
+            let _ = self.timer.start();
+        }
+    }
 }
 
 impl Drop for Animation {
     fn drop(&mut self) {
         release_link(link_ctx(self.link));
+        let _ = ANIMATED.try_with(|images| images.borrow_mut().retain(|(link, _)| *link != self.link));
     }
 }
 
@@ -154,6 +183,12 @@ thread_local! {
     /// pointer round-trips: `uno-element` is `forbid(unsafe_code)`).
     static LINKS: RefCell<Vec<(u64, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
     static NEXT_LINK: Cell<u64> = const { Cell::new(1) };
+    /// The images that have an [`Animation`], by its link id.
+    static ANIMATED: RefCell<Vec<(u64, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
+    /// The host does not draw the window ([`on_window_hidden`]).
+    // ponytail: one flag for the thread, because each host has one window; with more it belongs into the
+    // `ContentRoot`.
+    static WINDOW_HIDDEN: Cell<bool> = const { Cell::new(false) };
 }
 
 fn new_link(image: &Weak<DependencyObject>) -> u64 {
@@ -417,13 +452,52 @@ fn start_animation(
     let picture = player.decode_frame(frames, 0).ok()?;
     let id = new_link(&weak);
     timer.add_tick(animation_tick, link_ctx(id));
+    ANIMATED.with(|images| images.borrow_mut().push((id, weak)));
     Some(Animation {
         clock: FrameClock::new(timing, now),
         timer,
         link: id,
         player,
         picture,
+        suspended: false,
     })
+}
+
+/// `root` was drawn: the images that were in the window play, the others do not.
+pub(crate) fn on_frame_drawn(root: &ContentRoot) {
+    WINDOW_HIDDEN.set(false);
+    let images: Vec<_> =
+        ANIMATED.with(|images| images.borrow().iter().filter_map(|(_, image)| image.upgrade()).collect());
+    if images.is_empty() {
+        return;
+    }
+    let Some(now) = DispatcherQueue::get_for_current_thread().and_then(|queue| queue.now_ns()) else {
+        return;
+    };
+    let (container, window) = (root.composition_root(), root.size());
+    for image in images {
+        if !root_state_for_element(&image).is_some_and(|state| Rc::ptr_eq(&state, root.state())) {
+            continue; // in another window
+        }
+        let is_seen = UIElement::existing_visual(&image)
+            .and_then(|visual| visual.drawn_bounds(container.as_visual()))
+            .is_some_and(|bounds| {
+                bounds.x < window.width
+                    && bounds.y < window.height
+                    && bounds.x + bounds.width > 0.0
+                    && bounds.y + bounds.height > 0.0
+            });
+        image.class_data_mut::<ImageState, _>(|state| {
+            if let Some(animation) = &mut state.animation {
+                if is_seen { animation.resume(now) } else { animation.suspend() }
+            }
+        });
+    }
+}
+
+/// The host does not draw the window any longer, until the next [`on_frame_drawn`].
+pub(crate) fn on_window_hidden() {
+    WINDOW_HIDDEN.set(true);
 }
 
 fn ticks(ns: u64) -> i64 {
@@ -442,6 +516,10 @@ fn show_due_frame(state: &mut ImageState, now: u64) -> Result<bool, GfxError> {
         state.animation = None;
         return Ok(false);
     };
+    if WINDOW_HIDDEN.get() {
+        animation.suspend();
+        return Ok(false);
+    }
     let (frame, left) = animation.clock.advance(now);
     let changed = frame != state.frame_index;
     if changed {

@@ -261,7 +261,15 @@ pub fn frame(
     compositor.reset_recorded_visual_count();
     let snapshot = compositor.commit(container.as_visual(), factory, size_px, scale);
     root.set_recorded_visual_count(compositor.recorded_visual_count());
+    crate::image::on_frame_drawn(root);
     Ok(snapshot)
+}
+
+/// A host calls this when it no longer draws the window, for example because the window is minimized,
+/// while it goes on to pump. An `Image` that plays then stops at its next frame. The next [`frame`]
+/// ends this.
+pub fn window_hidden() {
+    crate::image::on_window_hidden();
 }
 
 /// When a host has to call [`frame`] again if no new input arrives. Both fields empty: the tree is

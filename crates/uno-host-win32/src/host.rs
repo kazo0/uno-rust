@@ -783,6 +783,9 @@ impl ApplicationHandler<HostEvent> for Handler {
                     let now = core.now_ns();
                     if let Some(event) = key_map::resize_event(size.width, size.height, scale, now) {
                         core.deliver_input(&event);
+                    } else if size.width == 0 || size.height == 0 {
+                        // Minimized: `redraw` draws nothing, while the pump goes on.
+                        uno_element::composition_target::window_hidden();
                     }
                     if let Some(window) = &core.window {
                         window.request_redraw();

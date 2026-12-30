@@ -18,9 +18,11 @@ use animated_files::{DISPOSE_NONE, DISPOSE_PREVIOUS, GifFrame};
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
-    Border, ContentRoot, Image, ImageBrush, Panel, RoutedEventArgs, StackPanel, UIElement, UIElementCollection,
+    Border, ContentControl, ContentRoot, Control, ControlTemplate, Image, ImageBrush, Panel, RoutedEventArgs,
+    ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, UIElement, UIElementCollection,
     composition_target,
 };
+use uno_element::scrolling::ScrollViewer;
 use uno_gfx::{
     DrawingFactory, FrameDecoder, GfxError, Image as GfxImage, ImageEncoderDecoder, ImageFrames, ImageSampling,
 };
@@ -30,14 +32,15 @@ use uno_imaging::{
     AnimatedFrames, AssetLoader, BitmapImage, ImageFailedEventArgs, LoadError, WicAnimatedGifDecoder, complete_load,
     install_asset_loader, install_image_decoder, set_display_scale, set_enable_bitmap_image_cache,
 };
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_BITMAPIMAGE_DECODEPIXELWIDTH, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGEBRUSH_IMAGESOURCE,
-    PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH, PROP_STACKPANEL_ORIENTATION,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_IMAGEBRUSH_IMAGESOURCE, PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH, PROP_STACKPANEL_ORIENTATION,
+    PROP_UIELEMENT_OPACITY, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
-use uno_types::{RectF, SizeF};
+use uno_types::{RectF, SizeF, Thickness};
 
 /// 480 x 480, 33 frames. Each frame is drawn onto the one before.
 const ANIMATED_GIF: &str = "Assets/Formats/animated.gif";
@@ -692,6 +695,177 @@ fn a_finite_animation_ends_on_its_last_frame_after_a_pause() {
         assert_eq!(Image::frame_index(&window.players[0].image), 11, "{left} changes left");
         let queue = DispatcherQueue::get_for_current_thread().expect("the queue of the window");
         assert_eq!(queue.next_wake(), None, "no timer is left, {left} changes left");
+    }
+}
+
+fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let presenter = ScrollContentPresenter::create();
+    cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+    presenter
+}
+
+/// A way to take the `Image` of a window out of sight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hide {
+    Collapse,
+    CollapseTheParent,
+    Transparent,
+    /// 5000 px to the right of a window of 970 px; nothing clips it.
+    OutsideTheWindow,
+    /// Below the visible part of a `ScrollViewer`, but inside the window.
+    ScrollAway,
+}
+
+/// The `Image` of a window that is hidden and shown again in one way.
+struct Hideable {
+    window: Window,
+    way: Hide,
+    scroll_viewer: Strong<DependencyObject>,
+}
+
+impl Hideable {
+    /// An `Image` that has played for three frame changes.
+    fn new(way: Hide) -> Hideable {
+        let mut window = Window::new(RESTORE_PREVIOUS_GIF, None);
+        let source = bitmap(RESTORE_PREVIOUS_GIF, None);
+        let scroll_viewer = ScrollViewer::create();
+        let mut hideable = if way == Hide::ScrollAway {
+            let template = ControlTemplate::create_for_target(
+                TypeIndex(TYPE_SCROLLVIEWER),
+                TemplateFactory::new(scroll_viewer_template),
+            );
+            Control::set_template(&scroll_viewer, Some(&template)).expect("template");
+            let (content, above, image) = (StackPanel::create(), Border::create(), image_of(&source));
+            support::set_f64(&above, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+            support::append_child(&content, &above);
+            support::append_child(&content, &image);
+            ContentControl::set_content(&scroll_viewer, Value::Object(content)).expect("content");
+            support::set_f64(&scroll_viewer, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+            support::set_enum(&scroll_viewer, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+            support::append_child(&window.row, &scroll_viewer);
+            window.settle();
+            window.players.push(Player { image, start: 0 });
+            Hideable { window, way, scroll_viewer }
+        } else {
+            window.show(&source);
+            Hideable { window, way, scroll_viewer }
+        };
+        hideable.set_seen(true);
+        for _ in 0..3 {
+            let next = hideable.window.next_change();
+            assert_eq!(hideable.tick(next), 1, "{way:?}: it plays while it is seen");
+        }
+        hideable
+    }
+
+    /// Hides or shows the `Image` and draws the window.
+    fn set_seen(&self, seen: bool) {
+        let image = &self.window.players[0].image;
+        match self.way {
+            Hide::Collapse => support::set_visibility(image, seen),
+            Hide::CollapseTheParent => support::set_visibility(&self.window.row, seen),
+            Hide::Transparent => support::set_f64(image, PROP_UIELEMENT_OPACITY, if seen { 1.0 } else { 0.0 }),
+            Hide::OutsideTheWindow => {
+                let left = if seen { 0.0 } else { 5_000.0 };
+                support::set_thickness(image, PROP_FRAMEWORKELEMENT_MARGIN, Thickness { left, ..Thickness::default() });
+            }
+            Hide::ScrollAway => {
+                let offset = if seen { 100.0 } else { 0.0 };
+                let _ = ScrollViewer::change_view_with_animation(&self.scroll_viewer, None, Some(offset), None, true);
+            }
+        }
+        self.window.settle();
+        self.window.render();
+    }
+
+    /// Runs what is due at `time` and draws the window. Returns the number of frames that were decoded.
+    fn tick(&mut self, time: u64) -> usize {
+        let before = decodes();
+        self.window.now = time;
+        self.window.root.pump_at(time);
+        self.window.render();
+        decodes() - before
+    }
+
+    fn frame_index(&self) -> usize {
+        Image::frame_index(&self.window.players[0].image)
+    }
+}
+
+fn next_wake() -> Option<u64> {
+    DispatcherQueue::get_for_current_thread().expect("the queue of the window").next_wake()
+}
+
+/// An `Image` that the drawn window does not show decodes nothing and has no timer. When it is seen again
+/// it goes on by itself with its next frame, for one decode, after a short time as after a long one.
+#[test]
+fn an_image_that_nobody_sees_does_not_play() {
+    use Hide::{Collapse, CollapseTheParent, OutsideTheWindow, ScrollAway, Transparent};
+    for way in [Collapse, CollapseTheParent, Transparent, OutsideTheWindow, ScrollAway] {
+        for missed in [40, 2, 0] {
+            let mut hideable = Hideable::new(way);
+            let shown = hideable.frame_index();
+            hideable.set_seen(false);
+            let mut decoded = 0;
+            for _ in 0..missed {
+                let next = hideable.window.next_change();
+                decoded += hideable.tick(next);
+            }
+            assert_eq!(decoded, 0, "{way:?}: decodes in {missed} frame changes that nobody sees");
+            assert_eq!((hideable.frame_index(), next_wake()), (shown, None), "{way:?}: the frame, the next timer");
+
+            // Hidden and shown inside one frame, that frame keeps its end.
+            let player = &hideable.window.players[0];
+            let end = if missed == 0 { hideable.window.next_change() } else { hideable.window.now };
+            let played: u64 = hideable.window.timing.durations_ns()[..=shown].iter().sum();
+            assert!(missed > 0 || end == player.start + played);
+            hideable.set_seen(true);
+            assert_eq!(hideable.frame_index(), shown, "{way:?}: the picture it had");
+            hideable.window.players[0].start = end - played;
+            // The timer needs an interval, so an overdue frame comes 100 ns later.
+            assert_eq!(hideable.tick(end.max(hideable.window.now + 100)), 1, "{way:?}: one decode, {missed} missed");
+            assert_eq!(hideable.frame_index(), shown + 1, "{way:?}: the next frame, {missed} missed");
+            for step in 2..6 {
+                let next = hideable.window.next_change();
+                assert_eq!(hideable.tick(next - 1), 0, "{way:?}: step {step} is not due");
+                assert_eq!(hideable.tick(next), 1, "{way:?}: step {step}");
+                assert_eq!(hideable.frame_index(), (shown + step) % 12, "{way:?}: step {step}");
+            }
+        }
+    }
+}
+
+/// The Windows host goes on to pump while its window is minimized, and draws nothing.
+#[test]
+fn an_image_in_a_window_that_the_host_does_not_draw_does_not_play() {
+    let mut hideable = Hideable::new(Hide::Collapse);
+    let shown = hideable.frame_index();
+    composition_target::window_hidden();
+    let before = decodes();
+    for _ in 0..40 {
+        hideable.window.now = hideable.window.next_change();
+        hideable.window.root.pump_at(hideable.window.now);
+    }
+    assert_eq!((decodes() - before, next_wake()), (0, None), "decodes while it is minimized, the next timer");
+    hideable.window.render();
+    assert_eq!(hideable.tick(hideable.window.now + 100), 1, "one decode when the window is back");
+    assert_eq!(hideable.frame_index(), shown + 1, "the next frame");
+    assert!(next_wake().is_some(), "it plays");
+}
+
+/// A slow PC ticks more than once for one drawing, and some hosts never draw. That is not out of sight.
+#[test]
+fn an_image_plays_between_two_drawings() {
+    let mut hideable = Hideable::new(Hide::Collapse);
+    for ticks in [2, 3, 30] {
+        for _ in 0..ticks {
+            let window = &mut hideable.window;
+            window.now = window.next_change();
+            let before = decodes();
+            window.root.pump_at(window.now);
+            assert_eq!(decodes() - before, 1, "it goes on");
+        }
+        hideable.window.check();
     }
 }
 

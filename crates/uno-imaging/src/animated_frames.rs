@@ -22,10 +22,10 @@ use uno_gfx::ImageFrames;
 /// `SkiaImageDecoder.cs:94`; the GIF/browser minimum).
 pub const MIN_FRAME_DURATION_MS: u32 = 100;
 
-/// How many missed frames a playing image catches up. After more of them, for example when the window
-/// was hidden, it goes on with the next frame. Without a limit one tick would decode everything that was
-/// missed, up to the whole file, and frames that take longer to decode than they are shown would leave
-/// each tick more to catch up than the one before.
+/// How many missed frames a playing image catches up. After more of them, for example when the page
+/// was in a background tab, it goes on with the next frame. Without a limit one tick would decode
+/// everything that was missed, up to the whole file, and frames that take longer to decode than they are
+/// shown would leave each tick more to catch up than the one before.
 pub const MAX_MISSED_FRAMES: usize = 4;
 
 /// Frame durations and loop count for an animated image; pure time -> frame index.
@@ -172,6 +172,13 @@ impl FrameClock {
             self.position = next;
         }
         (self.position.frame, Some(self.position.ends_ns.saturating_sub(now_ns)))
+    }
+
+    /// Goes on at `now_ns` after a stop, however long that was: a frame that has ended meanwhile ends
+    /// now, so the next step shows the one after it. Returns the time until the end of the frame.
+    pub fn resume(&mut self, now_ns: u64) -> u64 {
+        self.position.ends_ns = self.position.ends_ns.max(now_ns);
+        self.position.ends_ns - now_ns
     }
 
     /// The frame after `position`, shown from `starts_ns`; `None` after the last frame of the last play.
