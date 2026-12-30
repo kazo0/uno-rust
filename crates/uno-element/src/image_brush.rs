@@ -26,7 +26,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
-use std::sync::Arc;
 
 use uno_base::{Strong, Weak};
 use uno_gfx::RectF;
@@ -278,7 +277,7 @@ fn alignment_ratio(alignment: i64) -> f64 {
 /// (Uno `CompositionSurfaceBrush.TryPaint`), or nothing before the source opens.
 pub(crate) fn paint(brush: &DependencyObject, bounds: RectF) -> Option<Paint> {
     let frames = drawn_surface(brush)?.frames()?;
-    let image = Arc::clone(frames.frames().first()?);
+    let image = frames.first_picture().ok()?;
     let source_size = (f64::from(image.width()), f64::from(image.height()));
     if bounds.width <= 0.0 || bounds.height <= 0.0 || source_size.0 <= 0.0 || source_size.1 <= 0.0 {
         return None;

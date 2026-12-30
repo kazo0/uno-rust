@@ -101,7 +101,7 @@ fn animated_gif_animates_outside_the_golden_scene() {
     );
 
     let frames = Image::frames(&gif).expect("animated GIF decoded");
-    assert!(frames.frames().len() > 1, "animated.gif has more than one frame");
+    assert!(frames.len() > 1, "animated.gif has more than one frame");
 
     let after = host.pixels();
     let width = width as usize;

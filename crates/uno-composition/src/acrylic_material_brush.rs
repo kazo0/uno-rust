@@ -101,8 +101,9 @@ fn resolve_noise(
         match factory
             .create_image_decoder()
             .decode(acrylic.material.noise_asset)
+            .and_then(|frames| frames.first_picture())
         {
-            Ok(frames) => acrylic.noise_image = frames.frames().first().cloned(),
+            Ok(image) => acrylic.noise_image = Some(image),
             Err(_) => acrylic.noise_decode_failed = true,
         }
     }

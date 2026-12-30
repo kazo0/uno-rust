@@ -122,8 +122,8 @@ fn glyphs(host: &mut BrowserHost) -> Check {
 /// Decodes `bytes` to one frame and returns `(width, height, BGRA pixels)`.
 fn decode_one(decoder: &dyn ImageEncoderDecoder, bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let frames = decoder.decode(bytes).map_err(|e| format!("decode: {e}"))?;
-    ensure(frames.frames().len() == 1, || format!("{} frames", frames.frames().len()))?;
-    let frame = &frames.frames()[0];
+    ensure(frames.len() == 1, || format!("{} frames", frames.len()))?;
+    let frame = frames.first_picture().map_err(|e| format!("first picture: {e}"))?;
     let (width, height) = (frame.width(), frame.height());
     let mut pixels = vec![0u8; width as usize * height as usize * 4];
     frame.copy_pixels(&mut pixels);

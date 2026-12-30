@@ -181,8 +181,9 @@ fn decode_pixel_width_scales_height_by_aspect_ratio() {
     let expected_h = ((i64::from(native_h) * 100) / i64::from(native_w)).max(1) as i32;
     assert_eq!(BitmapImage::pixel_height(&image), expected_h, "aspect-ratio height");
     let frames = BitmapImage::image_frames(&image).expect("frames held");
-    assert_eq!(frames.frames()[0].width(), 100, "decoded frame is scaled");
-    assert_eq!(frames.frames()[0].height(), expected_h as u32);
+    let first = frames.first_picture().expect("first picture");
+    assert_eq!(first.width(), 100, "decoded frame is scaled");
+    assert_eq!(first.height(), expected_h as u32);
 }
 
 /// WR-04 regression: one decode dimension scaled by an extreme (untrusted) aspect ratio is held
@@ -216,8 +217,8 @@ fn decode_pixel_width_with_extreme_aspect_ratio_raises_image_failed() {
 fn decode_pixel_width_too_large_for_all_frames_raises_image_failed() {
     let bytes = std::fs::read(support::images_root().join("animated.gif")).expect("fixture");
     let decoded = support::decoded_frames(&bytes);
-    let frames = decoded.frames().len() as u32;
-    let first = &decoded.frames()[0];
+    let frames = decoded.len() as u32;
+    let first = decoded.first_picture().expect("first picture");
     assert_eq!(first.width(), first.height(), "the fixture is square");
     // The smallest width over the limit, so that a run without the check stays near 512 MB.
     let side = (1u32..)
