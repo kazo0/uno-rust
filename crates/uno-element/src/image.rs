@@ -115,9 +115,8 @@ struct Animation {
     /// The tick handler's link id, released with the animation.
     link: u64,
     player: WicAnimatedGifDecoder,
-    /// The picture that is shown; `None` for frames that cannot be decoded one at a time, which are
-    /// drawn from the list.
-    picture: Option<Arc<dyn uno_gfx::Image>>,
+    /// The picture that is shown.
+    picture: Arc<dyn uno_gfx::Image>,
 }
 
 impl Drop for Animation {
@@ -387,9 +386,9 @@ fn process_pending(image: &DependencyObject) {
 fn set_current(image: &DependencyObject, surface: Option<Rc<ImageSurface>>) {
     let animation = surface
         .as_ref()
-        .and_then(|surface| surface.frames())
-        .filter(|frames| frames.frames().len() > 1)
-        .and_then(|frames| start_animation(image, &frames));
+        .and_then(|surface| Some((surface.target(), surface.frames()?)))
+        .filter(|(_, frames)| frames.len() > 1)
+        .and_then(|(target, frames)| start_animation(image, &frames, target));
     image.class_data_mut::<ImageState, _>(|data| {
         data.current = surface;
         data.frame_index = 0;
@@ -398,20 +397,23 @@ fn set_current(image: &DependencyObject, surface: Option<Rc<ImageSurface>>) {
     UIElement::invalidate_render(image);
 }
 
-fn start_animation(image: &DependencyObject, frames: &ImageFrames) -> Option<Animation> {
+/// Starts to play `frames`, scaled to `target`. `None` without a dispatcher queue: the image then
+/// shows the first picture of its surface.
+fn start_animation(
+    image: &DependencyObject,
+    frames: &ImageFrames,
+    target: Option<(u32, u32)>,
+) -> Option<Animation> {
     let queue = DispatcherQueue::get_for_current_thread()?;
     let start_ns = queue.now_ns()?;
     let timing = AnimatedFrames::from_image_frames(frames);
     let weak = image.class_data::<ImageState, _>(|data| data.self_weak.clone())?;
-    let mut player = WicAnimatedGifDecoder::new(None);
-    let picture = match frames.rule(0) {
-        Some(_) => Some(player.decode_frame(frames, 0).ok()?),
-        None => None,
-    };
     let timer = DispatcherQueueTimer::new();
     let first = timing.durations_ns().first().copied().unwrap_or(0);
     timer.set_interval(ticks(first)).ok()?;
     timer.start().ok()?;
+    let mut player = WicAnimatedGifDecoder::new(target);
+    let picture = player.decode_frame(frames, 0).ok()?;
     let id = new_link(&weak);
     timer.add_tick(animation_tick, link_ctx(id));
     Some(Animation {
@@ -430,12 +432,10 @@ fn show_frame(state: &mut ImageState, index: usize) -> Result<bool, GfxError> {
     if state.frame_index == index {
         return Ok(false);
     }
-    if let Some(animation) = &mut state.animation
-        && animation.picture.is_some()
-    {
+    if let Some(animation) = &mut state.animation {
         let frames = state.current.as_ref().and_then(|surface| surface.frames()).ok_or(GfxError::Decode)?;
         let frame = u32::try_from(index).map_err(|_| GfxError::Decode)?;
-        animation.picture = Some(animation.player.decode_frame(&frames, frame)?);
+        animation.picture = animation.player.decode_frame(&frames, frame)?;
     }
     state.frame_index = index;
     Ok(true)
@@ -697,12 +697,12 @@ fn nine_grid(image: &DependencyObject) -> Thickness {
 fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, factory: &dyn DrawingFactory) {
     let Some((frame, sprite)) = element
         .class_data::<ImageState, _>(|data| {
-            let frames = data.current.as_ref().and_then(|surface| surface.frames())?;
-            let playing = data.animation.as_ref().and_then(|animation| animation.picture.as_ref());
-            let frame = playing
-                .or_else(|| frames.frames().get(data.frame_index))
-                .or_else(|| frames.frames().first())?;
-            Some((Arc::clone(frame), data.sprite))
+            let surface = data.current.as_ref().filter(|surface| !surface.is_released())?;
+            let frame = match &data.animation {
+                Some(animation) => Arc::clone(&animation.picture),
+                None => surface.first_picture()?,
+            };
+            Some((frame, data.sprite))
         })
         .flatten()
     else {

@@ -793,11 +793,8 @@ fn decode(bytes: &[u8], width: Option<i32>, height: Option<i32>, shared: bool) -
     let Some(result) = asset_loader::with_decoder(|decoder| decode_frames(decoder, bytes, width, height)) else {
         return error_data("no image decoder installed");
     };
-    match result {
-        Ok(frames) => ImageData::Surface {
-            surface: ImageSurface::new(Rc::new(frames)),
-            shared,
-        },
+    match result.and_then(|(frames, target)| ImageSurface::new(frames, target, bytes.len())) {
+        Ok(surface) => ImageData::Surface { surface, shared },
         Err(GfxError::TooLarge) => error_data("image header exceeds the decode caps"),
         Err(_) => error_data("image could not be decoded"),
     }
@@ -837,18 +834,19 @@ fn decode_pixel_size(
     )
 }
 
-/// Decodes `bytes`, scaling the frames to the requested target size when set.
+/// Decodes `bytes`. A still image is scaled to the requested target size; an animated one comes with
+/// the size, and who shows a frame scales it.
 fn decode_frames(
     decoder: &dyn ImageEncoderDecoder,
     bytes: &[u8],
     target_width: Option<i32>,
     target_height: Option<i32>,
-) -> Result<ImageFrames, GfxError> {
-    let frames = orient(decoder.decode(bytes)?, exif_orientation::jpeg_orientation(bytes));
+) -> Result<(ImageFrames, Option<(u32, u32)>), GfxError> {
+    let frames = orient(decoder.decode(bytes)?, exif_orientation::jpeg_orientation(bytes))?;
     if target_width.is_none() && target_height.is_none() {
-        return Ok(frames);
+        return Ok((frames, None));
     }
-    let first = frames.frames().first().ok_or(GfxError::Decode)?;
+    let first = frames.first_picture()?;
     let native_width = i64::from(first.width());
     let native_height = i64::from(first.height());
     // A zero-sized frame would divide by zero in the aspect ratio and underflow in the scaler.
@@ -858,53 +856,46 @@ fn decode_frames(
     let (dst_width, dst_height) =
         compute_target_dimensions(native_width, native_height, target_width, target_height);
     if dst_width == native_width && dst_height == native_height {
-        return Ok(frames);
+        return Ok((frames, None));
     }
     // One target scales the other by the (untrusted) aspect ratio: apply the same caps the
-    // decoder applies to the native size before allocating the scaled frames (WR-04).
+    // decoder applies to the native size before allocating a scaled picture (WR-04).
     let (Ok(dst_width), Ok(dst_height)) = (u32::try_from(dst_width), u32::try_from(dst_height)) else {
         return Err(GfxError::TooLarge);
     };
-    uno_gfx::check_image_caps(dst_width, dst_height, u32::try_from(frames.frames().len()).unwrap_or(u32::MAX))?;
-    let scaled: Vec<Arc<dyn Image>> = frames
-        .frames()
-        .iter()
-        .map(|frame| {
-            Arc::new(scale_image(frame.as_ref(), dst_width, dst_height))
-                as Arc<dyn Image>
-        })
-        .collect();
-    Ok(ImageFrames::new(
-        scaled,
-        frames.durations_ms().to_vec(),
-        frames.loop_count(),
-    ))
+    uno_gfx::check_image_caps(dst_width, dst_height, u32::try_from(frames.len()).unwrap_or(u32::MAX))?;
+    if frames.len() > 1 {
+        return Ok((frames, Some((dst_width, dst_height))));
+    }
+    let scaled = scale_image(first.as_ref(), dst_width, dst_height);
+    Ok((still(scaled, &frames), None))
 }
 
-/// Uno `SkiaImageDecoder.GetImage`: the decoded frames remapped for the JPEG's EXIF orientation,
-/// so the natural size is the upright one; the target size then applies to the upright image.
-fn orient(frames: ImageFrames, orientation: u16) -> ImageFrames {
-    if orientation <= 1 {
-        return frames;
+/// `picture` in the place of the one in `frames`.
+fn still(picture: PixelImage, frames: &ImageFrames) -> ImageFrames {
+    ImageFrames::new(vec![Arc::new(picture)], frames.durations_ms().to_vec(), frames.loop_count())
+}
+
+/// Uno `SkiaImageDecoder.GetImage`: the decoded picture remapped for the JPEG's EXIF orientation,
+/// so the natural size is the upright one; the target size then applies to the upright image. A JPEG
+/// has one frame.
+fn orient(frames: ImageFrames, orientation: u16) -> Result<ImageFrames, GfxError> {
+    if orientation <= 1 || frames.len() > 1 {
+        return Ok(frames);
     }
-    let oriented: Vec<Arc<dyn Image>> = frames
-        .frames()
-        .iter()
-        .map(|frame| {
-            let (width, height, pixels) = exif_orientation::orient_pixels(
-                &frame.read_pixels(),
-                frame.width() as usize,
-                frame.height() as usize,
-                orientation,
-            );
-            Arc::new(PixelImage {
-                width: width as u32,
-                height: height as u32,
-                pixels,
-            }) as Arc<dyn Image>
-        })
-        .collect();
-    ImageFrames::new(oriented, frames.durations_ms().to_vec(), frames.loop_count())
+    let picture = frames.first_picture()?;
+    let (width, height, pixels) = exif_orientation::orient_pixels(
+        &picture.read_pixels(),
+        picture.width() as usize,
+        picture.height() as usize,
+        orientation,
+    );
+    let picture = PixelImage {
+        width: width as u32,
+        height: height as u32,
+        pixels,
+    };
+    Ok(still(picture, &frames))
 }
 
 /// Uno `SkiaImageDecoder.ComputeTargetDimensions`: both targets are taken as given; one target
@@ -931,7 +922,7 @@ fn compute_target_dimensions(
     }
 }
 
-/// A bitmap produced in-process: EXIF-oriented frames, or frames scaled when
+/// A bitmap produced in-process: an EXIF-oriented picture, or one scaled when
 /// `DecodePixelWidth`/`DecodePixelHeight` request a size other than the codec's native one
 /// (BGRA8888 premultiplied, as `Image::copy_pixels`).
 pub(crate) struct PixelImage {

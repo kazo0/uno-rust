@@ -14,11 +14,11 @@ use uno_gfx::{
 };
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_imaging::{
-    AnimatedFrames, AssetLoader, BitmapImage, LoadError, complete_load, install_asset_loader, install_image_decoder,
+    AnimatedFrames, AssetLoader, BitmapImage, LoadError, WicAnimatedGifDecoder, complete_load, install_asset_loader, install_image_decoder,
     set_display_scale,
 };
 use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::{PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH};
+use uno_meta::tables::{PROP_BITMAPIMAGE_DECODEPIXELWIDTH, PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH};
 use uno_props::{DependencyObject, Value};
 use uno_types::{RectF, SizeF};
 
@@ -92,9 +92,12 @@ fn decodes() -> usize {
 }
 
 /// A window whose content is an `Image` of `uri` with `Stretch` None, loaded at host time 0.
-fn window_with(uri: &str) -> (support::TestRoot, Strong<DependencyObject>) {
+fn window_with(uri: &str, decode_width: Option<i32>) -> (support::TestRoot, Strong<DependencyObject>) {
     let root = support::TestRoot::new(SizeF { width: SIZE as f32, height: SIZE as f32 }, 1.0);
     let source = BitmapImage::create();
+    if let Some(width) = decode_width {
+        source.set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), Value::I32(width)).expect("DecodePixelWidth");
+    }
     BitmapImage::set_uri_source_from_string(&source, Some(uri));
     let image = Image::create();
     image.set_value(PropertyIndex(PROP_IMAGE_STRETCH), Value::Enum(0)).expect("Stretch");
@@ -135,7 +138,7 @@ fn render_picture(picture: &dyn GfxImage, image: &DependencyObject, factory: &Sk
 #[test]
 fn an_animated_gif_plays_one_frame_at_a_time() {
     let factory = install_host();
-    let (root, image) = window_with(ANIMATED_GIF);
+    let (root, image) = window_with(ANIMATED_GIF, None);
     let frames = Image::frames(&image).expect("animated frames");
     let durations = AnimatedFrames::from_image_frames(&frames).durations_ns().to_vec();
     assert_eq!(durations.len(), 33);
@@ -161,6 +164,38 @@ fn an_animated_gif_plays_one_frame_at_a_time() {
         );
         assert!(drawn != before, "frame {step} differs from the one before");
         before = drawn;
+        now += durations[index];
+    }
+}
+
+/// With `DecodePixelWidth` the size is the scaled one, each frame that is drawn is the one of a fresh
+/// player with the same target size, and each frame change costs one decode.
+#[test]
+fn a_scaled_animated_gif_plays_one_frame_at_a_time() {
+    let factory = install_host();
+    let bytes = std::fs::read(support::repo_root().join("tests/assets/package/Assets/Formats/animated.gif")).expect("GIF");
+    let expected = factory.create_image_decoder().decode(&bytes).expect("animated.gif decodes");
+    let durations = AnimatedFrames::from_image_frames(&expected).durations_ns().to_vec();
+
+    let (root, image) = window_with(ANIMATED_GIF, Some(60));
+    assert_eq!(UIElement::render_size(&image), SizeF { width: 60.0, height: 60.0 });
+    assert_eq!(Image::current_surface(&image).expect("a surface").size(), (60, 60));
+    let mut now = 0;
+    for step in 0..33 + 3 {
+        let index = step % 33;
+        if step > 0 {
+            let count = decodes();
+            root.pump_at(now);
+            assert_eq!(decodes(), count + 1, "one decode for the change to frame {step}");
+        }
+        assert_eq!(Image::frame_index(&image), index);
+        let picture = WicAnimatedGifDecoder::new(Some((60, 60)))
+            .decode_frame(&expected, index as u32)
+            .expect("the frame of a fresh player");
+        assert!(
+            render(&root, &factory) == render_picture(picture.as_ref(), &image, &factory),
+            "frame {step} is drawn with other pixels than a fresh player gives"
+        );
         now += durations[index];
     }
 }
