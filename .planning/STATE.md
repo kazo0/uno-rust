@@ -5,10 +5,10 @@ milestone_name: Every platform
 current_phase: "12.1"
 current_phase_name: Animated Images One Frame at a Time
 status: executing
-stopped_at: plan 12.1-04 is merged
-last_updated: "2026-12-30T20:39:22.000Z"
+stopped_at: the code is verified, the checks of the owner are open
+last_updated: "2026-12-30T23:15:19.000Z"
 last_activity: 2026-12-30
-last_activity_desc: plan 12.1-04 is merged
+last_activity_desc: the code is verified, the checks of the owner are open
 state_head: 14d19783173b1ceefc494aad77c9bc2f25dc9312
 progress:
   total_phases: 22
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 Phase: 12.1 (Animated Images One Frame at a Time) — EXECUTING
 Plan: 6 of 6
 Status: Executing Phase 12.1
-Last activity: 2026-12-30 — plan 12.1-04 is merged
+Last activity: 2026-12-30 — the code is verified, the checks of the owner are open
 
 Progress: [█░░░░░░░░░] 5% (1 of 22 phases)
 
