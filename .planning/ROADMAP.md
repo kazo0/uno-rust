@@ -166,7 +166,7 @@ Plans:
 **Depends on**: Phase 12, Phase 14
 **Requirements**: HOST-01, HOST-02, HOST-03
 **Carried over**: CO-54, CO-63, CO-65, CO-66, CO-71, CO-73, CO-161
-**From phase 12** (12-VERIFICATION.md): in a run that does not draw continuously, a failed first frame is asked for again; and the host asks the driver whether the GL context was reset, not only Skia and SwapBuffers
+**From phase 12** (12-VERIFICATION.md): in a run that does not draw continuously, a failed first frame is asked for again; and the clean-up of a context that the driver itself lost (`abandon`) has never run on a real driver, see criterion 6
 **Can run beside**: Phase 13, Phase 25, Phase 28
 **Own research**: No
 **Success Criteria** (what must be TRUE):
@@ -175,6 +175,7 @@ Plans:
   3. A hidden or idle catalog draws no frame and does not wake up for five seconds.
   4. When the display scale changes, all elements are laid out again at the new scale, and the app gets `DisplayInformation.DpiChanged`.
   5. A person uses the catalog on Windows and in the browser, minimises and restores it and changes the display scale, and finds nothing worse than in Phase 12.
+  6. The Windows host asks the graphics driver whether the GL context was reset. After a real reset the page comes back, also when neither Skia nor SwapBuffers reported an error (owner, 2026-12-30).
 **Plans**: TBD
 
 ### Phase 16: Shared Desktop Loop

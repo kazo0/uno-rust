@@ -12,7 +12,7 @@ created: "2026-12-30"
 
 > Threat register, accepted risks and audit trail for the drawing faults, start faults and Mac CI.
 
-The gsd-security-auditor wrote this register on 2026-12-30. It holds 27 threats: 22 closed, 3 accepted by their plans and 2 open. The open ones are T-12-21 (medium: the owner's checks are not done) and T-12-26 (low, added by the audit, older than the phase). None is open at the blocking severity (high). The owner has not decided on the open or the accepted ones.
+The gsd-security-auditor wrote this register on 2026-12-30. It holds 27 threats: 23 closed, 3 accepted by their plans and 1 open: T-12-26 (low, added by the audit, older than the phase). T-12-21 was closed later the same day, after the owner's checks. None is open at the blocking severity (high). The owner has not decided on the open one or the accepted ones.
 
 ## Scope and method
 
@@ -59,7 +59,7 @@ Category: T tampering, R repudiation, I information disclosure, D denial of serv
 | T-12-10 | 12-04 | D | browser host draws without end or sleeps | low | mitigate | One place: `el/src/composition_target.rs` 280. Used by `crates/uno-host-wasm/src/lib.rs` 311, 363 and `input.rs` 352. `el/tests/rendering.rs` 194 **[CI]**, 200-234 (rest, now, later) | closed |
 | T-12-11 | 12-05 | R | `image-diff --all` passes on an old picture or the reference | medium | mitigate | `tools/xtask/src/image_diff.rs` 543-556 (canonical paths, age); tests 1411, 1489 **[CI]**. `ci.yml` 379 sets the start time. Missing clauses: without `UNO_ORACLE_STARTED` one line says that the age was not checked; a candidate outside `target/` has no age check and is counted apart (506) | closed |
 | T-12-12 | 12-06 | D | surface that fails again and again | medium | mitigate | `host.rs` 271 (steps), 286 (16 ms to 1 s); tests 1317-1371. Missing clause: a presented frame sets the count back (643), so software that fails after each good frame retries every 16 ms and prints a line each time | closed |
-| T-12-13 | 12-06 | T | window or context that is gone | medium | mitigate | `win32/src/surfaces.rs` 364, 377 (`abandon`); `host.rs` 460 (`detach` before each change), 1217 (render thread ends before the window is let go). `loss` 163, 247 (`close_order`). Missing clause: nothing ran on a real GL driver yet (points 4 and 5 of the owner's list) | closed |
+| T-12-13 | 12-06 | T | window or context that is gone | medium | mitigate | `win32/src/surfaces.rs` 364, 377 (`abandon`); `host.rs` 460 (`detach` before each change), 1217 (render thread ends before the window is let go). `loss` 163, 247 (`close_order`). Point 4 of the owner's list ran it on a real GL driver with an injected loss. Missing clause: `abandon` never ran on a context that the driver itself lost | closed |
 | T-12-14 | 12-06 | R | check without a GPU counts as a GPU check | medium | mitigate | `loss` 273-275 ends with exit code 1 when the driver gives no GL surface. Missing clause: GL 2.0 or newer drawn in software would pass; the name of the renderer is not shown | closed |
 | T-12-15 | 12-07 | D | cycle in the visual tree | high | mitigate | `comp/src/visual_collection.rs` 126-150: refused before anything changes. All four inserts go through it, and no other code adds a child. C: `capi/src/composition_exports.rs` 1198, 1211. `comp/tests/visuals.rs` 571-591 and `capi/tests/composition.rs` 201, 227 (the next frame ends) **[CI]** | closed |
 | T-12-16 | 12-07 | D | the guard refuses a visual that the core moves | medium | mitigate | `el/src/composition_target.rs` 553-592 detaches and inserts again; 526 runs `sync_check` in debug builds. `el/tests/panels_composition.rs` 934, 947, 972 **[CI]** | closed |
@@ -67,7 +67,7 @@ Category: T tampering, R repudiation, I information disclosure, D denial of serv
 | T-12-18 | 12-08 | E | code of a pull request on a private Mac | high | mitigate | `ci.yml` 40-41, 172-173: GitHub's own runners; no workflow names `self-hosted`. 21-22 `contents: read`, nothing has write access. `pull_request`, not `pull_request_target`. Every action is pinned by SHA, no checkout keeps its token, no secret is used | closed |
 | T-12-19 | 12-08 | T | changed Skia package on the macOS runner | high | mitigate | The jobs `tests` and `tests-compiled` run the script of T-12-04 with no condition and no `continue-on-error` (`ci.yml` 107, 212). There is no cache of the package | closed |
 | T-12-20 | 12-08 | R | red system taken for green | medium | mitigate | No `continue-on-error` in the two test jobs. The six new conditions only make checks run after a red `Tests` step. The phase adds no ignored test. The informational Linux comparison (`ci.yml` 409) is older | closed |
-| T-12-21 | 12-09 | R | check or decision recorded that no person made | medium | mitigate | See open threats | **open (non-blocking)** |
+| T-12-21 | 12-09 | R | check or decision recorded that no person made | medium | mitigate | 12-OWNER-CHECKS.md: each of the five points has result, date, device and commit, and says who did it. Points 1, 2, 4 and 5 are the owner's answers, with quotes. Failed tries are in it, and it says that nobody saw a real loss of the surface. The 28 pixels of point 3 equal the older measurement in `image-diff-policy-gl.toml`. Missing clauses: an agent ran point 3 and the tool judged it, as the record says; points 1 and 2 have no details; the repository cannot prove who gave the answers | closed |
 | T-12-22 | 12-09 | I | private data from a CI log in a public note | low | mitigate | 12-MAC-TESTS.md and 12-MAC-FINDINGS.md hold assert messages, result lines, numbers and links to public runs. A search of the notes found no user path | closed |
 | T-12-23 | 12-10 | T | red and blue swapped | medium | mitigate | `skia/src/skia_software_target.rs` 30-59: each readout names its order. Test 182 forces both orders and compares fixed bytes; 208 checks the native order **[CI]**. Not checked: that 85 Windows pictures are byte-identical (12-10-SUMMARY) | closed |
 | T-12-24 | 12-10 | D | `sk_colortype_get_default_8888` missing | low | mitigate | In the checked list, `skia_handles.rs` 82; so refused at load, see T-12-05 | closed |
@@ -79,10 +79,7 @@ Category: T tampering, R repudiation, I information disclosure, D denial of serv
 
 **Critical, high:** none.
 
-**Medium**
-- **T-12-21, the owner's checks are not done.** All five results in 12-OWNER-CHECKS.md say `TO FILL`, and there is no 12-09-SUMMARY. So far the record is honest: no file says that the checks were done, and APP-15, APP-16 and TOOL-07 are still pending in REQUIREMENTS.md.
-  - The decisions of 2026-12-29 and 2026-12-30 have a date and agree between the notes. The repository cannot prove who made them.
-  - **To close:** the owner answers points 1 to 5 with date, device and commit ("not done" is valid), and task 3 of plan 12-09 records it. An answer of an agent does not count.
+**Medium:** none. T-12-21 is closed, see its row.
 
 **Low:** T-12-26, below.
 
@@ -112,12 +109,12 @@ Category: T tampering, R repudiation, I information disclosure, D denial of serv
 
 ## Before the merge
 
-Nothing blocks by severity. Two points belong to T-12-21:
-1. The owner's checks. If the merge does not wait for them, the pull request should say that they are open.
-2. `skia/src/skia_gl_target.rs` 102 uses a new function for the GL interface that was never run on a real driver. Plans 12-02 and 12-09 say that this change goes back if point 3 is not ok or not done.
+Done. #21 was merged on 2026-12-30 with the owner's checks named as open. They are answered since then (T-12-21). Point 3 is ok, so the new function
+for the GL interface in `skia/src/skia_gl_target.rs` 102 stays.
 
 ## Security Audit Trail
 
 | Audit date | Threats total | Closed | Accepted | Open | Run by |
 |---|---|---|---|---|---|
 | 2026-12-30 | 27 | 22 | 3 | 2 (T-12-21 medium, T-12-26 low) | gsd-security-auditor |
+| 2026-12-30, after the owner's checks (T-12-21 only) | 27 | 23 | 3 | 1 (T-12-26 low) | gsd-verifier |
