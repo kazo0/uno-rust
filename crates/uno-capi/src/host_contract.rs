@@ -170,8 +170,12 @@ pub struct UnoInputEvent {
     pub scale: f64,
 }
 
-/// Size of the first-version [`UnoInputEvent`] in bytes; a smaller `size` is rejected.
-const INPUT_EVENT_V1_SIZE: usize = std::mem::size_of::<UnoInputEvent>();
+/// Size of the first-version [`UnoInputEvent`] in bytes (through `scale`); a smaller `size` is
+/// rejected.
+const INPUT_EVENT_V1_SIZE: usize = std::mem::offset_of!(UnoInputEvent, scale) + size_of::<f64>();
+// Fails when a field is added. Whoever adds one removes this assertion and keeps the constant: it
+// is what an older host sends. `parse_event` has to change with it (see its read of the event).
+const _: () = assert!(INPUT_EVENT_V1_SIZE == size_of::<UnoInputEvent>());
 
 /// Maximum accepted `text_len` in bytes (T-05-16).
 const MAX_TEXT_LEN: usize = 65_536;
@@ -377,6 +381,9 @@ fn parse_event(event: *const UnoInputEvent) -> Result<ParsedEvent, i32> {
     }
     // SAFETY: `size` is at least the core's struct size, so the caller guarantees `event` is
     // valid for reads of that many bytes; a larger host struct's tail is ignored.
+    // This reads the whole structure, which is right only while it has the first-version size. Once
+    // a field is added, copy only the `min(size, size_of)` bytes the host sent into a zeroed
+    // structure, as `uno_host_services_install` does.
     let raw = unsafe { std::ptr::read_unaligned(event) };
     let kind = InputKind::from_u32(raw.kind)
         .ok_or_else(|| fail(UNO_ERR_INVALID_ARGUMENT, format!("unknown input kind {}", raw.kind)))?;
