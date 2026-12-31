@@ -4,6 +4,7 @@
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/ListViewBaseItemChrome.cpp
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CheckBox.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_FlipView.StackPanelItemsPanel_13944.cs
 
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
@@ -373,6 +374,273 @@ fn a_list_box_in_an_auto_row_leaves_the_rest_to_the_star_row() {
     assert_eq!(vertical(next), (height, 140.0 - height), "the star row gets the rest");
 }
 
+// ---- One swipe, one page (13-05) ----
+
+/// The items panel of the FlipView: the one of the default style, which counts pixels, and an item
+/// panel, which counts pages.
+const FLIP_PANELS: [(&str, &str); 2] = [
+    ("default style", ""),
+    (
+        "item panel",
+        r#"<FlipView.ItemsPanel><ItemsPanelTemplate>
+            <VirtualizingStackPanel AreScrollSnapPointsRegular="True" Orientation="Horizontal" />
+        </ItemsPanelTemplate></FlipView.ItemsPanel>"#,
+    ),
+];
+
+/// A swipe: its name, the way of the finger, the time between two moves in ms, and the pages that it
+/// turns. The three touch tests of Given_FlipView.cs on pages three times as wide, and the fast swipe
+/// past half a page. The first 10 px of a finger move nothing.
+const SWIPES: [(&str, f64, f64, i32); 4] = [
+    ("slow, short", 60.0, 500.0, 0),
+    ("slow, past half", 210.0, 500.0, 1),
+    ("fast, short", 60.0, 1.0, 1),
+    ("fast, past half", 210.0, 1.0, 1),
+];
+
+/// Five pages of 300 px and one finger.
+struct FlipPages {
+    page: keyboard::Page,
+}
+
+impl FlipPages {
+    fn new(panel: &str, size: &str, start: i32) -> FlipPages {
+        let items: String = (0..5).map(|index| format!(r#"<FlipViewItem Content="{index}" />"#)).collect();
+        let mut page = keyboard::Page::show(&format!(r#"<FlipView x:Name="List" {size}>{panel}{items}</FlipView>"#));
+        page.horizontal = true;
+        let mut pages = FlipPages { page };
+        pages.go_to(start);
+        pages
+    }
+
+    fn go_to(&mut self, index: i32) {
+        Selector::set_selected_index(&self.page.list, index).expect("SelectedIndex");
+        self.rest();
+        keyboard::CHANGES.set(0);
+    }
+
+    fn rest(&mut self) {
+        // The longest animated scroll takes 475 ms. The host is not idle then: the recogniser goes on
+        // with its own coast after a fast swipe.
+        self.page.host.pump_frames(60).expect("frames");
+    }
+
+    /// `finger.Drag(from, to, steps: 5, stepOffsetInMilliseconds)`, to the left with a `way` above 0.
+    fn swipe(&mut self, way: f64, step_ms: f64, rest_ms: f64, frames: bool) -> f64 {
+        let from = 150.0 + way / 2.0;
+        let path: Vec<_> = (0..=5).map(|step| from - way * f64::from(step) / 5.0).collect();
+        self.follow(&path, step_ms, rest_ms, frames)
+    }
+
+    /// The finger goes down at the first place of `path`, moves to the others, stands still for
+    /// `rest_ms` and lifts. With `frames` each event gets its own frame. Returns the pages turned when
+    /// it lifts.
+    fn follow(&mut self, path: &[f64], step_ms: f64, rest_ms: f64, frames: bool) -> f64 {
+        use uno_host::input_event::{
+            InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+            UNO_INPUT_FLAG_PRIMARY,
+        };
+        const FRAME_MS: f64 = 1000.0 / 60.0;
+        let before = self.pages();
+        // The input has the time of the host, which a coast runs on.
+        let queue = DispatcherQueue::get_for_current_thread().expect("dispatcher");
+        let mut time_ms = queue.now_ns().expect("time") as f64 / 1_000_000.0;
+        let mut send = |pages: &mut FlipPages, kind, x, wait: f64| {
+            time_ms += wait;
+            if wait > FRAME_MS {
+                pages.page.host.pump_frames((wait / FRAME_MS) as u32).expect("frames");
+            }
+            let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+            if kind != InputKind::PointerUp {
+                flags |= UNO_INPUT_FLAG_IN_CONTACT;
+            }
+            let event = InputEvent::new(kind, (time_ms * 1_000_000.0) as u64)
+                .with_pointer(1, PointerDeviceKind::Touch, x, 130.0)
+                .with_flags(flags)
+                .with_pressure(if kind == InputKind::PointerUp { 0.0 } else { 1.0 });
+            pages.page.host.input(&event).expect("touch");
+            if frames && kind != InputKind::PointerUp {
+                pages.page.host.pump_frames(1).expect("frame");
+            }
+        };
+        send(self, InputKind::PointerDown, path[0], 0.0);
+        for x in &path[1..] {
+            send(self, InputKind::PointerMove, *x, step_ms);
+        }
+        let released = self.pages() - before;
+        send(self, InputKind::PointerUp, path[path.len() - 1], rest_ms);
+        released
+    }
+
+    /// How far the FlipView has scrolled, in pages.
+    fn pages(&self) -> f64 {
+        let offset = self.page.offset();
+        let panel = ItemsControl::items_panel_root(&self.page.list).expect("items panel");
+        if panel.type_index().0 == uno_meta::tables::TYPE_VIRTUALIZINGSTACKPANEL {
+            offset
+        } else {
+            offset / f64::from(UIElement::render_size(&self.page.list).width)
+        }
+    }
+
+    /// One line of the table: what the FlipView does after `swipe`, and what it should do.
+    fn row(&mut self, name: &str, expected: i32, swipe: impl FnOnce(&mut FlipPages) -> f64) -> (bool, String) {
+        let before = Selector::selected_index(&self.page.list);
+        keyboard::CHANGES.set(0);
+        let released = swipe(self);
+        self.rest();
+        let index = Selector::selected_index(&self.page.list);
+        let (offset, changes) = (self.pages(), keyboard::CHANGES.get());
+        let left = ItemsControl::container_from_index(&self.page.list, index as u32)
+            .map(|container| self.page.span(&container).0);
+        let ok = index == expected
+            && (offset - f64::from(expected)).abs() < 1e-6
+            && left.is_some_and(|left| left.abs() < 0.01)
+            && changes == u32::from(expected != before);
+        let result = if ok { "ok " } else { "RED" };
+        (ok, format!(
+            "{result} {name}: from page {before}, let go after {released:.3}, stands at {offset}, page {index} \
+             (expected {expected}), its left edge at {left:?}, {changes} changes"
+        ))
+    }
+}
+
+/// Prints the whole table, and fails with it when one line is wrong.
+fn assert_rows(rows: &[(bool, String)]) {
+    let table: Vec<_> = rows.iter().map(|(_, row)| row.as_str()).collect();
+    println!("{}", table.join("\n"));
+    assert!(rows.iter().all(|(ok, _)| *ok), "\n{}", table.join("\n"));
+}
+
+const FLIP_SIZE: &str = r#"Width="300" Height="200""#;
+
+/// Every swipe of [`SWIPES`] with every panel, from page `start`, with a `way` of this sign.
+fn swipes(start: i32, sign: i32, frames: bool) {
+    let mut rows = Vec::new();
+    for (panel, xaml) in FLIP_PANELS {
+        for (name, way, step_ms, turned) in SWIPES {
+            let mut pages = FlipPages::new(xaml, FLIP_SIZE, start);
+            let expected = (start + sign * turned).clamp(0, 4);
+            rows.push(pages.row(&format!("{panel}, {name}"), expected, |pages| {
+                pages.swipe(way * f64::from(sign), step_ms, 0.0, frames)
+            }));
+        }
+    }
+    assert_rows(&rows);
+}
+
+/// Three pages follow, so the end of the pages does not hide a swipe that goes too far.
+#[test]
+fn one_swipe_flips_one_page() {
+    swipes(1, 1, true);
+}
+
+#[test]
+fn one_swipe_back_flips_one_page() {
+    swipes(3, -1, true);
+}
+
+#[test]
+fn a_swipe_beyond_the_first_or_the_last_page_turns_none() {
+    swipes(4, 1, true);
+    swipes(0, -1, true);
+}
+
+#[test]
+fn a_swipe_without_a_layout_flips_one_page() {
+    swipes(1, 1, false);
+    swipes(3, -1, false);
+}
+
+#[test]
+fn three_fast_swipes_flip_three_pages() {
+    let mut rows = Vec::new();
+    for (panel, xaml) in FLIP_PANELS {
+        for (name, way) in [("short", 60.0), ("past half", 210.0)] {
+            let mut pages = FlipPages::new(xaml, FLIP_SIZE, 1);
+            for expected in 2..=4 {
+                rows.push(pages.row(&format!("{panel}, {name}"), expected, |pages| pages.swipe(way, 1.0, 0.0, true)));
+            }
+        }
+    }
+    assert_rows(&rows);
+}
+
+/// The finger goes past half of the next page and flicks back: the page it came from is the next one in
+/// that direction, not the one before it.
+#[test]
+fn a_flick_back_after_half_a_page_turns_none() {
+    let mut rows = Vec::new();
+    for (panel, xaml) in FLIP_PANELS {
+        for (name, path) in [
+            ("forwards and back", [290.0, 200.0, 100.0, 50.0, 110.0, 170.0]),
+            ("backwards and forth", [10.0, 100.0, 200.0, 250.0, 190.0, 130.0]),
+        ] {
+            for frames in [true, false] {
+                let mut pages = FlipPages::new(xaml, FLIP_SIZE, 2);
+                rows.push(pages.row(&format!("{panel}, {name}, frames {frames}"), 2, |pages| {
+                    pages.follow(&path, 40.0, 0.0, frames)
+                }));
+            }
+        }
+    }
+    assert_rows(&rows);
+}
+
+/// The finger moves fast, stands still for half a second and lifts: the nearest page counts.
+#[test]
+fn a_finger_that_rests_goes_to_the_nearest_page() {
+    let mut rows = Vec::new();
+    for (panel, xaml) in FLIP_PANELS {
+        for (way, expected) in [(60.0, 2), (210.0, 3), (-60.0, 2), (-210.0, 1)] {
+            let mut pages = FlipPages::new(xaml, FLIP_SIZE, 2);
+            rows.push(pages.row(&format!("{panel}, {way} px"), expected, |pages| pages.swipe(way, 1.0, 500.0, true)));
+        }
+    }
+    assert_rows(&rows);
+}
+
+/// Uno's overlay keeps a StackPanel in the default style.
+#[test]
+fn the_default_flip_view_has_a_stack_panel() {
+    let pages = FlipPages::new("", FLIP_SIZE, 0);
+    let panel = ItemsControl::items_panel_root(&pages.page.list).expect("items panel");
+    assert_eq!(panel.type_index().0, uno_meta::tables::TYPE_STACKPANEL);
+}
+
+/// Given_FlipView.StackPanelItemsPanel_13944.cs, When_FlipView_Has_StackPanel_ItemsPanel_13944.
+#[test]
+fn when_flip_view_has_stack_panel_items_panel_13944() {
+    let items: String = (0..3)
+        .map(|index| {
+            format!(
+                r#"<FlipViewItem><Border Background="LightBlue" Height="500"><TextBlock Text="Item {index}" /></Border></FlipViewItem>"#
+            )
+        })
+        .collect();
+    let root = uno_xaml::XamlReader::load(
+        &format!(
+            r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <FlipView HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                    <FlipView.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></FlipView.ItemsPanel>
+                    {items}
+                </FlipView></StackPanel>"#
+        ),
+        None,
+    )
+    .expect("XamlReader.Load");
+    let mut host = window_of(800, 700);
+    host.set_content(root.clone()).expect("StackPanel");
+    host.run_until_idle().expect("settles");
+    let children = Panel::children(&root).expect("Children");
+    let Value::Object(flip) = UIElementCollection::get_at(&children, 0).expect("FlipView") else {
+        panic!("no FlipView");
+    };
+    assert!(uno_element::is_live(&flip), "FlipView should load when its ItemsPanel is a StackPanel.");
+    let height = UIElement::render_size(&flip).height;
+    assert!(height > 0.0, "FlipView should auto-size to its content height (Item Border Height=500). Actual={height}");
+}
+
 /// Keys in a list between two Buttons: Tab keeps the selection and lands on the selected item, the
 /// arrow keys go on from there (261228-g46), and Home and End reach every item of a long list
 /// (261228-k83).
@@ -428,18 +696,18 @@ mod keyboard {
     }
 
     thread_local! {
-        static CHANGES: Cell<u32> = const { Cell::new(0) };
+        pub(super) static CHANGES: Cell<u32> = const { Cell::new(0) };
     }
 
     extern "C" fn count_change(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
         CHANGES.set(CHANGES.get() + 1);
     }
 
-    struct Page {
-        host: HeadlessHost,
+    pub(super) struct Page {
+        pub(super) host: HeadlessHost,
         root: Strong<DependencyObject>,
-        list: Strong<DependencyObject>,
-        horizontal: bool,
+        pub(super) list: Strong<DependencyObject>,
+        pub(super) horizontal: bool,
     }
 
     impl Page {
@@ -476,7 +744,7 @@ mod keyboard {
 
         /// `list` between two Buttons, with the focus on the first one. The element with the name
         /// List is the list.
-        fn show(list: &str) -> Page {
+        pub(super) fn show(list: &str) -> Page {
             let root = uno_xaml::XamlReader::load(
                 &format!(
                     r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -564,7 +832,7 @@ mod keyboard {
             find(&self.list).or_else(ancestor).expect("ScrollViewer")
         }
 
-        fn offset(&self) -> f64 {
+        pub(super) fn offset(&self) -> f64 {
             let viewer = self.viewer();
             if self.horizontal { ScrollViewer::horizontal_offset(&viewer) } else { ScrollViewer::vertical_offset(&viewer) }
         }
@@ -583,7 +851,7 @@ mod keyboard {
         }
 
         /// The edges of `item` in the viewport, along the scrolling axis.
-        fn span(&self, item: &Strong<DependencyObject>) -> (f64, f64) {
+        pub(super) fn span(&self, item: &Strong<DependencyObject>) -> (f64, f64) {
             let presenter = ScrollViewer::presenter(&self.viewer()).expect("presenter");
             let position = UIElement::transform_to_visual(item, Some(&presenter));
             let size = UIElement::render_size(item);

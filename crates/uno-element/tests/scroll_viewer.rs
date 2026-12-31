@@ -1774,3 +1774,230 @@ fn the_scroll_bar_moves_pixel_content_by_sixteen_pixels_and_by_its_size() {
         }
     }
 }
+
+// ---- The end of a motion of an item panel (13-05) ----
+
+thread_local! {
+    /// The offset of each ViewChanged, and whether it was an intermediate one.
+    static VIEWS: RefCell<Vec<(f64, bool)>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_view(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let payload = args.payload::<ScrollViewerViewChangedEventArgs>().expect("ViewChanged args");
+    VIEWS.with_borrow_mut(|views| views.push((ScrollViewer::vertical_offset(sender), payload.is_intermediate)));
+}
+
+fn list_box_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let sv = templated(&uno_element::ItemsPresenter::create());
+    cx.register_name("ScrollViewer", &sv).expect("ScrollViewer");
+    sv
+}
+
+fn virtualizing_panel(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    uno_element::virtualization::virtualizing_stack_panel::VirtualizingStackPanel::create()
+}
+
+/// A ListBox with an item panel in a Grid: 100 items of 30 px in a view of 300 px. `on_size` is called
+/// with the Grid when item 20 gets its size, which is when the list first comes near it.
+struct ItemList {
+    root: support::TestRoot,
+    grid: Box<Strong<DependencyObject>>,
+    list: Strong<DependencyObject>,
+}
+
+type Handler = extern "C" fn(*mut c_void, &DependencyObject, &mut RoutedEventArgs);
+
+impl ItemList {
+    fn new(snap_points_type: i64, on_size: Option<Handler>) -> ItemList {
+        use uno_element::selectors::{list_box::ListBox, list_box_item::ListBoxItem};
+        let list = ListBox::create();
+        let template = ControlTemplate::create_for_target(
+            TypeIndex(uno_meta::tables::TYPE_LISTBOX),
+            TemplateFactory::new(list_box_template),
+        );
+        Control::set_template(&list, Some(&template)).expect("template");
+        let panel = uno_element::ItemsPanelTemplate::create(TemplateFactory::new(virtualizing_panel));
+        ItemsControl::set_items_panel(&list, Some(&panel)).expect("ItemsPanel");
+        let grid = Box::new(Grid::create());
+        for index in 0..100 {
+            let item = ListBoxItem::create();
+            size(&item, f64::NAN, 30.0);
+            if index == 20
+                && let Some(handler) = on_size
+            {
+                let ctx = std::ptr::from_ref(&*grid).cast_mut().cast();
+                let event = EventIndex(uno_meta::tables::EVENT_FRAMEWORKELEMENT_SIZECHANGED);
+                UIElement::add_handler(&item, event, handler, ctx, None, false);
+            }
+            uno_element::ItemCollection::append(&ItemsControl::items(&list), Value::Object(item));
+        }
+        size(&list, 200.0, 300.0);
+        align(&list, 0, 0);
+        support::append_child(&grid, &list);
+        let root = load(&grid);
+        let list = ItemList { root, grid, list };
+        set(&list.sv(), PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, Value::Enum(snap_points_type));
+        UIElement::add_handler(&list.sv(), ScrollViewer::VIEW_CHANGED, record_view, std::ptr::null_mut(), None, false);
+        VIEWS.take();
+        list
+    }
+
+    fn sv(&self) -> Strong<DependencyObject> {
+        Control::template_root(&self.list).expect("ScrollViewer")
+    }
+
+    /// A finger moves the list up by `way` px in three moves, with no layout and no frame.
+    fn moves(&self, way: f64, step_ms: f64) {
+        send(&self.root, touch(InputKind::PointerDown, 100.0, 290.0, 1000.0));
+        // The first 10 px are the start distance.
+        for step in 0..=3 {
+            let y = 280.0 - way * f64::from(step) / 3.0;
+            send(&self.root, touch(InputKind::PointerMove, 100.0, y, 1000.0 + step_ms * f64::from(step + 1)));
+        }
+    }
+
+    fn lifts(&self, way: f64, step_ms: f64) {
+        send(&self.root, touch(InputKind::PointerUp, 100.0, 280.0 - way, 1000.0 + step_ms * 4.0));
+    }
+
+    fn two_layouts(&self) {
+        for _ in 0..2 {
+            self.root.pump();
+            UIElement::invalidate_measure(&self.sv());
+            self.root.layout().expect("layout");
+        }
+        self.root.pump();
+    }
+}
+
+/// The last view is the only final one.
+#[track_caller]
+fn assert_ends_once(offset: f64, what: &str) {
+    let views = VIEWS.take();
+    let is_right = views.split_last().is_some_and(|(last, before)| {
+        (last.0 - offset).abs() < 1e-9 && !last.1 && before.iter().all(|(_, is_intermediate)| *is_intermediate)
+    });
+    assert!(is_right, "{what}: {views:?}, expected one final view at {offset}");
+}
+
+/// The panel knows its new offset only after its measure, so that runs before the final view.
+#[test]
+fn a_release_before_the_layout_ends_once() {
+    // (SnapPointsType, ms between the moves, px, items)
+    for (snap_points_type, step_ms, way, expected) in
+        [(0, 500.0, 45.0, 1.5), (2, 500.0, 50.0, 2.0), (4, 500.0, 40.0, 1.0), (4, 8.0, 9.0, 1.0), (4, 8.0, 40.0, 2.0)]
+    {
+        let what = format!("type {snap_points_type}, {way} px in steps of {step_ms} ms");
+        let list = ItemList::new(snap_points_type, None);
+        list.moves(way, step_ms);
+        assert_eq!(VIEWS.take(), [], "{what}: no frame, no view");
+        list.lifts(way, step_ms);
+        assert_ends_once(expected, &what);
+        assert!(!ScrollViewer::is_in_manipulation(&list.sv()), "{what}");
+        list.two_layouts();
+        assert_eq!(VIEWS.take(), [], "{what}: nothing follows");
+        assert!((ScrollViewer::vertical_offset(&list.sv()) - expected).abs() < 1e-9, "{what}");
+    }
+}
+
+thread_local! {
+    static CALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// The Grid of [`ItemList`].
+fn grid_of<'a>(ctx: *mut c_void) -> &'a Strong<DependencyObject> {
+    CALLS.set(CALLS.get() + 1);
+    // SAFETY: `ItemList` keeps the box of the Grid as long as its tree.
+    unsafe { &*ctx.cast::<Strong<DependencyObject>>() }
+}
+
+fn children(grid: &DependencyObject) -> Strong<DependencyObject> {
+    uno_element::Panel::children(grid).expect("Children")
+}
+
+fn list_in(grid: &DependencyObject) -> Strong<DependencyObject> {
+    match uno_element::UIElementCollection::get_at(&children(grid), 0) {
+        Ok(Value::Object(list)) => list,
+        other => panic!("no list: {other:?}"),
+    }
+}
+
+extern "C" fn take_the_list_out(ctx: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    uno_element::UIElementCollection::clear(&children(grid_of(ctx))).expect("clear");
+}
+
+extern "C" fn take_the_template_away(ctx: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    Control::set_template(&list_in(grid_of(ctx)), None).expect("template");
+}
+
+thread_local! {
+    static WINDOW: RefCell<Option<std::rc::Rc<uno_element::ContentRoot>>> = const { RefCell::new(None) };
+}
+
+/// As in a handler that shows a modal window of the system, which takes the next input.
+extern "C" fn lift_the_finger(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    let Some(window) = WINDOW.take() else {
+        return;
+    };
+    CALLS.set(CALLS.get() + 1);
+    window_input(&window, &touch(InputKind::PointerUp, 100.0, 80.0, 3000.0)).expect("input");
+}
+
+extern "C" fn scroll_on(ctx: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    let sv = Control::template_root(&list_in(grid_of(ctx))).expect("ScrollViewer");
+    ScrollViewer::change_view_with_animation(&sv, None, Some(30.0), None, true).expect("ChangeView");
+}
+
+/// The layout at the end of a motion runs handlers of the app, and one takes the ScrollViewer away.
+#[test]
+fn a_list_that_goes_away_in_the_last_layout_ends_once() {
+    for (what, handler) in [("list", take_the_list_out as Handler), ("template", take_the_template_away)] {
+        CALLS.set(0);
+        let list = ItemList::new(0, Some(handler));
+        let sv = list.sv();
+        list.moves(200.0, 500.0);
+        assert_eq!(CALLS.get(), 0, "{what}: item 20 is far away before the layout");
+        list.lifts(200.0, 500.0);
+        assert_eq!(CALLS.get(), 1, "{what}: the last layout shows item 20");
+        let views = VIEWS.take();
+        assert_eq!(views.len(), 1, "{what}: {views:?}");
+        assert!(!views[0].1, "{what}: {views:?}");
+        assert!(!ScrollViewer::is_in_manipulation(&sv), "{what}");
+        list.root.pump();
+        list.root.layout().expect("layout");
+        list.root.pump();
+        assert_eq!(VIEWS.take(), [], "{what}: nothing follows");
+        // The Grid lives on without the list.
+        assert_eq!(uno_element::UIElementCollection::size(&children(&list.grid)), u32::from(what == "template"));
+    }
+}
+
+/// A handler in that layout scrolls: this is a motion of its own, and it has the last word.
+#[test]
+fn a_change_view_in_the_last_layout_wins() {
+    CALLS.set(0);
+    let list = ItemList::new(0, Some(scroll_on));
+    list.moves(200.0, 500.0);
+    list.lifts(200.0, 500.0);
+    assert_eq!(CALLS.get(), 1);
+    list.two_layouts();
+    assert_eq!(ScrollViewer::vertical_offset(&list.sv()), 30.0);
+    assert_eq!(VIEWS.take().last(), Some(&(30.0, false)));
+    assert!(!ScrollViewer::is_in_manipulation(&list.sv()));
+}
+
+/// Inside a layout there is no second one: the measure that follows ends the motion.
+#[test]
+fn a_motion_that_ends_inside_a_layout_ends_once() {
+    CALLS.set(0);
+    let list = ItemList::new(2, Some(lift_the_finger));
+    list.moves(200.0, 500.0);
+    WINDOW.set(Some(list.root.content_root()));
+    list.root.layout().expect("layout");
+    assert_eq!(CALLS.get(), 1);
+    list.root.pump();
+    assert_ends_once(7.0, "in a layout");
+    assert!(!ScrollViewer::is_in_manipulation(&list.sv()));
+    list.two_layouts();
+    assert_eq!(VIEWS.take(), []);
+}

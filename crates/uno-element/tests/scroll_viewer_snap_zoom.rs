@@ -818,3 +818,164 @@ fn a_finger_a_flick_and_a_chained_delta_reach_the_end_of_zoomed_content() {
     }
     assert!(ends.is_empty(), "{ends:?}");
 }
+
+// ---- The end of a swipe with single snap points (13-05) ----
+
+const MANDATORY: i64 = 2;
+const OPTIONAL_SINGLE: i64 = 3;
+const MANDATORY_SINGLE: i64 = 4;
+
+/// Regular snap points, 100 px apart, in a view of 200 px; the content is `length` px long.
+fn regular(length: f64, interval: f64, snap_points_type: i64) -> Strong<DependencyObject> {
+    let panel = StackPanel::create();
+    StackPanel::set_are_scroll_snap_points_regular(&panel, true).expect("AreScrollSnapPointsRegular");
+    // Rounding would make a tiny interval 0.
+    set(&panel, uno_meta::tables::PROP_UIELEMENT_USELAYOUTROUNDING, Value::Bool(false));
+    for height in [interval, length - interval] {
+        let child = border(180.0, height);
+        set(&child, uno_meta::tables::PROP_UIELEMENT_USELAYOUTROUNDING, Value::Bool(false));
+        support::append_child(&panel, &child);
+    }
+    let sv = zoom_scroll_viewer(&panel, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, Value::Enum(snap_points_type));
+    sv
+}
+
+/// The finger brings the content from `start` to `release` and lifts, still fast, on its way `down`
+/// (-1 moves the content forwards). Returns where the content comes to rest. With `frames` false the
+/// offsets of the ScrollViewer lag behind.
+fn let_go(
+    root: &support::TestRoot,
+    sv: &Strong<DependencyObject>,
+    (start, release): (f64, f64),
+    down: f64,
+    frames: bool,
+) -> f64 {
+    // Without the snap points, to stand between them.
+    let snap = sv.get_value(PropertyIndex(PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE));
+    set(sv, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, Value::Enum(0));
+    ScrollViewer::change_view_with_animation(sv, None, Some(start), None, true).expect("ChangeView");
+    let mut now = 0;
+    settle(root, &mut now, sv);
+    assert_eq!(ScrollViewer::vertical_offset(sv), start);
+    set(sv, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, snap);
+    let mut time = 1000.0;
+    let mut y = 100.0 - 50.0 * down;
+    send(root, touch(InputKind::PointerDown, 100.0, y, time));
+    // The first 10 px are the start distance.
+    let mut offset = start;
+    y += 10.0 * down;
+    for step in 0..=3 {
+        time += 8.0;
+        if step > 0 {
+            let to = start + (release - start) * f64::from(step) / 3.0;
+            y -= to - offset;
+            offset = to;
+        }
+        send(root, touch(InputKind::PointerMove, 100.0, y, time));
+        if frames {
+            root.pump();
+        }
+    }
+    send(root, touch(InputKind::PointerUp, 100.0, y, time));
+    settle(root, &mut now, sv);
+    ScrollViewer::vertical_offset(sv)
+}
+
+/// The next snap point from the release point in the direction of the speed (`SnapPointsType`).
+#[test]
+fn a_fast_finger_goes_to_the_next_regular_snap_point() {
+    // (length, start, release, down, expected)
+    let cases = [
+        (1000.0, 140.0, 170.0, -1.0, 200.0),
+        (1000.0, 90.0, 120.0, -1.0, 200.0),
+        (1000.0, 200.0, 170.0, 1.0, 100.0),
+        (1000.0, 260.0, 230.0, 1.0, 200.0),
+        (1000.0, 70.0, 100.0, -1.0, 200.0),
+        (1000.0, 130.0, 100.0, 1.0, 0.0),
+        (1000.0, 60.0, 30.0, 1.0, 0.0),
+        // The range is 250 px, and 200 the last point in it.
+        (450.0, 180.0, 210.0, -1.0, 200.0),
+        (450.0, 150.0, 180.0, -1.0, 200.0),
+    ];
+    let mut wrong = Vec::new();
+    for frames in [true, false] {
+        for (length, start, release, down, expected) in cases {
+            let sv = regular(length, 100.0, MANDATORY_SINGLE);
+            let rest = let_go(&load(&sv), &sv, (start, release), down, frames);
+            if (rest - expected).abs() > 0.01 {
+                wrong.push(format!("let go at {release} of {length}, down {down}, frames {frames}: {rest}, expected {expected}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// At zoom 2 the points are 200 px apart, and the last offset is 800 * 2 - 200.
+#[test]
+fn single_snap_points_scale_with_the_zoom() {
+    let mut wrong = Vec::new();
+    for (start, release, down, expected) in [
+        (100.0, 130.0, -1.0, 200.0),
+        (900.0, 930.0, -1.0, 1000.0),
+        (1210.0, 1240.0, -1.0, 1400.0),
+        (1240.0, 1210.0, 1.0, 1200.0),
+    ] {
+        let sv = regular(800.0, 100.0, MANDATORY_SINGLE);
+        let root = load(&sv);
+        ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true).expect("zoom");
+        let rest = let_go(&root, &sv, (start, release), down, true);
+        if (rest - expected).abs() > 0.01 {
+            wrong.push(format!("let go at {release}, down {down}: {rest}, expected {expected}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// `ChangeView` and the end of a slow finger go to the nearest point, as before, and optional points stop
+/// neither.
+#[test]
+fn the_other_ways_to_a_regular_snap_point_stay() {
+    for (snap_points_type, to, expected) in [
+        (MANDATORY, 170.0, 200.0),
+        (MANDATORY, 120.0, 100.0),
+        (MANDATORY_SINGLE, 170.0, 200.0),
+        (MANDATORY_SINGLE, 120.0, 100.0),
+        (OPTIONAL_SINGLE, 170.0, 170.0),
+        (1, 170.0, 170.0),
+    ] {
+        let sv = regular(1000.0, 100.0, snap_points_type);
+        let root = load(&sv);
+        ScrollViewer::change_view_with_animation(&sv, None, Some(to), None, true).expect("ChangeView");
+        settle(&root, &mut 0, &sv);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), expected, "type {snap_points_type}, to {to}");
+    }
+}
+
+/// The points of zoomed content beyond its unzoomed length count too: 800 * 2 - 200 is the last offset
+/// (`AdjustTargetHorizontalOffset`).
+#[test]
+fn a_change_view_reaches_every_point_of_zoomed_content() {
+    for (to, expected) in [(170.0, 200.0), (1130.0, 1200.0), (1070.0, 1000.0), (1390.0, 1400.0)] {
+        let sv = regular(800.0, 100.0, MANDATORY);
+        let root = load(&sv);
+        ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true).expect("zoom");
+        ScrollViewer::change_view_with_animation(&sv, None, Some(to), None, true).expect("ChangeView");
+        settle(&root, &mut 0, &sv);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), expected, "to {to}");
+    }
+}
+
+/// Centred points start at the first one that is not before the content. An app chooses the interval.
+#[test]
+fn a_tiny_interval_of_centred_snap_points_ends() {
+    for interval in [1e-6, 1e-30, 0.0] {
+        for snap_points_type in [MANDATORY, MANDATORY_SINGLE] {
+            let sv = regular(1000.0, interval, snap_points_type);
+            set(&sv, uno_meta::tables::PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, Value::Enum(CENTER));
+            set(&sv, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(200.0));
+            let rest = let_go(&load(&sv), &sv, (150.0, 180.0), -1.0, true);
+            assert!((0.0..=800.0).contains(&rest), "interval {interval}, type {snap_points_type}: {rest}");
+        }
+    }
+}
