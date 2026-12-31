@@ -1,7 +1,5 @@
 //! Conditional XAML suite (XAML-03): `mc:Ignorable` and conditional namespaces are decided
 //! before schema resolution.
-//!
-//! Tests: uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators.Tests/XamlCodeGeneratorTests/Given_Parser.RemovedPrefixes.cs
 
 use uno_base::Strong;
 use uno_element::{FrameworkElement, TextBlock};

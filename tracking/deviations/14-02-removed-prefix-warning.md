@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-xaml/src/namespace.rs, crates/uno-xaml/tests/conditional.rs
+upstream: uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators/XamlGenerator/XamlNamespaceValidation.cs:28-93
+reason: Uno removed 17 platform prefixes in 7.0 (skia, netstdref, macos, xamarin, legacy, their not_ forms and others). Its compiler warns about each declaration of one (UXAML0007) and names the prefix that replaces it. The port uses the content as Uno does, but gives no warning: neither the loader nor the compiler has warnings of this kind, only errors. Such a prefix in mc:Ignorable leaves its content out on every platform, one that aliases the presentation namespace keeps it on every platform, and one that aliases a using: namespace names a control.
+evidence: crates/uno-xaml/tests/conditional.rs: when_removed_prefix_is_ignorable, when_removed_prefix_aliases_presentation_namespace, when_removed_prefix_declared_in_nested_element, when_removed_prefix_is_clr_namespace_alias, when_current_conditional_prefixes_are_used. They check the content on every platform; the tests of Uno check the text of the warning.

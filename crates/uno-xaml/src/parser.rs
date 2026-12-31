@@ -222,7 +222,7 @@ impl Parser {
         let decision = self.scope.decide(prefix, ns).map_err(|m| self.error(pos, m))?;
         let profile = self.scope.profile;
         if ns.is_some_and(|uri| uri.contains('?'))
-            || prefix.is_some_and(|p| profile.included_prefixes().contains(&p) || profile.excluded_prefixes().contains(&p))
+            || prefix.is_some_and(|p| profile.keeps(p).is_some())
         {
             self.doc.conditional.push((pos, prefix.unwrap_or_default().to_owned(), matches!(decision, Inclusion::Keep(_))));
         }
