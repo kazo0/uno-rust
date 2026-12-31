@@ -1,0 +1,147 @@
+//! The theme layer: the hidden opacity and transform of an element that the generated
+//! animations of the framework move, apart from `Opacity` and `RenderTransform` of the app.
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/TransitionTarget.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/elements/UIElement.cpp (GetLocalTransformHelper, GetOpacityCombined)
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.TransitionTarget.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_TransitionTarget.cs
+//!
+//! WinUI hangs a `TransitionTarget` object on the element (`UIElement.TransitionTarget`, not a
+//! public type). Here the layer is one box in the render state of the element, made when the
+//! first generator needs it: an element that was never animated pays one empty pointer. The
+//! opacity and the origin are two runtime properties on `UIElement`, so a storyboard targets the
+//! element itself and the visual sync hears of a change; the transform is a `CompositeTransform`
+//! that the layer owns (a timeline holds its target weakly).
+//!
+//! - The registry of runtime properties belongs to the thread and `with_compiler_registry` swaps
+//!   it, so the number of a property is looked up by its name each time and never kept.
+//! - Not API: the names have a dot in them. XAML, a `Setter` and a property path read a dot as
+//!   `Owner.Property`, so none of them can write these names.
+
+use uno_base::Strong;
+use uno_meta::dynamic_metadata::{self, DYNAMIC_BASE};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
+use uno_meta::tables::{TYPE_POINT, TYPE_UIELEMENT, VALUE_KIND_F64, VALUE_KIND_STRUCT};
+use uno_props::{DependencyObject, StructValue, Value};
+use uno_types::Point;
+
+use crate::composite_transform::CompositeTransform;
+use crate::transform::Transform;
+use crate::ui_element::{ElementRenderState, UIElement};
+
+/// `TransitionTarget.Opacity`. Not usable from XAML, see the module note.
+pub const OPACITY_NAME: &str = "ThemeLayer.Opacity";
+/// `TransitionTarget.TransformOrigin`. Not usable from XAML, see the module note.
+pub const TRANSFORM_ORIGIN_NAME: &str = "ThemeLayer.TransformOrigin";
+
+/// What the render state of an element with a layer holds.
+#[derive(Default)]
+pub(crate) struct ThemeLayer {
+    /// `TransitionTarget.CompositeTransform`, made when a generator moves or scales.
+    transform: Option<Strong<DependencyObject>>,
+}
+
+fn find(name: &str) -> Option<PropertyIndex> {
+    property_by_name(TypeIndex(TYPE_UIELEMENT), name)
+}
+
+fn is_named(property: PropertyIndex, name: &str) -> bool {
+    property.0 >= DYNAMIC_BASE && find(name) == Some(property)
+}
+
+/// Makes the layer of `element` and gives the number of the runtime property `name`, which it
+/// registers when the registry of this thread does not have it.
+fn ensure_property(
+    element: &DependencyObject,
+    name: &str,
+    value_kind: i32,
+    value_type: u32,
+) -> Option<PropertyIndex> {
+    element.with_render_state::<ElementRenderState, _>(|state| {
+        state.theme_layer.get_or_insert_default();
+    });
+    find(name).or_else(|| {
+        let owner = TypeIndex(TYPE_UIELEMENT);
+        dynamic_metadata::register_property(owner, name, value_kind, value_type, 0).ok()
+    })
+}
+
+/// The hidden opacity of `element` as the target of an animation. `None` only when the registry
+/// has no numbers left.
+pub fn opacity_property(element: &DependencyObject) -> Option<PropertyIndex> {
+    ensure_property(element, OPACITY_NAME, VALUE_KIND_F64, 0)
+}
+
+/// The origin of the hidden transform as a fraction of the render size, as the target of an
+/// animation. `None` only when the registry has no numbers left.
+pub fn transform_origin_property(element: &DependencyObject) -> Option<PropertyIndex> {
+    ensure_property(element, TRANSFORM_ORIGIN_NAME, VALUE_KIND_STRUCT, TYPE_POINT)
+}
+
+/// The hidden `CompositeTransform` of `element`, made on the first call.
+pub fn transform(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    if let Some(transform) = existing_transform(element) {
+        return transform;
+    }
+    let transform = CompositeTransform::create();
+    crate::transform::register_transform_owner(&transform, element.downgrade());
+    element.with_render_state::<ElementRenderState, _>(|state| {
+        state.theme_layer.get_or_insert_default().transform = Some(transform.clone());
+    });
+    transform
+}
+
+fn with_layer<R>(element: &DependencyObject, f: impl FnOnce(&ThemeLayer) -> R) -> Option<R> {
+    element
+        .render_state::<ElementRenderState, _>(|state| state.theme_layer.as_deref().map(f))
+        .flatten()
+}
+
+fn existing_transform(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_layer(element, |layer| layer.transform.clone()).flatten()
+}
+
+/// The default of a hidden property: an opacity rests at 1 (the zero of the origin is right).
+pub(crate) fn default_value(property: PropertyIndex) -> Option<Value> {
+    if is_named(property, OPACITY_NAME) {
+        Some(Value::F64(1.0))
+    } else if is_named(property, TRANSFORM_ORIGIN_NAME) {
+        Some(Value::Struct(StructValue::Point(Point { x: 0.0, y: 0.0 })))
+    } else {
+        None
+    }
+}
+
+/// Whether `property` moves the matrix of the element.
+pub(crate) fn is_transform_origin(property: PropertyIndex) -> bool {
+    is_named(property, TRANSFORM_ORIGIN_NAME)
+}
+
+/// The hidden opacity between 0 and 1; 1 without a layer and for a value that is not a number.
+pub(crate) fn opacity(element: &DependencyObject) -> f32 {
+    if with_layer(element, |_| ()).is_none() {
+        return 1.0;
+    }
+    match find(OPACITY_NAME).map(|property| element.get_value(property)) {
+        Some(Value::F64(value)) if !value.is_nan() => value.clamp(0.0, 1.0) as f32,
+        _ => 1.0,
+    }
+}
+
+/// The matrix of the hidden transform about its origin. `None` when there is nothing to apply:
+/// no transform, or a matrix with a value that is not finite.
+pub(crate) fn matrix(element: &DependencyObject) -> Option<[f32; 6]> {
+    let transform = existing_transform(element)?;
+    let origin = match find(TRANSFORM_ORIGIN_NAME).map(|property| element.get_value(property)) {
+        Some(Value::Struct(StructValue::Point(origin))) => origin,
+        _ => Point { x: 0.0, y: 0.0 },
+    };
+    let size = UIElement::render_size(element);
+    let matrix = Transform::matrix_with_origin(
+        &transform,
+        origin.x as f32 * size.width,
+        origin.y as f32 * size.height,
+    );
+    matrix.iter().all(|value| value.is_finite()).then_some(matrix)
+}

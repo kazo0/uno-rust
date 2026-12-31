@@ -325,6 +325,8 @@ pub(crate) struct ElementRenderState {
     /// `(brush property, brush address)` pairs the visual sync registered this element as an
     /// owner of (`brush_paint::sync_brush_owners`).
     pub(crate) registered_brushes: Vec<(u32, usize)>,
+    /// The hidden opacity and transform of the generated animations, once there was one.
+    pub(crate) theme_layer: Option<Box<crate::theme_layer::ThemeLayer>>,
 }
 
 /// The geometry inputs a `UIElement.Clip` composition clip was built from, so the sync rebuilds

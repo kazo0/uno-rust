@@ -142,6 +142,7 @@ pub mod text_editing;
 pub mod theme_animation_base;
 pub mod theme_animations;
 pub mod theme_generator;
+pub mod theme_layer;
 pub mod toggle_menu_flyout_item;
 pub mod toggle_menu_flyout_item_automation_peer;
 pub mod tool_tip;

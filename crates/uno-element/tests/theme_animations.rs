@@ -4,6 +4,7 @@
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_ThemeAnimation.cs
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_ThemeGeneratorHelper.cs
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_ThemeGeneratedTimeline.cs
+//!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_TransitionTarget.cs
 //!
 //! XAML-built trees are translated to code-built trees with citations (D-12). Time comes from
 //! `composition_target::frame(now_ns)` on the test root (the fake clock), never a wall clock.
@@ -13,8 +14,8 @@
 mod support;
 
 use uno_anim::{
-    DoubleAnimationUsingKeyFrames, KeySpline, LinearDoubleKeyFrame, ObjectAnimationUsingKeyFrames,
-    SplineDoubleKeyFrame, Storyboard, StoryboardError,
+    DoubleAnimation, DoubleAnimationUsingKeyFrames, KeySpline, LinearDoubleKeyFrame,
+    ObjectAnimationUsingKeyFrames, SplineDoubleKeyFrame, Storyboard, StoryboardError,
 };
 use uno_base::Strong;
 use uno_element::theme_generator::{
@@ -35,9 +36,10 @@ use uno_element::{
     PopInThemeAnimation, PopOutThemeAnimation, PopupThemeTransition,
     RepositionThemeAnimation, ScalarTransition, SplitCloseThemeAnimation,
     SplitOpenThemeAnimation, StackPanel, SwipeBackThemeAnimation, SwipeHintThemeAnimation,
-    ThemeAnimationBase, Transition, TransitionCollection, Vector3Transition, activate,
-    composition_target,
+    ThemeAnimationBase, Transition, TransitionCollection, UIElement, Vector3Transition, activate,
+    composition_target, theme_layer,
 };
+use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::*;
@@ -1917,5 +1919,363 @@ fn all_theme_animation_and_transition_types_activate_by_name() {
     for name in names {
         let object = activate(name).unwrap_or_else(|error| panic!("activate {name}: {error}"));
         assert!(object.type_index().0 != 0, "{name} has a type index");
+    }
+}
+
+// ---- Given_TransitionTarget: the theme layer ------------------------------------------------
+//
+// Upstream sets a `TransitionTarget` object with fixed values on the element. The layer of this
+// port has no public object, so these tests set the values on its hidden properties, or animate
+// them, and look at the visual and at the drawn picture.
+
+/// `CreateSetup`: a red 100 x 100 Border at the left top of a white page of 200 x 200.
+fn layer_setup() -> (Scene, Strong<DependencyObject>) {
+    let scene = Scene::new();
+    let page = Grid::create();
+    set_object(&page, PROP_PANEL_BACKGROUND, &solid_brush(WHITE));
+    let sut = Border::create();
+    support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&sut, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    support::set_enum(&sut, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&sut, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    set_object(&sut, PROP_BORDER_BACKGROUND, &solid_brush(RED));
+    support::append_child(&page, &sut);
+    scene.host(&page);
+    scene.frame(0);
+    (scene, sut)
+}
+
+const WHITE: Color = Color { a: 255, r: 255, g: 255, b: 255 };
+const RED: Color = Color { a: 255, r: 255, g: 0, b: 0 };
+
+/// Draws the frame at `now_ms` and gives the colour at each of `points`.
+fn pixels(scene: &Scene, now_ms: u64, points: &[(u32, u32)]) -> Vec<Color> {
+    let snapshot =
+        composition_target::frame(&scene.root.content_root(), &scene.factory, now_ms * 1_000_000)
+            .expect("frame");
+    let (width, height) = snapshot.size_px;
+    let mut target = scene.factory.create_software_target(width, height).expect("target");
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    let rgba = target.read_pixels();
+    points
+        .iter()
+        .map(|(x, y)| {
+            let at = ((y * width + x) * 4) as usize;
+            Color { r: rgba[at], g: rgba[at + 1], b: rgba[at + 2], a: rgba[at + 3] }
+        })
+        .collect()
+}
+
+fn visual_opacity(element: &DependencyObject) -> f64 {
+    f64::from(UIElement::visual(element).opacity())
+}
+
+/// Where the visual of `element` has the point `(x, y)` of the element, apart from its layout
+/// offset.
+fn visual_point(element: &DependencyObject, x: f32, y: f32) -> (f32, f32) {
+    let m = UIElement::visual(element).transform_matrix();
+    (x * m[0] + y * m[4] + m[12], x * m[1] + y * m[5] + m[13])
+}
+
+fn assert_near(actual: f64, expected: f64) {
+    assert!((actual - expected).abs() < 0.001, "expected {expected}, got {actual}");
+}
+
+/// One `DoubleAnimation` to `to`, with the opt-in for dependent animations that the generators set.
+fn double_animation(to: f64, duration_ms: i64) -> Strong<DependencyObject> {
+    let animation = DoubleAnimation::create();
+    for (property, value) in [
+        (PROP_DOUBLEANIMATION_TO, Value::F64(to)),
+        (PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION, Value::Bool(true)),
+        (
+            PROP_TIMELINE_DURATION,
+            Value::Struct(StructValue::Duration(Duration::TimeSpan(duration_ms * 10_000))),
+        ),
+    ] {
+        animation.set_value(PropertyIndex(property), value).expect("animation property");
+    }
+    animation
+}
+
+fn animate_to(
+    target: &Strong<DependencyObject>,
+    property: PropertyIndex,
+    to: f64,
+    duration_ms: i64,
+) -> Strong<DependencyObject> {
+    let animation = double_animation(to, duration_ms);
+    Storyboard::set_target(&animation, target).expect("target");
+    Storyboard::set_target_property_index(&animation, property);
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).expect("child");
+    storyboard
+}
+
+fn layer_opacity_property(element: &DependencyObject) -> PropertyIndex {
+    theme_layer::opacity_property(element).expect("a number for the hidden opacity")
+}
+
+fn set_layer_opacity(element: &DependencyObject, value: f64) {
+    element.set_value(layer_opacity_property(element), Value::F64(value)).expect("layer opacity");
+}
+
+fn set_layer_origin(element: &DependencyObject, x: f64, y: f64) {
+    let property = theme_layer::transform_origin_property(element).expect("a number");
+    element
+        .set_value(property, Value::Struct(StructValue::Point(Point { x, y })))
+        .expect("layer origin");
+}
+
+fn set_translate(element: &DependencyObject, x: f64) -> Strong<DependencyObject> {
+    let transform = CompositeTransform::create();
+    support::set_f64(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX, x);
+    set_object(element, PROP_UIELEMENT_RENDERTRANSFORM, &transform);
+    transform
+}
+
+#[test]
+fn when_opacity_multiplies_element_opacity() {
+    let (scene, sut) = layer_setup();
+    support::set_f64(&sut, PROP_UIELEMENT_OPACITY, 0.8);
+    let storyboard = animate_to(&sut, layer_opacity_property(&sut), 0.0, 200);
+    Storyboard::begin(&storyboard).expect("begin");
+    scene.frame(0);
+    assert_near(visual_opacity(&sut), 0.8);
+
+    // Red at 0.4 over white.
+    let red = pixels(&scene, 100, &[(50, 50)])[0];
+    assert_near(visual_opacity(&sut), 0.4);
+    assert!(red.r == 255 && red.g.abs_diff(153) <= 1 && red.b.abs_diff(153) <= 1, "{red:?}");
+    assert_eq!(opacity(&sut), 0.8, "Opacity is what the app has set");
+    assert!(!sut.is_animated(PropertyIndex(PROP_UIELEMENT_OPACITY)));
+
+    Storyboard::stop(&storyboard).expect("stop");
+    scene.frame(110);
+    assert_near(visual_opacity(&sut), 0.8);
+}
+
+#[test]
+fn when_opacity_out_of_range_is_clamped() {
+    let (scene, sut) = layer_setup();
+    support::set_f64(&sut, PROP_UIELEMENT_OPACITY, 0.5);
+    for (time, value, expected) in [
+        (16, 0.5, 0.25),
+        (32, 3.0, 0.5),
+        (48, -1.0, 0.0),
+        (64, f64::INFINITY, 0.5),
+        (80, f64::NEG_INFINITY, 0.0),
+        (96, f64::NAN, 0.5),
+    ] {
+        set_layer_opacity(&sut, value);
+        scene.frame(time);
+        assert_near(visual_opacity(&sut), expected);
+    }
+}
+
+/// `When_TranslateX_Moves_Pixels_But_Not_Layout`.
+#[test]
+fn when_translate_x_moves_pixels_but_not_layout() {
+    let (scene, sut) = layer_setup();
+    let offset_before = UIElement::layout_offset(&sut);
+    let slot_before = UIElement::layout_slot(&sut);
+
+    support::set_f64(&theme_layer::transform(&sut), PROP_COMPOSITETRANSFORM_TRANSLATEX, 50.0);
+    let colors = pixels(&scene, 16, &[(25, 50), (125, 50), (175, 50)]);
+
+    assert_eq!(UIElement::layout_offset(&sut), offset_before);
+    assert_eq!(UIElement::layout_slot(&sut), slot_before);
+    assert_eq!(colors, [WHITE, RED, WHITE]);
+}
+
+#[test]
+fn when_translate_x_animated_by_reference() {
+    let (scene, sut) = layer_setup();
+    let of_the_app = set_translate(&sut, 0.0);
+    let transform = theme_layer::transform(&sut);
+    let storyboard =
+        animate_to(&transform, PropertyIndex(PROP_COMPOSITETRANSFORM_TRANSLATEX), 50.0, 200);
+    Storyboard::begin(&storyboard).expect("begin");
+    scene.frame(0);
+    assert_eq!(visual_point(&sut, 0.0, 0.0), (0.0, 0.0));
+    scene.frame(100);
+    assert_eq!(visual_point(&sut, 0.0, 0.0), (25.0, 0.0));
+    assert!(render_transform(&sut).ptr_eq(&of_the_app));
+    assert_eq!(f64_property(&of_the_app, PROP_COMPOSITETRANSFORM_TRANSLATEX), 0.0);
+
+    assert_eq!(pixels(&scene, 200, &[(25, 50), (125, 50)]), [WHITE, RED]);
+
+    Storyboard::stop(&storyboard).expect("stop");
+    scene.frame(210);
+    assert_eq!(visual_point(&sut, 0.0, 0.0), (0.0, 0.0));
+}
+
+#[test]
+fn when_scale_x_about_transform_origin() {
+    let (scene, sut) = layer_setup();
+    support::set_f64(&theme_layer::transform(&sut), PROP_COMPOSITETRANSFORM_SCALEX, 0.5);
+    scene.frame(16);
+    assert_eq!(visual_point(&sut, 100.0, 50.0), (50.0, 50.0));
+
+    // The origin alone moves the element too.
+    set_layer_origin(&sut, 1.0, 0.5);
+    let colors = pixels(&scene, 32, &[(25, 50), (75, 50)]);
+    assert_eq!(visual_point(&sut, 100.0, 50.0), (100.0, 50.0), "the right edge stays");
+    assert_eq!(colors, [WHITE, RED]);
+}
+
+#[test]
+fn when_transform_composes_after_render_transform() {
+    let (scene, sut) = layer_setup();
+    let of_the_app = set_translate(&sut, 20.0);
+    let transform = theme_layer::transform(&sut);
+    support::set_f64(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX, 30.0);
+    assert_eq!(
+        pixels(&scene, 16, &[(45, 50), (55, 50), (145, 50), (155, 50)]),
+        [WHITE, RED, RED, WHITE]
+    );
+
+    // With a rotation the order shows: first the 20 of the app, then a quarter turn, then 30.
+    support::set_f64(&transform, PROP_COMPOSITETRANSFORM_ROTATION, 90.0);
+    scene.frame(32);
+    assert_eq!(visual_point(&sut, 0.0, 0.0), (30.0, 20.0));
+    assert!(render_transform(&sut).ptr_eq(&of_the_app));
+}
+
+#[test]
+fn when_right_to_left_transform_applies_before_flip() {
+    let (scene, sut) = layer_setup();
+    support::set_enum(&sut, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    support::set_f64(&theme_layer::transform(&sut), PROP_COMPOSITETRANSFORM_TRANSLATEX, 20.0);
+    // The flip turns the movement round: visually to the left.
+    assert_eq!(
+        pixels(&scene, 16, &[(10, 50), (70, 50), (90, 50)]),
+        [RED, RED, WHITE]
+    );
+}
+
+#[test]
+fn when_no_transition_target_unaffected() {
+    let (scene, sut) = layer_setup();
+    support::set_f64(&sut, PROP_UIELEMENT_OPACITY, 0.5);
+    scene.frame(16);
+    assert_near(visual_opacity(&sut), 0.5);
+    assert_eq!(visual_point(&sut, 0.0, 0.0), (0.0, 0.0));
+    assert_eq!(
+        sut.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)),
+        Value::Null
+    );
+}
+
+/// A layer is not taken away here: the end of its animations leaves it at rest.
+#[test]
+fn when_transition_target_removed_restores_element() {
+    let (scene, sut) = layer_setup();
+    let transform = theme_layer::transform(&sut);
+    let storyboards = [
+        animate_to(&sut, layer_opacity_property(&sut), 0.5, 0),
+        animate_to(&transform, PropertyIndex(PROP_COMPOSITETRANSFORM_TRANSLATEX), 50.0, 0),
+    ];
+    for storyboard in &storyboards {
+        Storyboard::begin(storyboard).expect("begin");
+    }
+    scene.frame(16);
+    assert_near(visual_opacity(&sut), 0.5);
+    assert_eq!(visual_point(&sut, 0.0, 0.0), (50.0, 0.0));
+
+    for storyboard in &storyboards {
+        Storyboard::stop(storyboard).expect("stop");
+    }
+    assert_eq!(pixels(&scene, 32, &[(75, 50), (125, 50)]), [RED, WHITE]);
+    assert_near(visual_opacity(&sut), 1.0);
+}
+
+/// A transform that leaves the range of the numbers draws the element at rest (T-14-08).
+#[test]
+fn a_matrix_that_is_not_finite_counts_as_no_transform() {
+    let (scene, sut) = layer_setup();
+    let transform = theme_layer::transform(&sut);
+    let x = PropertyIndex(PROP_COMPOSITETRANSFORM_TRANSLATEX);
+    // The transform refuses these two itself.
+    assert!(transform.set_animated_value(x, Value::F64(f64::NAN)).is_err());
+    assert!(transform.set_animated_value(x, Value::F64(f64::INFINITY)).is_err());
+    // A number of f64 that f32 cannot hold.
+    transform.set_animated_value(x, Value::F64(1e300)).expect("a finite f64");
+    assert_eq!(pixels(&scene, 16, &[(50, 50), (150, 50)]), [RED, WHITE]);
+    assert_eq!(visual_point(&sut, 0.0, 0.0), (0.0, 0.0));
+
+    transform.set_animated_value(x, Value::F64(10.0)).expect("translate");
+    support::set_f64(&transform, PROP_COMPOSITETRANSFORM_SCALEX, 0.5);
+    for bad in [f64::NAN, f64::INFINITY] {
+        set_layer_origin(&sut, bad, 0.0);
+        scene.frame(32);
+        assert_eq!(visual_point(&sut, 0.0, 0.0), (0.0, 0.0), "origin {bad}");
+    }
+    set_layer_origin(&sut, 0.0, 0.0);
+    scene.frame(48);
+    assert_eq!(visual_point(&sut, 0.0, 0.0), (10.0, 0.0));
+}
+
+/// The registry of runtime properties is swapped while XAML is compiled (T-14-10).
+#[test]
+fn a_layer_works_before_and_after_a_swap_of_the_registry() {
+    let (scene, before) = layer_setup();
+    let inside = border();
+    support::append_child(&before.parent().expect("the page"), &inside);
+    // A foreign property at the place that the hidden one gets inside.
+    let foreign = uno_props::DependencyProperty::register(
+        TypeIndex(TYPE_UIELEMENT),
+        "Foreign",
+        VALUE_KIND_F64,
+        uno_props::PropertyMetadata::default(),
+        0,
+    )
+    .expect("register");
+    inside.set_value(foreign, Value::F64(0.25)).expect("foreign value");
+    set_layer_opacity(&before, 0.5);
+
+    let number_inside = uno_meta::dynamic_metadata::with_compiler_registry(|| {
+        assert_eq!(before.get_value(layer_opacity_property(&before)), Value::F64(1.0));
+        layer_opacity_property(&inside)
+    });
+    assert_eq!(number_inside, foreign, "the test means a number that is taken outside");
+
+    scene.frame(16);
+    assert_near(visual_opacity(&before), 0.5);
+    assert_near(visual_opacity(&inside), 1.0);
+    for element in [&before, &inside] {
+        set_layer_opacity(element, 1.0);
+        let storyboard = animate_to(element, layer_opacity_property(element), 0.0, 200);
+        Storyboard::begin(&storyboard).expect("begin");
+        scene.frame(1000);
+        scene.frame(1100);
+        assert_near(visual_opacity(element), 0.5);
+        Storyboard::stop(&storyboard).expect("stop");
+        scene.frame(2000);
+    }
+    assert_eq!(inside.get_value(foreign), Value::F64(0.25));
+}
+
+/// No path of a storyboard or a setter reaches the hidden properties (T-14-09).
+#[test]
+fn a_property_path_does_not_find_the_hidden_properties() {
+    let (_scene, sut) = layer_setup();
+    // Registered now, so the names are there to be found.
+    layer_opacity_property(&sut);
+    theme_layer::transform_origin_property(&sut);
+    for name in [theme_layer::OPACITY_NAME, theme_layer::TRANSFORM_ORIGIN_NAME] {
+        for path in [
+            name.to_string(),
+            format!("({name})"),
+            format!("(UIElement.{name})"),
+            format!("(Border.{name})"),
+        ] {
+            let animation = double_animation(0.0, 200);
+            Storyboard::set_target(&animation, &sut).expect("target");
+            let storyboard = Storyboard::create();
+            Storyboard::add_child(&storyboard, &animation).expect("child");
+            let refused = Storyboard::set_target_property(&animation, &path).is_err()
+                || Storyboard::begin(&storyboard).is_err();
+            assert!(refused, "{path}");
+        }
     }
 }
