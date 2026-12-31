@@ -7,7 +7,8 @@
 //!
 //! In WinUI a theme animation is a `Timeline` whose peer is a dynamic timeline: when a parent
 //! storyboard begins, the core asks it for the timelines it generates (`GetDynamicTimelines`
-//! -> `CreateTimelines`). This port has no dynamic-timeline hook in the 04-03 storyboard, so
+//! -> `CreateTimelines`). `uno_anim::DynamicTimeline` is that timeline here and takes
+//! [`generate_timelines`], but the types do not use it yet, so a storyboard refuses them and
 //! the same generation is exposed as [`ThemeAnimationBase::begin`] (generate a storyboard and
 //! begin it on a target) and [`ThemeAnimationBase::begin_by_name`] (resolve `TargetName` or
 //! the attached `Storyboard.TargetName` through the namescope first). The generated storyboard
@@ -16,21 +17,26 @@
 //! timeline handoff.
 
 use uno_base::Strong;
-use uno_anim::{Storyboard, StoryboardError};
+use uno_anim::dynamic_timeline::GenerateFn;
+use uno_anim::{DynamicTimeline, Storyboard, StoryboardError, resolve_target_object};
 use uno_meta::metadata_api::{self, PropertyIndex};
 use uno_meta::tables::PROP_STORYBOARD_TARGETNAME;
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::{DependencyObject, Value, namescope};
 
-/// Builds the storyboard a theme animation describes for `target`.
+/// Builds the storyboard a theme animation describes for `target`, or only its end state
+/// (`bGenerateSteadyStateOnly`). The types that name their own parts work without a target.
 pub(crate) type ThemeTimelineFn = fn(
     &Strong<DependencyObject>,
-    &Strong<DependencyObject>,
+    Option<&Strong<DependencyObject>>,
+    bool,
 ) -> Result<Strong<DependencyObject>, StoryboardError>;
 
 /// Per-theme-animation state: the generated storyboard cache and its generator.
 pub(crate) struct ThemeAnimationState {
     pub(crate) create_timelines: ThemeTimelineFn,
+    /// The same for a dynamic timeline, which finds its target itself.
+    pub(crate) generate: GenerateFn,
     pub(crate) storyboard: Option<Strong<DependencyObject>>,
 }
 
@@ -39,16 +45,19 @@ pub(crate) fn create_theme_animation(
     type_index: uno_meta::metadata_api::TypeIndex,
     vtable: &'static uno_props::ClassVTable,
     create_timelines: ThemeTimelineFn,
+    generate: GenerateFn,
 ) -> Strong<DependencyObject> {
     let object = DependencyObject::with_type(type_index, vtable);
     object.set_class_data(ThemeAnimationState {
         create_timelines,
+        generate,
         storyboard: None,
     });
     object
 }
 
-/// Moves the cached storyboard into the release worklist when the animation is freed.
+/// Moves the cached storyboard, or the children of the dynamic timeline, into the release worklist
+/// when the animation is freed.
 pub(crate) fn drain_theme_animation(
     object: &DependencyObject,
     out: &mut Vec<Strong<DependencyObject>>,
@@ -57,6 +66,50 @@ pub(crate) fn drain_theme_animation(
         .class_data_mut::<ThemeAnimationState, _>(|state| state.storyboard.take())
         .flatten();
     out.extend(storyboard);
+    uno_anim::drain_timeline(object, out);
+}
+
+/// Whether the type of `animation` has one target, with a `TargetName`. The others (drill, split)
+/// name each part and do not look at `Storyboard.TargetName`.
+fn has_target_name(animation: &DependencyObject) -> bool {
+    metadata_api::property_by_name(animation.type_index(), "TargetName").is_some()
+}
+
+/// Every name of a part that `animation` looks up when it begins.
+pub(crate) fn target_names(animation: &DependencyObject) -> Vec<String> {
+    let value = |name: String| {
+        let property = metadata_api::property_by_name(animation.type_index(), &name)?;
+        Some(animation.get_value(property))
+    };
+    let mut names = Vec::new();
+    if has_target_name(animation) {
+        names.extend(animation_target_name(animation));
+    }
+    for part in ["Opened", "Content", "Closed", "Entrance", "Exit"] {
+        // An object comes before a name, as in `resolve_target_property`.
+        if !matches!(value(format!("{part}Target")), Some(Value::Object(_)))
+            && let Some(Value::Str(name)) = value(format!("{part}TargetName"))
+            && !name.is_empty()
+        {
+            names.push(name.to_string());
+        }
+    }
+    names
+}
+
+/// `CreateTimelines` for a dynamic timeline: finds the target as the timelines of WinUI do when
+/// they begin, and generates.
+pub(crate) fn generate_timelines(
+    animation: &Strong<DependencyObject>,
+    end_state_only: bool,
+    create_timelines: ThemeTimelineFn,
+) -> Result<Strong<DependencyObject>, StoryboardError> {
+    let target = if has_target_name(animation) {
+        resolve_target_object(animation, animation_target_name(animation))?
+    } else {
+        None
+    };
+    create_timelines(animation, target.as_ref(), end_state_only)
 }
 
 fn state<R>(
@@ -109,6 +162,15 @@ pub(crate) fn resolve_target_or(
 pub struct ThemeAnimationBase;
 
 impl ThemeAnimationBase {
+    /// Makes a dynamic timeline out of a theme animation that has not begun, so that a storyboard
+    /// takes it as a child. For tests: the types themselves become such timelines with ANIM-03.
+    #[doc(hidden)]
+    pub fn make_timeline(animation: &Strong<DependencyObject>) {
+        if let Some(generate) = state(animation, |s| s.generate) {
+            DynamicTimeline::install(animation, generate);
+        }
+    }
+
     /// Generates the storyboard for `animation` targeting `target` without beginning it.
     pub fn create_storyboard(
         animation: &Strong<DependencyObject>,
@@ -116,7 +178,7 @@ impl ThemeAnimationBase {
     ) -> Result<Strong<DependencyObject>, StoryboardError> {
         let create = state(animation, |s| s.create_timelines)
             .ok_or(StoryboardError::InvalidArgument)?;
-        create(animation, target)
+        create(animation, Some(target), false)
     }
 
     /// `CreateTimelines` + begin: generates the storyboard and begins it on `target` (or the

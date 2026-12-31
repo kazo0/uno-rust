@@ -33,11 +33,15 @@
 //! defers the destination: its storyboard and a generated one
 //! (`dynamic_transition_storyboard_generator`) run first, and when every one of them raised
 //! Completed the destination's setters apply, its storyboard starts and `CurrentStateChanged` is
-//! raised (`FinishVisualTransition`). A state change during a transition drops it without the
-//! Changed event. A `CustomVisualStateManager` attached on the template root receives every
-//! `GoToState` through its class's `go_to_state_core` slot; without one the template root's
-//! `go_to_element_state_core` slot (`FrameworkElement.GoToElementStateCore`) runs, whose default
-//! is the standard flow above.
+//! raised (`FinishVisualTransition`). Those two skip to their end when animations are off. A state
+//! change during a transition drops it without the Changed event. A `CustomVisualStateManager`
+//! attached on the template root receives every `GoToState` through its class's `go_to_state_core`
+//! slot; without one the template root's `go_to_element_state_core` slot
+//! (`FrameworkElement.GoToElementStateCore`) runs, whose default is the standard flow above.
+//!
+//! A theme animation in the storyboard of a state plays only when the state is entered with
+//! transitions, without a `VisualTransition` and with animations on; else it is at its end at
+//! once. In the storyboard of a `VisualTransition` it plays.
 //!
 //! State triggers (`CVisualStateManager2::InitializeStateTriggers` + `VariantMap`) are set up
 //! when a control enters the live tree (after its built-in style) and when its template is
@@ -51,7 +55,9 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
-use uno_anim::{ClockState, Storyboard, register_completed_callback, unregister_completed_callback};
+use uno_anim::{
+    ClockState, DynamicTimeline, Storyboard, register_completed_callback, unregister_completed_callback,
+};
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
 use uno_meta::tables::{
@@ -72,7 +78,9 @@ use crate::framework_element::FrameworkElement;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::visual_state::VisualState;
 use crate::dynamic_transition_storyboard_generator;
+use crate::scrolling::scroll_bar::animations_enabled;
 use crate::state_trigger::StateTrigger;
+use crate::theme_animation_base::target_names;
 use crate::visual_state_group::{
     PendingTransition, ResolvedSetter, VisualStateChangedEventArgs, VisualStateGroup, raise,
     set_current_state_property, with_data,
@@ -364,15 +372,26 @@ fn change_visual_state(
     };
 
     let transition_storyboard = transition.as_ref().and_then(|t| VisualTransition::storyboard(t));
-    let zero_duration = transition
-        .as_ref()
-        .is_none_or(|t| VisualTransition::is_zero_duration(t));
     // Before the generator looks up which properties the storyboards animate: WinUI has added them
     // to the tree by then (VisualStateManagerActuator.cpp:88-122). A target that does not resolve
     // here gets a generated animation too, and that one runs over the authored one.
     for storyboard in transition_storyboard.iter().chain(&destination_storyboard) {
         set_storyboard_scope(storyboard, root);
     }
+    // `CalculateAndMarkDynamicTimelineSteadyState`: the theme animations of the state play only
+    // when nothing else moves the control there. With a transition, that one plays them.
+    let animations = animations_enabled();
+    if let Some(storyboard) = &destination_storyboard {
+        let plays = use_transitions && transition.is_none() && animations;
+        prepare_theme_animations(storyboard, root, !plays);
+    }
+    if let Some(storyboard) = &transition_storyboard {
+        prepare_theme_animations(storyboard, root, false);
+    }
+    // A storyboard of theme animations has its length only now.
+    let zero_duration = transition
+        .as_ref()
+        .is_none_or(|t| VisualTransition::is_zero_duration(t));
     // Non-zero transition: generate the storyboard that moves every other property, and hold
     // the destination's setters and storyboard until the transition completes.
     let dynamic = (!zero_duration).then(|| {
@@ -408,7 +427,7 @@ fn change_visual_state(
     }
 
     if let Some(storyboard) = &transition_storyboard {
-        start_storyboard(storyboard, root);
+        start_transition_storyboard(storyboard, root, animations);
     }
     if zero_duration {
         apply_setters(root, &destination_setters);
@@ -417,7 +436,7 @@ fn change_visual_state(
         }
     }
     if let Some(storyboard) = &dynamic {
-        start_storyboard(storyboard, root);
+        start_transition_storyboard(storyboard, root, animations);
     }
 
     let mut active: Vec<_> = transition_storyboard.iter().cloned().collect();
@@ -805,6 +824,63 @@ pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Str
     let _ = Storyboard::begin_with_first_frame(storyboard);
 }
 
+/// `AttemptStartStoryboard` for the storyboard of a transition or a generated one: without
+/// animations it goes on to its end (VisualStateManagerActuator.cpp:606-613), if it has one.
+///
+/// WinUI plays a storyboard with `IsEssential` anyway. That property is internal, only ScrollViewer
+/// and SemanticZoom set it, and the API model does not have it.
+fn start_transition_storyboard(
+    storyboard: &Strong<DependencyObject>,
+    root: &Strong<DependencyObject>,
+    animations: bool,
+) {
+    start_storyboard(storyboard, root);
+    if !animations {
+        let _ = Storyboard::complete(storyboard, false);
+    }
+}
+
+/// Makes the children of every theme animation in `storyboard`
+/// (`TryGenerateDynamicChildrenStoryboardsForChildren`). One that names an unknown part goes, as
+/// in [`prune_unresolved_timelines`], and a deferred part is realized: both before the transition
+/// is generated, which looks at the children.
+fn prepare_theme_animations(
+    storyboard: &Strong<DependencyObject>,
+    root: &Strong<DependencyObject>,
+    end_state_only: bool,
+) {
+    for child in Storyboard::children(storyboard) {
+        if !DynamicTimeline::is_dynamic_timeline(&child) {
+            prepare_theme_animations(&child, root, end_state_only);
+            continue;
+        }
+        let names = target_names(&child);
+        let unknown = names.iter().find(|name| FrameworkElement::find_name(root, name).is_none());
+        if let Some(name) = unknown {
+            remove_unresolved(storyboard, &child, name);
+        } else {
+            // The begin reports what else can fail.
+            let _ = DynamicTimeline::prepare(&child, end_state_only);
+        }
+    }
+}
+
+/// Drops `timeline`, whose target `name` is not there.
+fn remove_unresolved(
+    parent: &Strong<DependencyObject>,
+    timeline: &Strong<DependencyObject>,
+    name: &str,
+) {
+    record(
+        DiagnosticKind::StoryboardTargetUnresolved,
+        timeline,
+        None,
+        name,
+        "Storyboard.TargetName did not resolve in the namescope",
+    );
+    let _ = Storyboard::remove_child(parent, timeline);
+}
+
 /// Realizes every deferred element a timeline of `storyboard` names (`FrameworkElement::find_name`
 /// materializes an `ElementStub`, as WinUI realizes a `CDeferredElement` on name lookup), then
 /// removes every timeline whose `Storyboard.TargetName`/`TargetProperty` cannot resolve on the
@@ -816,14 +892,7 @@ fn prune_unresolved_timelines(storyboard: &Strong<DependencyObject>, root: &Stro
             if let Some((name, path)) = storyboard_target_parts(&child) {
                 match FrameworkElement::find_name(root, &name) {
                     None => {
-                        record(
-                            DiagnosticKind::StoryboardTargetUnresolved,
-                            &child,
-                            None,
-                            &name,
-                            "Storyboard.TargetName did not resolve in the namescope",
-                        );
-                        let _ = Storyboard::remove_child(&parent, &child);
+                        remove_unresolved(&parent, &child, &name);
                         continue;
                     }
                     Some(target) => {

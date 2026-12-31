@@ -15,8 +15,7 @@
 //! default) and end state only (`SteadyState`), where every generated animation has length zero.
 
 use uno_base::Strong;
-use uno_meta::metadata_api::TypeIndex;
-use uno_props::{ClassVTable, DependencyObject};
+use uno_props::DependencyObject;
 
 use crate::timeline::{self, TimelineKind, TimelineState, with_state};
 use crate::{StoryboardError, parallel_timeline, storyboard};
@@ -37,18 +36,13 @@ pub(crate) struct DynamicState {
 pub struct DynamicTimeline;
 
 impl DynamicTimeline {
-    /// A timeline of type `type_index` whose children `generate` makes. `vtable` has to give
-    /// [`crate::drain_timeline`] the object when it is freed.
-    pub fn create(
-        type_index: TypeIndex,
-        vtable: &'static ClassVTable,
-        generate: GenerateFn,
-    ) -> Strong<DependencyObject> {
-        let object = DependencyObject::with_type(type_index, vtable);
+    /// Makes a timeline whose children `generate` makes out of an object of a class with its own
+    /// vtable. It takes the one place for class data, so it comes before any use of `object`, and
+    /// the vtable has to give [`crate::drain_timeline`] the object when it is freed.
+    pub fn install(object: &DependencyObject, generate: GenerateFn) {
         let mut state = TimelineState::new(TimelineKind::Dynamic);
         state.dynamic = Some(DynamicState { generate, end_state_only: false });
         object.set_class_data(state);
-        object
     }
 
     /// Whether `object` is a dynamic timeline.
@@ -56,12 +50,15 @@ impl DynamicTimeline {
         timeline::is_timeline(object) && timeline::kind(object) == TimelineKind::Dynamic
     }
 
-    /// `CDynamicTimeline::SetGenerationMode`. Children that were made for an earlier begin go away
-    /// (`TryGenerateDynamicChildrenStoryboardsForChildren` replaces them), unless the timing tree
-    /// runs.
-    pub fn set_end_state_only(timeline: &Strong<DependencyObject>, end_state_only: bool) {
+    /// `SetGenerationMode` and `TryGenerateDynamicChildrenStoryboardsForChildren`: sets the mode and
+    /// makes the children for the next begin, in place of those that an earlier call made. While the
+    /// timing tree runs only the mode changes.
+    pub fn prepare(
+        timeline: &Strong<DependencyObject>,
+        end_state_only: bool,
+    ) -> Result<(), StoryboardError> {
         if !Self::is_dynamic_timeline(timeline) {
-            return;
+            return Err(StoryboardError::InvalidArgument);
         }
         with_state(timeline, |s| {
             if let Some(dynamic) = &mut s.dynamic {
@@ -71,6 +68,7 @@ impl DynamicTimeline {
         if timeline::can_be_modified(timeline) {
             finalize_iteration(timeline);
         }
+        expand_children(timeline)
     }
 
     /// `CDynamicTimeline::GenerateChildren(mode, &collection)`: a set of children that the caller
@@ -86,28 +84,25 @@ impl DynamicTimeline {
             .ok_or(StoryboardError::InvalidArgument)?;
         generate(timeline, end_state_only)
     }
+}
 
-    /// `CDynamicTimeline::ExpandChildren`: makes the children for the next begin, in the mode of
-    /// the timeline. Does nothing when they are there or when the timing tree runs.
-    pub fn expand_children(timeline: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
-        if !Self::is_dynamic_timeline(timeline)
-            || !parallel_timeline::children(timeline).is_empty()
-            || !timeline::can_be_modified(timeline)
-        {
-            return Ok(());
-        }
-        let end_state_only =
-            with_state(timeline, |s| s.dynamic.as_ref().is_some_and(|d| d.end_state_only));
-        let child = Self::generate(timeline, end_state_only)?;
-        storyboard::require_storyboard(&child)?;
-        parallel_timeline::add_child(timeline, &child)
+/// `CDynamicTimeline::ExpandChildren`: makes the children when there are none and the timing tree
+/// does not run.
+fn expand_children(timeline: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
+    if !parallel_timeline::children(timeline).is_empty() || !timeline::can_be_modified(timeline) {
+        return Ok(());
     }
+    let end_state_only =
+        with_state(timeline, |s| s.dynamic.as_ref().is_some_and(|d| d.end_state_only));
+    let child = DynamicTimeline::generate(timeline, end_state_only)?;
+    storyboard::require_storyboard(&child)?;
+    parallel_timeline::add_child(timeline, &child)
 }
 
 /// `CDynamicTimeline::OnBegin`. A storyboard that is begun again without a stop plays the children
 /// that are there: only the end of an iteration drops them.
 pub(crate) fn on_begin(timeline: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
-    DynamicTimeline::expand_children(timeline)?;
+    expand_children(timeline)?;
     for child in parallel_timeline::children(timeline) {
         storyboard::begin_private(&child, false)?;
     }

@@ -128,7 +128,8 @@ fn generate_endless(
 }
 
 fn dynamic(target: &DependencyObject, generate: uno_anim::dynamic_timeline::GenerateFn) -> Strong<DependencyObject> {
-    let timeline = DynamicTimeline::create(TypeIndex(TYPE_TIMELINE), &DYNAMIC_VTABLE, generate);
+    let timeline = DependencyObject::with_type(TypeIndex(TYPE_TIMELINE), &DYNAMIC_VTABLE);
+    DynamicTimeline::install(&timeline, generate);
     Storyboard::set_target(&timeline, target).expect("target");
     timeline
 }
@@ -192,7 +193,7 @@ fn the_end_state_alone_is_there_after_the_first_frame() {
     let (object, property) = target();
     let timeline = dynamic(&object, generate);
     let storyboard = storyboard(&[&timeline]);
-    DynamicTimeline::set_end_state_only(&timeline, true);
+    DynamicTimeline::prepare(&timeline, true).unwrap();
     Storyboard::begin(&storyboard).unwrap();
     for ms in [0, 16, 32] {
         tick(ms * MS);
@@ -202,22 +203,25 @@ fn the_end_state_alone_is_there_after_the_first_frame() {
 }
 
 #[test]
-fn a_new_mode_replaces_children_that_never_began() {
+fn preparing_replaces_children_that_never_began() {
     let (object, property) = target();
     let timeline = dynamic(&object, generate);
     let storyboard = storyboard(&[&timeline]);
-    DynamicTimeline::expand_children(&timeline).unwrap();
-    DynamicTimeline::expand_children(&timeline).unwrap();
-    assert_eq!((made(), alive()), (1, 2));
-    DynamicTimeline::set_end_state_only(&timeline, true);
-    assert_eq!(alive(), 0);
+    // The length is known before the begin.
+    assert_eq!(Storyboard::duration_seconds(&storyboard), Some(0.0));
+    DynamicTimeline::prepare(&timeline, false).unwrap();
+    assert!((Storyboard::duration_seconds(&storyboard).unwrap() - 0.2).abs() < 1e-6);
+    DynamicTimeline::prepare(&timeline, true).unwrap();
+    assert_eq!((made(), alive()), (2, 2));
     Storyboard::begin(&storyboard).unwrap();
     tick(0);
     assert_eq!(value(&object, property), 1.0);
 
     // Not while the timing tree runs.
-    DynamicTimeline::set_end_state_only(&timeline, false);
-    assert_eq!(alive(), 2);
+    DynamicTimeline::prepare(&timeline, false).unwrap();
+    assert_eq!((made(), alive()), (2, 2));
+    assert!(DynamicTimeline::prepare(&storyboard, false).is_err());
+    assert!(DynamicTimeline::prepare(&object, false).is_err());
 }
 
 #[test]
@@ -269,7 +273,8 @@ fn a_generator_that_fails_fails_the_begin() {
     let (object, property) = target();
     let owner = DependencyObject::with_type(TypeIndex(TYPE_DEPENDENCYOBJECT), &TARGET_VTABLE);
     namescope::ensure_name_scope(&owner);
-    let timeline = DynamicTimeline::create(TypeIndex(TYPE_TIMELINE), &DYNAMIC_VTABLE, generate);
+    let timeline = DependencyObject::with_type(TypeIndex(TYPE_TIMELINE), &DYNAMIC_VTABLE);
+    DynamicTimeline::install(&timeline, generate);
     let storyboard = storyboard(&[&animation(&object, 200), &timeline]);
     storyboard.set_parent(Some(&owner));
     assert_eq!(Storyboard::begin(&storyboard), Err(StoryboardError::NoTarget));
@@ -404,7 +409,7 @@ fn a_begin_without_a_stop_plays_the_children_that_are_there() {
     // Its own event counts too.
     register_completed_callback(&timeline, count_completed, std::ptr::null_mut(), None);
     for end_state_only in [false, true] {
-        DynamicTimeline::set_end_state_only(&timeline, end_state_only);
+        DynamicTimeline::prepare(&timeline, end_state_only).unwrap();
         COMPLETED.set(0);
         Storyboard::begin(&storyboard).unwrap();
         let before = made();

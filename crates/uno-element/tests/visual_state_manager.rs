@@ -33,7 +33,7 @@ use uno_meta::tables::{
     PROP_TIMELINE_DURATION, PROP_UIELEMENT_OPACITY, TYPE_CONTENTCONTROL, PROP_BORDER_CHILD,
     PROP_OBJECTKEYFRAME_KEYTIME, PROP_OBJECTKEYFRAME_VALUE, TYPE_VISUALSTATEMANAGER,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_SHAPE_FILL,
-    PROP_TIMELINE_REPEATBEHAVIOR,
+    PROP_TIMELINE_REPEATBEHAVIOR, PROP_COMPOSITETRANSFORM_SCALEX,
 };
 use uno_element::scrolling::ScrollBar;
 use uno_props::diagnostics::{DiagnosticKind, set_strict, take_records};
@@ -1282,11 +1282,8 @@ fn the_storyboard_of_a_transition_plays_its_theme_animations() {
         tick_ms(start + 100);
         assert!(is_between(layer_opacity(&root)));
         assert_eq!(take_events(), ["Changing Normal->Faded"]);
-        // GeneratedDuration is Automatic: one second.
-        tick_ms(start + 984);
-        assert_eq!(layer_opacity(&root), 0.0);
-        tick_ms(start + 1000);
-        tick_ms(start + 1016);
+        tick_ms(start + 170);
+        tick_ms(start + 186);
         assert_eq!(take_events(), ["Changed Normal->Faded"]);
         assert_eq!(layer_opacity(&root), 1.0, "the state itself says nothing about the layer");
     }
@@ -1295,7 +1292,7 @@ fn the_storyboard_of_a_transition_plays_its_theme_animations() {
 /// As the tab of a TabView: a theme animation and a plain animation, and 0.2 s between the states.
 #[test]
 fn a_timed_transition_takes_the_theme_animations_along() {
-    let fade = double_animation_to("root", "Opacity", 0.2, 0);
+    let fade = double_animation_to("root", "Opacity", 0.25, 0);
     let group = group_with_storyboard(&[fade_out("root"), fade]);
     add_transition(&group, 200);
     let control = control_with_group(&group);
@@ -1318,24 +1315,24 @@ fn a_timed_transition_takes_the_theme_animations_along() {
                 0 => assert_eq!((layer, opacity()), (1.0, 1.0)),
                 100 => {
                     assert!(is_between(layer), "{layer}");
-                    assert!((opacity() - 0.6).abs() < 0.01, "{}", opacity());
+                    assert!((opacity() - 0.625).abs() < 0.01, "{}", opacity());
                     assert_eq!(take_events(), ["Changing Normal->Faded"]);
                 }
                 170.. => assert_eq!(layer, 0.0, "at {time} ms"),
                 _ => {}
             }
         }
-        assert_eq!(opacity(), 0.2);
+        assert_eq!(opacity(), 0.25);
         assert_eq!(take_events(), ["Changed Normal->Faded"]);
 
         // Back: only the plain value takes its time.
         assert!(VisualStateManager::go_to_state(&control, "Normal", true));
         assert_eq!(layer_opacity(&root), 1.0);
         tick_ms(start + 1000);
-        assert_eq!((layer_opacity(&root), opacity()), (1.0, 0.2));
+        assert_eq!((layer_opacity(&root), opacity()), (1.0, 0.25));
         tick_ms(start + 1100);
         assert_eq!(layer_opacity(&root), 1.0);
-        assert!((opacity() - 0.6).abs() < 0.01, "{}", opacity());
+        assert!((opacity() - 0.625).abs() < 0.01, "{}", opacity());
         tick_ms(start + 1200);
         tick_ms(start + 1216);
         assert_eq!((layer_opacity(&root), opacity()), (1.0, 1.0));
@@ -1348,7 +1345,7 @@ fn a_timed_transition_takes_the_theme_animations_along() {
 /// The storyboards of a transition go to their end at once (VisualStateManagerActuator.cpp:606-613).
 #[test]
 fn a_timed_transition_takes_no_time_when_animations_are_off() {
-    let fade = || double_animation_to("root", "Opacity", 0.2, 200);
+    let fade = || double_animation_to("root", "Opacity", 0.25, 200);
     let group = group_with_storyboard(&[fade_out("root"), fade()]);
     add_transition(&group, 200);
     let control = control_with_group(&group);
@@ -1360,12 +1357,12 @@ fn a_timed_transition_takes_no_time_when_animations_are_off() {
     assert!(VisualStateManager::go_to_state(&control, "Faded", true));
     let values = || (layer_opacity(&root), f64_of(&root, PROP_UIELEMENT_OPACITY));
     tick_ms(0);
-    assert_eq!(values(), (0.0, 0.2));
+    assert_eq!(values(), (0.0, 0.25));
     tick_ms(16);
     assert_eq!(take_events(), ["Changing Normal->Faded", "Changed Normal->Faded"]);
     assert_eq!(layer_opacity(&root), 0.0);
     tick_ms(300);
-    assert_eq!(values(), (0.0, 0.2));
+    assert_eq!(values(), (0.0, 0.25));
     assert!(VisualStateManager::go_to_state(&control, "Normal", true));
     tick_ms(316);
     assert_eq!(values(), (1.0, 1.0));
@@ -1430,7 +1427,7 @@ fn a_theme_animation_of_an_unknown_part_costs_only_itself() {
     Storyboard::set_target_name(&attached, "Nowhere").expect("TargetName");
     for unknown in [fade_out("Nowhere"), split("Nowhere"), attached] {
         for duration in [0, 200] {
-            let plain = double_animation_to("root", "Opacity", 0.2, 0);
+            let plain = double_animation_to("root", "Opacity", 0.25, 0);
             let children = [unknown.clone(), fade_out("root"), plain];
             let group = group_with_storyboard(&children);
             if duration != 0 {
@@ -1449,7 +1446,7 @@ fn a_theme_animation_of_an_unknown_part_costs_only_itself() {
             assert_eq!(records.len(), 1, "{records:?}");
             assert_eq!(records[0].kind, DiagnosticKind::StoryboardTargetUnresolved);
             assert_eq!(records[0].key_or_path, "Nowhere");
-            assert_eq!((layer_opacity(&root), f64_of(&root, PROP_UIELEMENT_OPACITY)), (0.0, 0.2));
+            assert_eq!((layer_opacity(&root), f64_of(&root, PROP_UIELEMENT_OPACITY)), (0.0, 0.25));
             // Free for the next group.
             assert!(unknown.parent().is_none());
             assert!(VisualStateManager::go_to_state(&control, "Normal", false));
@@ -1491,6 +1488,37 @@ fn a_theme_animation_makes_its_deferred_target() {
             tick_ms(time);
         }
         assert_eq!(layer_opacity(&part), 0.0, "{duration} ms");
+    }
+}
+
+/// `PointerUpThemeAnimation` looks at the scale that the last state gave the layer, so its timelines
+/// are made while that state still holds.
+#[test]
+fn a_released_part_comes_back_from_its_scale() {
+    for duration in [0, 400] {
+        let group = group_with_storyboard(&[theme_animation("PointerDown", &[("TargetName", "root")])]);
+        let normal = VisualStateGroup::states(&group)[0].clone();
+        let up = theme_animation("PointerUp", &[("TargetName", "root")]);
+        VisualState::set_storyboard(&normal, Some(&storyboard_of(&[up]))).expect("Storyboard");
+        if duration != 0 {
+            add_transition(&group, duration);
+        }
+        let control = control_with_group(&group);
+        let root = root_of(&control);
+        let scale = || f64_of(&theme_layer::transform(&root), PROP_COMPOSITETRANSFORM_SCALEX);
+        assert!(VisualStateManager::go_to_state(&control, "Faded", false));
+        tick_ms(0);
+        assert_eq!(scale() as f32, 0.97);
+        assert!(VisualStateManager::go_to_state(&control, "Normal", true));
+        // 150 ms of waiting, then 200 ms on the way back.
+        tick_ms(1000);
+        assert_eq!(scale() as f32, 0.97, "{duration} ms");
+        tick_ms(1250);
+        assert!(scale() > 0.971 && scale() < 0.999, "{duration} ms: {}", scale());
+        tick_ms(1350);
+        assert_eq!(scale(), 1.0, "{duration} ms");
+        tick_ms(1450);
+        assert_eq!(scale(), 1.0, "{duration} ms");
     }
 }
 
