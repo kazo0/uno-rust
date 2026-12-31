@@ -850,6 +850,8 @@ fn bound_timelines_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     let (named, in_transition) = BOUND_TIMELINES.get();
     let root = Border::create();
     cx.register_name("Root", &root).expect("register");
+    // `To` starts from here: from Auto (NaN) there is no way to a number.
+    support::set_f64(&root, PROP_FRAMEWORKELEMENT_WIDTH, 5.0);
 
     let reposition = RepositionThemeAnimation::create();
     ThemeAnimationBase::make_timeline(&reposition);
@@ -951,7 +953,7 @@ fn timelines_of_a_template_have_the_values_of_their_control() {
                 assert_eq!(moved_by(root), Value::F64(0.0), "{what}: at rest");
                 for property in [PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH] {
                     let value = root.get_value(PropertyIndex(property));
-                    assert_eq!(value, Value::F64(tag), "{what}: key frame, then To");
+                    assert_eq!(value, Value::F64(tag), "{what}: property {property}");
                 }
             }
         }
