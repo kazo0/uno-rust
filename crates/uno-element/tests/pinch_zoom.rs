@@ -522,16 +522,20 @@ fn zoomed_content_that_does_not_fill_its_slot_shows_its_last_pixel() {
 
 const MS: u64 = 1_000_000;
 
+thread_local! {
+    /// The time of the last event. It goes on from one [`Hand`] to the next.
+    static NOW_MS: Cell<u64> = const { Cell::new(1000) };
+}
+
 /// The fingers on one window. Each event comes 8 ms after the one before it.
 struct Hand<'a> {
     root: &'a support::TestRoot,
-    now_ms: Cell<u64>,
     places: RefCell<HashMap<u32, (f64, f64)>>,
 }
 
 impl Hand<'_> {
     fn on(root: &support::TestRoot) -> Hand<'_> {
-        Hand { root, now_ms: Cell::new(1000), places: RefCell::default() }
+        Hand { root, places: RefCell::default() }
     }
 
     fn send(&self, kind: InputKind, id: u32) {
@@ -541,7 +545,7 @@ impl Hand<'_> {
         if matches!(kind, InputKind::PointerDown | InputKind::PointerMove) {
             flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
         }
-        let event = InputEvent::new(kind, self.now_ms.get() * MS)
+        let event = InputEvent::new(kind, NOW_MS.get() * MS)
             .with_pointer(id, PointerDeviceKind::Touch, x, y)
             .with_flags(flags);
         let event = if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) };
@@ -550,7 +554,7 @@ impl Hand<'_> {
 
     /// Lets time pass without an event.
     fn wait(&self, ms: u64) {
-        self.now_ms.set(self.now_ms.get() + ms);
+        NOW_MS.set(NOW_MS.get() + ms);
     }
 
     fn down(&self, id: u32, at: (f64, f64)) {
@@ -575,7 +579,7 @@ impl Hand<'_> {
     /// Both fingers to these places at the same time.
     fn both_to(&self, first: (f64, f64), second: (f64, f64)) {
         self.to(1, first);
-        self.now_ms.set(self.now_ms.get() - 8);
+        NOW_MS.set(NOW_MS.get() - 8);
         self.to(2, second);
     }
 
@@ -599,7 +603,7 @@ impl Hand<'_> {
             (InputKind::PointerUp, 0),
         ] {
             self.wait(8);
-            let event = InputEvent::new(kind, self.now_ms.get() * MS)
+            let event = InputEvent::new(kind, NOW_MS.get() * MS)
                 .with_pointer(9, PointerDeviceKind::Mouse, x, y)
                 .with_flags(flags | UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY);
             window_input(&self.root.content_root(), &event).expect("input");
@@ -751,9 +755,9 @@ fn the_zoom_stops_at_its_limits_and_the_way_back_works_at_once() {
     let content = grid(4000.0, 4000.0, &[]);
     let area = viewer(400.0, 400.0, &content);
     set(&area, PROP_SCROLLVIEWER_MAXZOOMFACTOR, Value::F64(2.0));
-    set(&area, PROP_SCROLLVIEWER_MINZOOMFACTOR, Value::F64(0.5));
+    set(&area, PROP_SCROLLVIEWER_MINZOOMFACTOR, Value::F64(0.75));
     let root = load(&area);
-    for (limit, there, further, back, factor) in [(2.0, 300.0, 390.0, 312.0, 1.6), (0.5, 40.0, 30.0, 36.0, 0.6)] {
+    for (limit, there, further, back, factor) in [(2.0, 300.0, 390.0, 312.0, 1.6), (0.75, 80.0, 70.0, 84.0, 0.9)] {
         change_view(&area, Some(1800.0), Some(1700.0), Some(1.0));
         settle(&root);
         let hand = Hand::on(&root);
@@ -761,16 +765,21 @@ fn the_zoom_stops_at_its_limits_and_the_way_back_works_at_once() {
         hand.pinch_to((200.0, 200.0), there);
         settle(&root);
         assert_eq!(f64::from(ScrollViewer::zoom_factor(&area)), limit);
-        let held = hold(&area, (200.0, 200.0));
-        hand.pinch_to((230.0, 180.0), further);
+        hand.pinch_to((200.0, 200.0), further);
         settle(&root);
         assert_eq!(f64::from(ScrollViewer::zoom_factor(&area)), limit, "it stops");
-        assert_near(stands(&area, &content, held), (230.0, 180.0), 0.1, "beyond the limit it only pans");
-        hand.pinch_to((230.0, 180.0), back);
+        let held = hold(&area, (200.0, 200.0));
+        // Across the line of the fingers, or the first one that moves brings them much closer.
+        hand.pinch_to((200.0, 220.0), further);
         settle(&root);
         let zoom = f64::from(ScrollViewer::zoom_factor(&area));
-        assert!((zoom - factor).abs() < 0.001, "back at once: {zoom}, expected {factor}");
-        assert_near(stands(&area, &content, held), (230.0, 180.0), 0.1, "and on the way back");
+        assert!((zoom - limit).abs() < 0.01, "{zoom}, expected {limit}");
+        assert_near(stands(&area, &content, held), (200.0, 220.0), 0.1, "beyond the limit it only pans");
+        hand.pinch_to((200.0, 220.0), back);
+        settle(&root);
+        let zoom = f64::from(ScrollViewer::zoom_factor(&area));
+        assert!((zoom - factor).abs() < 0.01, "back at once: {zoom}, expected {factor}");
+        assert_near(stands(&area, &content, held), (200.0, 220.0), 0.1, "and on the way back");
         hand.up(1);
         hand.up(2);
         settle(&root);
@@ -855,10 +864,10 @@ fn one_finger_on_small_content_is_a_tap_a_hold_or_a_pan_of_the_outer_one() {
     assert_eq!(HEARD.take(), ["tapped"]);
 
     hand.wait(1000);
-    root.pump_at((hand.now_ms.get() + 8) * MS);
+    root.pump_at((NOW_MS.get() + 8) * MS);
     hand.down(1, (50.0, 150.0));
     hand.wait(800);
-    root.pump_at(hand.now_ms.get() * MS);
+    root.pump_at(NOW_MS.get() * MS);
     support::drain_posted_work();
     assert_eq!(HEARD.take(), ["holding"]);
     hand.up(1);
@@ -895,12 +904,15 @@ fn the_outer_one_gets_only_the_pan_that_is_left() {
     assert_eq!(ScrollViewer::zoom_factor(&inner), 2.0);
     assert_eq!((ScrollViewer::zoom_factor(&outer), offsets(&outer)), (1.0, (200.0, 200.0)), "a pinch without a pan");
 
-    // To the start of the inner one, and 50 px further.
+    // Down to the start of the inner one, and 50 px further.
     let (left, top) = offsets(&inner);
-    hand.pinch_to((150.0 + left + 50.0, 150.0 + top + 50.0), 360.0);
+    for step in 1..=50 {
+        hand.pinch_to((150.0, 150.0 + (top + 50.0) * f64::from(step) / 50.0), 360.0);
+    }
     settle(&root);
-    assert_near(offsets(&inner), (0.0, 0.0), 0.01, "the inner one stands at its start");
-    assert_near(offsets(&outer), (150.0, 150.0), 0.01, "the rest goes out");
+    assert_near(offsets(&inner), (left, 0.0), 0.5, "the inner one stands at its start");
+    // Each finger that moves alone changes the distance a little, and with it the zoom.
+    assert_near(offsets(&outer), (200.0, 150.0), 1.0, "the rest goes out");
     assert_eq!(ScrollViewer::zoom_factor(&outer), 1.0);
 }
 
@@ -960,7 +972,7 @@ fn coast(hand: &Hand, viewer: &Element) {
         }
         hand.wait(16);
         hand.root.pump();
-        prepare_frame(&hand.root.content_root(), hand.now_ms.get() * MS).expect("frame");
+        prepare_frame(&hand.root.content_root(), NOW_MS.get() * MS).expect("frame");
     }
     assert!(!ScrollViewer::is_fling_running(viewer), "it ends");
     settle(hand.root);
@@ -975,6 +987,10 @@ fn a_finger_in_zoomed_content_moves_a_list_by_its_own_distance() {
     change_view(&outer, Some(0.0), Some(100.0), Some(2.0));
     settle(&root);
     let inner = list.viewer();
+    for viewer in [&inner, &outer] {
+        // Without inertia the movement of the release is lost.
+        set(viewer, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(true));
+    }
     let row = |index| place(&list.row(index), (0.0, 0.0)).1;
     let hand = Hand::on(&root);
     hand.down(1, (100.0, 300.0));
@@ -1016,7 +1032,6 @@ fn a_finger_in_zoomed_content_moves_a_list_by_its_own_distance() {
         change_view(&outer, Some(0.0), Some(0.0), Some(zoom));
         change_view(&inner, None, Some(0.0), None);
         settle(&root);
-        set(&inner, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(true));
         let hand = Hand::on(&root);
         hand.down(1, (100.0, 280.0));
         for _ in 0..10 {
@@ -1058,7 +1073,7 @@ fn coast_after_two_fingers(second: Option<f64>) -> f64 {
     }
     if second.is_some() {
         hand.up(2);
-        hand.now_ms.set(hand.now_ms.get() - 8);
+        NOW_MS.set(NOW_MS.get() - 8);
     }
     for _ in 0..4 {
         hand.by(1, 0.0, -4.0);

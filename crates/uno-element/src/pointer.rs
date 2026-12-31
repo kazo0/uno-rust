@@ -247,6 +247,15 @@ pub(crate) fn window_vector_to_element(
     }
 }
 
+/// The counterpart of [`window_vector_to_element`]: a vector of `element` as it is on the screen.
+pub(crate) fn element_vector_to_window(element: &Strong<DependencyObject>, vector: Point) -> Point {
+    let matrix = crate::ui_element::UIElement::transform_to_visual(element, None);
+    Point {
+        x: vector.x * matrix.m11 + vector.y * matrix.m21,
+        y: vector.x * matrix.m12 + vector.y * matrix.m22,
+    }
+}
+
 pub(crate) fn invert_matrix(matrix: &Matrix) -> Matrix {
     let det = matrix.m11 * matrix.m22 - matrix.m12 * matrix.m21;
     if det == 0.0 || !det.is_finite() {

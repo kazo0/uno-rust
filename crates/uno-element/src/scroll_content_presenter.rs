@@ -65,7 +65,6 @@ use crate::ui_element::{UIElement, is_framework_element};
 
 /// `HorizontalAlignment` and `VerticalAlignment`.
 const LEFT_OR_TOP: i64 = 0;
-const CENTER: i64 = 1;
 const RIGHT_OR_BOTTOM: i64 = 2;
 const STRETCH: i64 = 3;
 
@@ -462,13 +461,14 @@ fn arrange_zoomed(element: &DependencyObject, child: &Strong<DependencyObject>, 
     // The second time for content that fills less of a slot than it is given, such as an Image.
     for _ in 0..2 {
         let (offset_x, offset_y) = scroll_state(element, |state| (state.offset_x, state.offset_y));
-        let start = |can_scroll: bool, offset: f64, size: f64, view: f32, margin: f64| {
+        let start = |horizontal: bool, offset: f64, size: f64, view: f32, margin: f64| {
             let (size, view) = (size * factor, f64::from(view));
+            let can_scroll = if horizontal { can_horizontally_scroll(element) } else { can_vertically_scroll(element) };
             let offset = if can_scroll { coerce_offset(offset, size, view) } else { 0.0 };
-            (offset, content_start(CENTER, size, view) - offset + margin * (factor - 1.0))
+            (offset, space_before(child, horizontal, zoom, size, view) - offset + margin * (factor - 1.0))
         };
-        let (computed_x, x) = start(can_horizontally_scroll(element), offset_x, size.0, view.width, margin_x);
-        let (computed_y, y) = start(can_vertically_scroll(element), offset_y, size.1, view.height, margin_y);
+        let (computed_x, x) = start(true, offset_x, size.0, view.width, margin_x);
+        let (computed_y, y) = start(false, offset_y, size.1, view.height, margin_y);
         scroll_state_mut(element, |state| (state.computed_x, state.computed_y) = (computed_x, computed_y));
         UIElement::arrange(child, RectF { x: x as f32, y: y as f32, width: size.0 as f32, height: size.1 as f32 });
         let actual = (calculate_extent(element, child, true), calculate_extent(element, child, false));
@@ -483,24 +483,30 @@ fn arrange_zoomed(element: &DependencyObject, child: &Strong<DependencyObject>, 
 fn unzoomed_slot(child: &DependencyObject, horizontal: bool, view: f32) -> f64 {
     let desired = UIElement::desired_size(child);
     let desired = if horizontal { desired.width } else { desired.height };
-    let (size, alignment) = if horizontal {
-        (PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT)
-    } else {
-        (PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT)
-    };
+    let size = if horizontal { PROP_FRAMEWORKELEMENT_WIDTH } else { PROP_FRAMEWORKELEMENT_HEIGHT };
     let stretches = is_framework_element(child)
-        && child.get_value(PropertyIndex(alignment)) == Value::Enum(STRETCH)
+        && alignment(child, horizontal) == STRETCH
         && !matches!(child.get_value(PropertyIndex(size)), Value::F64(size) if size.is_finite());
     f64::from(if stretches { desired.max(view) } else { desired })
 }
 
-/// Where content of this length starts in the view when it is not scrolled.
-pub(crate) fn content_start(alignment: i64, length: f64, view: f64) -> f64 {
-    let room = (view - length).max(0.0);
-    match alignment {
-        LEFT_OR_TOP => 0.0,
-        RIGHT_OR_BOTTOM => room,
-        _ => room / 2.0,
+fn alignment(child: &DependencyObject, horizontal: bool) -> i64 {
+    let property =
+        if horizontal { PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT } else { PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT };
+    match child.get_value(PropertyIndex(property)) {
+        Value::Enum(alignment) => alignment,
+        _ => LEFT_OR_TOP,
+    }
+}
+
+/// The space before content of this drawn length on one axis: zoomed content stands in the middle, and
+/// at zoom 1 the layout aligns it.
+pub(crate) fn space_before(child: &DependencyObject, horizontal: bool, zoom: f32, length: f64, view: f64) -> f64 {
+    let space = (view - length).max(0.0);
+    match alignment(child, horizontal) {
+        LEFT_OR_TOP if zoom == 1.0 => 0.0,
+        RIGHT_OR_BOTTOM if zoom == 1.0 => space,
+        _ => space / 2.0,
     }
 }
 

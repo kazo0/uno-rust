@@ -92,7 +92,7 @@ use uno_meta::tables::{
     PROP_SCROLLVIEWER_SCROLLABLEWIDTH, PROP_SCROLLVIEWER_ZOOMMODE, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, RoutedEventArgs, Value};
-use uno_types::SizeF;
+use uno_types::{Point, SizeF};
 
 use crate::composition_target::{RenderingToken, add_rendering_handler, remove_rendering_handler};
 use crate::content_presenter::hosted_ui_element_content;
@@ -104,10 +104,12 @@ use crate::direct_manipulation::{
     MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y, ManipulationModes,
 };
 use crate::input_manager::{register_direct_manipulation_handler, unregister_direct_manipulation_handler};
-use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs};
+use crate::pointer::{
+    PointerDeviceType, PointerRoutedEventArgs, element_vector_to_window, window_to_element, window_vector_to_element,
+};
 use crate::scroll_content_presenter::{
     can_horizontally_scroll, can_vertically_scroll, scroll_info_provider, scroll_state, scroll_state_mut,
-    validate_input_offset,
+    space_before, validate_input_offset,
 };
 use crate::scrolling::scroll_fling_simulation::ScrollFlingSimulation;
 use crate::scrolling::scroll_velocity_tracker::ScrollVelocityTracker;
@@ -141,6 +143,8 @@ pub(crate) struct ScrollAnimation {
 /// `ZoomMode.Disabled` / `ZoomMode.Enabled`.
 const ZOOM_MODE_DISABLED: i64 = 0;
 const ZOOM_MODE_ENABLED: i64 = 1;
+/// [`set`] takes a smaller change of the zoom factor for none.
+const ZOOM_EPSILON: f32 = 0.0001;
 
 /// The managed fields of `ScrollContentPresenter` (`Managed.cs:34-69`), kept in the layout
 /// half's `ScrollState`.
@@ -155,8 +159,13 @@ pub(crate) struct ManagedScrollState {
     wheel_token: Option<RenderingToken>,
     /// `_isInManipulation`.
     is_in_manipulation: bool,
-    /// `_velocityTracker`.
+    /// `_velocityTracker`: the movements of one finger.
     velocity_tracker: ScrollVelocityTracker,
+    /// The modes this presenter claimed at the start of the gesture.
+    claimed_modes: ManipulationModes,
+    /// The fingers of the last movement, and their centre in the window.
+    pointer_count: u32,
+    centre: Point,
     /// `_flingH` / `_flingV` / `_flingStartTimestamp` (`None` until the first frame).
     fling_h: ScrollFlingSimulation,
     fling_v: ScrollFlingSimulation,
@@ -186,6 +195,9 @@ impl Default for ManagedScrollState {
             wheel_token: None,
             is_in_manipulation: false,
             velocity_tracker: ScrollVelocityTracker::default(),
+            claimed_modes: MANIPULATION_MODE_NONE,
+            pointer_count: 1,
+            centre: Point { x: 0.0, y: 0.0 },
             fling_h: ScrollFlingSimulation::default(),
             fling_v: ScrollFlingSimulation::default(),
             fling_position_h: 0.0,
@@ -347,18 +359,12 @@ fn scrollable_lengths(presenter: &DependencyObject) -> (f64, f64) {
 /// at its next layout.
 fn range_of_set_zoom(presenter: &DependencyObject) -> (f64, f64) {
     let zoom = f64::from(range_zoom(presenter));
-    let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
-    let (width, height) = match hosted_ui_element_content(presenter) {
-        Some(child) if zoom != 1.0 => (
-            scroll_viewer::calculate_extent(presenter, &child, true),
-            scroll_viewer::calculate_extent(presenter, &child, false),
-        ),
-        _ => (f64::from(extent.width), f64::from(extent.height)),
+    let (viewport, child) = (scroll_state(presenter, |state| state.viewport), hosted_ui_element_content(presenter));
+    let length = |horizontal: bool, view: f32| {
+        let extent = child.as_ref().map_or(0.0, |child| scroll_viewer::calculate_extent(presenter, child, horizontal));
+        (extent * zoom - f64::from(view)).max(0.0)
     };
-    (
-        (width * zoom - f64::from(viewport.width)).max(0.0),
-        (height * zoom - f64::from(viewport.height)).max(0.0),
-    )
+    (length(true, viewport.width), length(false, viewport.height))
 }
 
 /// The scrollable length of an axis that counts pixels: the one that [`set`] keeps to. The extent of
@@ -421,9 +427,9 @@ pub(crate) fn set(
     if let Some(requested) = zoom {
         let (min, max) = zoom_bounds(presenter);
         let target = requested.clamp(min, max);
-        success &= (target - requested).abs() < 0.0001;
+        success &= (target - requested).abs() < ZOOM_EPSILON;
         let current = zoom_factor(presenter);
-        if (current - target).abs() > 0.0001 {
+        if (current - target).abs() > ZOOM_EPSILON {
             scroll_state_mut(presenter, |state| state.managed.zoom_factor = target);
             updated = true;
             zoom_updated = true;
@@ -533,6 +539,55 @@ fn scroll_axis_by_pixels(presenter: &DependencyObject, horizontal: bool, delta: 
     let offset = current + delta;
     let edge = offset.min(pixel_length(presenter, horizontal)).max(0.0);
     (edge, if edge == offset { delta } else { edge - current })
+}
+
+/// [`scroll_by_pixels`] for a finger: takes its movement in the window, and gives back what is left of
+/// it in the window.
+fn scroll_by_window_pixels(presenter: &Strong<DependencyObject>, pan: Point, options: ScrollOptions) -> Point {
+    let pan = window_vector_to_element(presenter, pan);
+    let (used_x, used_y) = scroll_by_pixels(presenter, -pan.x, -pan.y, options);
+    element_vector_to_window(presenter, Point { x: pan.x + used_x, y: pan.y + used_y })
+}
+
+/// `ScrollViewer::HandleManipulationDelta` (ScrollViewer_Partial.cpp:13432) with two fingers: zooms
+/// around `centre`, where the fingers were, then pans by their movement. Both are in the coordinates of
+/// the presenter. Returns the pan that is left. Uno's `OnUpdated` (`Managed.cs:1002-1028`) is no guide
+/// here, see `tracking/deviations/13-06-pinch-zoom.md`.
+fn pinch(presenter: &DependencyObject, centre: Point, pan: Point, scale: f32, options: ScrollOptions) -> Point {
+    let Some(child) = hosted_ui_element_content(presenter) else {
+        return pan;
+    };
+    let from = zoom_factor(presenter);
+    let (min, max) = zoom_bounds(presenter);
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let to = (from * scale).clamp(min, max);
+    // The offsets belong to the factor that `set` will keep.
+    let to = if (to - from).abs() > ZOOM_EPSILON { to } else { from };
+    let (h, v) = offsets(presenter);
+    let viewport = scroll_state(presenter, |state| state.viewport);
+    let axis = |horizontal: bool, offset: f64, centre: f64, pan: f64, view: f32| {
+        let (extent, view) = (scroll_viewer::calculate_extent(presenter, &child, horizontal), f64::from(view));
+        let space = |zoom: f32| space_before(&child, horizontal, zoom, extent * f64::from(zoom), view);
+        let can_scroll = if horizontal { can_horizontally_scroll(presenter) } else { can_vertically_scroll(presenter) };
+        let max = if can_scroll { (extent * f64::from(to) - view).max(0.0) } else { 0.0 };
+        pinch_axis(offset, centre, pan, (f64::from(from), space(from)), (f64::from(to), space(to)), max)
+    };
+    let (h, left_x) = axis(true, h, centre.x, pan.x, viewport.width);
+    let (v, left_y) = axis(false, v, centre.y, pan.y, viewport.height);
+    // One call, so that no picture has the zoom without the offsets.
+    set(presenter, Some(h), Some(v), Some(to), options);
+    Point { x: left_x, y: left_y }
+}
+
+/// One axis of [`pinch`]: the new offset, and the pan that is left. `from` and `to` are the zoom factor
+/// and the space before the content, `max` is the end of the range at the new factor.
+fn pinch_axis(offset: f64, centre: f64, pan: f64, from: (f64, f64), to: (f64, f64), max: f64) -> (f64, f64) {
+    let point = (offset + centre - from.1) / from.0;
+    let zoomed = (point * to.0 - centre + to.1).max(0.0).min(max);
+    let wanted = zoomed - pan;
+    let panned = wanted.max(0.0).min(max);
+    // Nothing is left inside the range: the rounding of a sum leaves rests.
+    (panned, if panned == wanted { 0.0 } else { pan - (zoomed - panned) })
 }
 
 /// The whole item nearest to `offset` on the stacking axis of an item panel with one of the mandatory
@@ -1066,7 +1121,13 @@ pub(crate) fn unhook_direct_manipulation(id: DmHandlerId) {
     unregister_direct_manipulation_handler(id);
 }
 
-/// `ComputeAcceptedManipulationModes` (`Managed.cs:924-963`); zoom is 07-19's.
+/// Whether two fingers zoom the content. An item panel is not zoomed
+/// (`tracking/deviations/13-06-pinch-zoom.md`).
+fn can_zoom(presenter: &DependencyObject, scroller: &DependencyObject) -> bool {
+    get_enum(scroller, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_ENABLED && scroll_info_provider(presenter).is_none()
+}
+
+/// `ComputeAcceptedManipulationModes` (`Managed.cs:924-963`). Content that fits can still be zoomed.
 fn accepted_manipulation_modes(presenter: &DependencyObject) -> ManipulationModes {
     let mut mode = MANIPULATION_MODE_NONE;
     let scrollable = scrollable_offsets(presenter);
@@ -1076,11 +1137,11 @@ fn accepted_manipulation_modes(presenter: &DependencyObject) -> ManipulationMode
     if scrollable.vertically() {
         mode |= MANIPULATION_MODE_TRANSLATE_Y;
     }
-    if mode == MANIPULATION_MODE_NONE {
-        // Nothing to pan: leave the contact to the ancestors' handlers.
+    let Some(sv) = scroller(presenter) else {
         return mode;
-    }
-    if let Some(sv) = scroller(presenter) {
+    };
+    // With nothing to pan the ancestors' handlers have the finger.
+    if mode != MANIPULATION_MODE_NONE {
         if get_bool(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED) {
             mode |= MANIPULATION_MODE_TRANSLATE_INERTIA;
         }
@@ -1090,10 +1151,9 @@ fn accepted_manipulation_modes(presenter: &DependencyObject) -> ManipulationMode
         if get_bool(&sv, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED) {
             mode |= MANIPULATION_MODE_TRANSLATE_RAILS_Y;
         }
-        // Enable pinch-to-zoom when ZoomMode is Enabled (`Managed.cs:955-958`).
-        if get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_ENABLED {
-            mode |= MANIPULATION_MODE_SCALE;
-        }
+    }
+    if can_zoom(presenter, &sv) {
+        mode |= MANIPULATION_MODE_SCALE;
     }
     mode
 }
@@ -1117,8 +1177,13 @@ fn dm_on_starting(ctx: usize, _element: &DependencyObject, contact: &DmContact) 
     stop_wheel_motion(&presenter);
     scroll_state_mut(&presenter, |state| state.managed.touch_inertia = false);
     stop_fling_and_publish_final_offsets(&presenter);
-    scroll_state_mut(&presenter, |state| state.managed.velocity_tracker.reset());
-    accepted_manipulation_modes(&presenter)
+    let modes = accepted_manipulation_modes(&presenter);
+    scroll_state_mut(&presenter, |state| {
+        state.managed.velocity_tracker.reset();
+        state.managed.pointer_count = 1;
+        state.managed.claimed_modes = modes;
+    });
+    modes
 }
 
 /// `CanAddPointerAt` + `OnInertiaInterrupted` (`Managed.cs:969-987`, `DirectManipulation.cs:177-192`):
@@ -1152,39 +1217,45 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
     if remainder.is_empty() || args.is_inertial {
         return remainder;
     }
-    scroll_state_mut(&presenter, |state| {
-        state.managed.is_in_manipulation = true;
-        // Input time, not dispatch time.
-        state.managed.velocity_tracker.add_position(
-            args.timestamp_us as f64 / 1000.0,
-            args.position.x,
-            args.position.y,
-        );
+    let (last_count, last_centre, claimed_modes) = scroll_state_mut(&presenter, |state| {
+        let managed = &mut state.managed;
+        managed.is_in_manipulation = true;
+        if managed.pointer_count != args.pointer_count {
+            // The position jumps between the one finger and the centre of two.
+            managed.velocity_tracker.reset();
+        } else if args.pointer_count == 1 {
+            // Input time, not dispatch time.
+            let time_ms = args.timestamp_us as f64 / 1000.0;
+            managed.velocity_tracker.add_position(time_ms, args.position.x, args.position.y);
+        }
+        (
+            std::mem::replace(&mut managed.pointer_count, args.pointer_count),
+            std::mem::replace(&mut managed.centre, args.position),
+            managed.claimed_modes,
+        )
     });
     let options = ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() };
-    if get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_ENABLED && (remainder.scale - 1.0).abs() > 0.0001 {
-        // Pinch zoom (`Managed.cs:1002-1028`): the scale scales the zoom factor and keeps the
-        // content point under the pinch centre fixed.
-        let scrollable = scrollable_offsets(&presenter);
-        let mut delta_x = (-remainder.translation.x).clamp(scrollable.left, scrollable.right);
-        let mut delta_y = (-remainder.translation.y).clamp(scrollable.up, scrollable.down);
-        let current = zoom_factor(&presenter);
-        let (min, max) = zoom_bounds(&presenter);
-        let proposed = (current * remainder.scale).clamp(min, max);
-        let zoom_ratio = f64::from(proposed / current);
-        let center = args.position;
-        let (h0, v0) = target_offsets(&presenter);
-        delta_x += (h0 + center.x) * (zoom_ratio - 1.0);
-        delta_y += (v0 + center.y) * (zoom_ratio - 1.0);
+    let mut pan = remainder.translation;
+    if args.pointer_count > 1 && can_zoom(&presenter, &sv) {
+        // On an axis that nobody claimed, because the content fitted when the gesture began, the
+        // recogniser reports no pan. The content may have grown since, so the centre tells it.
+        let unreported = |mode: ManipulationModes, reported: f64, last: f64, now: f64| {
+            if last_count > 1 && claimed_modes & mode == 0 && reported == 0.0 { now - last } else { 0.0 }
+        };
+        let previous = args.previous_position;
+        let more_x = unreported(MANIPULATION_MODE_TRANSLATE_X, pan.x, last_centre.x, previous.x);
+        let more_y = unreported(MANIPULATION_MODE_TRANSLATE_Y, pan.y, last_centre.y, previous.y);
+        pan = Point { x: pan.x + more_x, y: pan.y + more_y };
+        let centre = window_to_element(&presenter, Point { x: previous.x - more_x, y: previous.y - more_y });
+        let left = pinch(&presenter, centre, window_vector_to_element(&presenter, pan), remainder.scale, options);
+        let left = element_vector_to_window(&presenter, left);
+        // This one takes the scale, also at its limits, so no other one zooms.
         remainder.scale = 1.0;
-        remainder.translation.x += delta_x;
-        remainder.translation.y += delta_y;
-        let (h, v) = offsets(&presenter);
-        set(&presenter, Some(h + delta_x), Some(v + delta_y), Some(proposed), options);
+        remainder.expansion = 0.0;
+        remainder.translation =
+            Point { x: if more_x == 0.0 { left.x } else { 0.0 }, y: if more_y == 0.0 { left.y } else { 0.0 } };
     } else {
-        let (used_x, used_y) = scroll_by_pixels(&presenter, -remainder.translation.x, -remainder.translation.y, options);
-        remainder.translation.x += used_x;
-        remainder.translation.y += used_y;
+        remainder.translation = scroll_by_window_pixels(&presenter, pan, options);
     }
 
     // Scroll chaining: the remainder goes to the next handler out unless this ScrollViewer opts out.
@@ -1209,7 +1280,7 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
     if !get_bool(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED) {
         return false;
     }
-    let linear = args.velocities.linear;
+    let linear = window_vector_to_element(&presenter, args.velocities.linear);
     let scrollable = scrollable_offsets(&presenter);
     // `hasValidSnapPoints`: a configured snap type lets the presenter settle inertia even when
     // there is no room left to scroll (a drag that ends mid-item still snaps to a boundary).
@@ -1244,25 +1315,22 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
     let fitted = scroll_state(&presenter, |state| {
         state.managed.velocity_tracker.velocity(Some(args.timestamp_us as f64 / 1000.0))
     });
+    let speed =
+        fitted.map_or(linear, |(x, y)| window_vector_to_element(&presenter, Point { x, y }));
     // Only along the axes the gesture moves this content (a railed axis has a zero velocity).
-    let velocity_x =
-        if scrollable.horizontally() && linear.x != 0.0 { fitted.map_or(linear.x, |f| f.0) * 1000.0 } else { 0.0 };
-    let velocity_y =
-        if scrollable.vertically() && linear.y != 0.0 { fitted.map_or(linear.y, |f| f.1) * 1000.0 } else { 0.0 };
+    let velocity_x = if scrollable.horizontally() && linear.x != 0.0 { speed.x * 1000.0 } else { 0.0 };
+    let velocity_y = if scrollable.vertically() && linear.y != 0.0 { speed.y * 1000.0 } else { 0.0 };
 
     scroll_state_mut(&presenter, |state| state.managed.touch_inertia = true);
 
     // The release's own delta is committed by the recogniser without an update. No other handler sees
     // it once this one claims the coast, so its rest is handed out here.
     let mut rest = args.delta;
-    let (used_x, used_y) = scroll_by_pixels(
+    rest.translation = scroll_by_window_pixels(
         &presenter,
-        -rest.translation.x,
-        -rest.translation.y,
+        rest.translation,
         ScrollOptions { disable_animation: true, is_intermediate: true, ..Default::default() },
     );
-    rest.translation.x += used_x;
-    rest.translation.y += used_y;
     scroll_viewer_scroll_chaining::absorb_unchained_remainder(&sv, &mut rest, (true, true));
     scroll_viewer_scroll_chaining::chain_scroll_from_descendant(
         &sv,
