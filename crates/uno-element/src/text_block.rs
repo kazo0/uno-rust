@@ -1296,6 +1296,22 @@ mod tests {
         }
     }
 
+    /// Assumption A2 of the phase 14 research: behind a last line break the caret is on the next line.
+    #[test]
+    fn the_caret_behind_a_last_line_break_is_on_the_next_line() {
+        install_fonts();
+        let block = TextBlock::create();
+        let caret = |text: &str, offset: u32| {
+            TextBlock::set_text(&block, Value::Str(text.into())).unwrap();
+            text_block_measure(&block, SizeF { width: 100.0, height: 200.0 });
+            text_block_caret_position(&block, offset)
+        };
+        let (line_x, line_y, line_height) = caret("a", 0).unwrap();
+        assert_eq!(caret("a\r", 2), Some((line_x, line_y + line_height, line_height)));
+        assert_eq!(caret("a\r", 1).unwrap().1, line_y);
+        assert_eq!(caret("", 0), Some((line_x, line_y, line_height)), "an empty text has a caret");
+    }
+
     /// Uno `Given_TextBlock_ShapingCache.When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again`:
     /// setting a custom layout invalidates the shaping cache, so the block's next layout of its
     /// own shapes the text again instead of reusing the old shaping.
