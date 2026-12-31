@@ -2486,3 +2486,86 @@ impl OrientedVirtualizingPanel {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION,
+    };
+
+    use super::*;
+    use crate::virtualization::VirtualizingStackPanel;
+
+    /// 1000 items of 30 px in a view of 300 px, the first 15 of them realized, at offset 5.5.
+    fn panel(horizontal: bool) -> Strong<DependencyObject> {
+        let panel = VirtualizingStackPanel::create();
+        panel
+            .set_value(PropertyIndex(PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION), Value::Enum(i64::from(horizontal)))
+            .expect("Orientation");
+        let children = Panel::children(&panel).expect("children");
+        for _ in 0..15 {
+            let child = crate::border::Border::create();
+            for size in [PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_HEIGHT] {
+                child.set_value(PropertyIndex(size), Value::F64(30.0)).expect("size");
+            }
+            UIElementCollection::append(&children, Value::Object(child.clone())).expect("child");
+            UIElement::measure(&child, SizeF { width: 300.0, height: 300.0 });
+        }
+        st_mut(&panel, |state| {
+            state.is_virtualizing = true;
+            state.items_count = 1000;
+            state.visible_start = 0;
+            state.first_visible_child_index = 0;
+            state.visible_count = 15;
+            state.last_set_available_size = SizeF { width: 300.0, height: 300.0 };
+            state.scroll.offset_x = 5.5;
+            state.scroll.offset_y = 5.5;
+        });
+        panel
+    }
+
+    fn translate(panel: &DependencyObject, horizontal: bool, delta: f64) -> f64 {
+        let mut delta = delta;
+        if horizontal {
+            translate_horizontal_pixel_delta_to_offset(panel, &mut delta)
+        } else {
+            translate_vertical_pixel_delta_to_offset(panel, &mut delta)
+        }
+    }
+
+    #[test]
+    fn a_delta_that_is_not_finite_moves_nothing() {
+        for horizontal in [false, true] {
+            let panel = panel(horizontal);
+            assert_eq!(translate(&panel, horizontal, 45.0), 7.0, "a delta that is");
+            for delta in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                assert_eq!(translate(&panel, horizontal, delta), 5.5, "{delta}, horizontal: {horizontal}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_huge_delta_ends_at_the_items() {
+        for horizontal in [true, false] {
+            let panel = panel(horizontal);
+            assert_eq!(translate(&panel, horizontal, 1e300), 1000.0, "horizontal: {horizontal}");
+            assert_eq!(translate(&panel, horizontal, -1e300), 0.0, "horizontal: {horizontal}");
+        }
+    }
+
+    #[test]
+    fn the_room_in_pixels_ends_at_both_ends() {
+        for horizontal in [false, true] {
+            let panel = panel(horizontal);
+            let limit = |delta| limit_pixel_delta(&panel, delta, horizontal);
+            assert_eq!([limit(-30.0), limit(30.0), limit(0.1), limit(0.0)], [-30.0, 30.0, 0.1, 0.0], "it fits");
+            assert_eq!(limit(-1e300), -165.0, "5.5 items to the start");
+            assert_eq!(limit(1e300), 994.5 * 30.0 - 300.0, "to the end, less the view");
+            // Beyond the end there is no way back by a movement forwards.
+            st_mut(&panel, |state| (state.scroll.offset_x, state.scroll.offset_y) = (2000.0, 2000.0));
+            assert_eq!(limit(30.0), 0.0);
+            st_mut(&panel, |state| state.last_set_available_size = SizeF { width: f32::INFINITY, height: f32::INFINITY });
+            assert_eq!(limit(30.0), 0.0, "a view without an end shows all");
+        }
+    }
+}

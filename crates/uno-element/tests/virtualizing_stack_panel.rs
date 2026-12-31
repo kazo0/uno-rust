@@ -12,13 +12,14 @@ mod support;
 use std::rc::Rc;
 
 use uno_base::Strong;
-use uno_element::scrolling::ScrollViewer;
+use uno_element::scrolling::{ScrollViewer, ScrollViewerViewChangedEventArgs};
 use uno_element::{
     ContentPresenter, Control, ControlTemplate, DataTemplate, Grid, ItemCollection, ItemsControl,
     ItemsPanelTemplate, ItemsPresenter, OrientedVirtualizingPanel, ScrollContentPresenter, StackPanel,
     TemplateContext, TemplateFactory, TextBlock, UIElement, VirtualizingStackPanel, window_input,
 };
 use uno_element::selectors::list_box::ListBox;
+use uno_element::selectors::list_box_item::ListBoxItem;
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
     UNO_INPUT_FLAG_PRIMARY,
@@ -29,7 +30,8 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
     PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
-    PROP_STACKPANEL_ORIENTATION, PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_LISTBOX,
+    PROP_STACKPANEL_ORIENTATION, PROP_VIRTUALIZINGSTACKPANEL_ISVIRTUALIZING,
+    PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_LISTBOX,
     TYPE_LISTBOXITEM, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
@@ -889,4 +891,381 @@ fn moves_before_a_layout_add_up_and_the_release_keeps_them() {
     finger.lifts(0.0, 0.0);
     settle(&root);
     assert_moved(before, list.item(5), (0.0, -40.0), "two moves and the release");
+}
+
+// ---- Touch: ends, sizes, directions, nesting (13-01 Task 2) ----
+
+/// `ScrollBarVisibility.Auto` / `ScrollMode.Enabled`.
+const SCROLL_BAR_AUTO: i64 = 1;
+const SCROLL_MODE_ENABLED: i64 = 1;
+
+fn sized(width: Option<f64>, height: Option<f64>) -> Strong<DependencyObject> {
+    let item = ListBoxItem::create();
+    if let Some(width) = width {
+        set_f64(&item, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    }
+    if let Some(height) = height {
+        set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    }
+    item
+}
+
+/// A list of items with these heights in a view of 200 x 300, alone or inside an outer ScrollViewer
+/// that can move by 100 px towards its start and by 500 px towards its end.
+struct Heights {
+    list: List,
+    heights: Vec<f64>,
+    root: support::TestRoot,
+}
+
+impl Heights {
+    fn load(heights: Vec<f64>) -> Heights {
+        let list = Heights::list(&heights);
+        let root = load(&list.list);
+        Heights { list, heights, root }
+    }
+
+    fn nested(heights: Vec<f64>) -> Heights {
+        let list = Heights::list(&heights);
+        let content = StackPanel::create();
+        for part in [filler(200.0), list.list.clone(), filler(600.0)] {
+            support::append_child(&content, &part);
+        }
+        let outer = scroll_viewer(200.0, 500.0, &content);
+        let root = load(&outer);
+        ScrollViewer::change_view_with_animation(&outer, None, Some(100.0), None, true).expect("ChangeView");
+        settle(&root);
+        assert_eq!(place(&list.list).1, 100.0, "the list stands in the middle of the outer view");
+        Heights { list, heights, root }
+    }
+
+    fn list(heights: &[f64]) -> List {
+        let items = heights.iter().map(|height| Value::Object(sized(None, Some(*height)))).collect();
+        List::new(items, (200.0, 300.0), false)
+    }
+
+    /// Where the list stands in the window, and where item 0 stands or would stand in the list.
+    fn places(&self) -> (f64, f64) {
+        let list = place(&self.list.list).1;
+        if self.heights.is_empty() {
+            return (list, 0.0);
+        }
+        let first = OrientedVirtualizingPanel::first_visible_index(&self.list.panel);
+        let before: f64 = self.heights[..first as usize].iter().sum();
+        (list, self.list.item(first as u32).1 - list - before)
+    }
+
+    /// Runs `moves` and a layout, and checks how far the list and the outer ScrollViewer went.
+    fn check(&self, what: &str, moves: impl FnOnce(), (list, outer): (f64, f64)) {
+        let before = self.places();
+        moves();
+        settle(&self.root);
+        let after = self.places();
+        let went = (after.1 - before.1, after.0 - before.0);
+        assert!(
+            (went.0 - list).abs() <= 0.5 && (went.1 - outer).abs() <= 0.5,
+            "{what}: the list went {} px and the outer area {} px, expected {list} and {outer}",
+            went.0,
+            went.1
+        );
+    }
+
+    fn pan(&self, dy: f64) -> Finger<'_> {
+        Finger::pan(&self.root, (100.0, 250.0), (0.0, dy))
+    }
+}
+
+fn filler(height: f64) -> Strong<DependencyObject> {
+    let border = uno_element::Border::create();
+    set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    border
+}
+
+#[test]
+fn items_of_different_height_move_by_the_pixels_of_the_finger() {
+    let test = Heights::load((0..300).map(|index| [20.0, 60.0, 35.0][index % 3]).collect());
+    test.list.scroll_to(&test.root, 100.0);
+    let mut finger = test.pan(-1.0);
+    for dy in [-50.0, -50.0, -50.0, 50.0, 50.0, 50.0, 50.0, -7.0, 13.0] {
+        test.check(&format!("{dy} px"), || finger.moves(0.0, dy), (dy, 0.0));
+    }
+}
+
+#[test]
+fn two_moves_before_a_layout_share_the_edge_once() {
+    let test = Heights::nested(vec![30.0; 1000]);
+    test.list.scroll_to(&test.root, 989.0);
+    let mut finger = test.pan(-1.0);
+    test.check(
+        "30 px from the end",
+        || {
+            finger.moves(0.0, -20.0);
+            finger.moves(0.0, -20.0);
+        },
+        (-30.0, -10.0),
+    );
+    finger.lifts(0.0, 0.0);
+
+    test.list.scroll_to(&test.root, 1.0);
+    let mut finger = test.pan(1.0);
+    test.check(
+        "30 px from the start",
+        || {
+            finger.moves(0.0, 20.0);
+            finger.moves(0.0, 20.0);
+        },
+        (30.0, 10.0),
+    );
+}
+
+#[test]
+fn the_rest_at_an_edge_moves_the_outer_area() {
+    let test = Heights::nested(vec![30.0; 1000]);
+    test.list.scroll_to(&test.root, 0.4);
+    let mut finger = test.pan(1.0);
+    test.check("12 px from the start", || finger.moves(0.0, 30.0), (12.0, 18.0));
+    finger.lifts(0.0, 0.0);
+
+    test.list.scroll_to(&test.root, 989.6);
+    let mut finger = test.pan(-1.0);
+    test.check("12 px from the end", || finger.moves(0.0, -30.0), (-12.0, -18.0));
+}
+
+/// `ScrollableHeight` is the count less the items in view, so it moves with their heights: with
+/// 99 items of 20 px and one of 300 px it is 85 at offset 84, 300 px before the true end.
+#[test]
+fn the_finger_reaches_the_true_end_of_mixed_items() {
+    let mut heights = vec![20.0; 99];
+    heights.push(300.0);
+    let test = Heights::nested(heights);
+    test.list.scroll_to(&test.root, 84.0);
+    let mut finger = test.pan(-1.0);
+    test.check("300 px from the end", || finger.moves(0.0, -60.0), (-60.0, 0.0));
+    for _ in 0..4 {
+        test.check("into the large item", || finger.moves(0.0, -50.0), (-50.0, 0.0));
+    }
+    test.check("the last 40 px", || finger.moves(0.0, -60.0), (-40.0, -20.0));
+    test.check("at the end", || finger.moves(0.0, -30.0), (0.0, -30.0));
+    finger.lifts(0.0, 0.0);
+
+    let mut heights = vec![300.0];
+    heights.extend([20.0; 99]);
+    let test = Heights::nested(heights);
+    test.list.scroll_to(&test.root, 3.0);
+    let mut finger = test.pan(1.0);
+    for _ in 0..5 {
+        test.check("back into the large item", || finger.moves(0.0, 60.0), (60.0, 0.0));
+    }
+    test.check("the last 40 px back", || finger.moves(0.0, 60.0), (40.0, 20.0));
+    test.check("at the start", || finger.moves(0.0, 30.0), (0.0, 30.0));
+}
+
+#[test]
+fn large_items_first_and_small_ones_last_reach_both_ends() {
+    let mut heights = vec![100.0; 10];
+    heights.extend([10.0; 100]);
+    let test = Heights::nested(heights);
+    // 2000 px of items in a view of 300 px.
+    let mut finger = test.pan(-1.0);
+    let mut left = 1700.0_f64;
+    while left > 0.0 {
+        let part = left.min(90.0);
+        test.check(&format!("{left} px from the end"), || finger.moves(0.0, -90.0), (-part, part - 90.0));
+        left -= part;
+    }
+    let mut left = 1700.0_f64;
+    while left > 0.0 {
+        let part = left.min(90.0);
+        // The outer area went down by the rest at the end; it takes the rest at the start back.
+        test.check(&format!("{left} px from the start"), || finger.moves(0.0, 90.0), (part, 90.0 - part));
+        left -= part;
+    }
+}
+
+/// Fewer pixels than the view has: no room in either direction, also not for a step back.
+#[test]
+fn a_short_list_leaves_the_finger_to_the_outer_area() {
+    let test = Heights::nested(vec![20.0; 3]);
+    let mut finger = test.pan(-1.0);
+    test.check("up", || finger.moves(0.0, -30.0), (0.0, -30.0));
+    test.check("down", || finger.moves(0.0, 30.0), (0.0, 30.0));
+}
+
+#[test]
+fn an_empty_list_leaves_the_finger_to_the_outer_area() {
+    let test = Heights::nested(Vec::new());
+    let mut finger = test.pan(-1.0);
+    test.check("up", || finger.moves(0.0, -30.0), (0.0, -30.0));
+    test.check("down", || finger.moves(0.0, 30.0), (0.0, 30.0));
+}
+
+#[test]
+fn one_item_leaves_the_finger_to_the_outer_area() {
+    let test = Heights::nested(vec![30.0]);
+    let mut finger = test.pan(-1.0);
+    test.check("up", || finger.moves(0.0, -30.0), (0.0, -30.0));
+    test.check("down", || finger.moves(0.0, 30.0), (0.0, 30.0));
+}
+
+#[test]
+fn items_without_height_leave_the_finger_to_the_outer_area() {
+    let test = Heights::nested(vec![0.0; 50]);
+    let mut finger = test.pan(-1.0);
+    test.check("up", || finger.moves(0.0, -30.0), (0.0, -30.0));
+    test.check("down", || finger.moves(0.0, 30.0), (0.0, 30.0));
+}
+
+/// An item of height zero between others takes no pixels, and does not hold the finger.
+#[test]
+fn an_item_without_height_does_not_stop_the_finger() {
+    let test = Heights::load((0..100).map(|index| if index % 4 == 2 { 0.0 } else { 30.0 }).collect());
+    let mut finger = test.pan(-1.0);
+    for dy in [-45.0, -45.0, -45.0, 45.0, 45.0] {
+        test.check(&format!("{dy} px"), || finger.moves(0.0, dy), (dy, 0.0));
+    }
+}
+
+/// The stacking axis across, 1000 items of 40 px; on the cross axis the list counts pixels.
+#[test]
+fn a_horizontal_list_moves_by_the_pixels_of_the_finger() {
+    let items = (0..1000).map(|_| Value::Object(sized(Some(40.0), Some(500.0)))).collect();
+    let list = List::new(items, (300.0, 200.0), true);
+    let root = load(&list.list);
+    set(&list.sv(), PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(SCROLL_BAR_AUTO));
+    set(&list.sv(), PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(SCROLL_MODE_ENABLED));
+    settle(&root);
+    assert_eq!(ScrollViewer::scrollable_width(&list.sv()), 992.5, "the offset counts items");
+    let cases: [(f64, u32, f64); 4] = [(0.0, 5, -30.0), (500.0, 503, -30.0), (500.0, 503, 30.0), (992.5, 995, 30.0)];
+    for (offset, item, dx) in cases {
+        list.scroll_to(&root, offset);
+        let mut finger = Finger::pan(&root, (150.0, 100.0), (dx.signum(), 0.0));
+        let before = list.item(item);
+        finger.moves(dx, 0.0);
+        settle(&root);
+        assert_moved(before, list.item(item), (dx, 0.0), &format!("from offset {offset}"));
+        finger.lifts(0.0, 0.0);
+        settle(&root);
+    }
+
+    list.scroll_to(&root, 500.0);
+    let mut finger = Finger::pan(&root, (150.0, 100.0), (0.0, -1.0));
+    let before = list.item(503);
+    finger.moves(0.0, -30.0);
+    settle(&root);
+    assert_moved(before, list.item(503), (0.0, -30.0), "the cross axis");
+    assert_eq!(ScrollViewer::vertical_offset(&list.sv()), 30.0, "in pixels");
+    finger.moves(0.0, -900.0);
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&list.sv()), 300.0, "it ends at its own edge");
+}
+
+/// The other list: vertical, with items that are wider than the view.
+#[test]
+fn the_cross_axis_of_a_vertical_list_moves_in_pixels() {
+    let items = (0..1000).map(|_| Value::Object(sized(Some(500.0), Some(30.0)))).collect();
+    let list = List::new(items, (200.0, 300.0), false);
+    let root = load(&list.list);
+    set(&list.sv(), PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(SCROLL_BAR_AUTO));
+    set(&list.sv(), PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(SCROLL_MODE_ENABLED));
+    settle(&root);
+    assert_eq!(ScrollViewer::scrollable_width(&list.sv()), 300.0, "the ScrollViewer knows the wider content");
+    let mut finger = Finger::pan(&root, (150.0, 100.0), (-1.0, 0.0));
+    let before = list.item(5);
+    finger.moves(-30.0, 0.0);
+    settle(&root);
+    assert_moved(before, list.item(5), (-30.0, 0.0), "the cross axis");
+    finger.moves(-30.0, -30.0);
+    settle(&root);
+    assert_moved(before, list.item(5), (-60.0, -30.0), "both axes in one move");
+}
+
+/// WinUI turns `IsVirtualizing` on for each scrolling items host and does not read what the app set
+/// on the control (`VirtualizingStackPanel::SetVirtualizationState`, `:1616-1657`), nor does the port.
+#[test]
+fn a_list_that_asks_for_no_virtualizing_moves_by_pixels() {
+    let list = List::of_strings(1000);
+    let _ = list.list.set_value(PropertyIndex(PROP_VIRTUALIZINGSTACKPANEL_ISVIRTUALIZING), Value::Bool(false));
+    let root = load(&list.list);
+    let before = list.item(5);
+    let wheel = support::pointer_event(InputKind::PointerWheel, 1, PointerDeviceKind::Mouse, 100.0, 100.0, 0)
+        .with_flags(UNO_INPUT_FLAG_IN_RANGE)
+        .with_wheel_delta(-120);
+    window_input(&root.content_root(), &wheel).expect("input");
+    settle(&root);
+    // 15 % of the view of 300 px.
+    assert_moved(before, list.item(5), (0.0, -45.0), "a wheel notch");
+
+    let mut finger = Finger::pan(&root, (100.0, 200.0), (0.0, -1.0));
+    let before = list.item(8);
+    finger.moves(0.0, -30.0);
+    settle(&root);
+    assert_moved(before, list.item(8), (0.0, -30.0), "the finger");
+}
+
+/// Numbers from outside end at an edge: at most one step per item, nothing out of range.
+#[test]
+fn a_huge_movement_ends_at_the_edge() {
+    for (dy, offset) in [(-1e30, 990.0), (1e30, 0.0)] {
+        let list = List::of_strings(1000);
+        let root = load(&list.list);
+        list.scroll_to(&root, 500.0);
+        let mut finger = Finger::pan(&root, (100.0, 150.0), (0.0, if dy < 0.0 { -1.0 } else { 1.0 }));
+        finger.moves(0.0, dy);
+        settle(&root);
+        finger.lifts(0.0, 0.0);
+        settle(&root);
+        let stands = OrientedVirtualizingPanel::vertical_offset(&list.panel);
+        assert!((stands - offset).abs() < 1e-6, "{dy} px end at {offset}, not at {stands}");
+    }
+}
+
+thread_local! {
+    static VIEW_CHANGED: std::cell::RefCell<Vec<bool>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_view_changed(
+    _ctx: *mut std::ffi::c_void,
+    _sender: &DependencyObject,
+    args: &mut uno_props::events::RoutedEventArgs,
+) {
+    let payload = args.payload::<ScrollViewerViewChangedEventArgs>().expect("ViewChanged args");
+    VIEW_CHANGED.with(|log| log.borrow_mut().push(payload.is_intermediate));
+}
+
+/// A panel reports its offset out of its measure; while the finger is down that is not the last one.
+#[test]
+fn every_view_changed_during_a_pan_is_intermediate() {
+    let list = List::of_strings(1000);
+    let root = load(&list.list);
+    let mut finger = Finger::pan(&root, (100.0, 250.0), (0.0, -1.0));
+    UIElement::add_handler(&list.sv(), ScrollViewer::VIEW_CHANGED, record_view_changed, std::ptr::null_mut(), None, false);
+    for _ in 0..5 {
+        finger.moves(0.0, -20.0);
+        settle(&root);
+    }
+    let log = VIEW_CHANGED.with(std::cell::RefCell::take);
+    assert!(!log.is_empty() && log.iter().all(|intermediate| *intermediate), "during the pan: {log:?}");
+    assert!((ScrollViewer::vertical_offset(&list.sv()) - 100.0 / 30.0).abs() < 1e-6, "the property follows");
+    finger.lifts(0.0, 0.0);
+    settle(&root);
+    let log = VIEW_CHANGED.with(std::cell::RefCell::take);
+    assert_eq!(log, [false], "after the release");
+}
+
+/// The items in view change with the offset, and so does the scrollable length of the ScrollViewer,
+/// also while its ViewChanged is only intermediate.
+#[test]
+fn the_scrollable_length_follows_the_items_in_view_during_a_pan() {
+    let mut heights = vec![20.0; 99];
+    heights.push(300.0);
+    let test = Heights::load(heights);
+    test.list.scroll_to(&test.root, 84.0);
+    let sv = test.list.sv();
+    assert_eq!(ScrollViewer::scrollable_height(&sv), 85.0);
+    let mut finger = test.pan(-1.0);
+    test.check("300 px from the end", || finger.moves(0.0, -200.0), (-200.0, 0.0));
+    let panel = &test.list.panel;
+    let length = OrientedVirtualizingPanel::extent_height(panel) - OrientedVirtualizingPanel::viewport_height(panel);
+    assert!(length > 90.0, "fewer items in view: {length}");
+    assert_eq!(ScrollViewer::scrollable_height(&sv), length);
 }
