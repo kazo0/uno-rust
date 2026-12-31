@@ -30,7 +30,8 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_SCROLLBAR_ORIENTATION,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
     PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE, PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED,
-    PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
+    PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
+    PROP_SCROLLVIEWER_ISVERTICALSCROLLCHAININGENABLED,
     PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
     PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
     PROP_STACKPANEL_ORIENTATION, PROP_UIELEMENT_ISTABSTOP, PROP_VIRTUALIZINGSTACKPANEL_ISVIRTUALIZING,
@@ -934,7 +935,10 @@ impl Heights {
     }
 
     fn nested(heights: Vec<f64>) -> Heights {
-        let list = Heights::list(&heights);
+        Heights::nest(Heights::list(&heights), heights)
+    }
+
+    fn nest(list: List, heights: Vec<f64>) -> Heights {
         let content = StackPanel::create();
         for part in [filler(200.0), list.list.clone(), filler(600.0)] {
             support::append_child(&content, &part);
@@ -1944,4 +1948,112 @@ fn the_scroll_bar_ends_the_flick_of_a_long_list() {
         let click = |test: &Heights| scroll_bar(&test.list.sv(), VERTICAL, event, 0.0);
         stop_a_flick(&format!("{event:?}"), click, Some(expected));
     }
+}
+
+// ---- Chaining from inner elements (13-03 Task 3) ----
+
+/// Chains `delta` from inside the list; returns what no ScrollViewer could use.
+fn chain(test: &Heights, delta: f64, is_inertial: bool) -> f64 {
+    let result = ScrollViewer::chain_scroll_from_descendant(&test.list.panel, 0.0, delta, true, is_inertial);
+    assert_eq!(result.remaining_horizontal_delta, 0.0);
+    result.remaining_vertical_delta
+}
+
+#[test]
+fn a_chained_delta_moves_a_long_list_by_its_pixels() {
+    let test = Heights::nested(vec![30.0; 1000]);
+    test.list.scroll_to(&test.root, 100.0);
+    for delta in [50.0, -50.0] {
+        test.check("room", || assert!(chain(&test, delta, false).abs() < 0.01), (-delta, 0.0));
+        test.check("a layout", || UIElement::invalidate_measure(&test.list.panel), (0.0, 0.0));
+    }
+    let twice = || {
+        chain(&test, 50.0, false);
+        chain(&test, 50.0, false);
+    };
+    test.check("two before a layout", twice, (-100.0, 0.0));
+}
+
+#[test]
+fn a_chained_delta_leaves_a_list_at_its_end_for_the_outer_area() {
+    let test = Heights::nested(vec![30.0; 1000]);
+    test.list.scroll_to(&test.root, 990.0 - 20.0 / 30.0);
+    test.check("20 px of room", || assert!(chain(&test, 50.0, false).abs() < 0.01), (-20.0, -30.0));
+    test.list.scroll_to(&test.root, 20.0 / 30.0);
+    test.check("back", || assert!(chain(&test, -50.0, false).abs() < 0.01), (20.0, 30.0));
+}
+
+/// Pixel content of 50 px of room, in an item of a list of 100 px of room, in an area of 500 px.
+#[test]
+fn three_scroll_viewers_share_a_chained_delta_without_a_rest() {
+    let mut heights = vec![30.0; 10];
+    heights.insert(0, 100.0);
+    for (delta, expected) in [
+        (40.0, [40.0, 0.0, 0.0, 0.0]),
+        (120.3, [50.0, 70.3, 0.0, 0.0]),
+        (300.7, [50.0, 100.0, 150.7, 0.0]),
+        (1000.0, [50.0, 100.0, 500.0, 350.0]),
+        (-40.0, [0.0, 0.0, -40.0, 0.0]),
+        (-150.5, [0.0, 0.0, -100.0, -50.5]),
+    ] {
+        let origin = filler(150.0);
+        let inner = scroll_viewer(180.0, 100.0, &origin);
+        let first = sized(None, Some(100.0));
+        let template = TemplateFactory::with_context(the_prepared, Rc::new(inner.clone()));
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_LISTBOXITEM), template);
+        Control::set_template(&first, Some(&template)).expect("template");
+        let items = std::iter::once(first).chain((1..11).map(|_| sized(None, Some(30.0))));
+        let list = List::new(items.map(Value::Object).collect(), (200.0, 300.0), false);
+        let test = Heights::nest(list, heights.clone());
+        let before = test.places();
+        let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, delta, true, false);
+        settle(&test.root);
+        let after = test.places();
+        let parts = [
+            ScrollViewer::vertical_offset(&inner),
+            before.1 - after.1,
+            before.0 - after.0,
+            result.remaining_vertical_delta,
+        ];
+        for (part, expected) in parts.iter().zip(expected) {
+            assert!((part - expected).abs() < 0.01, "{delta} px: {parts:?}, expected {expected}");
+        }
+        assert!((parts.iter().sum::<f64>() - delta).abs() < 0.01, "{delta} px: {parts:?}");
+    }
+}
+
+#[test]
+fn a_list_that_opts_out_of_inertia_or_chaining_keeps_a_chained_delta() {
+    let test = Heights::nested(vec![30.0; 1000]);
+    let sv = test.list.sv();
+    test.list.scroll_to(&test.root, 990.0 - 20.0 / 30.0);
+    set(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(false));
+    test.check("no inertia", || assert_eq!(chain(&test, 50.0, true), 0.0), (0.0, 0.0));
+    set(&sv, PROP_SCROLLVIEWER_ISVERTICALSCROLLCHAININGENABLED, Value::Bool(false));
+    test.check("no chaining", || assert_eq!(chain(&test, 50.0, false), 0.0), (-20.0, 0.0));
+}
+
+#[test]
+fn the_outer_area_goes_on_and_the_list_comes_back_when_the_finger_turns() {
+    let test = Heights::nested(vec![30.0; 1000]);
+    test.list.scroll_to(&test.root, 990.0 - 20.0 / 30.0);
+    let mut finger = test.pan(-1.0);
+    test.check("past the end", || finger.moves(0.0, -50.0), (-20.0, -30.0));
+    test.check("further", || finger.moves(0.0, -40.0), (0.0, -40.0));
+    test.check("the finger turns", || finger.moves(0.0, 60.0), (60.0, 0.0));
+    finger.lifts(0.0, 0.0);
+}
+
+#[test]
+fn a_chained_delta_out_of_range_harms_no_list() {
+    let test = Heights::nested(vec![30.0; 1000]);
+    test.list.scroll_to(&test.root, 100.0);
+    for delta in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        test.check("not finite", || assert_eq!(chain(&test, delta, false), 0.0), (0.0, 0.0));
+    }
+    let rest = chain(&test, 1e9, false);
+    settle(&test.root);
+    assert_eq!(ScrollViewer::vertical_offset(&test.list.sv()), 990.0);
+    assert_eq!(ScrollViewer::vertical_offset(&test.outer()), 600.0);
+    assert!((rest - (1e9 - 890.0 * 30.0 - 500.0)).abs() < 0.01, "{rest}");
 }
