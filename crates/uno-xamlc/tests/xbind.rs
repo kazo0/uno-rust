@@ -23,7 +23,7 @@ fn job() -> Job {
         theme: None,
         class_less_name: None,
         rust_types_file: None,
-        profile: PlatformProfile::SkiaDesktop,
+        profile: Some(PlatformProfile::SkiaDesktop),
     }
 }
 

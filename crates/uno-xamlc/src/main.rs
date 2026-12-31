@@ -1,8 +1,8 @@
 use std::process::ExitCode;
-use uno_xaml::namespace::PlatformProfile;
+use uno_xaml::namespace::{PLATFORMS, PlatformProfile};
 use uno_xamlc::{Job, check, generate};
 
-const USAGE: &str = "usage: uno-xamlc gen|check --xaml DIR --out DIR [--profile skia-desktop|wasm] [--types FILE] [--rust-types FILE] [--class-less-name TEMPLATE] [--code-behind DIR]";
+const USAGE: &str = "usage: uno-xamlc gen|check --xaml DIR --out DIR [--profile skia-desktop|wasm|android|ios] [--types FILE] [--rust-types FILE] [--class-less-name TEMPLATE] [--code-behind DIR]";
 
 fn run() -> Result<Vec<String>, String> {
     let mut args = std::env::args().skip(1);
@@ -11,7 +11,8 @@ fn run() -> Result<Vec<String>, String> {
     let mut code_behind_dir = None;
     let mut class_less_name = None;
     let mut rust_types_file = None;
-    let mut profile = PlatformProfile::SkiaDesktop;
+    // Without the option the target that rustc builds for decides.
+    let mut profile = None;
     while let Some(flag) = args.next() {
         let value = args.next().ok_or(USAGE)?;
         match flag.as_str() {
@@ -21,8 +22,13 @@ fn run() -> Result<Vec<String>, String> {
             "--types" => types_file = Some(value.into()),
             "--class-less-name" => class_less_name = Some(value),
             "--rust-types" => rust_types_file = Some(value.into()),
-            "--profile" if value == "skia-desktop" => profile = PlatformProfile::SkiaDesktop,
-            "--profile" if value == "wasm" => profile = PlatformProfile::WebAssembly,
+            "--profile" => {
+                profile = Some(match PLATFORMS.iter().find(|(_, name, _)| *name == value) {
+                    Some((_, _, profile)) => *profile,
+                    None if value == "skia-desktop" => PlatformProfile::SkiaDesktop,
+                    None => return Err(USAGE.into()),
+                });
+            }
             _ => return Err(USAGE.into()),
         }
     }

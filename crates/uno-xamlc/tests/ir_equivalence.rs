@@ -14,7 +14,8 @@ use uno_xaml::object_writer::{ObjectNode, ValueNode};
 use uno_xaml::{FoldedDocument, ParseOptions, XamlError, XamlReader};
 use uno_xamlc::front_end::{compiler_options, load_ir, theme_options};
 
-const PROFILES: [PlatformProfile; 2] = [PlatformProfile::SkiaDesktop, PlatformProfile::WebAssembly];
+const PROFILES: [PlatformProfile; 4] =
+    [PlatformProfile::SkiaDesktop, PlatformProfile::WebAssembly, PlatformProfile::Android, PlatformProfile::Ios];
 
 const BASIC: &str = include_str!("fixtures/ir/Basic.xaml");
 const BASIC_URI: &str = "ms-appx:///Basic.xaml";

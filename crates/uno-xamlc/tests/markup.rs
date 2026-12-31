@@ -145,7 +145,7 @@ fn rejects(extension: &str) {
     let error = uno_xamlc::generate(&uno_xamlc::Job {
         xaml_dir: dir.clone(),
         out_dir: dir.join("out"),
-        profile: PlatformProfile::WebAssembly,
+        profile: Some(PlatformProfile::WebAssembly),
         code_behind_dir: None,
         types_file: None,
         theme: None,
