@@ -3,6 +3,9 @@
 //! `ComputeLayoutBoundary` stub (`VirtualizingStackPanel.mux.partial.cs`), so these tests are
 //! written from WinUI's `VirtualizingStackPanel_Partial.cpp` and
 //! `OrientedVirtualizingPanel_Partial.cpp` at 14364e6c.
+//!
+//! The touch tests (13-01) read the place of an item in the window: a list that scrolls by items
+//! still moves by the pixels of the finger (`ScrollViewer::ScrollByPixelDelta`).
 
 mod support;
 
@@ -12,8 +15,13 @@ use uno_base::Strong;
 use uno_element::scrolling::ScrollViewer;
 use uno_element::{
     ContentPresenter, Control, ControlTemplate, DataTemplate, Grid, ItemCollection, ItemsControl,
-    ItemsPanelTemplate, OrientedVirtualizingPanel, ScrollContentPresenter, StackPanel, TemplateContext,
-    TemplateFactory, TextBlock, VirtualizingStackPanel,
+    ItemsPanelTemplate, ItemsPresenter, OrientedVirtualizingPanel, ScrollContentPresenter, StackPanel,
+    TemplateContext, TemplateFactory, TextBlock, UIElement, VirtualizingStackPanel, window_input,
+};
+use uno_element::selectors::list_box::ListBox;
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+    UNO_INPUT_FLAG_PRIMARY,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
@@ -21,9 +29,11 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
     PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
-    PROP_STACKPANEL_ORIENTATION, PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_SCROLLVIEWER,
+    PROP_STACKPANEL_ORIENTATION, PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_LISTBOX,
+    TYPE_LISTBOXITEM, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
+use uno_styling::{Setter, SetterBaseCollection, Style};
 use uno_types::SizeF;
 
 const ITEM_HEIGHT: f64 = 30.0;
@@ -649,4 +659,234 @@ fn insertion_index_follows_the_logical_offset() {
         102
     );
     let _ = control;
+}
+
+// ---- Touch (13-01) ----
+
+/// The start distance of a pan: these pixels are absorbed (`tracer_touch_drag_…` in
+/// `scroll_viewer.rs`).
+const START_DISTANCE: f64 = 10.0;
+
+/// The Fluent shape: a ScrollViewer around the ItemsPresenter.
+fn list_box_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let sv = ScrollViewer::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(scroll_viewer_template));
+    Control::set_template(&sv, Some(&template)).expect("template");
+    uno_element::ContentControl::set_content(&sv, Value::Object(ItemsPresenter::create())).expect("content");
+    cx.register_name("ScrollViewer", &sv).expect("ScrollViewer");
+    sv
+}
+
+/// A `ListBox` of `width` x `height` on a `VirtualizingStackPanel`, as the default style makes it.
+struct List {
+    list: Strong<DependencyObject>,
+    panel: Strong<DependencyObject>,
+}
+
+impl List {
+    fn new(items: Vec<Value>, (width, height): (f64, f64), horizontal: bool) -> List {
+        let panel = VirtualizingStackPanel::create();
+        set(&panel, PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, Value::Enum(i64::from(horizontal)));
+        let list = ListBox::create();
+        let template =
+            ControlTemplate::create_for_target(TypeIndex(TYPE_LISTBOX), TemplateFactory::new(list_box_template));
+        Control::set_template(&list, Some(&template)).expect("template");
+        ItemsControl::set_items_panel(
+            &list,
+            Some(&ItemsPanelTemplate::create(TemplateFactory::with_context(the_prepared, Rc::new(panel.clone())))),
+        )
+        .expect("ItemsPanel");
+        let collection = ItemsControl::items(&list);
+        for item in items {
+            ItemCollection::append(&collection, item);
+        }
+        set_f64(&list, PROP_FRAMEWORKELEMENT_WIDTH, width);
+        set_f64(&list, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+        align_top_left(&list);
+        List { list, panel }
+    }
+
+    /// `count` strings, each in a `ListBoxItem` that the style makes 30 px high.
+    fn of_strings(count: usize) -> List {
+        let list = List::new((0..count).map(|index| text(&format!("item {index}"))).collect(), (200.0, 300.0), false);
+        let style = Style::create_for_target(TypeIndex(TYPE_LISTBOXITEM));
+        let setter = Setter::create_with(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(ITEM_HEIGHT));
+        SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+        ItemsControl::set_item_container_style(&list.list, Some(&style)).expect("ItemContainerStyle");
+        list
+    }
+
+    /// The ScrollViewer of the template.
+    fn sv(&self) -> Strong<DependencyObject> {
+        Control::template_root(&self.list).expect("ScrollViewer")
+    }
+
+    /// Where item `index` stands in the window.
+    fn item(&self, index: u32) -> (f64, f64) {
+        let container = ItemsControl::container_from_index(&self.list, index).unwrap_or_else(|| {
+            let offset = ScrollViewer::vertical_offset(&self.sv());
+            panic!("item {index} is out of sight: the list stands at offset {offset}")
+        });
+        place(&container)
+    }
+
+    fn scroll_to(&self, root: &support::TestRoot, offset: f64) {
+        let sv = self.sv();
+        if VirtualizingStackPanel::orientation(&self.panel) == uno_element::virtualization::layout_strategy_base::Orientation::Horizontal {
+            ScrollViewer::change_view_with_animation(&sv, Some(offset), None, None, true).expect("ChangeView");
+        } else {
+            ScrollViewer::change_view_with_animation(&sv, None, Some(offset), None, true).expect("ChangeView");
+        }
+        settle(root);
+    }
+}
+
+/// Where the top left corner of `element` stands in the window.
+fn place(element: &Strong<DependencyObject>) -> (f64, f64) {
+    let matrix = UIElement::transform_to_visual(element, None);
+    (matrix.offset_x, matrix.offset_y)
+}
+
+fn assert_moved(from: (f64, f64), to: (f64, f64), by: (f64, f64), what: &str) {
+    let moved = (to.0 - from.0, to.1 - from.1);
+    assert!(
+        (moved.0 - by.0).abs() <= 0.5 && (moved.1 - by.1).abs() <= 0.5,
+        "{what}: moved by {moved:?} px, the finger by {by:?}"
+    );
+}
+
+/// One finger on the window. It lifts slowly, so nothing coasts, unless a test sets `step_ms`.
+struct Finger<'a> {
+    root: &'a support::TestRoot,
+    x: f64,
+    y: f64,
+    ts_ms: f64,
+    step_ms: f64,
+}
+
+impl Finger<'_> {
+    /// Puts the finger down and passes the start distance of a pan in the direction `(x, y)`.
+    fn pan(root: &support::TestRoot, (x, y): (f64, f64), (dx, dy): (f64, f64)) -> Finger<'_> {
+        let mut finger = Finger { root, x, y, ts_ms: 1000.0, step_ms: 100.0 };
+        finger.send(InputKind::PointerDown);
+        finger.moves(dx * START_DISTANCE, dy * START_DISTANCE);
+        settle(root);
+        finger
+    }
+
+    fn send(&self, kind: InputKind) {
+        let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        if kind != InputKind::PointerUp {
+            flags |= UNO_INPUT_FLAG_IN_CONTACT;
+        }
+        let event = InputEvent::new(kind, (self.ts_ms * 1_000_000.0) as u64)
+            .with_pointer(1, PointerDeviceKind::Touch, self.x, self.y)
+            .with_flags(flags);
+        let event = if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) };
+        window_input(&self.root.content_root(), &event).expect("input");
+    }
+
+    fn step(&mut self, kind: InputKind, dx: f64, dy: f64) {
+        self.x += dx;
+        self.y += dy;
+        self.ts_ms += self.step_ms;
+        self.send(kind);
+    }
+
+    /// Moves without a layout.
+    fn moves(&mut self, dx: f64, dy: f64) {
+        self.step(InputKind::PointerMove, dx, dy);
+    }
+
+    /// Lifts after a last movement, without a layout.
+    fn lifts(mut self, dx: f64, dy: f64) {
+        self.step(InputKind::PointerUp, dx, dy);
+    }
+}
+
+/// Task 1 (D-01, D-94): 30 px of finger are 30 px of content, at the start, in the middle and at
+/// the end of 1000 items (`ScrollViewer::ScrollByPixelDelta`, ScrollViewer_Partial.cpp:6126).
+#[test]
+fn a_finger_moves_a_long_list_by_its_own_distance() {
+    let list = List::of_strings(1000);
+    let root = load(&list.list);
+    assert!(VirtualizingStackPanel::is_virtualizing(&list.panel));
+    assert_eq!(ScrollViewer::scrollable_height(&list.sv()), 990.0, "the offset counts items");
+    let cases: [(f64, u32, f64); 5] =
+        [(0.0, 5, -30.0), (500.0, 505, -30.0), (500.0, 505, 30.0), (989.0, 995, -30.0), (990.0, 995, 30.0)];
+    for (offset, item, dy) in cases {
+        list.scroll_to(&root, offset);
+        let mut finger = Finger::pan(&root, (100.0, 150.0), (0.0, dy.signum()));
+        let before = list.item(item);
+        finger.moves(0.0, dy);
+        settle(&root);
+        assert_moved(before, list.item(item), (0.0, dy), &format!("from offset {offset}"));
+        finger.lifts(0.0, 0.0);
+        settle(&root);
+        assert_moved(before, list.item(item), (0.0, dy), &format!("from offset {offset}, after the release"));
+    }
+}
+
+#[test]
+fn many_small_moves_add_up_to_the_distance_of_the_finger() {
+    let list = List::of_strings(1000);
+    let root = load(&list.list);
+    list.scroll_to(&root, 100.0);
+    let mut finger = Finger::pan(&root, (100.0, 200.0), (0.0, -1.0));
+    let before = list.item(105);
+    for _ in 0..10 {
+        finger.moves(0.0, -3.0);
+        settle(&root);
+    }
+    assert_moved(before, list.item(105), (0.0, -30.0), "ten moves of 3 px");
+    for _ in 0..3 {
+        finger.moves(0.0, -20.0);
+    }
+    settle(&root);
+    assert_moved(before, list.item(105), (0.0, -90.0), "three moves of 20 px without a layout in between");
+}
+
+/// The release carries a last movement of its own; nothing coasts after it until 13-03.
+#[test]
+fn the_release_moves_a_long_list_by_its_last_part() {
+    let list = List::of_strings(1000);
+    let root = load(&list.list);
+    let mut finger = Finger::pan(&root, (100.0, 250.0), (0.0, -1.0));
+    finger.step_ms = 8.0;
+    let before = list.item(5);
+    for _ in 0..5 {
+        finger.moves(0.0, -6.0);
+        settle(&root);
+    }
+    assert_moved(before, list.item(5), (0.0, -30.0), "before the release");
+    finger.lifts(0.0, -6.0);
+    settle(&root);
+    assert_moved(before, list.item(5), (0.0, -36.0), "the release");
+    assert!(!ScrollViewer::is_in_manipulation(&list.sv()), "the gesture is over");
+}
+
+#[test]
+fn the_offset_of_a_long_list_stays_a_number_of_items() {
+    let list = List::of_strings(1000);
+    let root = load(&list.list);
+    let mut finger = Finger::pan(&root, (100.0, 250.0), (0.0, -1.0));
+    finger.moves(0.0, -45.0);
+    settle(&root);
+    assert!((OrientedVirtualizingPanel::vertical_offset(&list.panel) - 1.5).abs() < 1e-6);
+    assert!((ScrollViewer::vertical_offset(&list.sv()) - 1.5).abs() < 1e-6);
+}
+
+/// The panel computes its offset in the measure, so until then the last requested one counts.
+#[test]
+fn moves_before_a_layout_add_up_and_the_release_keeps_them() {
+    let list = List::of_strings(1000);
+    let root = load(&list.list);
+    let mut finger = Finger::pan(&root, (100.0, 250.0), (0.0, -1.0));
+    let before = list.item(5);
+    finger.moves(0.0, -20.0);
+    finger.moves(0.0, -20.0);
+    finger.lifts(0.0, 0.0);
+    settle(&root);
+    assert_moved(before, list.item(5), (0.0, -40.0), "two moves and the release");
 }
