@@ -28,6 +28,14 @@
 //! `on_inertia_starting` sees whether an inner handler already claimed the inertia — the seam
 //! scroll chaining (07-25) uses.
 //!
+//! **Two fingers (13-04).** Uno's layer has one contact per manipulation; here a second finger of
+//! touch joins the manipulation that its innermost handler already has, and both feed one
+//! recogniser, which gives one centre, one pan and one scale. Until the manipulation starts the
+//! second finger is only watched (`is_held`), because the recogniser starts at a second press and
+//! two overlapping taps would click nothing. The recogniser compares with the places of the
+//! presses, so each change of the number of fingers takes a new one (`restart`). A third finger is
+//! swallowed.
+//!
 //! **Safety (T-07-18, ADR 0003).** Handlers live in a thread-local registry keyed by never-reused
 //! ids and hold their element only through a `Weak` reference; the handler snapshot is copied out
 //! before any callback runs, no registry borrow is held across a callback, and no borrow of the
@@ -43,16 +51,18 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_host::input_event::{
-    InputEvent, InputKind, UNO_INPUT_FLAG_BARREL, UNO_INPUT_FLAG_ERASER,
+    InputEvent, InputKind, PointerDeviceKind as HostDevice, UNO_INPUT_FLAG_BARREL, UNO_INPUT_FLAG_ERASER,
     UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON,
     UNO_INPUT_FLAG_RIGHT_BUTTON,
 };
 use uno_input::gesture_recognizer::{GestureEvent, GestureRecognizer};
 use uno_input::gesture_settings::GestureSettings;
-use uno_input::manipulation_types::{ManipulationDelta, ManipulationVelocities};
+use uno_input::manipulation_types::{ManipulationDelta, ManipulationVelocities, START_TOUCH};
 use uno_input::pointer_sample::{DeviceType, PointerSample};
-use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::{EVENT_UIELEMENT_POINTERCANCELED, PROP_UIELEMENT_MANIPULATIONMODE};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    EVENT_UIELEMENT_POINTERCANCELED, PROP_UIELEMENT_MANIPULATIONMODE, TYPE_SLIDER, TYPE_THUMB,
+};
 use uno_props::events::{EventIndex, RoutedEventArgs};
 use uno_props::{DependencyObject, Value};
 use uno_types::Point;
@@ -126,6 +136,13 @@ pub struct DmDeltaArgs {
     /// The input time of the sample that produced the delta, in microseconds
     /// (`Manipulation.CurrentTimestampInMicroseconds`); the last input sample's for inertial ticks.
     pub timestamp_us: u64,
+    /// The fingers that made this movement, 1 or 2. When it changes, `position` jumps from the
+    /// finger to the centre of both, or back; the deltas do not.
+    pub pointer_count: u32,
+    /// The distance between the two fingers in window coordinates, 0 with one.
+    pub pointer_distance: f64,
+    /// `position` before this movement: without the translation that no handler has used yet.
+    pub previous_position: Point,
 }
 
 /// The inertia offered to a handler's `on_inertia_starting`
@@ -155,6 +172,8 @@ pub struct DmCompletedArgs {
     pub velocities: ManipulationVelocities,
     /// Whether the manipulation completed on inertia.
     pub is_inertial: bool,
+    /// The input time of the last sample, in microseconds.
+    pub timestamp_us: u64,
 }
 
 /// `IDirectManipulationHandler` as a static table of function pointers plus a context.
@@ -326,13 +345,13 @@ fn element_manipulation_mode(element: &DependencyObject) -> ManipulationModes {
 /// `gesture_input` uses: a touch/pen contact in contact reports the primary button).
 fn sample_from_event(event: &InputEvent<'_>) -> PointerSample {
     let in_contact = event.flags & UNO_INPUT_FLAG_IN_CONTACT != 0;
-    let in_contact_primary = in_contact && event.device != uno_host::input_event::PointerDeviceKind::Mouse;
+    let in_contact_primary = in_contact && event.device != HostDevice::Mouse;
     PointerSample {
         pointer_id: event.pointer_id,
         device: match event.device {
-            uno_host::input_event::PointerDeviceKind::Touch => DeviceType::Touch,
-            uno_host::input_event::PointerDeviceKind::Pen => DeviceType::Pen,
-            uno_host::input_event::PointerDeviceKind::Mouse => DeviceType::Mouse,
+            HostDevice::Touch => DeviceType::Touch,
+            HostDevice::Pen => DeviceType::Pen,
+            HostDevice::Mouse => DeviceType::Mouse,
         },
         timestamp_us: event.timestamp_ns / 1000,
         position: Point {
@@ -369,10 +388,65 @@ enum DmState {
     Completed,
 }
 
-/// Uno's `DirectManipulation`: one claimed contact driven by a private `GestureRecognizer`.
+/// One finger of a manipulation.
+#[derive(Clone, Copy)]
+struct Contact {
+    press: InputEvent<'static>,
+    last: InputEvent<'static>,
+    /// Its press is not fed to the recogniser: the second finger, until the manipulation starts.
+    is_held: bool,
+    /// The press stopped a coast: the contact never reaches the tree.
+    is_swallowed: bool,
+    /// Pressed on a `Thumb` or a `Slider` below the handler, which follows it until the
+    /// manipulation starts.
+    is_on_dragged_control: bool,
+    /// The host took the pointer away (`PointerCaptureLost`). It may never hear of this finger
+    /// again, so no other joins it, until it moves.
+    is_lost: bool,
+}
+
+impl Contact {
+    fn new(event: &InputEvent<'_>, is_swallowed: bool, is_on_dragged_control: bool) -> Contact {
+        let press = InputEvent::new(event.kind, event.timestamp_ns)
+            .with_pointer(event.pointer_id, event.device, event.x, event.y)
+            .with_flags(event.flags)
+            .with_modifiers(event.modifiers)
+            .with_pressure(event.pressure);
+        Contact {
+            press,
+            last: press,
+            is_held: false,
+            is_swallowed,
+            is_on_dragged_control,
+            is_lost: false,
+        }
+    }
+
+    fn id(&self) -> u32 {
+        self.press.pointer_id
+    }
+
+    /// Takes over the place and the time of `event`, which may be the release: the finger still
+    /// counts as down.
+    fn follow(&mut self, event: &InputEvent<'_>) {
+        self.last.x = event.x;
+        self.last.y = event.y;
+        self.last.timestamp_ns = event.timestamp_ns;
+        self.last.modifiers = event.modifiers;
+        self.is_lost = false;
+    }
+}
+
+/// Two fingers are fed; `DirectManipulationCollection::ignored` has the ids of the others.
+const MAX_CONTACTS: usize = 2;
+
+/// Uno's `DirectManipulation`: the claimed contacts driven by a private `GestureRecognizer`.
 pub(crate) struct DirectManipulation {
     key: usize,
-    pointer_id: u32,
+    /// The fingers, in the order of their presses; empty once the last one left.
+    contacts: Vec<Contact>,
+    /// The distance between the two fingers when the second one was pressed.
+    distance_at_join: f64,
     state: DmState,
     handlers: Vec<DmHandlerId>,
     recognizer: GestureRecognizer,
@@ -382,22 +456,25 @@ pub(crate) struct DirectManipulation {
     settings: ManipulationModes,
     /// The input time of the last sample fed to the recogniser, in microseconds.
     current_timestamp_us: u64,
-    /// The press stopped a coast: the contact never reaches the tree.
-    swallowed: bool,
+}
+
+/// A recogniser for the manipulation `key` whose handlers claimed `modes`.
+fn new_recognizer(key: usize, modes: ManipulationModes) -> GestureRecognizer {
+    let mut recognizer = GestureRecognizer::new();
+    recognizer.set_gesture_settings(manipulation_modes_to_settings(modes));
+    recognizer.set_reports_unquantized_deltas(true);
+    recognizer.set_notify(on_dm_notify, key as *mut c_void);
+    recognizer
 }
 
 impl DirectManipulation {
     fn new(
         key: usize,
-        pointer_id: u32,
+        contact: Contact,
         handlers: Vec<DmHandlerId>,
         modes: ManipulationModes,
         root_state: &Rc<ContentRootState>,
     ) -> DirectManipulation {
-        let mut recognizer = GestureRecognizer::new();
-        recognizer.set_gesture_settings(manipulation_modes_to_settings(modes));
-        recognizer.set_reports_unquantized_deltas(true);
-        recognizer.set_notify(on_dm_notify, key as *mut c_void);
         DM_ROOTS.with(|roots| {
             roots
                 .borrow_mut()
@@ -405,15 +482,15 @@ impl DirectManipulation {
         });
         DirectManipulation {
             key,
-            pointer_id,
+            contacts: vec![contact],
+            distance_at_join: 0.0,
             state: DmState::Preparing,
             handlers,
-            recognizer,
+            recognizer: new_recognizer(key, modes),
             inertia_handler: None,
             has_started: false,
             settings: modes,
             current_timestamp_us: 0,
-            swallowed: false,
         }
     }
 
@@ -433,9 +510,121 @@ impl DirectManipulation {
         self.handlers.contains(&handler)
     }
 
+    fn is_live(&self) -> bool {
+        matches!(self.state, DmState::Preparing | DmState::Interacting)
+    }
+
+    /// Whether `handler` is the innermost one of a manipulation by touch that still runs: a new
+    /// finger over it takes part, or is one too many.
+    fn is_held_by(&self, handler: DmHandlerId) -> bool {
+        self.is_live()
+            && self.handlers.first() == Some(&handler)
+            && self
+                .contacts
+                .iter()
+                .all(|contact| contact.press.device == HostDevice::Touch && !contact.is_lost)
+    }
+
+    fn is_full(&self) -> bool {
+        self.contacts.len() == MAX_CONTACTS
+    }
+
+    /// Whether a finger drags a control: a second one would start the manipulation, which takes
+    /// the pointer away from the control.
+    fn is_dragging_control(&self) -> bool {
+        self.state == DmState::Preparing
+            && self.contacts.iter().any(|contact| contact.is_on_dragged_control)
+    }
+
+    fn contact_mut(&mut self, pointer_id: u32) -> Option<&mut Contact> {
+        self.contacts.iter_mut().find(|contact| contact.id() == pointer_id)
+    }
+
+    fn pointer_distance(&self) -> f64 {
+        match &self.contacts[..] {
+            [first, second] => {
+                (first.last.x - second.last.x).hypot(first.last.y - second.last.y)
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Whether one of two fingers, or the distance between them, went as far as one finger goes
+    /// to start.
+    fn has_reached_start(&self) -> bool {
+        let claims = |mode| self.settings & mode != 0;
+        self.contacts.iter().any(|Contact { press, last, .. }| {
+            (claims(MANIPULATION_MODE_TRANSLATE_X)
+                && (last.x - press.x).abs() >= START_TOUCH.translate_x)
+                || (claims(MANIPULATION_MODE_TRANSLATE_Y)
+                    && (last.y - press.y).abs() >= START_TOUCH.translate_y)
+        }) || (claims(MANIPULATION_MODE_SCALE)
+            && (self.pointer_distance() - self.distance_at_join).abs() >= START_TOUCH.expansion)
+    }
+
+    /// Goes on with the fingers that are there now, from where they are: a new recogniser gets
+    /// their presses and starts by them, without a movement. No handler hears of it.
+    ///
+    /// Without rails: a start without a movement has no direction, and the recogniser would lock
+    /// the pan to the vertical axis.
+    fn restart(&mut self, now_ns: u64) {
+        let modes = self.settings
+            & !(MANIPULATION_MODE_TRANSLATE_RAILS_X | MANIPULATION_MODE_TRANSLATE_RAILS_Y);
+        self.recognizer = new_recognizer(self.key, modes);
+        self.recognizer.set_starts_at_once(true);
+        self.current_timestamp_us = now_ns / 1000;
+        for contact in &mut self.contacts {
+            contact.is_held = false;
+            contact.last.timestamp_ns = now_ns;
+            self.recognizer.process_down_event(sample_from_event(&contact.last));
+        }
+        if let [contact] = &self.contacts[..] {
+            self.recognizer.process_move_events(&[sample_from_event(&contact.last)]);
+        }
+        let mut events = Vec::new();
+        self.recognizer.drain_events(&mut events);
+        for event in &events {
+            self.apply_event_state(event);
+        }
+    }
+
+    /// One of two fingers left with `event`; the other goes on alone.
+    fn remove_contact(&mut self, event: &InputEvent<'_>) {
+        let Some(index) =
+            self.contacts.iter().position(|contact| contact.id() == event.pointer_id)
+        else {
+            return;
+        };
+        if event.kind == InputKind::PointerUp && self.state == DmState::Interacting {
+            // The last movement, which comes with the release.
+            self.contacts[index].follow(event);
+            let last = sample_from_event(&self.contacts[index].last);
+            self.feed_and_process(DmFeed::Move, last);
+        }
+        let gone = self.contacts.remove(index);
+        if self.state == DmState::Interacting {
+            self.restart(event.timestamp_ns);
+        } else if self.state == DmState::Preparing && !gone.is_held {
+            // The one that was held is an ordinary first finger now, from its own press on.
+            self.contacts[0].is_held = false;
+            self.recognizer = new_recognizer(self.key, self.settings);
+            let press = sample_from_event(&self.contacts[0].press);
+            self.feed_and_process(DmFeed::Down, press);
+        }
+    }
+
+    /// The last finger left: nothing is tracked. Only a coast goes on; what never started ends
+    /// without a word.
+    fn remove_last_contact(&mut self) {
+        self.contacts.clear();
+        if self.state != DmState::Inertial {
+            self.state = DmState::Completed;
+        }
+    }
+
     /// `IsTracking`: the manipulation is interested in updates of `pointer_id` (not inertial).
     fn is_tracking(&self, pointer_id: u32) -> bool {
-        self.pointer_id == pointer_id
+        self.contacts.iter().any(|contact| contact.id() == pointer_id)
             && matches!(
                 self.state,
                 DmState::Preparing | DmState::Interacting | DmState::Cancelled
@@ -510,10 +699,7 @@ impl DirectManipulation {
         let mut events = Vec::new();
         self.recognizer.drain_events(&mut events);
         self.process_events(events);
-        if self.state == DmState::Preparing {
-            // The recogniser rejected the press before it started: nothing to notify.
-            self.state = DmState::Completed;
-        }
+        self.remove_last_contact();
     }
 
     /// Uno's `TryProcessCancel`: completes the gesture unless it already completed.
@@ -524,9 +710,7 @@ impl DirectManipulation {
         let mut events = Vec::new();
         self.recognizer.drain_events(&mut events);
         self.process_events(events);
-        if self.state == DmState::Preparing {
-            self.state = DmState::Completed;
-        }
+        self.remove_last_contact();
     }
 
     fn apply_event_state(&mut self, event: &GestureEvent) {
@@ -556,34 +740,31 @@ impl DirectManipulation {
                     is_inertial,
                     ..
                 } => {
+                    let mut args = DmDeltaArgs {
+                        position,
+                        delta,
+                        cumulative,
+                        velocities,
+                        is_inertial,
+                        timestamp_us: self.current_timestamp_us,
+                        pointer_count: self.contacts.len().max(1) as u32,
+                        pointer_distance: self.pointer_distance(),
+                        previous_position: Point {
+                            x: position.x - delta.translation.x,
+                            y: position.y - delta.translation.y,
+                        },
+                    };
                     if is_inertial {
                         // Once inertia starts only the handler that claimed it receives updates.
                         if let Some(handler) = self.inertia_handler
                             && let Some((fns, ctx)) = snapshot_handler(handler)
                         {
-                            let args = DmDeltaArgs {
-                                position,
-                                delta,
-                                cumulative,
-                                velocities,
-                                is_inertial: true,
-                                timestamp_us: self.current_timestamp_us,
-                            };
                             let _ = (fns.on_delta)(ctx, &args);
                         }
                     } else {
                         // Each handler consumes part of the delta; the remainder passes up.
-                        let mut remainder = delta;
                         for (_id, fns, ctx) in snapshot_handlers(&self.handlers) {
-                            let args = DmDeltaArgs {
-                                position,
-                                delta: remainder,
-                                cumulative,
-                                velocities,
-                                is_inertial: false,
-                                timestamp_us: self.current_timestamp_us,
-                            };
-                            remainder = (fns.on_delta)(ctx, &args);
+                            args.delta = (fns.on_delta)(ctx, &args);
                         }
                     }
                 }
@@ -629,6 +810,7 @@ impl DirectManipulation {
                         cumulative,
                         velocities,
                         is_inertial,
+                        timestamp_us: self.current_timestamp_us,
                     };
                     for (_id, fns, ctx) in snapshot_handlers(&self.handlers) {
                         (fns.on_completed)(ctx, Some(&args));
@@ -803,14 +985,118 @@ fn steal_pointer(root: &ContentRoot, event: &InputEvent<'_>) {
     root_state.input_state().borrow_mut().pointers.remove(&pointer_id);
 }
 
+/// A handler above the pressed element, and what stands between the two.
+struct Offer {
+    id: DmHandlerId,
+    fns: DirectManipulationHandlerFns,
+    ctx: usize,
+    element: Strong<DependencyObject>,
+    /// A `Thumb` or a `Slider` does.
+    is_past_control: bool,
+}
+
+/// What the handlers answered to a press.
+#[derive(Default)]
+struct Claim {
+    handlers: Vec<DmHandlerId>,
+    modes: ManipulationModes,
+    is_on_dragged_control: bool,
+    is_swallowed: bool,
+}
+
+impl Claim {
+    /// Asks `offers` whether the press stops their coast, and then what they claim of it.
+    fn ask(&mut self, offers: &[Offer], contact: &DmContact) {
+        for offer in offers {
+            if let Some(interrupt) = offer.fns.on_inertia_interrupted {
+                self.is_swallowed |= interrupt(offer.ctx, contact);
+            }
+        }
+        for offer in offers {
+            let modes = (offer.fns.on_starting)(offer.ctx, &offer.element, contact);
+            if modes != MANIPULATION_MODE_NONE {
+                if self.handlers.is_empty() {
+                    self.is_on_dragged_control = offer.is_past_control;
+                }
+                self.modes |= modes;
+                self.handlers.push(offer.id);
+            }
+        }
+    }
+}
+
+/// What a manipulation that already runs means for a new finger over its innermost handler.
+#[derive(Clone, Copy)]
+enum Running {
+    /// The finger takes part in the manipulation with this key.
+    Join(usize),
+    /// It has two fingers already.
+    Full,
+}
+
+fn running_manipulation(root_state: &ContentRootState, offer: &Offer) -> Option<Running> {
+    let input = root_state.input_state();
+    let state = input.borrow();
+    let running = || state.direct_manipulations.held_by(offer.id);
+    if running().any(DirectManipulation::is_full) {
+        return Some(Running::Full);
+    }
+    running()
+        .find(|manipulation| !offer.is_past_control && !manipulation.is_dragging_control())
+        .map(|manipulation| Running::Join(manipulation.key()))
+}
+
+/// Keeps the press and the rest of its contact from the elements and from every manipulation.
+fn ignore_contact(root_state: &ContentRootState, pointer_id: u32) {
+    root_state.input_state().borrow_mut().direct_manipulations.ignored.push(pointer_id);
+    // The press does not reach the gestures, where every other press stops the request.
+    crate::context_menu_processor::stop_delayed_request();
+}
+
+/// The second finger of the manipulation `key`. Returns whether the press is swallowed.
+fn join(root: &ContentRoot, key: usize, event: &InputEvent<'_>, is_swallowed: bool) -> bool {
+    let root_state = root.state();
+    let Some(mut manipulation) = take_dm(root_state, key) else {
+        return is_swallowed;
+    };
+    if !manipulation.is_live() {
+        // A handler that was asked just now cancelled it.
+        put_dm(root_state, manipulation);
+        return is_swallowed;
+    }
+    let mut contact = Contact::new(event, is_swallowed, false);
+    contact.is_held = manipulation.state == DmState::Preparing;
+    manipulation.contacts.push(contact);
+    manipulation.distance_at_join = manipulation.pointer_distance();
+    let is_unrouted = !contact.is_held || is_swallowed;
+    if is_unrouted {
+        // The press does not reach the gestures, where every other press stops the request.
+        crate::context_menu_processor::stop_delayed_request();
+    }
+    if !contact.is_held {
+        manipulation.restart(event.timestamp_ns);
+        if !is_swallowed {
+            steal_pointer(root, &contact.last);
+        }
+    }
+    put_dm(root_state, manipulation);
+    is_unrouted
+}
+
 /// Offers a pressed contact to the handlers registered on the hit element and its ancestors
 /// (innermost first). The handlers that claim a non-empty `ManipulationModes` share a new
 /// `DirectManipulation` driven by the recogniser; the press itself still routes normally, unless
 /// it stopped a handler's coast (`on_inertia_interrupted`), in which case it and the rest of the
-/// contact are swallowed, as Uno's `BeforePressTryRedirectToManipulations` resume does. Returns
-/// whether the press is swallowed.
+/// contact are swallowed, as Uno's `BeforePressTryRedirectToManipulations` resume does.
+///
+/// A finger that no handler claims before it comes to one that already has a finger joins that
+/// manipulation: nothing is asked of its handlers again. Returns whether the press is swallowed.
 fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
     let root_state = root.state();
+    // A press without a release before it: the finger that had this id is gone.
+    let mut lift = *event;
+    lift.kind = InputKind::PointerCancel;
+    handle_release(root, &lift);
     let point = Point {
         x: event.x,
         y: event.y,
@@ -827,41 +1113,52 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
         position: point,
     };
     // Snapshot the handler table along the ancestor chain before any callback runs.
-    let mut entries: Vec<(DmHandlerId, DirectManipulationHandlerFns, usize, Strong<DependencyObject>)> =
-        Vec::new();
+    let mut offers = Vec::new();
     let mut current = Some(hit);
+    let mut is_past_control = false;
     while let Some(element) = current {
         for id in handlers_for_element(&element) {
             if let Some((fns, ctx)) = snapshot_handler(id) {
-                entries.push((id, fns, ctx, element.clone()));
+                offers.push(Offer { id, fns, ctx, element: element.clone(), is_past_control });
             }
         }
+        is_past_control |= [TYPE_THUMB, TYPE_SLIDER]
+            .iter()
+            .any(|control| is_assignable_from(TypeIndex(*control), element.type_index()));
         current = element.parent();
     }
-    if entries.is_empty() {
+    if offers.is_empty() {
         return false;
     }
-    let mut swallowed = false;
-    for (_id, fns, ctx, _element) in &entries {
-        if let Some(interrupt) = fns.on_inertia_interrupted {
-            swallowed |= interrupt(*ctx, &contact);
-        }
+    let running = offers
+        .iter()
+        .enumerate()
+        .filter(|_| event.device == HostDevice::Touch)
+        .find_map(|(index, offer)| Some((index, running_manipulation(root_state, offer)?)));
+    let mut claim = Claim::default();
+    let (below, rest) = offers.split_at(running.map_or(offers.len(), |(index, _)| index));
+    claim.ask(below, &contact);
+    if let Some((_, running)) = running
+        && claim.handlers.is_empty()
+    {
+        return match running {
+            Running::Join(key) => join(root, key, event, claim.is_swallowed),
+            Running::Full => {
+                ignore_contact(root_state, event.pointer_id);
+                true
+            }
+        };
     }
-    if swallowed {
+    claim.ask(rest, &contact);
+    if claim.handlers.is_empty() {
+        if claim.is_swallowed {
+            ignore_contact(root_state, event.pointer_id);
+        }
+        return claim.is_swallowed;
+    }
+    if claim.is_swallowed {
         // The press does not reach the gestures, where every other press stops the request.
         crate::context_menu_processor::stop_delayed_request();
-    }
-    let mut claimed = Vec::new();
-    let mut modes = MANIPULATION_MODE_NONE;
-    for (id, fns, ctx, element) in &entries {
-        let handler_modes = (fns.on_starting)(*ctx, element, &contact);
-        if handler_modes != MANIPULATION_MODE_NONE {
-            modes |= handler_modes;
-            claimed.push(*id);
-        }
-    }
-    if claimed.is_empty() {
-        return swallowed;
     }
     // `CompleteInertialForHandler`: a new contact stops any inertial manipulation sharing a
     // claimed handler, so old inertial deltas do not fight the new manipulation's direction.
@@ -869,7 +1166,7 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
         let input = root_state.input_state();
         let mut state = input.borrow_mut();
         let mut removed = Vec::new();
-        for id in &claimed {
+        for id in &claim.handlers {
             removed.extend(state.direct_manipulations.complete_inertial_for_handler(*id));
         }
         removed
@@ -880,21 +1177,14 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
     let key = NEXT_DM_KEY.fetch_add(1, Ordering::Relaxed);
     let mut manipulation = DirectManipulation::new(
         key,
-        event.pointer_id,
-        claimed,
-        modes,
+        Contact::new(event, claim.is_swallowed, claim.is_on_dragged_control),
+        claim.handlers,
+        claim.modes,
         root_state,
     );
-    manipulation.swallowed = swallowed;
     manipulation.feed_and_process(DmFeed::Down, sample_from_event(event));
-    if !manipulation.is_completed() {
-        root_state
-            .input_state()
-            .borrow_mut()
-            .direct_manipulations
-            .add(manipulation);
-    }
-    swallowed
+    put_dm(root_state, manipulation);
+    claim.is_swallowed
 }
 
 /// The key of the active manipulation tracking `pointer_id`, scavenging completed ones first.
@@ -908,30 +1198,68 @@ fn tracking_key(root_state: &ContentRootState, pointer_id: u32) -> Option<usize>
         .map(DirectManipulation::key)
 }
 
+fn is_ignored(root_state: &ContentRootState, pointer_id: u32) -> bool {
+    root_state.input_state().borrow().direct_manipulations.ignored.contains(&pointer_id)
+}
+
 fn handle_move(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResult> {
     let root_state = root.state();
+    if is_ignored(root_state, event.pointer_id) {
+        return Some(InputResult::default());
+    }
     let key = tracking_key(root_state, event.pointer_id)?;
     let mut manipulation = take_dm(root_state, key)?;
     let was_started = manipulation.has_started;
+    let contact = manipulation.contact_mut(event.pointer_id).map(|contact| {
+        contact.follow(event);
+        *contact
+    });
     // A cancelled manipulation no longer processes moves (Uno `TryProcessMove` only forwards
     // while interacting; the post-dispatch path only feeds while preparing).
-    if matches!(manipulation.state, DmState::Preparing | DmState::Interacting) {
-        manipulation.feed_and_process(DmFeed::Move, sample_from_event(event));
+    if manipulation.is_live() {
+        let has_held = manipulation.contacts.iter().any(|contact| contact.is_held);
+        if contact.is_some_and(|contact| !contact.is_held) {
+            manipulation.feed_and_process(DmFeed::Move, sample_from_event(event));
+        }
+        if has_held && (manipulation.has_started || manipulation.has_reached_start()) {
+            manipulation.restart(event.timestamp_ns);
+        }
     }
-    if !was_started && manipulation.has_started && !manipulation.swallowed {
-        steal_pointer(root, event);
+    if !was_started && manipulation.has_started {
+        for contact in manipulation.contacts.clone() {
+            if !contact.is_swallowed {
+                steal_pointer(root, &contact.last);
+            }
+        }
     }
-    let redirected = manipulation.has_started || manipulation.swallowed;
+    let redirected =
+        manipulation.has_started || contact.is_some_and(|contact| contact.is_swallowed);
     put_dm(root_state, manipulation);
     redirected.then(InputResult::default)
 }
 
-fn handle_up(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResult> {
+/// A release or a cancel.
+fn handle_release(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResult> {
     let root_state = root.state();
+    if is_ignored(root_state, event.pointer_id) {
+        let input = root_state.input_state();
+        let mut state = input.borrow_mut();
+        state.direct_manipulations.ignored.retain(|id| *id != event.pointer_id);
+        return Some(InputResult::default());
+    }
     let key = tracking_key(root_state, event.pointer_id)?;
     let mut manipulation = take_dm(root_state, key)?;
-    manipulation.feed_up(sample_from_event(event));
-    let redirected = manipulation.has_started || manipulation.swallowed;
+    let is_swallowed = manipulation
+        .contact_mut(event.pointer_id)
+        .is_some_and(|contact| contact.is_swallowed);
+    if manipulation.is_full() {
+        manipulation.remove_contact(event);
+    } else if event.kind == InputKind::PointerUp {
+        manipulation.feed_up(sample_from_event(event));
+    } else {
+        manipulation.feed_cancel();
+    }
+    let redirected = manipulation.has_started || is_swallowed;
     let coasting = manipulation.is_inertial();
     put_dm(root_state, manipulation);
     if coasting {
@@ -940,14 +1268,16 @@ fn handle_up(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResult> 
     redirected.then(InputResult::default)
 }
 
-fn handle_cancel(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResult> {
-    let root_state = root.state();
-    let key = tracking_key(root_state, event.pointer_id)?;
-    let mut manipulation = take_dm(root_state, key)?;
-    manipulation.feed_cancel();
-    let redirected = manipulation.has_started || manipulation.swallowed;
-    put_dm(root_state, manipulation);
-    redirected.then(InputResult::default)
+/// The host took the pointer away. The event still goes to the elements, and a finger that moves
+/// again goes on: on Windows our own release of a capture gives the same message.
+fn handle_capture_lost(root: &ContentRoot, event: &InputEvent<'_>) {
+    let input = root.state().input_state();
+    let mut state = input.borrow_mut();
+    for manipulation in state.direct_manipulations.instances_mut() {
+        if let Some(contact) = manipulation.contact_mut(event.pointer_id) {
+            contact.is_lost = true;
+        }
+    }
 }
 
 /// Runs the direct-manipulation layer before the routed pointer dispatch of one `window_input`
@@ -960,8 +1290,11 @@ pub(crate) fn before_pointer_dispatch(
     match event.kind {
         InputKind::PointerDown => handle_down(root, event).then(InputResult::default),
         InputKind::PointerMove => handle_move(root, event),
-        InputKind::PointerUp => handle_up(root, event),
-        InputKind::PointerCancel => handle_cancel(root, event),
+        InputKind::PointerUp | InputKind::PointerCancel => handle_release(root, event),
+        InputKind::PointerCaptureLost => {
+            handle_capture_lost(root, event);
+            None
+        }
         _ => None,
     }
 }
