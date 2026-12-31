@@ -104,6 +104,7 @@ use crate::direct_manipulation::{
     MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y, ManipulationModes,
 };
 use crate::input_manager::{register_direct_manipulation_handler, unregister_direct_manipulation_handler};
+use crate::layout_manager;
 use crate::pointer::{
     PointerDeviceType, PointerRoutedEventArgs, element_vector_to_window, window_to_element, window_vector_to_element,
 };
@@ -159,6 +160,8 @@ pub(crate) struct ManagedScrollState {
     wheel_token: Option<RenderingToken>,
     /// `_isInManipulation`.
     is_in_manipulation: bool,
+    /// A motion of an item panel ended inside a layout: the measure that follows has its final view.
+    ends_in_measure: bool,
     /// `_velocityTracker`: the movements of one finger.
     velocity_tracker: ScrollVelocityTracker,
     /// The modes this presenter claimed at the start of the gesture.
@@ -194,6 +197,7 @@ impl Default for ManagedScrollState {
             wheel_v: ScrollWheelSimulation::default(),
             wheel_token: None,
             is_in_manipulation: false,
+            ends_in_measure: false,
             velocity_tracker: ScrollVelocityTracker::default(),
             claimed_modes: MANIPULATION_MODE_NONE,
             pointer_count: 1,
@@ -622,13 +626,48 @@ fn next_item(offset: f64, velocity: f64) -> f64 {
 /// Ends a gesture where the content stands, or on the item that a mandatory kind asks for.
 fn publish_final_offsets(presenter: &DependencyObject) {
     let (h, v) = target_offsets(presenter);
-    set(
-        presenter,
-        Some(at_whole_item(presenter, true, h)),
-        Some(at_whole_item(presenter, false, v)),
-        None,
-        ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() },
-    );
+    end_motion(presenter, Some(at_whole_item(presenter, true, h)), Some(at_whole_item(presenter, false, v)));
+}
+
+/// Ends a motion at these offsets, or where it stands, with one final view. An item panel knows a new
+/// offset only after its measure (`tracking/deviations/13-05-end-of-a-swipe.md`), so the layout runs
+/// first, while the presenter still counts as in motion: what the measure publishes is intermediate.
+/// The layout runs code of the app, so no state is borrowed over it, and all is read again after it.
+fn end_motion(presenter: &DependencyObject, h: Option<f64>, v: Option<f64>) {
+    let options = ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() };
+    if let Some(panel) = scroll_info_provider(presenter) {
+        let (requested_h, requested_v) = ovp::requested_offsets(&panel);
+        let (to_h, to_v) = (h.unwrap_or(requested_h), v.unwrap_or(requested_v));
+        if !stands_at(&panel, to_h, to_v) {
+            set(presenter, Some(to_h), Some(to_v), None, ScrollOptions { is_intermediate: true, ..options });
+            if layout_manager::is_in_layout() {
+                clear_gesture(presenter);
+                scroll_state_mut(presenter, |state| state.managed.ends_in_measure = true);
+                return;
+            }
+            scroll_state_mut(presenter, |state| state.managed.is_in_manipulation = true);
+            layout_manager::update_layout_of(presenter);
+            clear_gesture(presenter);
+            set(presenter, None, None, None, options);
+            return;
+        }
+    }
+    set(presenter, h, v, None, options);
+}
+
+/// Whether the measure of an item panel has brought it to these offsets.
+fn stands_at(panel: &DependencyObject, h: f64, v: f64) -> bool {
+    are_close(ovp::horizontal_offset(panel), h) && are_close(ovp::vertical_offset(panel), v)
+}
+
+/// Whether the measure that ran just now is the end of a motion; see [`end_motion`].
+pub(crate) fn take_end_in_measure(presenter: &DependencyObject) -> bool {
+    scroll_state(presenter, |state| state.managed.ends_in_measure)
+        && scroll_info_provider(presenter).is_none_or(|panel| {
+            let (h, v) = ovp::requested_offsets(&panel);
+            stands_at(&panel, h, v)
+        })
+        && scroll_state_mut(presenter, |state| std::mem::take(&mut state.managed.ends_in_measure))
 }
 
 /// Moves the layout half's offsets, which arranges the content at `-offset`. With an
@@ -1036,27 +1075,24 @@ fn on_fling_frame(ctx: usize, rendering_time_ns: u64) {
         let (fling, position) = if runs { (fling, position) } else { (ScrollFlingSimulation::default(), 0.0) };
         (offset, runs, fling, position)
     };
-    let (mut h, runs_h, fling_h, position_h) = step(true, managed.fling_h, managed.fling_position_h);
-    let (mut v, runs_v, fling_v, position_v) = step(false, managed.fling_v, managed.fling_position_v);
+    let (h, runs_h, fling_h, position_h) = step(true, managed.fling_h, managed.fling_position_h);
+    let (v, runs_v, fling_v, position_v) = step(false, managed.fling_v, managed.fling_position_v);
     scroll_state_mut(&presenter, |state| {
         let managed = &mut state.managed;
         (managed.fling_h, managed.fling_position_h) = (fling_h, position_h);
         (managed.fling_v, managed.fling_position_v) = (fling_v, position_v);
     });
-    let running = runs_h || runs_v;
-    if !running {
+    if runs_h || runs_v {
+        set(
+            &presenter,
+            Some(h),
+            Some(v),
+            None,
+            ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() },
+        );
+    } else {
         stop_fling(&presenter);
-        h = at_whole_item(&presenter, true, h);
-        v = at_whole_item(&presenter, false, v);
-    }
-    set(
-        &presenter,
-        Some(h),
-        Some(v),
-        None,
-        ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: running, ..Default::default() },
-    );
-    if !running {
+        end_motion(&presenter, Some(at_whole_item(&presenter, true, h)), Some(at_whole_item(&presenter, false, v)));
         // `CompleteTouchInertia`: nothing is left to resume. The recogniser's coast cannot be
         // completed through the seam, so its completion (if later) finds nothing to publish.
         clear_gesture(&presenter);
@@ -1186,6 +1222,7 @@ fn dm_on_starting(ctx: usize, _element: &DependencyObject, contact: &DmContact) 
         state.managed.velocity_tracker.reset();
         state.managed.pointer_count = 1;
         state.managed.claimed_modes = modes;
+        state.managed.ends_in_measure = false;
     });
     modes
 }
@@ -1375,18 +1412,13 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
         if is_item_panel {
             // Never animated, so nothing is left of the gesture.
             clear_gesture(&presenter);
+            end_motion(&presenter, horizontal, vertical);
+            return true;
         }
         // Uno completes the gesture first so a parent scroller does not also claim the coast;
         // the port leaves the recogniser's inertia unclaimed by the offsets, and its completion
         // (inertial, not coasting) is ignored by `dm_on_completed`.
-        set(
-            &presenter,
-            horizontal,
-            vertical,
-            None,
-            // As touch the last items of a panel are in range: `ScrollableHeight` counts items.
-            ScrollOptions { is_touch: is_item_panel, ..Default::default() },
-        );
+        set(&presenter, horizontal, vertical, None, ScrollOptions::default());
         return true;
     }
 
@@ -1428,7 +1460,7 @@ fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
         publish_final_offsets(&presenter);
     } else {
         // A finger that did not move the content leaves it where it stands.
-        set(&presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
+        end_motion(&presenter, None, None);
     }
 }
 
