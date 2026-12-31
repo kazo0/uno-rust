@@ -509,6 +509,25 @@ fn shift_f10_opens_the_menu_at_the_end_of_the_selection() {
     }
 }
 
+/// An empty box has a caret too: its menu opens where the one of a caret in front of a text does.
+#[test]
+fn shift_f10_opens_the_menu_of_an_empty_box_at_its_caret() {
+    for (control, property) in [("TextBox", "Text"), ("PasswordBox", "Password")] {
+        let corner = |text: &str| {
+            let (mut host, target) = page(&format!(r#"{control} x:Name="Target" {property}="{text}""#));
+            set_clipboard("clip");
+            UIElement::focus(&target, FocusState::Keyboard);
+            host.pump_frames(FRAMES).expect("settle");
+            shift_f10(&mut host);
+            let (menu, target) = (bounds(&menu(&host)), bounds(&target));
+            (menu.left - target.left, menu.top - target.top)
+        };
+        let (empty, filled) = (corner(""), corner("x"));
+        assert!((empty.0 - filled.0).abs() < 0.01 && (empty.1 - filled.1).abs() < 0.01, "{control}: {empty:?}, {filled:?}");
+        assert!(empty.0 > 0.0 && empty.1 > 0.0, "{control}: {empty:?}");
+    }
+}
+
 /// `GetContextMenuShowPosition` takes the start of the selection there.
 #[test]
 fn shift_f10_opens_the_menu_of_a_right_to_left_control_at_the_start_of_the_selection() {

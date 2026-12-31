@@ -4878,6 +4878,15 @@ mod editor_pointer {
         field
     }
 
+    /// A PasswordBox 150 wide whose text scrolls.
+    pub(super) fn load_password() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+        let field = password_field();
+        PasswordBox::set_password(&field, "").unwrap();
+        let root = tb_tree_with(&[&field]);
+        let viewer = Control::get_template_child(&field, "ContentElement").unwrap();
+        (root, field, viewer)
+    }
+
     #[test]
     fn pointer_at_line_edge_keeps_home_and_end_in_editor() {
         for password in [false, true] {
@@ -6637,4 +6646,129 @@ mod frame_caret {
             Ok(TbValue::Object(part)) => part,
             other => panic!("no part {index}: {other:?}"),
         }
-    }}
+    }
+    /// The TextBlock that shows the text: the first child of the panel in `ContentElement`.
+    fn display_of(field: &DependencyObject) -> Strong<DependencyObject> {
+        part_of(field, 0)
+    }
+
+    /// Restores the text scale of the thread when a test ends.
+    struct ScaleGuard(f32);
+
+    impl Drop for ScaleGuard {
+        fn drop(&mut self) {
+            uno_text::set_text_scale_factor(self.0);
+        }
+    }
+
+    fn top(element: &Strong<DependencyObject>) -> f64 {
+        UIElement::transform_to_visual(element, None).offset_y
+    }
+
+    /// D-02. The expected height is the hundredth part of a TextBlock with a hundred lines, so that the
+    /// rounding of its size does not matter.
+    #[test]
+    fn the_caret_is_as_tall_as_the_text_at_each_text_scale() {
+        install_recording_services();
+        let _guard = ScaleGuard(uno_text::text_scale_factor());
+        let (text_box, password_box, twin) = (tb_create(), pb_create(), TextBlock::create());
+        TextBlock::set_text(&twin, TbValue::Str("a\n".repeat(99).into())).expect("Text");
+        let root = tb_tree_with(&[&text_box, &password_box, &twin]);
+        for scale in [1.0, 1.5, 2.25] {
+            uno_text::set_text_scale_factor(scale);
+            for field in [&text_box, &password_box] {
+                tb_focus(field);
+                frame(&root);
+                for text in ["", "a"] {
+                    if !text.is_empty() {
+                        tb_type(&root, text);
+                        frame(&root);
+                    }
+                    let caret = caret_of(field);
+                    let line = f64::from(UIElement::render_size(&twin).height) / 100.0;
+                    let TbValue::F64(height) = caret.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT)) else {
+                        panic!("no height");
+                    };
+                    let what = format!("{:?} with {text:?} at {scale}", field.type_index());
+                    assert!((height - line).abs() < 0.02, "{what}: {height} for a line of {line}");
+                    assert_eq!(top(&caret), top(&display_of(field)), "{what}: on the line of the text");
+                }
+                tb_key(&root, TB_VK_BACK, 0);
+            }
+        }
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn enter_takes_the_caret_to_the_next_line_in_one_frame() {
+        let (root, text_box, _) = focused_box();
+        tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, true);
+        tb_type(&root, "a");
+        frame(&root);
+        let (caret, first) = (caret_of(&text_box), top(&caret_of(&text_box)));
+        let line = f64::from(UIElement::render_size(&caret).height);
+        tb_key(&root, TB_VK_RETURN, 0);
+        frame(&root);
+        assert!((top(&caret) - first - line).abs() < 0.01, "{first} -> {}, a line is {line}", top(&caret));
+        uno_host::services::uninstall();
+    }
+
+    /// T-05-33: the host hears neither "on" nor where the caret of a password is.
+    #[test]
+    fn a_password_box_only_ever_sends_off() {
+        install_recording_services();
+        let _guard = ScaleGuard(uno_text::text_scale_factor());
+        let (root, field, viewer) = editor_pointer::load_password();
+        root.content_root().set_host_window(7);
+        tb_focus(&field);
+        frame(&root);
+        for n in 0..60 {
+            tb_type(&root, "m");
+            frame(&root);
+            let (caret, view) = (UIElement::transform_to_visual(&caret_of(&field), Some(&viewer)).offset_x, 150.0);
+            assert!((0.0..=view - 1.0).contains(&caret), "letter {n}: the caret is at {caret}");
+        }
+        assert!(ScrollViewer::horizontal_offset(&viewer) > 0.0);
+        tb_key(&root, TB_VK_HOME, 0);
+        frame(&root);
+        assert_eq!(ScrollViewer::horizontal_offset(&viewer), 0.0);
+        uno_text::set_text_scale_factor(2.25);
+        frame(&root);
+        root.content_root().set_rasterization_scale(1.5);
+        frame(&root);
+        let calls = take_ime_calls();
+        assert!(!calls.is_empty(), "the focus turned the IME off");
+        for call in calls {
+            assert!(!call.enabled, "{call:?}");
+            assert_eq!((call.caret_x, call.caret_y, call.caret_width, call.caret_height), (0.0, 0.0, 0.0, 0.0));
+        }
+        uno_host::services::uninstall();
+    }
+
+    /// Uno Given_TextBox.skia.cs:10847. The port gives a host the rectangle of the caret and not the
+    /// text and the selection: that contract belongs to phase 17 (D-06). The text is
+    /// right-aligned here, so that each of the three changes moves the caret.
+    #[test]
+    fn when_ime_text_selection_and_layout_changes_update_session() {
+        install_recording_services();
+        let sut = tb_create();
+        support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+        support::set_enum(&sut, uno_meta::tables::PROP_TEXTBOX_TEXTALIGNMENT, 2);
+        let root = tb_tree_with(&[&sut]);
+        root.content_root().set_host_window(7);
+        tb_focus(&sut);
+        frame(&root);
+        let _ = take_ime_calls();
+
+        TextBox::set_text(&sut, "abcd").expect("Text");
+        frame(&root);
+        assert_is(sent(), client_rect(&sut));
+        TextBox::select(&sut, 1, 2).expect("Select");
+        frame(&root);
+        assert_is(sent(), client_rect(&sut));
+        support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 220.0);
+        frame(&root);
+        assert_is(sent(), client_rect(&sut));
+        uno_host::services::uninstall();
+    }
+}
