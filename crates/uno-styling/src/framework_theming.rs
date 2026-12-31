@@ -205,7 +205,8 @@ pub fn register_theme_root(root: &DependencyObject) {
 /// Removes `root` from the registered theme roots.
 pub fn unregister_theme_root(root: &DependencyObject) {
     let ptr = address(root);
-    THEME_ROOTS.with(|roots| {
+    // At thread exit the list may already be destroyed: nothing is left to remove then.
+    let _ = THEME_ROOTS.try_with(|roots| {
         roots.borrow_mut().retain(|candidate| {
             candidate
                 .upgrade()

@@ -6,20 +6,40 @@
 
 mod support;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::io::Read;
 use std::process::{Command, Stdio};
+use std::rc::Rc;
 use std::time::Duration;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
+use uno_binding::{
+    BindableObject, Binding, BindingMode, ExternalObjectReference, PropertyChangeFn, SourceError, set_binding,
+};
 use uno_dispatch::DispatcherQueue;
+use uno_element::text_editing::TextBox;
+use uno_element::window::install_window_factory;
 use uno_element::{
-    Canvas, ContentRoot, EventIndex, FrameworkElement, RoutedEventArgs, StackPanel, UIElement,
-    update_layout,
+    Border, Button, Canvas, ContentControl, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex,
+    FocusState, FrameworkElement, Page, PointerRoutedEventArgs, Popup, RoutedEventArgs, StackPanel, TemplateContext,
+    TemplateFactory, TextBlock, UIElement, Window, activate_type, is_live, register_foreign_vtable,
+    set_live_tree_observer, update_layout, window_input,
 };
 use uno_host::HostCallbacks;
-use uno_props::DependencyObject;
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
+};
+use uno_meta::dynamic_metadata::register_type;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    EVENT_POPUP_CLOSED, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST, EVENT_UIELEMENT_POINTERPRESSED,
+    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_POPUP_ISOPEN,
+    PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT, PROP_USERCONTROL_CONTENT, TYPE_BUTTON, TYPE_CONTENTCONTROL,
+};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, SolidColorBrush, Value};
+use uno_styling::Application;
 use uno_types::SizeF;
 
 type Element = Strong<DependencyObject>;
@@ -160,8 +180,9 @@ type Scenario = (&'static str, fn(first: bool));
 
 /// The ends of a thread. `ends_main.rs` tries them on the main thread,
 /// which the test harness gives to no test.
-pub const SCENARIOS: [Scenario; 1] = [
+pub const SCENARIOS: [Scenario; 2] = [
     ("a_thread_that_ends_with_events_that_wait_ends_well", with_events_that_wait),
+    ("an_app_that_never_ended_ends_well", with_an_app_that_never_ended),
 ];
 
 /// Runs this program again as a child process for `scenario`, with the thread-locals of the app made
@@ -223,6 +244,11 @@ fn a_thread_that_ends_with_events_that_wait_ends_well() {
     assert_ends_well_on_a_second_thread("a_thread_that_ends_with_events_that_wait_ends_well");
 }
 
+#[test]
+fn an_app_that_never_ended_ends_well() {
+    assert_ends_well_on_a_second_thread("an_app_that_never_ended_ends_well");
+}
+
 /// A process that aborts ends at once, without a window that waits for a click.
 fn no_dialog() {
     #[cfg(windows)]
@@ -269,4 +295,276 @@ fn with_events_that_wait(first: bool) {
     drop(root_with(&element));
     drop(element);
     OF_THE_APP.with(|_| ());
+}
+
+struct Source;
+
+impl BindableObject for Source {
+    fn get(&self, _name: &str) -> Result<Option<Value>, SourceError> {
+        Ok(Some(Value::Str("Bound".into())))
+    }
+
+    fn set(&self, _name: &str, _value: Value) -> Result<(), SourceError> {
+        log("written");
+        Ok(())
+    }
+
+    fn subscribe(&self, _name: &str, _callback: PropertyChangeFn, _ctx: *mut c_void) -> u64 {
+        0
+    }
+
+    fn unsubscribe(&self, _name: &str, _token: u64) {}
+}
+
+thread_local! {
+    /// How often a function of the class of the app was called.
+    static CALLS: Cell<u32> = const { Cell::new(0) };
+}
+
+fn children_of_the_app(object: &DependencyObject, visit: &mut dyn FnMut(&Element)) {
+    CALLS.set(CALLS.get() + 1);
+    if let Some(children) = ContentControl::class_vtable().for_each_child {
+        children(object, visit);
+    }
+}
+
+/// A ContentControl of a class that is registered at run time and answers for its children itself.
+fn control_of_the_app(content: &Element) -> Element {
+    let base = ContentControl::class_vtable();
+    let class = register_type("App.Ends.Control", TypeIndex(TYPE_CONTENTCONTROL)).expect("a new type");
+    register_foreign_vtable(Box::leak(Box::new(ClassVTable {
+        type_index: class,
+        base: Some(base),
+        validate_set: base.validate_set,
+        on_property_changed: base.on_property_changed,
+        for_each_child: Some(children_of_the_app),
+        drain_class_data: base.drain_class_data,
+        ..ClassVTable::EMPTY
+    })));
+    let control = activate_type(class).expect("the control");
+    ContentControl::set_content(&control, Value::Object(content.clone())).expect("Content");
+    control
+}
+
+/// The page of an app and its popup: a bound TextBlock, a popup with a child and a class of the app
+/// with content.
+fn page_of_the_app() -> (Element, Element) {
+    let panel = StackPanel::create();
+    let text = TextBlock::create();
+    set_binding(&text, PropertyIndex(PROP_TEXTBLOCK_TEXT), &Binding::with_path("Item"));
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&Border::create())).expect("Child");
+    for child in [&text, &control_of_the_app(&Border::create()), &popup] {
+        support::append_child(&panel, child);
+    }
+    let page = Page::create();
+    page.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+        Value::Object(ExternalObjectReference::wrap(Rc::new(Source))),
+    )
+    .expect("DataContext");
+    page.set_value(PropertyIndex(PROP_USERCONTROL_CONTENT), Value::Object(panel)).expect("Content");
+    (page, popup)
+}
+
+fn with_an_app_that_never_ended(first: bool) {
+    if first {
+        // The list of the classes of the app is then made before the window of the app.
+        register_type("App.Ends.First", TypeIndex(TYPE_CONTENTCONTROL)).expect("a new type");
+    }
+    support::install_committed_fonts();
+    install_window_factory();
+    let queue = queue();
+    Application::start(|| Application::create_subclass(Application::class_vtable())).expect("start");
+    let window = Application::window().expect("the window");
+    let root = Rc::new(ContentRoot::new());
+    root.set_size(SizeF { width: 400.0, height: 400.0 });
+    Window::bind_content_root(&window, Rc::clone(&root)).expect("the root of the window");
+    let (page, popup) = page_of_the_app();
+    Window::set_content(&window, Some(page.clone())).expect("Content");
+    Popup::set_is_open(&popup, true).expect("IsOpen");
+    update_layout(&root).expect("layout");
+    pump(&queue);
+    assert!(is_live(&page));
+}
+
+// ---- A root without a queue ---------------------------------------------------------------------
+
+#[test]
+fn content_can_be_taken_out_without_a_queue() {
+    let old = queue();
+    let element = logged(Canvas::create(), "content");
+    let root = root_with(&element);
+    update_layout(&root).expect("layout");
+    pump(&old);
+    assert_eq!(take_log(), ["content loaded"]);
+    drop(old);
+
+    assert_eq!(root.set_root_visual(None), Ok(()));
+    assert!(!is_live(&element));
+    assert!(root.root_visual().is_none());
+    assert_eq!(root.set_root_visual(None), Ok(()), "an empty root");
+    assert!(take_log().is_empty(), "Unloaded waits for a queue");
+
+    let new = queue();
+    let next = root_with(&element);
+    update_layout(&next).expect("layout");
+    pump(&new);
+    assert_eq!(take_log(), ["content unloaded", "content loaded"]);
+}
+
+thread_local! {
+    /// The elements that entered a live tree.
+    static ENTERED: RefCell<Vec<Element>> = const { RefCell::new(Vec::new()) };
+}
+
+fn collect(element: &DependencyObject, entering: bool) {
+    if entering {
+        let element = Weak::from_ref(element).upgrade().expect("the element");
+        ENTERED.with_borrow_mut(|entered| entered.push(element));
+    }
+}
+
+fn button_template(_: &mut TemplateContext) -> Element {
+    let root = StackPanel::create();
+    support::append_child(&root, &logged(ContentPresenter::create(), "part"));
+    root
+}
+
+#[test]
+fn an_element_of_a_dropped_root_enters_another_root() {
+    let old = queue();
+    support::install_committed_fonts();
+    let button = Button::create();
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_BUTTON), TemplateFactory::new(button_template));
+    Control::set_template(&button, Some(&template)).expect("Template");
+    ContentControl::set_content(&button, Value::Object(Border::create())).expect("Content");
+    let content_control = ContentControl::create();
+    ContentControl::set_content(&content_control, Value::Object(Border::create())).expect("Content");
+    let (popup, popup_child) = (Popup::create(), Border::create());
+    Popup::set_child(&popup, Some(&popup_child)).expect("Child");
+    let of_the_app = control_of_the_app(&Border::create());
+    let page = StackPanel::create();
+    for child in [&button, &content_control, &popup, &of_the_app] {
+        support::append_child(&page, child);
+    }
+    set_live_tree_observer(Some(collect));
+    let root = root_with(&page);
+    Popup::set_is_open(&popup, true).expect("IsOpen");
+    // This one has no parent, so only the root knows it.
+    let (alone, alone_child) = (Popup::create(), Border::create());
+    Popup::set_child(&alone, Some(&alone_child)).expect("Child");
+    Popup::set_is_open(&alone, true).expect("IsOpen");
+    update_layout(&root).expect("layout");
+    pump(&old);
+    set_live_tree_observer(None);
+    let entered = ENTERED.take();
+    assert!(entered.len() >= 12, "{} elements", entered.len());
+    assert_eq!(take_log(), ["part loaded"]);
+
+    // The wrong order.
+    drop(old);
+    drop(root);
+    for element in &entered {
+        assert!(!is_live(element), "an element of type {:?} is live", element.type_index());
+    }
+
+    let new = queue();
+    let root = root_with(&page);
+    update_layout(&root).expect("layout");
+    pump(&new);
+    assert_eq!(take_log(), ["part loaded"]);
+    for popup in [&popup, &alone] {
+        Popup::set_is_open(popup, false).expect("IsOpen");
+        Popup::set_is_open(popup, true).expect("IsOpen");
+    }
+    for element in &entered {
+        assert!(is_live(element), "an element of type {:?} is not live", element.type_index());
+    }
+}
+
+const PRESSED: u32 = UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY | UNO_INPUT_FLAG_LEFT_BUTTON;
+
+extern "C" fn capture(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let pointer = args.payload::<PointerRoutedEventArgs>().expect("payload").pointer();
+    let sender = Weak::from_ref(sender).upgrade().expect("sender");
+    assert!(UIElement::capture_pointer(&sender, &pointer));
+    log("captured");
+}
+
+extern "C" fn on_is_open(_: *mut c_void, _: *const DependencyObject, _: *const PropertyChange) {
+    log("IsOpen");
+}
+
+#[test]
+fn the_silent_walk_runs_no_code_of_the_app() {
+    let old = queue();
+    support::install_committed_fonts();
+    let captured = Border::create();
+    captured.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), Value::Object(SolidColorBrush::create())).expect("Background");
+    support::set_f64(&captured, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    UIElement::add_handler(&captured, EventIndex(EVENT_UIELEMENT_POINTERPRESSED), capture, std::ptr::null_mut(), None, false);
+    log_event(&captured, EventIndex(EVENT_UIELEMENT_POINTERCAPTURELOST), "capture lost");
+    let edited = logged(TextBox::create(), "text box");
+    log_event(&edited, EventIndex(EVENT_UIELEMENT_LOSTFOCUS), "focus lost");
+    let binding = Binding::with_path("Item");
+    Binding::set_mode(&binding, BindingMode::TwoWay).expect("Mode");
+    Binding::set_source(&binding, Value::Object(ExternalObjectReference::wrap(Rc::new(Source)))).expect("Source");
+    set_binding(&edited, PropertyIndex(PROP_TEXTBOX_TEXT), &binding);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&logged(Border::create(), "popup child"))).expect("Child");
+    log_event(&popup, EventIndex(EVENT_POPUP_CLOSED), "popup closed");
+    popup.register_property_changed_callback(PropertyIndex(PROP_POPUP_ISOPEN), on_is_open, std::ptr::null_mut());
+    let of_the_app = control_of_the_app(&logged(Border::create(), "content of the app"));
+    let page = logged(StackPanel::create(), "page");
+    for child in [&captured, &edited, &popup, &of_the_app] {
+        support::append_child(&page, child);
+    }
+    let root = root_with(&page);
+    Popup::set_is_open(&popup, true).expect("IsOpen");
+    update_layout(&root).expect("layout");
+    pump(&old);
+
+    let press = support::pointer_event(InputKind::PointerDown, 1, PointerDeviceKind::Mouse, 10.0, 10.0, 1).with_flags(PRESSED);
+    window_input(&root, &press).expect("input");
+    assert!(UIElement::focus(&edited, FocusState::Keyboard));
+    pump(&old);
+    window_input(&root, &InputEvent::new(InputKind::Character, 1).with_text("x")).expect("input");
+    assert!(CALLS.get() > 0, "the class is asked in the usual walks");
+    let entries = take_log();
+    assert!(entries.iter().any(|entry| entry == "captured"), "{entries:?}");
+    assert!(!entries.iter().any(|entry| entry == "written"), "the edit is pending: {entries:?}");
+    // One more that still waits for its Loaded.
+    let late = logged(Canvas::create(), "late");
+    support::append_child(&page, &late);
+
+    CALLS.set(0);
+    drop(old);
+    drop(root);
+    assert_eq!(take_log(), [""; 0]);
+    assert_eq!(CALLS.get(), 0, "calls of the class of the app");
+    for element in [&page, &captured, &edited, &popup, &of_the_app, &late] {
+        assert!(!is_live(element));
+    }
+
+    // Nothing of it comes later either.
+    let new = queue();
+    let root = root_with(&logged(Canvas::create(), "next"));
+    update_layout(&root).expect("layout");
+    pump(&new);
+    assert_eq!(take_log(), ["next loaded"]);
+    assert_eq!(CALLS.get(), 0, "calls of the class of the app");
+}
+
+/// `TestRoot` lets its content go while its queue is there, and the queue takes the work item for
+/// Unloaded with it.
+#[test]
+fn a_second_test_root_gets_its_loaded_events_in_time() {
+    for events in [["one loaded"].as_slice(), &["one unloaded", "two loaded"]] {
+        let root = support::TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+        root.set_content(&logged(Canvas::create(), if events.len() == 1 { "one" } else { "two" }));
+        root.layout().expect("layout");
+        root.pump();
+        assert_eq!(take_log(), events);
+    }
 }

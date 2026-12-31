@@ -32,9 +32,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
 use uno_base::{ObjFlags, Strong};
+use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT};
-use uno_props::DependencyObject;
+use uno_props::{ClassVTable, DependencyObject};
 
 use crate::event_manager;
 use crate::ui_element::UIElement;
@@ -189,11 +190,16 @@ fn is_live_text_element(element: &DependencyObject) -> bool {
 /// The element's tree children: a templated control's template root (its only visual child,
 /// WinUI `GetFirstChildNoAddRef`), else the class's `for_each_child` children.
 pub(crate) fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    children_as(element, element.class())
+}
+
+/// [`children_of`], as `class` answers it.
+fn children_as(element: &DependencyObject, class: &ClassVTable) -> Vec<Strong<DependencyObject>> {
     if let Some(root) = crate::control::template_child(element) {
         return vec![root];
     }
     let mut children = Vec::new();
-    if let Some(for_each_child) = element.class().for_each_child {
+    if let Some(for_each_child) = class.for_each_child {
         for_each_child(element, &mut |child| children.push(child.clone()));
     }
     children
@@ -358,4 +364,27 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
     // bookkeeping so a later re-enter is treated as a new element.
     crate::transition_target::TransitionTarget::release_within(root);
     crate::layout_transition::on_subtree_left(root);
+}
+
+/// Takes `root` and everything below it out of the live tree without a word, for a root that goes
+/// when the thread has no dispatcher queue: an element only stops being live and waiting for its
+/// Loaded, so that it can enter another root.
+///
+/// "No queue" is also so when the thread ends. So this raises no event, writes no edit, and calls
+/// no code of the app: a class that was registered at run time is asked for its children as its
+/// nearest class of the port. Children that only such a class knows stay live.
+pub(crate) fn leave_silently(root: &Strong<DependencyObject>) {
+    let mut stack = vec![root.clone()];
+    while let Some(element) = stack.pop() {
+        if !is_live(&element) {
+            continue;
+        }
+        element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
+        event_manager::remove_requests(&element);
+        let class = std::iter::successors(Some(element.class()), |class| class.base)
+            .find(|class| class.type_index.0 < DYNAMIC_BASE);
+        if let Some(class) = class {
+            stack.extend(children_as(&element, class));
+        }
+    }
 }
