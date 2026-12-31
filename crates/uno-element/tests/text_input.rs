@@ -6672,6 +6672,8 @@ mod frame_caret {
         install_recording_services();
         let _guard = ScaleGuard(uno_text::text_scale_factor());
         let (text_box, password_box, twin) = (tb_create(), pb_create(), TextBlock::create());
+        // The default font of the tests has no U+25CF: its line would have the height of another font.
+        PasswordBox::set_password_char(&password_box, "*").expect("PasswordChar");
         TextBlock::set_text(&twin, TbValue::Str("a\n".repeat(99).into())).expect("Text");
         let root = tb_tree_with(&[&text_box, &password_box, &twin]);
         for scale in [1.0, 1.5, 2.25] {

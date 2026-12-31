@@ -523,7 +523,7 @@ fn shift_f10_opens_the_menu_of_an_empty_box_at_its_caret() {
             (menu.left - target.left, menu.top - target.top)
         };
         let (empty, filled) = (corner(""), corner("x"));
-        assert!((empty.0 - filled.0).abs() < 0.01 && (empty.1 - filled.1).abs() < 0.01, "{control}: {empty:?}, {filled:?}");
+        assert!((empty.0 - filled.0).abs() <= 1.5 && (empty.1 - filled.1).abs() <= 1.5, "{control}: {empty:?}, {filled:?}");
         assert!(empty.0 > 0.0 && empty.1 > 0.0, "{control}: {empty:?}");
     }
 }

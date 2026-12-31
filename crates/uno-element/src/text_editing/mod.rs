@@ -140,13 +140,9 @@ trait PointerEditor {
     ) -> R;
     fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool;
     /// The element that draws the caret.
-    fn caret(_owner: &DependencyObject) -> Option<Strong<DependencyObject>> {
-        None
-    }
+    fn caret(owner: &DependencyObject) -> Option<Strong<DependencyObject>>;
     /// Sets whether the next frame scrolls to the caret, and returns what was set.
-    fn follow(_owner: &DependencyObject, _follow: bool) -> bool {
-        false
-    }
+    fn follow(owner: &DependencyObject, follow: bool) -> bool;
     fn pointer_focused(_owner: &Strong<DependencyObject>) {}
 }
 
