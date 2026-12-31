@@ -178,25 +178,28 @@ Plans:
   3. An accelerator of the app on Ctrl+Left, Ctrl+Home, Ctrl+Back or Ctrl+Delete runs while a TextBox has the focus, and an access key clicks a Button.
   4. Tooltips and other Fluent parts fade in and out, and a XAML part with a platform prefix shows only on that platform, with the loader and with the compiler.
   5. A person types Japanese on Windows (check 3) and in the browser (the open check of phase 10) and sees a tooltip fade.
-**Plans**: 9 plans in 5 waves
+**Plans**: 10 plans in 6 waves
 
 **Wave 1**
-- [ ] 14-01-PLAN.md — The input method gets the caret after the edit, and the caret is as tall as the text, tracer
+- [ ] 14-01-PLAN.md — The input method gets the caret after the edit, and the caret is as tall as the text, tracer (phase 15 needs only this plan)
 - [ ] 14-02-PLAN.md — The target platform decides XAML prefixes, in the loader and in the compiler
 - [ ] 14-03-PLAN.md — A hidden layer for generated animations and layout transitions
 
 **Wave 2** *(blocked on Wave 1)*
 - [ ] 14-04-PLAN.md — Caret after a paste, `SelectedText` stays selected
-- [ ] 14-05-PLAN.md — Generated timelines, visual states, bound offsets, close of the tooltip
+- [ ] 14-05-PLAN.md — Generated timelines, visual states, modes and clock
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] 14-06-PLAN.md — Storyboards accept theme animations, in one step
 - [ ] 14-07-PLAN.md — Accelerators of the app come before the text box, an access key clicks
+- [ ] 14-10-PLAN.md — Bound offsets and the close of the tooltip
 
 **Wave 4** *(blocked on Wave 3)*
-- [ ] 14-08-PLAN.md — Proof for each Fluent control, upstream tests that waited
+- [ ] 14-06-PLAN.md — Storyboards accept theme animations, in one step
 
 **Wave 5** *(blocked on Wave 4)*
+- [ ] 14-08-PLAN.md — Proof for each Fluent control, the ComboBox opens with its animation, upstream tests that waited
+
+**Wave 6** *(blocked on Wave 5)*
 - [ ] 14-09-PLAN.md — The owner's check
 
 **Cross-cutting constraints**
