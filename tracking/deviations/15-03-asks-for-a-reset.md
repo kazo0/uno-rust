@@ -13,6 +13,6 @@ What the port does:
 
 What is not known:
 
-- Whether each driver reports a restart. The scenario puts the status in and needs no GPU. The try of the owner with a real restart comes with plan 15-09 (D-08).
+- Whether each driver reports a restart. The scenario puts the status in and needs no GPU. The try of the owner with a real restart comes with plan 15-09 (D-08). A robust context without any of the four names is not reported, so silence has two meanings.
 - Whether a restart always sends `WM_DISPLAYCHANGE`. Without it a page at rest is asked only with its next frame.
 - Whether a robust context, which checks each access to a buffer, changes a pixel or the speed on a real card.

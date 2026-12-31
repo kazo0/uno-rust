@@ -94,7 +94,7 @@ BASE is `1bf1e0dc4405cf9e74e70024045d7b0b94107be1`.
 | `image-diff --all` | 83 pictures of this run, 0 failed, and the one that is committed |
 | The candidate pictures against those of BASE | 84 of 84 byte for byte the same |
 | `git diff --stat BASE` over the three golden folders, Cargo.lock, size-budget.toml | empty |
-| Focus | the window in front was read about every 5 ms during the workspace run (208,889 times): never one of this worktree |
+| Focus | the window in front was read about every 5 ms during the workspace run (208,889 times): never one of a program of this worktree. The mouse was not watched, and BASE was not measured |
 
 All tests ran on Windows only.
 
@@ -119,7 +119,7 @@ One thing did come out of it. The robust context was *not refused*: glutin takes
 
 **1. The input injection test was not run.** `synthetic_touch_and_pen_streams_arrive_as_input_events` (tests/pointer_injection.rs) calls `SetForegroundWindow`, puts its window on top and injects touch and pen into the system. The PC was in use, so the workspace run had `-- --skip` for this one test, and `cargo test -p uno-host-win32` was run as `--lib` and `--test render_thread` plus the workspace run. The test uses `wndproc_hook::install`, and this plan adds one `if` for another message to that hook. CI or the owner should run it.
 
-**2. [Rule 3] `apps/catalog/src/main.rs` changed, which the plan does not list.** `catalog_live_win32` starts the catalog, whose window took the focus. A run with `--max-frames` now has `activate: false`. The key test in host.rs has it too. Both are green without the focus.
+**2. [Rule 3] `apps/catalog/src/main.rs` changed, which the plan does not list.** `catalog_live_win32` starts the catalog, whose window asked for the focus. A run with `--max-frames` now has `activate: false`. The key test in host.rs has it too. Both are green without the focus.
 
 **3. [Rule 1] A plain context is not asked.** The plan asks wherever a name is found. Such a context answers 0 by definition, and a driver may hand out an address that the context does not support.
 
@@ -153,12 +153,12 @@ One thing did come out of it. The robust context was *not refused*: glutin takes
 **15-09, the one try of the owner**
 
 1. At the PC itself, not over remote desktop: there the driver has OpenGL 1.1 only and the try proves nothing.
-2. `cargo run -p catalog -- --gl`. At the start stderr must have neither `GL context unavailable` nor `no robust GL context`. If one of them is there, write it down; the try then proves nothing about a reset.
+2. `cargo run -p catalog -- --gl`. At the start stderr must have neither `GL context unavailable` nor `no robust GL context`. If one of them is there, write it down; the try then proves nothing about a reset. No line does not prove that the host asks: a robust context without any of the four names prints nothing. So **before the try**, 15-07 or 15-09 should print one line with the name that was found, or "none", not beginning with `GL `. This plan did not add it: the size goes up in steps of 512 bytes, and the next step is 3,072 more than BASE, over the limit of 3,000.
 3. The GL picture first, because a robust context could move a pixel: the two commands for `hello --gl` in 12-OWNER-CHECKS.md, with `image-diff-policy-gl.toml` and the Windows text size at 100 %. A red result stops for the owner.
 4. With the page visible, press Win+Ctrl+Shift+B once. The screen goes dark for a moment.
 5. Good: the page is there again and reacts, with `GL surface lost (the graphics driver reports a reset, status 0x....); making it again` on stderr. Also good: after that a line that falls back to software.
-6. No line and the page is there: the driver reported nothing. By D-08 that is written down and the criterion counts as met by the test.
-7. **The window hangs and does not close:** not expected, but possible. Skia calls `glGetError` in a loop until it answers "no error" (GrGLGpu.cpp, `clearErrorsAndCheckForOOM`). A driver that answers `GL_CONTEXT_LOST` for good after a reset in the middle of a frame would keep the render thread in there. The specification does not allow such a driver. If it happens, the cure is a `glGetError` of our own in `gl_proc` that turns 0x0507 into 0.
+6. No line and the page is there: the driver reported nothing, or the host had no function to ask with (step 2). When a function was found, D-08 applies: it is written down and the criterion counts as met by the test.
+7. **The window hangs and does not close:** not expected, but possible. Skia calls `glGetError` in a loop until it answers "no error" (GrGLGpu.cpp, `clearErrorsAndCheckForOOM`). A driver that answers `GL_CONTEXT_LOST` for good after a reset in the middle of a frame would keep the render thread in there. Whether a driver does that is not known. If it happens, the cure is a `glGetError` of our own in `gl_proc` that turns 0x0507 into 0.
 
 `driver` and `driver-again` hand the question on to the real target too, so they can be used for the same try.
 
