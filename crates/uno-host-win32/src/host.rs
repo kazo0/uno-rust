@@ -196,6 +196,8 @@ thread_local! {
     /// The native window, outside `CORE`, so a frame request never needs the core borrow.
     static REDRAW_WINDOW: RefCell<Option<Rc<Window>>> = const { RefCell::new(None) };
     static TIMER_ID: Cell<usize> = const { Cell::new(0) };
+    /// See [`ignore_platform_settings`].
+    static IGNORE_SETTINGS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Borrow the host core unless something up the stack already has it (re-entrancy from a
@@ -840,22 +842,44 @@ impl ApplicationHandler<HostEvent> for Handler {
 /// Reads the OS theme, high contrast, palette and text scale and applies them through the
 /// shared host path (`uno_host_headless::apply_system_settings`, D-04): once at init and again
 /// after every `WM_SETTINGCHANGE` (A11Y-02). The host crate may read OS state, the core never
-/// does (D-02).
+/// does (D-02). Applies nothing while [`ignore_platform_settings`] holds.
 fn apply_platform_system_settings() {
-    uno_host_headless::apply_system_settings(
-        read_platform_system_settings(),
-        read_platform_text_scale(),
-    );
+    apply_settings(read_platform_system_settings(), read_platform_text_percent());
+}
+
+/// [`apply_platform_system_settings`] with the values that were read, so a test can give its own.
+fn apply_settings(
+    settings: Arc<dyn uno_styling::framework_theming::SystemSettingsProvider>,
+    text_percent: Option<u32>,
+) {
+    if IGNORE_SETTINGS.with(Cell::get) {
+        return;
+    }
+    let text_scale = text_percent
+        .filter(|percent| (100..=225).contains(percent))
+        .map_or(1.0, |percent| percent as f32 / 100.0);
+    uno_host_headless::apply_system_settings(settings, text_scale);
+}
+
+/// Whether this thread ignores the Windows theme, high contrast, accent colour and text size
+/// (`ElementHostOptions::committed_fonts`). `true` also replaces what the start of the run applied
+/// before the host was made, by what the headless host has: light, the default accent, 100 %.
+/// After that only the app changes the settings. `false` changes nothing by itself: when the
+/// thread ignored Windows before, its values come back with the next `WM_SETTINGCHANGE`.
+pub(crate) fn ignore_platform_settings(ignore: bool) {
+    IGNORE_SETTINGS.with(|cell| cell.set(ignore));
+    if ignore {
+        let light = uno_styling::framework_theming::FixedSystemSettings::light();
+        uno_host_headless::apply_system_settings(Arc::new(light), 1.0);
+    }
 }
 
 /// The OS text scale (Settings > Accessibility > Text size): the `TextScaleFactor` DWORD under
 /// `HKCU\Software\Microsoft\Accessibility`, a percentage from 100 to 225. Windows writes the
 /// value only once the size has been changed from 100% (checked 2026-12-19: the key exists with
-/// no value on a default machine), so a missing value is 1.0.
-fn read_platform_text_scale() -> f32 {
+/// no value on a default machine), so a missing value means 100%.
+fn read_platform_text_percent() -> Option<u32> {
     read_reg_dword("Software\\Microsoft\\Accessibility", "TextScaleFactor")
-        .filter(|percent| (100..=225).contains(percent))
-        .map_or(1.0, |percent| percent as f32 / 100.0)
 }
 
 #[cfg(windows)]
@@ -1314,6 +1338,74 @@ mod tests {
         assert_eq!(CLOSED.with(Cell::get), 2);
         BOUND_WINDOW.with(|bound| bound.borrow_mut().take());
         assert!(close_bound_window(), "no bound window: close the native window");
+    }
+
+    /// The start of a run and each `WM_SETTINGCHANGE` apply what Windows has, here a dark
+    /// high-contrast theme, an accent colour and 114 % text size.
+    #[test]
+    fn committed_fonts_ignore_the_windows_settings() {
+        use uno_props::Theme;
+        use uno_styling::framework_theming::{self, FixedSystemSettings};
+
+        const PINK: uno_types::Color = uno_types::Color { a: 255, r: 255, g: 0, b: 128 };
+        let _queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+            ctx: std::ptr::null_mut(),
+            wake: noop,
+            request_frame: noop,
+        });
+        let settings_change = |percent| {
+            let windows = FixedSystemSettings {
+                base_theme: Theme::Dark,
+                high_contrast: true,
+                accent_color: PINK,
+                palette: vec![("SystemAccentColorLight1", PINK), ("SystemColorWindowColor", PINK)],
+            };
+            apply_settings(Arc::new(windows), percent);
+        };
+        // Theme, high contrast, accent colour, one shade of it, a colour of the contrast theme, text scale.
+        let current = || {
+            (
+                framework_theming::provider_base_theme(),
+                framework_theming::high_contrast(),
+                framework_theming::accent_color(),
+                framework_theming::system_resource("SystemAccentColorLight1"),
+                framework_theming::root_visual_background(),
+                uno_text::text_scale_factor(),
+            )
+        };
+        let applied = |settings: FixedSystemSettings, text_scale| {
+            uno_host_headless::apply_system_settings(Arc::new(settings), text_scale);
+            current()
+        };
+        let host = |committed_fonts| {
+            ElementHost::new(&ElementHostOptions { committed_fonts, package_root: None }).expect("host")
+        };
+        let light = applied(FixedSystemSettings::light(), 1.0);
+        let scales = [Some(114), Some(225), Some(226), None].map(|percent| {
+            settings_change(percent);
+            uno_text::text_scale_factor()
+        });
+        assert_eq!(scales, [1.14, 2.25, 1.0, 1.0], "before a host");
+
+        settings_change(Some(114));
+        let windows = current();
+        assert_eq!((windows.0, windows.1, windows.2, windows.4), (Theme::Dark, true, PINK, PINK), "before a host");
+        let committed = host(true);
+        assert_eq!(current(), light, "a new host with committed fonts");
+        settings_change(Some(114));
+        assert_eq!(current(), light, "a later settings change");
+        // `--theme dark --text-scale 150` of the catalog, after the host was made.
+        let chosen = applied(FixedSystemSettings::dark(), 1.5);
+        settings_change(Some(114));
+        assert_eq!(current(), chosen, "what the app set stays");
+        drop(committed);
+
+        let _system = host(false);
+        assert_eq!(current(), chosen, "system fonts follow Windows from the next settings change");
+        settings_change(Some(114));
+        assert_eq!(current(), windows, "system fonts follow Windows");
+        settings_change(Some(150));
+        assert_eq!(uno_text::text_scale_factor(), 1.5, "system fonts follow Windows live");
     }
 
     #[test]
