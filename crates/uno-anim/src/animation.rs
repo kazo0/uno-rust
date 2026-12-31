@@ -577,8 +577,16 @@ fn follow_replaced_brush(animation: &Strong<DependencyObject>) {
     if let Some(old) = old {
         let _ = old.clear_animated_value(target_property);
     }
-    with_state(animation, |s| s.target = Some(copy.downgrade()));
+    let start = with_state(animation, |s| {
+        s.target = Some(copy.downgrade());
+        s.animation.base_value.clone()
+    });
     read_base_values_from_target_or_handoff(animation, &copy, target_property, None, None);
+    // The color where it started stays; only the one to go back to is that of the new theme.
+    with_state(animation, |s| s.animation.base_value = start);
+    if !timeline::kind(animation).uses_key_frames() {
+        initialize_from_to(animation);
+    }
     time_manager::set_animation_on_property(&copy, target_property, animation);
 }
 

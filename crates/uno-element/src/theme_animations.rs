@@ -44,8 +44,8 @@
 //! Every type derives from `Timeline` in the API model and chains its vtable to the
 //! `uno-anim` `Timeline` base (so `SpeedRatio` validation is shared). Its `create_timelines`
 //! function reads the type's own DPs and builds a storyboard through
-//! [`crate::theme_generator::ThemeGenerator`]; [`crate::theme_animation_base::ThemeAnimationBase`]
-//! resolves the target, generates and begins it.
+//! [`crate::theme_generator::ThemeGenerator`]. Each is a timeline that runs this function when the
+//! storyboard it stands in begins; [`crate::theme_animation_base`] resolves the target for it.
 //!
 //! Boundaries owned by later plans (D-07 split): `PointerDown`/`PointerUp` use a fixed
 //! depression on the `CompositeTransform` of the theme layer instead of WinUI's `PlaneProjection` tilt
@@ -162,7 +162,7 @@ macro_rules! theme_animation_type {
             base: Some(uno_anim::timeline_vtable()),
             create: Some($create),
             validate_set: Some(uno_anim::timeline_validate_set),
-            drain_class_data: Some(crate::theme_animation_base::drain_theme_animation),
+            drain_class_data: Some(uno_anim::drain_timeline),
             ..ClassVTable::EMPTY
         };
 
@@ -170,7 +170,6 @@ macro_rules! theme_animation_type {
             crate::theme_animation_base::create_theme_animation(
                 type_index,
                 &$vtable,
-                $timelines,
                 |animation, end_state_only| {
                     crate::theme_animation_base::generate_timelines(
                         animation,
@@ -919,7 +918,7 @@ fn split_closed_clip_scale(
 
 fn split_open_timelines(
     animation: &Strong<DependencyObject>,
-    target: Option<&Strong<DependencyObject>>,
+    _target: Option<&Strong<DependencyObject>>,
     end_state_only: bool,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let storyboard = Storyboard::create();
@@ -927,8 +926,7 @@ fn split_open_timelines(
         animation,
         PROP_SPLITOPENTHEMEANIMATION_OPENEDTARGET,
         PROP_SPLITOPENTHEMEANIMATION_OPENEDTARGETNAME,
-    )?
-    .or_else(|| target.cloned());
+    )?;
     let content = resolve_target_property(
         animation,
         PROP_SPLITOPENTHEMEANIMATION_CONTENTTARGET,
@@ -1088,7 +1086,7 @@ const SPLIT_CLOSE_CLOSED_RATIO: f64 = 0.15;
 
 fn split_close_timelines(
     animation: &Strong<DependencyObject>,
-    target: Option<&Strong<DependencyObject>>,
+    _target: Option<&Strong<DependencyObject>>,
     end_state_only: bool,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let storyboard = Storyboard::create();
@@ -1096,8 +1094,7 @@ fn split_close_timelines(
         animation,
         PROP_SPLITCLOSETHEMEANIMATION_OPENEDTARGET,
         PROP_SPLITCLOSETHEMEANIMATION_OPENEDTARGETNAME,
-    )?
-    .or_else(|| target.cloned());
+    )?;
     let content = resolve_target_property(
         animation,
         PROP_SPLITCLOSETHEMEANIMATION_CONTENTTARGET,

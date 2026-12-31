@@ -1582,44 +1582,33 @@ fn root_input_in_one_window_does_not_close_tooltip_in_another() {
 
 mod control_pass {
     use super::*;
-    use uno_anim::{DoubleAnimation, Storyboard};
+    use uno_anim::Storyboard;
     use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
     use uno_element::{
-        Control, ControlTemplate, TemplateContext, TemplateFactory, ToolTipTemplateSettings,
-        VisualState, VisualStateGroup, VisualStateManager,
+        Control, ControlTemplate, FadeOutThemeAnimation, TemplateContext, TemplateFactory,
+        ToolTipTemplateSettings, VisualState, VisualStateGroup, VisualStateManager,
     };
     use uno_meta::metadata_api::TypeIndex;
     use uno_meta::tables::{
-        PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_DURATION,
-        PROP_TOOLTIP_TEMPLATESETTINGS, TYPE_TOOLTIP,
+        PROP_FADEOUTTHEMEANIMATION_TARGETNAME, PROP_TOOLTIP_TEMPLATESETTINGS, TYPE_TOOLTIP,
     };
-    use uno_props::StructValue;
-    use uno_types::Duration;
 
     fn tick_ms(ms: u64) {
         uno_anim::time_manager::tick(ms * 1_000_000);
     }
 
     /// `<ControlTemplate><ContentPresenter x:Name="LayoutRoot">` with an `OpenStates` group whose
-    /// `Closed` state fades LayoutRoot out over 100 ms (the Fluent shape, with a DoubleAnimation in
-    /// place of FadeOutThemeAnimation).
+    /// `Closed` state fades LayoutRoot out over 167 ms (the Fluent shape).
     fn open_states_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
         let root = uno_element::ContentPresenter::create();
         cx.register_name("LayoutRoot", &root).expect("register LayoutRoot");
         let group = VisualStateGroup::create_named("OpenStates");
         let closed = VisualState::create_named("Closed");
         let opened = VisualState::create_named("Opened");
-        let animation = DoubleAnimation::create();
-        animation.set_value(PropertyIndex(PROP_DOUBLEANIMATION_FROM), Value::F64(1.0)).expect("From");
-        animation.set_value(PropertyIndex(PROP_DOUBLEANIMATION_TO), Value::F64(0.0)).expect("To");
+        let animation = FadeOutThemeAnimation::create();
         animation
-            .set_value(
-                PropertyIndex(PROP_TIMELINE_DURATION),
-                Value::Struct(StructValue::Duration(Duration::TimeSpan(100 * 10_000))),
-            )
-            .expect("Duration");
-        Storyboard::set_target_name(&animation, "LayoutRoot").expect("TargetName");
-        Storyboard::set_target_property(&animation, "Opacity").expect("TargetProperty");
+            .set_value(PropertyIndex(PROP_FADEOUTTHEMEANIMATION_TARGETNAME), Value::Str("LayoutRoot".into()))
+            .expect("TargetName");
         let storyboard = Storyboard::create();
         Storyboard::add_child(&storyboard, &animation).expect("child");
         VisualState::set_storyboard(&closed, Some(&storyboard)).expect("Storyboard");
@@ -2838,13 +2827,16 @@ mod closed_while_it_opens {
 /// the state, and at once when nothing would tell the end (T-14-28).
 mod every_close_ends {
     use uno_anim::{ClockState, DoubleAnimation, Storyboard};
+    use uno_base::Weak;
+    use uno_element::scrolling::ScrollBar;
     use uno_element::{
-        Control, ControlTemplate, TemplateContext, TemplateFactory, VisualState, VisualStateGroup,
-        VisualStateManager, VisualTransition,
+        Control, ControlTemplate, FadeOutThemeAnimation, TemplateContext, TemplateFactory,
+        VisualState, VisualStateGroup, VisualStateManager, VisualTransition,
     };
     use uno_meta::metadata_api::TypeIndex;
     use uno_meta::tables::{
-        PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_DURATION, TYPE_TOOLTIP,
+        PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_FADEOUTTHEMEANIMATION_TARGETNAME,
+        PROP_TIMELINE_DURATION, TYPE_TOOLTIP,
     };
     use uno_props::StructValue;
     use uno_types::Duration;
@@ -2863,6 +2855,11 @@ mod every_close_ends {
         UnknownName,
         /// Two animations of one property: the begin fails.
         Twice,
+        /// A `FadeOutThemeAnimation`, 167 ms on the hidden opacity.
+        ThemeFade,
+        /// The same without a target, and with a part that is not there.
+        ThemeNoTarget,
+        ThemeUnknownName,
     }
     use Plays::*;
 
@@ -2884,13 +2881,22 @@ mod every_close_ends {
     fn storyboard(plays: Plays, from: f64, to: f64) -> Option<Strong<DependencyObject>> {
         let targets: &[Option<&str>] = match plays {
             No => return None,
-            Fade => &[Some("LayoutRoot")],
-            NoTarget => &[None],
-            UnknownName => &[Some("Nobody")],
+            Fade | ThemeFade => &[Some("LayoutRoot")],
+            NoTarget | ThemeNoTarget => &[None],
+            UnknownName | ThemeUnknownName => &[Some("Nobody")],
             Twice => &[Some("LayoutRoot"); 2],
         };
         let storyboard = Storyboard::create();
         for target in targets {
+            if matches!(plays, ThemeFade | ThemeNoTarget | ThemeUnknownName) {
+                let animation = FadeOutThemeAnimation::create();
+                if let Some(target) = target {
+                    let property = PropertyIndex(PROP_FADEOUTTHEMEANIMATION_TARGETNAME);
+                    animation.set_value(property, Value::Str((*target).into())).expect("TargetName");
+                }
+                Storyboard::add_child(&storyboard, &animation).expect("child");
+                continue;
+            }
             let animation = DoubleAnimation::create();
             for (property, value) in [
                 (PROP_DOUBLEANIMATION_FROM, Value::F64(from)),
@@ -3009,10 +3015,13 @@ mod every_close_ends {
             (NoTarget, None),
             (UnknownName, None),
             (Twice, None),
+            (ThemeNoTarget, None),
+            (ThemeUnknownName, None),
             (No, Some((0, No))),
             // The storyboard of the transition fails, so the transition never ends.
             (No, Some((100, NoTarget))),
             (Fade, Some((0, NoTarget))),
+            (No, Some((100, ThemeNoTarget))),
         ] {
             let what = format!("{closed:?}, {transition:?}");
             let tip = open_tip(closed, transition);
@@ -3030,6 +3039,8 @@ mod every_close_ends {
     fn a_close_ends_after_the_transition_and_the_storyboard() {
         for (closed, transition, open_at, closed_at) in [
             (Fade, None, &[0, 50][..], 116),
+            (ThemeFade, None, &[0, 50, 150], 183),
+            (No, Some((0, ThemeFade)), &[0, 50, 150], 183),
             (Fade, Some((100, No)), &[0, 50, 150], 250),
             (Fade, Some((0, Fade)), &[0, 50, 150], 250),
             (No, Some((100, No)), &[0, 50], 116),
@@ -3058,6 +3069,62 @@ mod every_close_ends {
             tip.set_open(true);
             tip.assert_it_opens(&what);
         }
+    }
+
+    /// D-09: nothing is left to wait for, so the popup does not stay for a frame.
+    #[test]
+    fn a_fade_does_not_hold_the_popup_when_animations_are_off() {
+        let tip = open_tip(ThemeFade, None);
+        ScrollBar::set_animations_enabled(false);
+        tip.set_open(false);
+        assert!(!tip.has_popup(), "the popup is closed");
+        assert_eq!(closed_count(), 1, "Closed");
+        ScrollBar::set_animations_enabled(true);
+        tip.set_open(true);
+        tip.assert_it_opens("animations on again");
+    }
+
+    /// T-14-17: a fade that nobody sees ends too.
+    #[test]
+    fn a_tool_tip_that_is_hidden_while_it_fades_closes() {
+        let tip = open_tip(ThemeFade, None);
+        support::set_visibility(&tip.tooltip, false);
+        tip.set_open(false);
+        assert!(tip.has_popup(), "it fades");
+        play_to_the_end();
+        assert!(!tip.has_popup(), "the popup is closed");
+        assert_eq!(closed_count(), 1, "Closed comes once");
+    }
+
+    /// T-14-19: what the fades made does not pile up, and goes with the tooltip.
+    #[test]
+    fn a_tool_tip_that_opens_and_closes_leaves_no_object_behind() {
+        let tip = open_tip(ThemeFade, None);
+        let closed = VisualStateGroup::states(&tip.group()).remove(0);
+        let storyboard = VisualState::storyboard(&closed).expect("Storyboard");
+        let fade = Storyboard::children(&storyboard).remove(0);
+        let mut made: Vec<Weak<DependencyObject>> = Vec::new();
+        for round in 0..50 {
+            tip.set_open(false);
+            let generated = Storyboard::children(&fade).remove(0);
+            made.push(generated.downgrade());
+            made.extend(Storyboard::children(&generated).iter().map(Strong::downgrade));
+            drop(generated);
+            play_to_the_end();
+            assert!(!tip.has_popup(), "round {round}: closed");
+            tip.set_open(true);
+            play_to_the_end();
+            let left = made.iter().filter(|object| object.upgrade().is_some()).count();
+            assert_eq!(left, 0, "round {round}: objects left of {}", made.len());
+        }
+        assert_eq!(made.len(), 100, "a storyboard and an animation in each round");
+        tip.set_open(false);
+        play_to_the_end();
+        made.extend([&tip.tooltip, &closed, &storyboard, &fade].map(Strong::downgrade));
+        drop((closed, storyboard, fade, tip));
+        play_to_the_end();
+        let left = made.iter().filter(|object| object.upgrade().is_some()).count();
+        assert_eq!(left, 0, "objects left after the tooltip");
     }
 
     /// The `Closed` of the close that was cut short comes before the tooltip opens again

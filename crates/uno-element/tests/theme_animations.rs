@@ -36,8 +36,8 @@ use uno_element::{
     PopInThemeAnimation, PopOutThemeAnimation, PopupThemeTransition, RectangleGeometry,
     RepositionThemeAnimation, ScalarTransition, SplitCloseThemeAnimation,
     SplitOpenThemeAnimation, StackPanel, SwipeBackThemeAnimation, SwipeHintThemeAnimation,
-    ThemeAnimationBase, Transition, TransitionCollection, TranslateTransform, UIElement,
-    Vector3Transition, activate, composition_target, theme_layer,
+    Transition, TransitionCollection, TranslateTransform, UIElement, Vector3Transition, activate,
+    composition_target, theme_layer,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -79,6 +79,23 @@ impl Scene {
         )
         .expect("frame");
     }
+}
+
+/// Begins `animation` on `target` as the child of a new Storyboard, which it returns.
+fn begin(
+    animation: &Strong<DependencyObject>,
+    target: &Strong<DependencyObject>,
+) -> Strong<DependencyObject> {
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, animation).expect("a Storyboard takes a theme animation");
+    Storyboard::set_target(animation, target).expect("target");
+    Storyboard::begin(&storyboard).expect("begin");
+    storyboard
+}
+
+/// The storyboard that a theme animation made when it began.
+fn generated(animation: &DependencyObject) -> Strong<DependencyObject> {
+    Storyboard::children(animation).into_iter().next().expect("the generated storyboard")
 }
 
 fn opacity(element: &DependencyObject) -> f64 {
@@ -303,7 +320,7 @@ fn when_fade_in_theme_animation_animates_opacity() {
     let border = border_with_layer_opacity(&scene, 0.0);
 
     let animation = FadeInThemeAnimation::create();
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let storyboard = begin(&animation, &border);
     scene.frame(0);
     assert_eq!(layer_opacity(&border), 0.0, "fade-in starts at the base opacity");
     scene.frame(167);
@@ -314,7 +331,7 @@ fn when_fade_in_theme_animation_animates_opacity() {
     );
     assert!(border.is_animated(layer_opacity_property(&border)));
 
-    ThemeAnimationBase::stop(&animation).expect("stop");
+    Storyboard::stop(&storyboard).expect("stop");
     scene.frame(200);
     assert_eq!(layer_opacity(&border), 0.0, "stopping restores the base value");
 }
@@ -325,7 +342,7 @@ fn when_fade_out_theme_animation_animates_opacity() {
     let border = border_with_layer_opacity(&scene, 1.0);
 
     let animation = FadeOutThemeAnimation::create();
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let storyboard = begin(&animation, &border);
     scene.frame(0);
     assert_eq!(layer_opacity(&border), 1.0, "fade-out starts at the base opacity");
     scene.frame(167);
@@ -335,7 +352,7 @@ fn when_fade_out_theme_animation_animates_opacity() {
         layer_opacity(&border)
     );
 
-    ThemeAnimationBase::stop(&animation).expect("stop");
+    Storyboard::stop(&storyboard).expect("stop");
     scene.frame(200);
     assert_eq!(layer_opacity(&border), 1.0, "stopping restores the base value");
 }
@@ -348,7 +365,7 @@ fn tracer_fade_in_theme_animation_fades_opacity_on_the_fake_clock() {
     let border = border_with_layer_opacity(&scene, 0.0);
 
     let animation = FadeInThemeAnimation::create();
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let storyboard = begin(&animation, &border);
 
     scene.frame(1_000);
     assert_eq!(layer_opacity(&border), 0.0);
@@ -361,13 +378,13 @@ fn tracer_fade_in_theme_animation_fades_opacity_on_the_fake_clock() {
     scene.frame(1_167);
     assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
     assert_eq!(
-        Storyboard::get_current_state(&ThemeAnimationBase::storyboard(&animation).expect("sb")),
+        Storyboard::get_current_state(&storyboard),
         uno_anim::ClockState::Filling
     );
 
     // FadeOut reverses from the animated (local) base value.
     let out = FadeOutThemeAnimation::create();
-    ThemeAnimationBase::begin(&out, &border).expect("begin out");
+    let _storyboard = begin(&out, &border);
     scene.frame(2_000);
     assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
     scene.frame(2_167);
@@ -433,7 +450,7 @@ fn when_pop_in_translates_from_offset_and_fades() {
     let scene = Scene::new();
     let border = border();
     let animation = PopInThemeAnimation::create();
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let _storyboard = begin(&animation, &border);
     let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
@@ -455,7 +472,7 @@ fn when_pop_out_fades_out() {
     let scene = Scene::new();
     let border = border();
     let animation = PopOutThemeAnimation::create();
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let _storyboard = begin(&animation, &border);
     scene.frame(0);
     assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
     scene.frame(167);
@@ -470,7 +487,7 @@ fn when_pointer_down_and_pointer_up_scale_the_composite_transform() {
     scene.frame(0); // layout so the element has an actual size
 
     let down = PointerDownThemeAnimation::create();
-    ThemeAnimationBase::begin(&down, &border).expect("begin down");
+    let _storyboard = begin(&down, &border);
     let transform = layer_transform(&border);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_CENTERX),
@@ -486,7 +503,7 @@ fn when_pointer_down_and_pointer_up_scale_the_composite_transform() {
     );
 
     let up = PointerUpThemeAnimation::create();
-    ThemeAnimationBase::begin(&up, &border).expect("begin up");
+    let _storyboard = begin(&up, &border);
     scene.frame(200);
     scene.frame(550);
     assert!(
@@ -514,7 +531,7 @@ fn when_reposition_translates_from_offset() {
         PROP_REPOSITIONTHEMEANIMATION_FROMVERTICALOFFSET,
         -5.0,
     );
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let _storyboard = begin(&animation, &border);
     let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
@@ -541,7 +558,7 @@ fn when_drag_item_scales_and_fades() {
     let scene = Scene::new();
     let border = border();
     let animation = DragItemThemeAnimation::create();
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let _storyboard = begin(&animation, &border);
     let transform = layer_transform(&border);
     scene.frame(0);
     scene.frame(240);
@@ -567,7 +584,7 @@ fn when_drag_over_translates_in_the_direction() {
         PROP_DRAGOVERTHEMEANIMATION_DIRECTION,
         2, // Right
     );
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let _storyboard = begin(&animation, &border);
     let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
@@ -597,7 +614,7 @@ fn when_drill_in_scales_and_fades_entrance_and_exit() {
         &entrance,
     );
     set_object(&animation, PROP_DRILLINTHEMEANIMATION_EXITTARGET, &exit);
-    ThemeAnimationBase::begin(&animation, &entrance).expect("begin");
+    let _storyboard = begin(&animation, &entrance);
     let entrance_transform = layer_transform(&entrance);
     let exit_transform = layer_transform(&exit);
 
@@ -633,7 +650,7 @@ fn when_drill_out_scales_and_fades_entrance_and_exit() {
         &entrance,
     );
     set_object(&animation, PROP_DRILLOUTTHEMEANIMATION_EXITTARGET, &exit);
-    ThemeAnimationBase::begin(&animation, &entrance).expect("begin");
+    let _storyboard = begin(&animation, &entrance);
     let entrance_transform = layer_transform(&entrance);
     let exit_transform = layer_transform(&exit);
 
@@ -653,7 +670,7 @@ fn when_drop_target_item_scales() {
     let scene = Scene::new();
     let border = border();
     let animation = DropTargetItemThemeAnimation::create();
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let _storyboard = begin(&animation, &border);
     let transform = layer_transform(&border);
     scene.frame(0);
     scene.frame(240);
@@ -686,8 +703,8 @@ fn when_split_open_runs_background_content_and_faceplate() {
         1, // Top
     );
 
-    ThemeAnimationBase::begin(&animation, &opened).expect("begin");
-    let storyboard = ThemeAnimationBase::storyboard(&animation).expect("storyboard");
+    let _storyboard = begin(&animation, &opened);
+    let storyboard = generated(&animation);
     assert_eq!(Storyboard::children(&storyboard).len(), 5);
     let clip_scale = Storyboard::children(&storyboard)[0].clone();
     let clip_transform = Storyboard::target(&clip_scale).expect("clip transform");
@@ -735,8 +752,8 @@ fn when_split_close_runs_background_content_and_faceplate() {
         1, // Top
     );
 
-    ThemeAnimationBase::begin(&animation, &opened).expect("begin");
-    let storyboard = ThemeAnimationBase::storyboard(&animation).expect("storyboard");
+    let _storyboard = begin(&animation, &opened);
+    let storyboard = generated(&animation);
     assert_eq!(Storyboard::children(&storyboard).len(), 6);
     let clip_scale = Storyboard::children(&storyboard)[0].clone();
     let clip_transform = Storyboard::target(&clip_scale).expect("clip transform");
@@ -764,7 +781,7 @@ fn when_swipe_back_translates_from_offset() {
     let scene = Scene::new();
     let border = border();
     let animation = SwipeBackThemeAnimation::create();
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let _storyboard = begin(&animation, &border);
     let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
@@ -786,7 +803,7 @@ fn when_swipe_hint_translates_down_and_back() {
     let animation = SwipeHintThemeAnimation::create();
     support::set_f64(&animation, PROP_SWIPEHINTTHEMEANIMATION_TOHORIZONTALOFFSET, 0.0);
     support::set_f64(&animation, PROP_SWIPEHINTTHEMEANIMATION_TOVERTICALOFFSET, 10.0);
-    ThemeAnimationBase::begin(&animation, &border).expect("begin");
+    let _storyboard = begin(&animation, &border);
     let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
@@ -808,20 +825,24 @@ fn when_theme_animation_target_name_resolves_through_the_namescope() {
     scene.host(&page);
     uno_element::register_name(&page, "fade_target", &border).expect("register name");
     let animation = FadeInThemeAnimation::create();
-    animation.set_parent(Some(&page));
+    let storyboard = Storyboard::create();
+    storyboard.set_parent(Some(&page));
+    Storyboard::add_child(&storyboard, &animation).expect("child");
     animation
         .set_value(
             PropertyIndex(PROP_FADEINTHEMEANIMATION_TARGETNAME),
             Value::Str("fade_target".into()),
         )
         .expect("target name");
-    ThemeAnimationBase::begin_by_name(&animation).expect("begin by name");
+    Storyboard::begin(&storyboard).expect("begin by name");
     scene.frame(0);
     scene.frame(167);
     assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
 
     let missing = FadeOutThemeAnimation::create();
-    missing.set_parent(Some(&page));
+    let storyboard = Storyboard::create();
+    storyboard.set_parent(Some(&page));
+    Storyboard::add_child(&storyboard, &missing).expect("child");
     missing
         .set_value(
             PropertyIndex(PROP_FADEOUTTHEMEANIMATION_TARGETNAME),
@@ -829,7 +850,7 @@ fn when_theme_animation_target_name_resolves_through_the_namescope() {
         )
         .expect("target name");
     assert_eq!(
-        ThemeAnimationBase::begin_by_name(&missing),
+        Storyboard::begin(&storyboard),
         Err(StoryboardError::InvalidTarget("missing_target".into()))
     );
 }
@@ -1387,6 +1408,24 @@ fn when_zero_duration_ends_with_final_state() {
         Storyboard::stop(&storyboard).expect("stop");
         scene.frame(1);
     }
+}
+
+#[test]
+fn when_not_theme_generated_begin_is_dispatched() {
+    let scene = Scene::new();
+    let border = border_with_opacity(&scene, 1.0);
+    let storyboard = linear_storyboard(&border, &[(0, 0.9)]);
+    let frame = key_frames(&single_double(&storyboard)).remove(0);
+    Storyboard::begin(&storyboard).expect("begin");
+
+    // Mimics a TemplatedParent binding on DoubleKeyFrame.Value that resolves right after Begin.
+    let binding = uno_binding::Binding::create();
+    uno_binding::Binding::set_source(&binding, Value::F64(0.35)).expect("Source");
+    uno_binding::set_binding(&frame, PropertyIndex(PROP_DOUBLEKEYFRAME_VALUE), &binding);
+
+    scene.frame(0);
+    assert!((opacity(&border) - 0.35).abs() < 0.001, "Opacity is {}", opacity(&border));
+    Storyboard::stop(&storyboard).expect("stop");
 }
 
 #[test]
@@ -2343,7 +2382,7 @@ fn split_open_uncovers_the_element_from_its_middle() {
     let animation = SplitOpenThemeAnimation::create();
     set_object(&animation, PROP_SPLITOPENTHEMEANIMATION_OPENEDTARGET, &sut);
     support::set_f64(&animation, PROP_SPLITOPENTHEMEANIMATION_OPENEDLENGTH, 200.0);
-    ThemeAnimationBase::begin(&animation, &sut).expect("begin");
+    let _storyboard = begin(&animation, &sut);
 
     // At the start half of the height: 50 to 150.
     let points = [(50, 45), (50, 55), (50, 145), (50, 155)];
@@ -2567,19 +2606,19 @@ fn each_theme_animation_leaves_transform_and_opacity_of_the_app_alone() {
 
         let animation = configured(name, &sut, &second, opened, content);
         let mut start = 1000;
+        let mut pressed = None;
         let down = PointerDownThemeAnimation::create();
         if name == "FadeIn" {
             set_layer_opacity(&sut, 0.0);
         } else if name == "PointerUp" {
-            ThemeAnimationBase::begin(&down, &sut).expect("begin down");
+            pressed = Some(begin(&down, &sut));
             scene.frame(500);
             scene.frame(700);
             start = 700;
         }
 
-        ThemeAnimationBase::begin(&animation, &sut).unwrap_or_else(|error| panic!("{name}: {error}"));
-        let storyboard = ThemeAnimationBase::storyboard(&animation).expect("storyboard");
-        assert!(!Storyboard::children(&storyboard).is_empty(), "{name} has timelines");
+        let storyboard = begin(&animation, &sut);
+        assert!(!Storyboard::children(&generated(&animation)).is_empty(), "{name} has timelines");
         let mut moved = false;
         let half = fade.map_or(duration / 2, |(_, half)| half);
         for time in [0, half, duration - 1, duration + 50] {
@@ -2625,8 +2664,9 @@ fn each_theme_animation_leaves_transform_and_opacity_of_the_app_alone() {
         }
         assert!(moved, "{name} moves or fades the element");
 
-        ThemeAnimationBase::stop(&animation).expect("stop");
-        ThemeAnimationBase::stop(&down).expect("stop down");
+        for storyboard in [Some(storyboard), pressed].into_iter().flatten() {
+            Storyboard::stop(&storyboard).expect("stop");
+        }
         if name == "FadeIn" {
             set_layer_opacity(&sut, 1.0);
         }
@@ -2643,21 +2683,22 @@ fn pointer_up_needs_a_tilt_of_the_layer_and_not_a_transform_of_the_app() {
     let of_the_app = set_translate(&sut, 7.0);
     support::set_f64(&of_the_app, PROP_COMPOSITETRANSFORM_SCALEX, 0.5);
     let up = PointerUpThemeAnimation::create();
+    Storyboard::set_target(&up, &sut).expect("target");
     let timelines = |up| {
-        let storyboard = ThemeAnimationBase::create_storyboard(up, &sut).expect("storyboard");
+        let storyboard = DynamicTimeline::generate(up, false).expect("generate");
         Storyboard::children(&storyboard).len()
     };
     assert_eq!(timelines(&up), 0, "nothing pressed the element");
 
     let down = PointerDownThemeAnimation::create();
-    ThemeAnimationBase::begin(&down, &sut).expect("begin down");
+    let _storyboard = begin(&down, &sut);
     scene.frame(0);
     scene.frame(200);
     let scale = || f64_property(&theme_layer::transform(&sut), PROP_COMPOSITETRANSFORM_SCALEX);
     assert_near(scale(), 0.97);
     assert_eq!(timelines(&up), 2);
 
-    ThemeAnimationBase::begin(&up, &sut).expect("begin up");
+    let _storyboard = begin(&up, &sut);
     scene.frame(200);
     scene.frame(550);
     assert_near(scale(), 1.0);
@@ -2667,19 +2708,65 @@ fn pointer_up_needs_a_tilt_of_the_layer_and_not_a_transform_of_the_app() {
     assert_eq!(f64_property(&of_the_app, PROP_COMPOSITETRANSFORM_CENTERX), 0.0);
 }
 
-/// The layer alone does not make a theme animation a child of a Storyboard: that needs a timeline
-/// that makes its children when it begins.
+/// Success criterion 4 of phase 14: every theme animation is a timeline (`DynamicTimeline.cpp`).
 #[test]
-fn a_storyboard_still_refuses_a_theme_animation() {
+fn a_storyboard_takes_every_theme_animation_and_no_element() {
     for (name, ..) in THEME_ANIMATIONS {
         let animation = activate(&format!("Microsoft.UI.Xaml.Media.Animation.{name}ThemeAnimation"))
             .unwrap_or_else(|error| panic!("{name}: {error}"));
         let storyboard = Storyboard::create();
-        assert_eq!(
-            Storyboard::add_child(&storyboard, &animation),
-            Err(StoryboardError::InvalidArgument),
-            "{name}"
-        );
+        assert_eq!(Storyboard::add_child(&storyboard, &animation), Ok(()), "{name}");
+        assert!(DynamicTimeline::is_dynamic_timeline(&animation), "{name}");
+        assert!(Storyboard::children(&storyboard)[0].ptr_eq(&animation), "{name}");
+        let refused = Storyboard::add_child(&storyboard, &border());
+        assert_eq!(refused, Err(StoryboardError::InvalidArgument), "{name}: an element");
+    }
+}
+
+/// T-14-19: what a theme animation made goes with it, whether it never began, is stopped while it
+/// plays or at its end, or is thrown away while it plays.
+#[test]
+fn a_theme_animation_leaves_no_object_behind() {
+    for (name, duration, _) in THEME_ANIMATIONS {
+        for (time, stop) in [(None, false), (Some(20), true), (Some(20), false), (Some(duration + 50), true)] {
+            let what = format!("{name} at {time:?} ms, stopped: {stop}");
+            let (scene, sut) = layer_setup();
+            let (second, third) = (border(), border());
+            for part in [&second, &third] {
+                support::append_child(&sut.parent().expect("the page"), part);
+            }
+            scene.frame(0);
+            if name == "PointerUp" {
+                support::set_f64(&theme_layer::transform(&sut), PROP_COMPOSITETRANSFORM_SCALEX, 0.97);
+            }
+            let animation = configured(name, &sut, &second, &sut, &third);
+            let mut objects = vec![animation.downgrade()];
+            let Some(time) = time else {
+                drop(animation);
+                assert!(objects[0].upgrade().is_none(), "{what}");
+                continue;
+            };
+            let storyboard = begin(&animation, &sut);
+            objects.push(storyboard.downgrade());
+            objects.push(generated(&animation).downgrade());
+            objects.extend(Storyboard::children(&generated(&animation)).iter().map(Strong::downgrade));
+            assert!(objects.len() > 3, "{what}: it made timelines");
+            scene.frame(1000);
+            scene.frame(1000 + time);
+            if stop {
+                Storyboard::stop(&storyboard).expect("stop");
+            }
+            drop((animation, storyboard));
+            scene.frame(1000 + duration + 100);
+            if !stop {
+                // It holds its end on the parts until these go too.
+                scene.host(&border());
+                drop((sut, second, third));
+            }
+            scene.frame(1000 + duration + 200);
+            let left = objects.iter().filter(|object| object.upgrade().is_some()).count();
+            assert_eq!(left, 0, "{what}: objects left");
+        }
     }
 }
 
@@ -2709,7 +2796,6 @@ fn the_end_state_of_each_theme_animation_has_no_length_and_the_same_end() {
         }
         scene.frame(0);
         let animation = configured(name, &sut, &second, &third, &third);
-        ThemeAnimationBase::make_timeline(&animation);
         Storyboard::set_target(&animation, &sut).expect("target");
         if name == "PointerUp" {
             let layer = theme_layer::transform(&sut);
@@ -2745,7 +2831,6 @@ fn a_storyboard_of_a_page_plays_its_theme_animations() {
     uno_element::register_name(&page, "part", &sut).expect("register name");
     let animation = FadeOutThemeAnimation::create();
     set_if_present(&animation, "TargetName", Value::Str("nowhere".into()));
-    ThemeAnimationBase::make_timeline(&animation);
     let storyboard = Storyboard::create();
     storyboard.set_parent(Some(&page));
     Storyboard::add_child(&storyboard, &animation).expect("a timeline");
