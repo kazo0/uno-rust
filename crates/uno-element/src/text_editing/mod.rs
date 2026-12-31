@@ -119,8 +119,8 @@ pub(crate) fn gives_up_key(key: u32, modifiers: u32) -> bool {
     modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL != 0 && matches!(key, 8 | 13 | 35..=40 | 46)
 }
 
-/// `TextBox.OnPostKeyDown` and `PasswordBox.OnPostKeyDown` (Uno TextBox.cs:689-703,
-/// PasswordBox.cs:574-588): a key that belongs to the text runs no global accelerator.
+/// `TextBox.OnPostKeyDown` and `PasswordBox.OnPostKeyDown` (Uno TextBox.cs:690-704,
+/// PasswordBox.cs:575-589): a key that belongs to the text runs no global accelerator.
 extern "C" fn on_process_keyboard_accelerators(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
     use crate::keyboard::{VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_MENU};
     if let Some(payload) = args.payload_mut::<crate::keyboard_accelerator::ProcessKeyboardAcceleratorEventArgs>()

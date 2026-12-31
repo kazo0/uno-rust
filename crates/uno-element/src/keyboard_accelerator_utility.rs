@@ -52,7 +52,7 @@ use crate::event_manager::raise_direct_event;
 use crate::focus_properties::{are_all_ancestors_visible, is_enabled, is_visible};
 use crate::keyboard::{
     KeyRoutedEventArgs, VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_MENU, VIRTUAL_KEY_MODIFIER_SHIFT,
-    VIRTUAL_KEY_MODIFIER_WINDOWS,
+    VIRTUAL_KEY_MODIFIER_WINDOWS, accelerator_ran, set_accelerator_ran,
 };
 use crate::keyboard_accelerator::{
     KeyboardAccelerator, KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs,
@@ -675,18 +675,22 @@ fn find_global_accelerator(
 
 /// Before `text_control` acts on a key that it gives up (`text_editing::gives_up_key`): runs the
 /// accelerator that matches, in the order of the key route, and returns whether there is one. Then the
-/// control does nothing, whatever the handler says (D-11). The control has to run it: left alone, the
-/// key would go to a ScrollViewer around it before a global accelerator is looked at.
+/// key is handled and the control does nothing, whatever the handler says (D-11). The control has to
+/// run it: left alone, the key would go to a ScrollViewer around it before a global accelerator is
+/// looked at.
 pub(crate) fn run_accelerator_before_text_input(
     text_control: &Strong<DependencyObject>,
-    args: &KeyRoutedEventArgs,
+    args: &mut RoutedEventArgs,
 ) -> bool {
-    let (key, modifiers) = (args.key(), args.modifiers());
+    let Some((key, modifiers)) = args.payload::<KeyRoutedEventArgs>().map(|args| (args.key(), args.modifiers())) else {
+        return false;
+    };
     if !crate::text_editing::gives_up_key(key, modifiers) {
         return false;
     }
-    // One of the control itself, or with the control as its scope.
-    if args.accelerator_ran() {
+    // One of the control itself, or with the control as its scope, has run already.
+    if accelerator_ran(args) {
+        args.set_handled(true);
         return true;
     }
     let Some(mut top) = root_state_for_element(text_control).and_then(|state| state.root_visual()) else {
@@ -714,6 +718,8 @@ pub(crate) fn run_accelerator_before_text_input(
     let Some((accelerator, parent)) = found else {
         return false;
     };
+    set_accelerator_ran(args);
+    args.set_handled(true);
     raise_keyboard_accelerator_invoked(&accelerator, &parent);
     true
 }

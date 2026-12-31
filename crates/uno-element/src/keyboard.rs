@@ -171,12 +171,6 @@ impl KeyRoutedEventArgs {
         self.modifiers
     }
 
-    /// Whether an accelerator ran on the route up to here and left the key unhandled. A text control
-    /// then does nothing with a key that it gives up (14-07).
-    pub(crate) fn accelerator_ran(&self) -> bool {
-        self.accelerator_ran
-    }
-
     /// `KeyRoutedEventArgs.Ctrl`: the Control modifier was down.
     pub fn ctrl(&self) -> bool {
         self.modifiers & VIRTUAL_KEY_MODIFIER_CONTROL != 0
@@ -185,6 +179,18 @@ impl KeyRoutedEventArgs {
     /// `KeyRoutedEventArgs.Shift`: the Shift modifier was down.
     pub fn shift(&self) -> bool {
         self.modifiers & VIRTUAL_KEY_MODIFIER_SHIFT != 0
+    }
+}
+
+/// Whether an accelerator ran for this key, on the route up to here or in place of a text control
+/// (14-07). It can have left the key unhandled.
+pub(crate) fn accelerator_ran(args: &RoutedEventArgs) -> bool {
+    args.payload::<KeyRoutedEventArgs>().is_some_and(|key_args| key_args.accelerator_ran)
+}
+
+pub(crate) fn set_accelerator_ran(args: &mut RoutedEventArgs) {
+    if let Some(key_args) = args.payload_mut::<KeyRoutedEventArgs>() {
+        key_args.accelerator_ran = true;
     }
 }
 
@@ -342,10 +348,11 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
                     None,
                     false,
                 );
+            if ran {
+                set_accelerator_ran(args);
+            }
             if handled {
                 args.set_handled(true);
-            } else if ran && let Some(key_args) = args.payload_mut::<KeyRoutedEventArgs>() {
-                key_args.accelerator_ran = true;
             }
             if should_not_impede {
                 handled_should_not_impede_text_input = true;

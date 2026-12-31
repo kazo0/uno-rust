@@ -1749,8 +1749,7 @@ extern "C" fn on_key_down(
     if !is_enabled(&text_box) {
         return;
     }
-    if crate::keyboard_accelerator_utility::run_accelerator_before_text_input(&text_box, &key_args) {
-        args.set_handled(true);
+    if crate::keyboard_accelerator_utility::run_accelerator_before_text_input(&text_box, args) {
         return;
     }
     if edit_key && matches!(key, VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_UP | VK_DOWN) {
