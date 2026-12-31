@@ -109,6 +109,7 @@ pub struct KeyRoutedEventArgs {
     key_status: CorePhysicalKeyStatus,
     modifiers: u32,
     device_id: String,
+    accelerator_ran: bool,
 }
 
 impl KeyRoutedEventArgs {
@@ -127,6 +128,7 @@ impl KeyRoutedEventArgs {
             key_status,
             modifiers,
             device_id,
+            accelerator_ran: false,
         }
     }
 
@@ -140,6 +142,7 @@ impl KeyRoutedEventArgs {
             key_status: key_status_from_input(event, is_key_released),
             modifiers: event.modifiers,
             device_id: String::new(),
+            accelerator_ran: false,
         }
     }
 
@@ -166,6 +169,12 @@ impl KeyRoutedEventArgs {
     /// The `Windows.System.VirtualKeyModifiers` bits carried by the event.
     pub fn modifiers(&self) -> u32 {
         self.modifiers
+    }
+
+    /// Whether an accelerator ran on the route up to here and left the key unhandled. A text control
+    /// then does nothing with a key that it gives up (14-07).
+    pub(crate) fn accelerator_ran(&self) -> bool {
+        self.accelerator_ran
     }
 
     /// `KeyRoutedEventArgs.Ctrl`: the Control modifier was down.
@@ -324,7 +333,7 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
                 args.set_handled(true);
                 return;
             }
-            let (handled, should_not_impede) =
+            let (ran, handled, should_not_impede) =
                 crate::keyboard_accelerator_utility::process_keyboard_accelerators(
                     event.key,
                     event.modifiers,
@@ -335,6 +344,8 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
                 );
             if handled {
                 args.set_handled(true);
+            } else if ran && let Some(key_args) = args.payload_mut::<KeyRoutedEventArgs>() {
+                key_args.accelerator_ran = true;
             }
             if should_not_impede {
                 handled_should_not_impede_text_input = true;
