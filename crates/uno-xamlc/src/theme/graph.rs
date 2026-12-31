@@ -17,6 +17,7 @@ use uno_xaml::{
         Builtin, MarkupArgument, MarkupExtensionValue, builtin, parse_markup_extension,
         resource_key,
     },
+    namespace::PlatformProfile,
     object_writer::{ObjectNode, ValueNode},
 };
 
@@ -53,7 +54,7 @@ fn last_definition_wins_per_variant_and_hides_earlier_top_level() {
 }
 
 impl Graph {
-    pub fn load() -> Result<Self, CompileError> {
+    pub fn load(profile: PlatformProfile) -> Result<Self, CompileError> {
         // The installed builders are generated from this corpus, independently
         // of the app's dynamic type registrations.
         let job = Job {
@@ -72,7 +73,7 @@ impl Graph {
             return Err(crate::error(&job.xaml_dir, "no theme files"));
         }
         let mut graph = Self::default();
-        let options = front_end::theme_options(job.profile);
+        let options = front_end::theme_options(profile);
         let mut refs = Vec::new();
         for (i, (file, text)) in sources.into_iter().enumerate() {
             let folded = front_end::load_ir(&text, &file, &options)?;

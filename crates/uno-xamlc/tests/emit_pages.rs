@@ -52,7 +52,7 @@ fn with_job(text: &str, test: impl FnOnce(&Job)) {
     let job = Job {
         xaml_dir: dir.join("in"),
         out_dir: dir.join("out"),
-        profile: PlatformProfile::WebAssembly,
+        profile: Some(PlatformProfile::WebAssembly),
         code_behind_dir: None,
         types_file: None,
         theme: None,

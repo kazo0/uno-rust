@@ -17,7 +17,7 @@ fn page(body: &str) -> Result<String, uno_xamlc::CompileError> {
     let job = Job {
         xaml_dir: dir.clone(),
         out_dir: dir.join("out"),
-        profile: PlatformProfile::SkiaDesktop,
+        profile: Some(PlatformProfile::SkiaDesktop),
         types_file: None,
         theme: None,
         class_less_name: None,
@@ -398,7 +398,7 @@ fn generate_removes_stale_output_only() {
     let job = Job {
         xaml_dir: dir.clone(),
         out_dir: out.clone(),
-        profile: PlatformProfile::SkiaDesktop,
+        profile: Some(PlatformProfile::SkiaDesktop),
         types_file: None,
         theme: None,
         class_less_name: None,

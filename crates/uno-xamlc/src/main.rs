@@ -29,7 +29,7 @@ fn run() -> Result<Vec<String>, String> {
     let job = Job {
         xaml_dir: xaml.ok_or(USAGE)?,
         out_dir: out.ok_or(USAGE)?,
-        profile,
+        profile: Some(profile),
         types_file,
         theme: Some(Default::default()),
         rust_types_file,

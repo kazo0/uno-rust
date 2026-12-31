@@ -36,7 +36,9 @@ pub struct Job {
     /// Directory of package inputs or a single XAML file rooted at its parent.
     pub xaml_dir: PathBuf,
     pub out_dir: PathBuf,
-    pub profile: PlatformProfile,
+    /// `Some`: the files of this one platform. `None`: the target that rustc builds the files for
+    /// decides, and the platforms whose files differ get a folder each.
+    pub profile: Option<PlatformProfile>,
     pub code_behind_dir: Option<PathBuf>,
     pub types_file: Option<PathBuf>,
     /// None for component libraries which leave installation to the host app.
@@ -123,7 +125,9 @@ pub fn compile(
     }
     // The dynamic registry is thread-local and append-only. Give each job a fresh
     // registry so successive checks can compile different definitions of the same name.
-    uno_meta::dynamic_metadata::with_compiler_registry(|| emit::modules(job, sources))
+    uno_meta::dynamic_metadata::with_compiler_registry(|| {
+        emit::modules(job, job.profile.unwrap_or_default(), sources)
+    })
 }
 
 /// Render the whole set before writing anything, so invalid input never produces a partial set.

@@ -267,7 +267,7 @@ fn compile(text: &str) -> Result<(), uno_xamlc::CompileError> {
     let result = uno_xamlc::generate(&uno_xamlc::Job {
         xaml_dir: dir.clone(),
         out_dir: dir.join("out"),
-        profile: uno_xaml::namespace::PlatformProfile::WebAssembly,
+        profile: Some(uno_xaml::namespace::PlatformProfile::WebAssembly),
         code_behind_dir: None,
         types_file: None,
         theme: None,

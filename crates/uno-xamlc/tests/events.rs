@@ -111,7 +111,7 @@ fn rejects(code: &str) -> uno_xamlc::CompileError {
     let job = Job {
         xaml_dir: dir.clone(),
         out_dir: dir.join("out"),
-        profile: uno_xaml::namespace::PlatformProfile::WebAssembly,
+        profile: Some(uno_xaml::namespace::PlatformProfile::WebAssembly),
         code_behind_dir: Some(dir.clone()),
         types_file: None,
         theme: None,
