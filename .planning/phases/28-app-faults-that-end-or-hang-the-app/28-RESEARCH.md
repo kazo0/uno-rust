@@ -569,7 +569,9 @@ Not applicable: no outside technology changes in this phase.
 | A12 | The files of phases 13 and 14 in the table | Overlap | Medium | More merges |
 | A13 | The Windows host handles input between two dispatcher passes | Pattern 3 | High | An endless `Loaded` would still block input; 28-05 tests it |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+The owner accepted every default on 2026-12-30: D-05 to D-09 in 28-CONTEXT.md, in the same order.
 
 At most five, each with a default. The planner can go on with the defaults.
 
