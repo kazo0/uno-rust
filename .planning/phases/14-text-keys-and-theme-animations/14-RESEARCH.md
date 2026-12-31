@@ -605,7 +605,9 @@ Phases 13 and 28 have no plans yet, so this is a forecast from their items.
 | A10 | Phases 13 and 28 change the files named above | conflicts | medium, no plans yet | more merge work |
 | A11 | The Japanese input method accepts a new place during a composition without a flicker | 1 | medium | seen in the owner's check |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+The owner accepted every default on 2026-12-30: D-07 to D-11 in 14-CONTEXT.md, in the same order.
 
 1. **The browser pictures of TextInput show the short caret. May they stay?**
    The checks should stay green, because the difference is inside the limit. *Default:* leave them, change nothing. *Otherwise:* new browser pictures, which only the
