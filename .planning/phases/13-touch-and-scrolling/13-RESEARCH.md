@@ -697,7 +697,9 @@ If time gets short: 13-07 can go last or to a later phase, except the final `Vie
 | A13 | The page of question 1 can stay out of the normal build with a cargo feature | 80 % | A separate small app or example for the check |
 | A14 | A VSP that does not virtualise moves by the wrong distance, here and in WinUI | 75 % | One task less |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+The owner accepted every default on 2026-12-30: D-06 to D-09 in 13-CONTEXT.md, in the same order.
 
 1. **Where does the owner check the long list and the zoom?** The catalog has a ListBox with three items, a FlipView with two pages and no ScrollViewer
    with zoom. More content on a catalog page, or a new page in the menu, changes goldens.
