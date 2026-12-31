@@ -504,6 +504,8 @@ mod window {
             max_frames: (!scenario.by_hand).then_some(scenario.max_frames),
             capture_path: (!scenario.by_hand).then(|| capture.clone()),
             continuous: scenario.continuous,
+            // Nobody has asked for the window of an automatic run, so it leaves the focus alone.
+            activate: scenario.by_hand,
             ..HostConfig::default()
         };
         if scenario.by_hand {

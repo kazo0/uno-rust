@@ -153,6 +153,8 @@ mod window {
             // ponytail: redraws every presented frame, as apps/hello does; switch to dirty-driven
             // frame requests when the core reports render invalidation to the host.
             continuous: true,
+            // A run with a frame limit is for its result: it leaves the focus to the person at the PC.
+            activate: options.max_frames.is_none(),
             ..HostConfig::default()
         };
         let page = crate::first_page(options).to_string();
