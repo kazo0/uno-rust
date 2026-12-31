@@ -101,7 +101,7 @@ Run from the checkout root in Git Bash:
 
 "Before" is `X:/src/uno-rust/target/wasm-owner-check`, built from 4019e2b9. `main` at 7d7a80f3 has the same `crates`, `apps`, `tools`, `tests` and Cargo files. The orchestrator serves it on port 8123; leave that server running.
 
-The probe and helpers are in `C:/Users/SteveBilogan/AppData/Local/Temp/claude/631830fcb65265d0/7ba7074c-220e-4829-9e0b-4d032ba49499/scratchpad/serve`: `boot-cold.mjs`, `serve.mjs` (`node serve.mjs <package dir> <port>`) and `hashfn.py`. Copy what you need to your own scratch folder. Commit none of it.
+The probe and helpers are in `~/AppData/Local/Temp/claude/631830fcb65265d0/7ba7074c-220e-4829-9e0b-4d032ba49499/scratchpad/serve`: `boot-cold.mjs`, `serve.mjs` (`node serve.mjs <package dir> <port>`) and `hashfn.py`. Copy what you need to your own scratch folder. Commit none of it.
 
 `python -I hashfn.py <catalog.wasm>` finds the function that does the hash rounds and prints its number, size and direct call sites. It takes about 7 seconds. It was tested on these modules:
 

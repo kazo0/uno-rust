@@ -31,7 +31,7 @@ Out of scope, by the owner on 2026-12-26: `WrapGrid` (G4, now LAYT-11), C input 
 - `.planning/phases/09-xaml-compiler-and-theme-trimming/deferred-items.md`: entries 09-27 (tooltips) and 09-29 (NumberBox)
 - `.planning/phases/09-xaml-compiler-and-theme-trimming/09-26-SUMMARY.md`: how a `{Binding}` edit is written when an element leaves the tree, the pattern for NumberBox
 - `crates/uno-element/src/flyout_base.rs:905-960`, `crates/uno-styling/src/framework_theming.rs:225-255`, `crates/uno-element/src/text_block.rs:175-195`, `crates/uno-element/src/tool_tip_service.rs:922-942`
-- `C:/Users/SteveBilogan/AppData/Local/Temp/claude/631830fcb65265d0/7ba7074c-220e-4829-9e0b-4d032ba49499/scratchpad/integration-audit-TmEOOd/tests/p.rs` and `cat.rs`: the audit's probes. They are temporary, so tests must not depend on them.
+- `~/AppData/Local/Temp/claude/631830fcb65265d0/7ba7074c-220e-4829-9e0b-4d032ba49499/scratchpad/integration-audit-TmEOOd/tests/p.rs` and `cat.rs`: the audit's probes. They are temporary, so tests must not depend on them.
 </canonical_refs>
 
 <deferred>
