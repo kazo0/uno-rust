@@ -389,7 +389,7 @@ Mirror Uno's existing convention (`// MUX Reference PropertySystem.cpp, commit f
 - `VALUE_KINDS` today are `("f64", 1) ("f32", 2) ("i32", 3) ("i64", 4) ("bool", 5) ("string", 6) ("object", 7)` and `VALUE_KIND_NAMED: i32 = 8` `[VERIFIED: tools/api-gen/src/lib.rs:22-31]`. Struct, enum, foreign and handle kinds must be added after 8; never renumber.
 - `Flag` has only `Attached, ReadOnly, Inherits` `[VERIFIED: tools/api-gen/src/lib.rs:66-70]`. Add a DP-handle visibility flag and the measure/arrange flags.
 - `IdLock` has `deny_unknown_fields`. Adding fields is a format change: bump `FORMAT` (`"uno-api/1"`, lib.rs:14) and keep old lock files readable.
-- `tests/c/header_smoke.c` is compile-only; s08 README cites `C:/Program Files/LLVM/bin/clang`, but clang 23.1.7 is at `C:\Users\SteveBilogan\LLVM\LLVM\bin` on user `PATH` (TOOLCHAIN.md:25). Use `clang` from `PATH`.
+- `tests/c/header_smoke.c` is compile-only; s08 README cites `C:/Program Files/LLVM/bin/clang`, but clang 23.1.7 is at `%USERPROFILE%\LLVM\LLVM\bin` on user `PATH` (TOOLCHAIN.md:25). Use `clang` from `PATH`.
 
 ### Pitfall 10: Size budget versus full metadata tables
 **What goes wrong:** `apps/hello` starts linking `uno-meta`, and `cargo xtask size` fails.
@@ -506,7 +506,7 @@ All four were resolved during planning (2026-12-15). Each item keeps the origina
 | Rust stable | all crates | ✓ (`~/.cargo/bin`, not on Git Bash PATH by default) | 1.100.1 | — |
 | Rust nightly + Miri | refcount Miri job | ✓ | nightly-2026-11-07, `miri` + `rust-src` installed | — |
 | cbindgen | `uno_generic.h` / capi header | ✓ | 0.29.4 | — |
-| clang | C harness | ✓ (user PATH, `C:\Users\SteveBilogan\LLVM\LLVM\bin`) | 23.1.7 | CI ubuntu `cc` |
+| clang | C harness | ✓ (user PATH, `%USERPROFILE%\LLVM\LLVM\bin`) | 23.1.7 | CI ubuntu `cc` |
 | .NET SDK | XamlOM extractor | ✓ | 11.0.101 (global.json), 10.0.303 | net10.0 TFM |
 | WinUI clone | extractor, porting | ✓ but **HEAD is 1.8-stable** | 14364e6c reachable (ancestor) | `git archive 14364e6c` |
 | Uno clone | porting, tests | ✓ | 2644c82a6f | — |
