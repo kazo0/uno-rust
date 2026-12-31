@@ -9,6 +9,7 @@ mod support;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::Strong;
@@ -16,8 +17,8 @@ use uno_element::scrolling::{ScrollBar, ScrollEventArgs, ScrollEventType, Scroll
 use uno_element::selectors::list_box::ListBox;
 use uno_element::selectors::list_box_item::ListBoxItem;
 use uno_element::{
-    Border, ContentControl, Control, ControlTemplate, EventIndex, Flyout, FlyoutBase, Grid, ItemCollection,
-    ItemsControl, ItemsPanelTemplate, ItemsPresenter, Popup, RoutedEventArgs, ScrollContentPresenter, StackPanel,
+    Border, Button, ContentControl, Control, ControlTemplate, EventIndex, Flyout, FlyoutBase, Grid, ItemCollection,
+    ItemsControl, ItemsPanelTemplate, ItemsPresenter, Popup, RoutedEventArgs, ScaleTransform, ScrollContentPresenter, StackPanel,
     TemplateContext, TemplateFactory, UIElement, VirtualizingStackPanel, VisualTreeHelper, prepare_frame,
     top_most_element_at,
     window_input,
@@ -28,11 +29,12 @@ use uno_host::input_event::{
 };
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    EVENT_SCROLLBAR_SCROLL, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
+    EVENT_BUTTONBASE_CLICK, EVENT_SCROLLBAR_SCROLL, EVENT_UIELEMENT_HOLDING, EVENT_UIELEMENT_TAPPED, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
-    PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, PROP_SCROLLVIEWER_ZOOMMODE,
-    PROP_UIELEMENT_CONTEXTFLYOUT,
+    PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, PROP_SCROLLVIEWER_MAXZOOMFACTOR,
+    PROP_SCROLLVIEWER_MINZOOMFACTOR, PROP_SCROLLVIEWER_ZOOMMODE,
+    PROP_UIELEMENT_CONTEXTFLYOUT, PROP_UIELEMENT_RENDERTRANSFORM,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_types::{Point, SizeF, Thickness};
@@ -570,6 +572,26 @@ impl Hand<'_> {
         self.send(InputKind::PointerUp, id);
     }
 
+    /// Both fingers to these places at the same time.
+    fn both_to(&self, first: (f64, f64), second: (f64, f64)) {
+        self.to(1, first);
+        self.now_ms.set(self.now_ms.get() - 8);
+        self.to(2, second);
+    }
+
+    /// The fingers 1 and 2 beside `centre`, `distance` px apart.
+    fn pinch_to(&self, (x, y): (f64, f64), distance: f64) {
+        self.both_to((x - distance / 2.0, y), (x + distance / 2.0, y));
+    }
+
+    /// Puts two fingers down beside `centre` and starts the gesture: they are 120 px apart then.
+    fn start_pinch(&self, (x, y): (f64, f64)) {
+        self.down(1, (x - 50.0, y));
+        self.down(2, (x + 50.0, y));
+        self.pinch_to((x, y), 120.0);
+        settle(self.root);
+    }
+
     fn right_click(&self, (x, y): (f64, f64)) {
         use uno_host::input_event::UNO_INPUT_FLAG_RIGHT_BUTTON;
         for (kind, flags) in [
@@ -584,4 +606,524 @@ impl Hand<'_> {
         }
         self.root.pump();
     }
+}
+
+// ---- Task 2: two fingers ----
+
+/// The point of `element` that is drawn at this place in the window.
+#[track_caller]
+fn under(element: &Element, (x, y): (f64, f64)) -> (f64, f64) {
+    let (ox, oy) = place(element, (0.0, 0.0));
+    let (ax, ay) = place(element, (1000.0, 0.0));
+    let (bx, by) = place(element, (0.0, 1000.0));
+    let (ax, ay, bx, by) = ((ax - ox) / 1000.0, (ay - oy) / 1000.0, (bx - ox) / 1000.0, (by - oy) / 1000.0);
+    let det = ax * by - ay * bx;
+    let (x, y) = (x - ox, y - oy);
+    ((x * by - y * bx) / det, (ax * y - ay * x) / det)
+}
+
+fn offsets(viewer: &Element) -> (f64, f64) {
+    (ScrollViewer::horizontal_offset(viewer), ScrollViewer::vertical_offset(viewer))
+}
+
+/// The point of large content under this place in the window, by the numbers of the ScrollViewer: the
+/// layout rounds the picture to whole pixels.
+#[track_caller]
+fn hold(viewer: &Element, at: (f64, f64)) -> (f64, f64) {
+    let (zoom, offset, at) = (f64::from(ScrollViewer::zoom_factor(viewer)), offsets(viewer), under(viewer, at));
+    ((offset.0 + at.0) / zoom, (offset.1 + at.1) / zoom)
+}
+
+/// Where the point that [`hold`] gave stands now, and that the picture shows it there.
+#[track_caller]
+fn stands(viewer: &Element, content: &Element, held: (f64, f64)) -> (f64, f64) {
+    let (zoom, offset) = (f64::from(ScrollViewer::zoom_factor(viewer)), offsets(viewer));
+    let at = place(viewer, (held.0 * zoom - offset.0, held.1 * zoom - offset.1));
+    let (one, two) = (place(viewer, (0.0, 0.0)).1, place(viewer, (0.0, 1.0)).1);
+    assert_near(place(content, held), at, 0.51 * (two - one).max(1.0), "the picture, compared with the offsets");
+    at
+}
+
+/// Pinches from a start zoom to twice and half of it, in one step and in 20, and with a pan of the
+/// centre. The content under the centre at the start has to be under it at the end.
+fn check_pinch(what: &str, root: &support::TestRoot, viewer: &Element, content: &Element, wrong: &mut Vec<String>) {
+    let centre = place(viewer, (180.0, 210.0));
+    for (ratio, (dx, dy)) in [(2.0, (0.0, 0.0)), (0.5, (0.0, 0.0)), (2.0, (60.0, -20.0)), (0.5, (-20.0, 60.0))] {
+        for steps in [1, 20] {
+            change_view(viewer, Some(1800.0), Some(1700.0), Some(1.0));
+            settle(root);
+            let hand = Hand::on(root);
+            hand.start_pinch(centre);
+            let held = hold(viewer, centre);
+            let start = f64::from(ScrollViewer::zoom_factor(viewer));
+            for step in 1..=steps {
+                let part = f64::from(step) / f64::from(steps);
+                let at = (centre.0 + dx * part, centre.1 + dy * part);
+                hand.pinch_to(at, 120.0 * (1.0 + (ratio - 1.0) * part));
+                if step % 3 == 0 {
+                    settle(root);
+                }
+            }
+            settle(root);
+            let zoom = f64::from(ScrollViewer::zoom_factor(viewer)) / start;
+            let end = (centre.0 + dx, centre.1 + dy);
+            let stands = stands(viewer, content, held);
+            let is_right = (zoom - ratio).abs() < 0.01
+                && (stands.0 - end.0).abs() < 0.1
+                && (stands.1 - end.1).abs() < 0.1;
+            if !is_right {
+                wrong.push(format!(
+                    "{what}, to {ratio} in {steps} steps with a pan of {dx}, {dy}: \
+                     the point stands at {stands:?}, expected {end:?}; zoom {zoom}"
+                ));
+            }
+            hand.up(1);
+            hand.up(2);
+            settle(root);
+        }
+    }
+}
+
+#[test]
+fn the_point_between_the_fingers_stays() {
+    let mut wrong = Vec::new();
+    let new = || {
+        let content = grid(4000.0, 4000.0, &[]);
+        (viewer(400.0, 400.0, &content), content)
+    };
+
+    let (area, content) = new();
+    let root = load(&area);
+    check_pinch("in the corner of the window", &root, &area, &content, &mut wrong);
+
+    let (area, content) = new();
+    let root = load(&grid(800.0, 800.0, &[(&area, 200.0, 150.0)]));
+    check_pinch("200 px from the edge", &root, &area, &content, &mut wrong);
+
+    for scale in [0.5, 1.5] {
+        let (area, content) = new();
+        let transform = ScaleTransform::create();
+        ScaleTransform::set_scale_x(&transform, scale).expect("ScaleX");
+        ScaleTransform::set_scale_y(&transform, scale).expect("ScaleY");
+        set(&area, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(transform));
+        let root = load(&grid(800.0, 800.0, &[(&area, 100.0, 100.0)]));
+        check_pinch(&format!("scaled by {scale}"), &root, &area, &content, &mut wrong);
+    }
+
+    let (area, content) = new();
+    set(&area, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, Value::Enum(1));
+    let root = load(&grid(800.0, 800.0, &[(&area, 200.0, 150.0)]));
+    check_pinch("right to left", &root, &area, &content, &mut wrong);
+
+    let (area, content) = new();
+    let outer = viewer(700.0, 700.0, &grid(1000.0, 1000.0, &[(&area, 100.0, 100.0)]));
+    let root = load(&outer);
+    change_view(&outer, Some(100.0), Some(100.0), Some(1.5));
+    settle(&root);
+    check_pinch("in another zoomed one", &root, &area, &content, &mut wrong);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!((ScrollViewer::zoom_factor(&outer), offsets(&outer)), (1.5, (100.0, 100.0)), "the outer one");
+}
+
+/// Many small steps end where one large step does.
+#[test]
+fn a_slow_pinch_does_not_drift() {
+    let content = grid(4000.0, 4000.0, &[]);
+    let area = viewer(400.0, 400.0, &content);
+    let root = load(&area);
+    change_view(&area, Some(1800.0), Some(1700.0), None);
+    settle(&root);
+    let hand = Hand::on(&root);
+    hand.start_pinch((180.0, 210.0));
+    let held = hold(&area, (180.0, 210.0));
+    for step in 1..=600 {
+        hand.pinch_to((180.0, 210.0), 120.0 + f64::from(step) * 0.1);
+    }
+    settle(&root);
+    assert_near(stands(&area, &content, held), (180.0, 210.0), 0.1, "after 600 steps of 0.1 px");
+    let zoom = f64::from(ScrollViewer::zoom_factor(&area));
+    // The gesture starts with the first finger, at 110 px.
+    assert!((zoom - 180.0 / 110.0).abs() < 0.001, "from 110 px to 180: {zoom}");
+}
+
+#[test]
+fn the_zoom_stops_at_its_limits_and_the_way_back_works_at_once() {
+    let content = grid(4000.0, 4000.0, &[]);
+    let area = viewer(400.0, 400.0, &content);
+    set(&area, PROP_SCROLLVIEWER_MAXZOOMFACTOR, Value::F64(2.0));
+    set(&area, PROP_SCROLLVIEWER_MINZOOMFACTOR, Value::F64(0.5));
+    let root = load(&area);
+    for (limit, there, further, back, factor) in [(2.0, 300.0, 390.0, 312.0, 1.6), (0.5, 40.0, 30.0, 36.0, 0.6)] {
+        change_view(&area, Some(1800.0), Some(1700.0), Some(1.0));
+        settle(&root);
+        let hand = Hand::on(&root);
+        hand.start_pinch((200.0, 200.0));
+        hand.pinch_to((200.0, 200.0), there);
+        settle(&root);
+        assert_eq!(f64::from(ScrollViewer::zoom_factor(&area)), limit);
+        let held = hold(&area, (200.0, 200.0));
+        hand.pinch_to((230.0, 180.0), further);
+        settle(&root);
+        assert_eq!(f64::from(ScrollViewer::zoom_factor(&area)), limit, "it stops");
+        assert_near(stands(&area, &content, held), (230.0, 180.0), 0.1, "beyond the limit it only pans");
+        hand.pinch_to((230.0, 180.0), back);
+        settle(&root);
+        let zoom = f64::from(ScrollViewer::zoom_factor(&area));
+        assert!((zoom - factor).abs() < 0.001, "back at once: {zoom}, expected {factor}");
+        assert_near(stands(&area, &content, held), (230.0, 180.0), 0.1, "and on the way back");
+        hand.up(1);
+        hand.up(2);
+        settle(&root);
+    }
+}
+
+#[test]
+fn a_pinch_shows_no_empty_space_beside_large_content() {
+    let content = grid(1000.0, 1000.0, &[]);
+    let area = viewer(400.0, 400.0, &content);
+    let root = load(&area);
+    for (offset, at) in [(0.0, (320.0, 320.0)), (600.0, (80.0, 80.0))] {
+        change_view(&area, Some(offset), Some(offset), Some(1.0));
+        settle(&root);
+        let hand = Hand::on(&root);
+        hand.start_pinch(at);
+        for distance in [110.0, 90.0, 70.0, 55.0] {
+            hand.pinch_to(at, distance);
+            settle(&root);
+            let (start, end) = (place(&content, (0.0, 0.0)), place(&content, (1000.0, 1000.0)));
+            let zoom = ScrollViewer::zoom_factor(&area);
+            let is_full = start.0.max(start.1) < 0.01 && end.0.min(end.1) > 399.99;
+            assert!(is_full, "{zoom}: {start:?} {end:?}");
+        }
+        hand.up(1);
+        hand.up(2);
+        settle(&root);
+    }
+}
+
+thread_local! {
+    static HEARD: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+fn listen(element: &Element, event: u32, name: &'static &'static str) {
+    extern "C" fn on_event(name: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        // SAFETY: `listen` passes a reference that lives as long as the program.
+        let name = unsafe { *(name as *const &'static str) };
+        HEARD.with_borrow_mut(|heard| heard.push(name));
+    }
+    UIElement::add_handler(element, EventIndex(event), on_event, std::ptr::from_ref(name) as *mut c_void, None, false);
+}
+
+/// Content that fits can be pinched. It stands in the middle, grows out of the view, and from then on
+/// follows the fingers, also in the gesture that began with nothing to pan.
+#[test]
+fn small_content_can_be_pinched_and_grows_out_of_the_view() {
+    let content = grid(100.0, 100.0, &[]);
+    let area = viewer(400.0, 400.0, &content);
+    let root = load(&grid(800.0, 800.0, &[(&area, 100.0, 100.0)]));
+    assert_eq!(place(&content, (0.0, 0.0)), (100.0, 100.0), "at zoom 1 the layout places it");
+    let hand = Hand::on(&root);
+    hand.start_pinch((160.0, 160.0));
+    assert!(ScrollViewer::zoom_factor(&area) > 1.0, "it zooms");
+    // The step that is known: from the corner into the middle.
+    assert_near(place(&content, (50.0, 50.0)), (300.0, 300.0), 0.51, "in the middle");
+    hand.pinch_to((160.0, 160.0), 240.0);
+    settle(&root);
+    assert_near(place(&content, (50.0, 50.0)), (300.0, 300.0), 0.51, "still");
+    for distance in [400.0, 600.0, 800.0] {
+        hand.pinch_to((300.0, 300.0), distance);
+    }
+    settle(&root);
+    assert!(ScrollViewer::zoom_factor(&area) > 6.0);
+    let held = hold(&area, (300.0, 300.0));
+    hand.pinch_to((330.0, 280.0), 820.0);
+    settle(&root);
+    assert_near(stands(&area, &content, held), (330.0, 280.0), 0.1, "larger than the view, it follows the centre");
+}
+
+#[test]
+fn one_finger_on_small_content_is_a_tap_a_hold_or_a_pan_of_the_outer_one() {
+    let content = grid(100.0, 100.0, &[]);
+    listen(&content, EVENT_UIELEMENT_TAPPED, &"tapped");
+    listen(&content, EVENT_UIELEMENT_HOLDING, &"holding");
+    let area = viewer(300.0, 300.0, &content);
+    let outer = viewer(400.0, 400.0, &grid(1000.0, 1000.0, &[(&area, 0.0, 100.0)]));
+    let root = load(&outer);
+    let hand = Hand::on(&root);
+    hand.down(1, (50.0, 150.0));
+    hand.up(1);
+    assert_eq!(HEARD.take(), ["tapped"]);
+
+    hand.wait(1000);
+    root.pump_at((hand.now_ms.get() + 8) * MS);
+    hand.down(1, (50.0, 150.0));
+    hand.wait(800);
+    root.pump_at(hand.now_ms.get() * MS);
+    support::drain_posted_work();
+    assert_eq!(HEARD.take(), ["holding"]);
+    hand.up(1);
+    HEARD.take();
+
+    hand.wait(1000);
+    hand.down(1, (50.0, 150.0));
+    hand.by(1, 0.0, -10.0);
+    let start = offsets(&outer).1;
+    hand.by(1, 0.0, -40.0);
+    settle(&root);
+    assert_eq!((offsets(&outer).1 - start, offsets(&area)), (40.0, (0.0, 0.0)));
+    hand.up(1);
+    assert_eq!(HEARD.take(), [""; 0]);
+}
+
+#[test]
+fn the_outer_one_gets_only_the_pan_that_is_left() {
+    let content = grid(600.0, 600.0, &[]);
+    let inner = viewer(300.0, 300.0, &content);
+    set(&inner, PROP_SCROLLVIEWER_MAXZOOMFACTOR, Value::F64(2.0));
+    let outer = viewer(400.0, 400.0, &grid(2000.0, 2000.0, &[(&inner, 200.0, 200.0)]));
+    let root = load(&outer);
+    change_view(&outer, Some(200.0), Some(200.0), None);
+    change_view(&inner, Some(100.0), Some(100.0), None);
+    settle(&root);
+    let hand = Hand::on(&root);
+    hand.start_pinch((150.0, 150.0));
+    // Beyond the limit of the inner one: the outer one still gets no scale.
+    for distance in [180.0, 240.0, 300.0, 360.0] {
+        hand.pinch_to((150.0, 150.0), distance);
+        settle(&root);
+    }
+    assert_eq!(ScrollViewer::zoom_factor(&inner), 2.0);
+    assert_eq!((ScrollViewer::zoom_factor(&outer), offsets(&outer)), (1.0, (200.0, 200.0)), "a pinch without a pan");
+
+    // To the start of the inner one, and 50 px further.
+    let (left, top) = offsets(&inner);
+    hand.pinch_to((150.0 + left + 50.0, 150.0 + top + 50.0), 360.0);
+    settle(&root);
+    assert_near(offsets(&inner), (0.0, 0.0), 0.01, "the inner one stands at its start");
+    assert_near(offsets(&outer), (150.0, 150.0), 0.01, "the rest goes out");
+    assert_eq!(ScrollViewer::zoom_factor(&outer), 1.0);
+}
+
+#[test]
+fn without_zoom_two_fingers_pan() {
+    let content = grid(1000.0, 1000.0, &[]);
+    let inner = viewer(300.0, 300.0, &content);
+    set(&inner, PROP_SCROLLVIEWER_ZOOMMODE, Value::Enum(0));
+    let root = load(&inner);
+    change_view(&inner, Some(100.0), Some(100.0), None);
+    settle(&root);
+    let hand = Hand::on(&root);
+    hand.start_pinch((150.0, 150.0));
+    let start = offsets(&inner);
+    hand.pinch_to((130.0, 110.0), 200.0);
+    settle(&root);
+    assert_eq!(ScrollViewer::zoom_factor(&inner), 1.0);
+    assert_near(offsets(&inner), (start.0 + 20.0, start.1 + 40.0), 0.01, "they pan");
+
+    // The scale it does not take is for one around it that zooms.
+    let content = grid(1000.0, 1000.0, &[]);
+    let inner = viewer(300.0, 300.0, &content);
+    set(&inner, PROP_SCROLLVIEWER_ZOOMMODE, Value::Enum(0));
+    let outer = viewer(400.0, 400.0, &grid(1000.0, 1000.0, &[(&inner, 0.0, 0.0)]));
+    let root = load(&outer);
+    let hand = Hand::on(&root);
+    hand.start_pinch((150.0, 150.0));
+    let start = ScrollViewer::zoom_factor(&outer);
+    hand.pinch_to((150.0, 150.0), 180.0);
+    settle(&root);
+    assert_eq!(ScrollViewer::zoom_factor(&inner), 1.0);
+    assert!((ScrollViewer::zoom_factor(&outer) / start - 1.5).abs() < 0.001);
+}
+
+#[test]
+fn two_fingers_pan_a_list_and_do_not_zoom_it() {
+    let list = List::new(100);
+    let root = load(&list.list);
+    let hand = Hand::on(&root);
+    hand.down(1, (60.0, 200.0));
+    hand.down(2, (140.0, 200.0));
+    hand.both_to((50.0, 200.0), (150.0, 200.0));
+    hand.both_to((50.0, 190.0), (150.0, 190.0));
+    settle(&root);
+    let start = place(&list.row(3), (0.0, 0.0)).1;
+    hand.both_to((20.0, 130.0), (180.0, 130.0));
+    settle(&root);
+    assert_eq!(ScrollViewer::zoom_factor(&list.viewer()), 1.0);
+    assert_near((0.0, place(&list.row(3), (0.0, 0.0)).1), (0.0, start - 60.0), 0.51, "60 px");
+}
+
+/// Runs the coast of `viewer` to its end in frames of 16 ms.
+fn coast(hand: &Hand, viewer: &Element) {
+    for _ in 0..1000 {
+        if !ScrollViewer::is_fling_running(viewer) {
+            break;
+        }
+        hand.wait(16);
+        hand.root.pump();
+        prepare_frame(&hand.root.content_root(), hand.now_ms.get() * MS).expect("frame");
+    }
+    assert!(!ScrollViewer::is_fling_running(viewer), "it ends");
+    settle(hand.root);
+}
+
+#[test]
+fn a_finger_in_zoomed_content_moves_a_list_by_its_own_distance() {
+    let list = List::new(100);
+    let content = grid(1000.0, 1000.0, &[(&list.list, 0.0, 0.0)]);
+    let outer = viewer(700.0, 700.0, &content);
+    let root = load(&outer);
+    change_view(&outer, Some(0.0), Some(100.0), Some(2.0));
+    settle(&root);
+    let inner = list.viewer();
+    let row = |index| place(&list.row(index), (0.0, 0.0)).1;
+    let hand = Hand::on(&root);
+    hand.down(1, (100.0, 300.0));
+    hand.by(1, 0.0, -10.0);
+    settle(&root);
+    let start = row(5);
+    hand.by(1, 0.0, -40.0);
+    settle(&root);
+    assert_near((0.0, row(5)), (0.0, start - 40.0), 0.51, "40 px of the finger");
+    assert_near((0.0, ScrollViewer::vertical_offset(&inner)), (0.0, 20.0 / ROW), 0.01, "20 px of the list");
+    assert_eq!(offsets(&outer), (0.0, 100.0));
+
+    // The movement that comes with the release.
+    let start = row(5);
+    hand.places.borrow_mut().insert(1, (100.0, 230.0));
+    hand.wait(100);
+    hand.up(1);
+    settle(&root);
+    assert_near((0.0, row(5)), (0.0, start - 20.0), 0.51, "20 px with the release");
+
+    // At the end of the list the rest goes to the outer one, in its own pixels.
+    change_view(&inner, None, Some(90.0), None);
+    settle(&root);
+    let bottom = row(99);
+    hand.down(1, (100.0, 400.0));
+    hand.by(1, 0.0, -10.0);
+    hand.by(1, 0.0, -40.0);
+    settle(&root);
+    assert_near((0.0, row(99)), (0.0, bottom - 40.0), 0.51, "the outer one moves on");
+    assert_near(offsets(&outer), (0.0, 140.0), 0.51, "by 40 px");
+    hand.places.borrow_mut().insert(1, (100.0, 330.0));
+    hand.wait(100);
+    hand.up(1);
+    settle(&root);
+    assert_near(offsets(&outer), (0.0, 160.0), 0.51, "and by 20 px with the release");
+
+    // A flick: the list coasts with the speed of the finger on the screen, half of it in its own pixels.
+    let flick = |zoom: f32| {
+        change_view(&outer, Some(0.0), Some(0.0), Some(zoom));
+        change_view(&inner, None, Some(0.0), None);
+        settle(&root);
+        set(&inner, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(true));
+        let hand = Hand::on(&root);
+        hand.down(1, (100.0, 280.0));
+        for _ in 0..10 {
+            hand.by(1, 0.0, -8.0);
+        }
+        root.layout().expect("layout");
+        let start = ScrollViewer::vertical_offset(&inner);
+        hand.up(1);
+        assert!(ScrollViewer::is_fling_running(&inner), "it coasts at zoom {zoom}");
+        coast(&hand, &inner);
+        (ScrollViewer::vertical_offset(&inner) - start) * ROW
+    };
+    let (one, two) = (flick(1.0), flick(2.0));
+    // The distance of a coast grows a little less than with the square of its speed.
+    assert!(one > 100.0 && two < one / 2.0, "at half the speed less than half as far: {one} and {two}");
+}
+
+/// Both fingers go up by 4 px every 8 ms, the second one lifts 32 ms before the first.
+fn coast_after_two_fingers(second: Option<f64>) -> f64 {
+    let area = viewer(300.0, 300.0, &grid(300.0, 5000.0, &[]));
+    set(&area, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(true));
+    set(&area, PROP_SCROLLVIEWER_ZOOMMODE, Value::Enum(0));
+    let root = load(&area);
+    change_view(&area, None, Some(2000.0), None);
+    settle(&root);
+    let hand = Hand::on(&root);
+    hand.down(1, (150.0, 200.0));
+    if let Some(distance) = second {
+        hand.down(2, (150.0, 200.0 + distance));
+    }
+    for _ in 0..12 {
+        match second {
+            None => hand.by(1, 0.0, -4.0),
+            Some(distance) => {
+                let y = hand.places.borrow()[&1].1 - 4.0;
+                hand.both_to((150.0, y), (150.0, y + distance));
+            }
+        }
+    }
+    if second.is_some() {
+        hand.up(2);
+        hand.now_ms.set(hand.now_ms.get() - 8);
+    }
+    for _ in 0..4 {
+        hand.by(1, 0.0, -4.0);
+    }
+    let start = offsets(&area).1;
+    hand.up(1);
+    coast(&hand, &area);
+    offsets(&area).1 - start
+}
+
+#[test]
+fn the_last_of_two_fingers_coasts_with_its_own_speed() {
+    let alone = coast_after_two_fingers(None);
+    assert!(alone > 50.0, "{alone}");
+    let after = [60.0, -60.0].map(|distance| coast_after_two_fingers(Some(distance)));
+    assert!(after.iter().all(|coast| (coast - alone).abs() < 15.0), "{after:?}, alone {alone}");
+}
+
+#[test]
+fn a_finger_that_rests_after_a_pinch_starts_no_coast() {
+    let area = viewer(400.0, 400.0, &grid(4000.0, 4000.0, &[]));
+    set(&area, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(true));
+    let root = load(&area);
+    for rest_ms in [0, 24, 200] {
+        change_view(&area, Some(1000.0), Some(1000.0), Some(1.0));
+        settle(&root);
+        let hand = Hand::on(&root);
+        hand.start_pinch((200.0, 200.0));
+        for distance in [140.0, 170.0, 200.0, 240.0] {
+            hand.pinch_to((200.0, 200.0), distance);
+        }
+        hand.up(1);
+        settle(&root);
+        let start = offsets(&area);
+        hand.wait(rest_ms);
+        hand.up(2);
+        assert!(!ScrollViewer::is_fling_running(&area), "rested {rest_ms} ms");
+        settle(&root);
+        assert_eq!(offsets(&area), start, "rested {rest_ms} ms");
+    }
+}
+
+#[test]
+fn a_pinch_clicks_no_button() {
+    let content = grid(1000.0, 1000.0, &[]);
+    for left in [20.0, 220.0] {
+        let button = sized(templated(Button::create(), |_| border()), 160.0, 160.0);
+        margin(&button, left, 120.0, 0.0, 0.0);
+        listen(&button, EVENT_BUTTONBASE_CLICK, &"click");
+        support::append_child(&content, &button);
+    }
+    let area = viewer(400.0, 400.0, &content);
+    let root = load(&area);
+    let hand = Hand::on(&root);
+    hand.down(1, (100.0, 200.0));
+    hand.up(1);
+    assert_eq!(HEARD.take(), ["click"], "a tap does");
+    hand.wait(1000);
+    hand.down(1, (150.0, 200.0));
+    hand.down(2, (250.0, 200.0));
+    for distance in [120.0, 130.0, 120.0, 100.0] {
+        hand.pinch_to((200.0, 200.0), distance);
+    }
+    hand.up(1);
+    hand.up(2);
+    settle(&root);
+    assert_eq!(HEARD.take(), [""; 0]);
 }
