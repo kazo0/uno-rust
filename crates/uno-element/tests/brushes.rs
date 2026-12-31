@@ -875,7 +875,7 @@ fn when_drawn() {
             .decode(include_bytes!("../assets/NoiseAsset256x256.png"))
             .expect("noise asset");
         session.draw_image_tiled(
-            noise.frames()[0].as_ref(),
+            noise.first_picture().expect("noise picture").as_ref(),
             bounds,
             uno_gfx::EdgeExtend::Wrap,
             uno_gfx::EdgeExtend::Wrap,

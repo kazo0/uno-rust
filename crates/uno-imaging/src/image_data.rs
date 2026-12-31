@@ -9,36 +9,58 @@
 //! A surface is compared by identity (`Rc::ptr_eq`), as Uno compares `ICompositionSurface`
 //! references. Releasing it drops its frames; the pixel size stays, so an `Image` drawing a
 //! released surface keeps its layout and draws nothing.
+//!
+//! The surface of an animated image has the opened file and the size its pictures are drawn at. An
+//! `Image` that plays it has the pictures (`WicAnimatedGifDecoder`); the surface keeps at most the
+//! first one, for who shows only that (LAYT-14).
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use uno_gfx::ImageFrames;
+use uno_gfx::{GfxError, Image, ImageFrames};
+
+use crate::animated_frames::AnimatedFrames;
+use crate::bitmap_image::scale_image;
 
 /// A decoded image (Uno `CompositionImageSurface`): its frames until released, and its pixel size.
 pub struct ImageSurface {
     frames: RefCell<Option<Rc<ImageFrames>>>,
+    /// The size to scale the pictures of an animated image to (`DecodePixelWidth`,
+    /// `DecodePixelHeight`); a still image is scaled at load.
+    target: Option<(u32, u32)>,
+    /// The first picture at the drawn size, once somebody asked for it.
+    first_picture: RefCell<Option<Arc<dyn Image>>>,
     width: u32,
     height: u32,
+    /// The pixels of the larger one of the picture in the file and the drawn one.
+    largest_picture: u64,
     byte_count: u64,
 }
 
 impl ImageSurface {
-    /// Wraps decoded frames. `frames` has at least one frame (the decoder contract).
-    pub fn new(frames: Rc<ImageFrames>) -> Rc<ImageSurface> {
-        let first = &frames.frames()[0];
-        let (width, height) = (first.width(), first.height());
-        let byte_count = frames
-            .frames()
-            .iter()
-            .map(|frame| u64::from(frame.width()) * u64::from(frame.height()) * 4)
-            .sum();
-        Rc::new(ImageSurface {
-            frames: RefCell::new(Some(frames)),
+    /// Wraps a decoded image from a file of `file_len` bytes, whose pictures are drawn at the size
+    /// `target`, or at their own size.
+    pub(crate) fn new(
+        frames: ImageFrames,
+        target: Option<(u32, u32)>,
+        file_len: usize,
+    ) -> Result<Rc<ImageSurface>, GfxError> {
+        let first = frames.first_picture()?;
+        let (width, height) = target.unwrap_or((first.width(), first.height()));
+        let pixels = |width, height| u64::from(width) * u64::from(height);
+        let largest_picture = pixels(first.width(), first.height()).max(pixels(width, height));
+        // An animated image keeps its file to decode the other frames.
+        let file = if frames.len() > 1 { file_len as u64 } else { 0 };
+        Ok(Rc::new(ImageSurface {
+            frames: RefCell::new(Some(Rc::new(frames))),
+            target,
+            first_picture: RefCell::new(None),
             width,
             height,
-            byte_count,
-        })
+            largest_picture,
+            byte_count: largest_picture * 4 + file,
+        }))
     }
 
     /// The decoded frames, or `None` once released (Uno `CompositionImageSurface.Image is null`).
@@ -46,26 +68,54 @@ impl ImageSurface {
         self.frames.borrow().clone()
     }
 
+    /// The size to scale the pictures of an animated image to; `None` for their own size.
+    pub fn target(&self) -> Option<(u32, u32)> {
+        self.target
+    }
+
+    /// How long each frame is shown. A change of the frame costs the time for the whole picture, in the
+    /// file and as it is drawn, so the larger one of them says how short a frame can be. `None` once
+    /// released.
+    pub fn timing(&self) -> Option<AnimatedFrames> {
+        Some(AnimatedFrames::from_image_frames(&*self.frames()?).for_pixels(self.largest_picture))
+    }
+
+    /// The first picture at the drawn size, kept for later calls: what a brush paints, and an `Image`
+    /// that does not play. `None` once released, and when it cannot be decoded.
+    pub fn first_picture(&self) -> Option<Arc<dyn Image>> {
+        let frames = self.frames()?;
+        if let Some(picture) = &*self.first_picture.borrow() {
+            return Some(Arc::clone(picture));
+        }
+        let mut picture = frames.take_first_picture().ok()?;
+        if let Some((width, height)) = self.target {
+            picture = Arc::new(scale_image(picture.as_ref(), width, height));
+        }
+        *self.first_picture.borrow_mut() = Some(Arc::clone(&picture));
+        Some(picture)
+    }
+
     /// Whether the frames were released.
     pub fn is_released(&self) -> bool {
         self.frames.borrow().is_none()
     }
 
-    /// The pixel size of the first frame (kept after a release, Uno `Size`).
+    /// The pixel size the image is drawn at (kept after a release, Uno `Size`).
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
     }
 
-    /// Uno `DecodedByteCount`: 4 bytes per pixel of the decoded frames (the port draws the frames
-    /// themselves, so there is no separate texture to count).
+    /// Uno `DecodedByteCount`: 4 bytes per pixel of one picture (the port draws the pictures
+    /// themselves, so there is no separate texture to count), and the file of an animated image. That one
+    /// holds the picture of the load at the size of the file or the drawn one, so the larger one counts.
     pub fn decoded_byte_count(&self) -> u64 {
         self.byte_count
     }
 
-    /// Uno `ReleaseFrames`: drops the decoded frames.
+    /// Uno `ReleaseFrames`: drops the decoded frames, with the opened file of an animated image.
     pub(crate) fn release_frames(&self) {
-        let frames = self.frames.borrow_mut().take();
-        drop(frames);
+        let released = (self.frames.borrow_mut().take(), self.first_picture.borrow_mut().take());
+        drop(released);
     }
 }
 

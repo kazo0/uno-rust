@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: "12.1"
-current_phase_name: Animated Images One Frame at a Time
+current_phase: 13
+current_phase_name: Touch and Scrolling
 status: planning
-stopped_at: Phase 12 complete, ready to plan Phase 12.1
-last_updated: "2026-12-30T15:32:44.557Z"
-last_activity: 2026-12-30
-last_activity_desc: Phase 12 complete, transitioned to Phase 12.1
-state_head: 62eb3785cb246e14bc5667a43e547ae1bc8d4e06
+stopped_at: Phase 12.1 complete, ready to plan Phase 13
+last_updated: "2026-12-31T15:08:36.325Z"
+last_activity: 2026-12-31
+last_activity_desc: Phase 12.1 complete, transitioned to Phase 13
+state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
 progress:
   total_phases: 22
-  completed_phases: 1
-  total_plans: 10
-  completed_plans: 10
-  percent: 5
+  completed_phases: 2
+  total_plans: 16
+  completed_plans: 16
+  percent: 9
 ---
 
 # Project State
@@ -25,21 +25,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 12, Drawing Faults, Start Faults and Mac CI
+**Current focus:** Phase 12.1 — Animated Images One Frame at a Time
 
 ## Current Position
 
-Phase: 12.1 — Animated Images One Frame at a Time
+Phase: 13 — Touch and Scrolling
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-30 — Phase 12 complete, transitioned to Phase 12.1
+Last activity: 2026-12-31 — Phase 12.1 complete, transitioned to Phase 13
 
-Progress: [█░░░░░░░░░] 5% (1 of 22 phases)
+Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 290
+- Total plans completed: 296
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -59,6 +59,7 @@ Progress: [█░░░░░░░░░] 5% (1 of 22 phases)
 | 10 | 13 | - | - |
 | 11 | 18 | - | - |
 | 12 | 10 | - | - |
+| 12.1 | 6 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -234,10 +235,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-29
-Stopped at: Phase 12 complete, ready to plan Phase 12.1
+Last session: 2026-12-31
+Stopped at: Phase 12.1 complete, ready to plan Phase 13
 Resume file: None
 
 ## Operator Next Steps
 
-- Plan the first phase of v2.0 with `/gsd-plan-phase 12`
+- Execute phase 14 with `/gsd-execute-phase 14`, then 13 and 28

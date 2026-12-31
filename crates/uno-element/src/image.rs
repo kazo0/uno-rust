@@ -32,9 +32,19 @@
 //! passes that surface to its new subscription, which keeps it until the replacement is drawn.
 //!
 //! A multi-frame source animates on a `DispatcherQueueTimer`: each tick reads the host time of the
-//! current pump (`DispatcherQueue::now_ns`), maps the elapsed time to a frame
-//! (`AnimatedFrames::frame_at`) and re-arms the timer for the next frame boundary. No clock is
-//! read here (D-18); the headless host advances a fake clock.
+//! current pump (`DispatcherQueue::now_ns`), takes the frame for it from its `FrameClock` and re-arms
+//! the timer for the end of that frame. After a long pause that is the next frame. No clock is
+//! read here (D-18); the headless host advances a fake clock. The tick decodes the frame it shows
+//! (`WicAnimatedGifDecoder`) with the frames of the surface, which it asks for each time: the image
+//! holds pictures, never the file. The pictures go when the image leaves the live tree. An image that
+//! does not play, for want of a dispatcher queue, draws the first picture of its surface.
+//!
+//! An image that nobody sees does not play. WinUI puts a source on a list for each new frame, drawing it
+//! takes it off, and what is still there after the drawing is suspended (imagesource.cpp:3787 and
+//! 3883-3884, xcpcore.cpp:9780-9783). Here [`on_frame_drawn`] asks the visual of each playing image after
+//! each drawn frame whether something of it was in the window, stops its timer or starts it again. Only a
+//! drawn frame says that, so ticks without one, on a slow PC or in a host that does not draw, stop
+//! nothing. [`on_window_hidden`] is for a host that pumps on without drawing.
 //!
 //! `NineGrid` draws a nine-slice (WinUI `CImageBase` nine-grid rendering); Uno's Skia `Image`
 //! does not implement it (`[NotImplemented("__SKIA__")]`).
@@ -46,11 +56,12 @@ mod image_automation_peer;
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueueTimer};
-use uno_gfx::{DrawingFactory, DrawingSession, ImageFrames, ImageSampling, PointF, RectF};
-use uno_imaging::{AnimatedFrames, BitmapImage, ImageData, ImageSurface, Subscription};
+use uno_gfx::{DrawingFactory, DrawingSession, GfxError, ImageFrames, ImageSampling, PointF, RectF};
+use uno_imaging::{BitmapImage, FrameClock, ImageData, ImageSurface, Subscription, WicAnimatedGifDecoder};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_IMAGE_IMAGEFAILED, EVENT_IMAGE_IMAGEOPENED, PROP_FRAMEWORKELEMENT_HEIGHT,
@@ -60,6 +71,7 @@ use uno_meta::tables::{
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, StructValue, Value};
 use uno_types::{SizeF, Thickness};
 
+use crate::content_root::{ContentRoot, root_state_for_element};
 use crate::event_manager::raise_direct_event;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
 use crate::routed_event::EventIndex;
@@ -106,17 +118,40 @@ fn image_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
 
 /// A running multi-frame animation (Uno `AnimatedImageFrameProvider`).
 struct Animation {
-    timing: AnimatedFrames,
-    /// Host time the animation started at (the pump time when the frames were taken).
-    start_ns: u64,
+    /// Which frame is shown, from the pump time when the image took the frames.
+    clock: FrameClock,
     timer: DispatcherQueueTimer,
     /// The tick handler's link id, released with the animation.
     link: u64,
+    player: WicAnimatedGifDecoder,
+    /// The picture that is shown.
+    picture: Arc<dyn uno_gfx::Image>,
+    /// The timer is stopped, because nobody sees the image.
+    suspended: bool,
+}
+
+impl Animation {
+    /// WinUI `AsyncImageDecoder::SuspendAnimation`.
+    fn suspend(&mut self) {
+        if !std::mem::replace(&mut self.suspended, true) {
+            let _ = self.timer.stop();
+        }
+    }
+
+    /// WinUI `AsyncImageDecoder::ResumeAnimation`: goes on with the next frame. The timer shows it, so
+    /// that drawing the window decodes nothing and raises no event.
+    fn resume(&mut self, now: u64) {
+        if std::mem::replace(&mut self.suspended, false) {
+            let _ = self.timer.set_interval(ticks(self.clock.resume(now)));
+            let _ = self.timer.start();
+        }
+    }
 }
 
 impl Drop for Animation {
     fn drop(&mut self) {
         release_link(link_ctx(self.link));
+        let _ = ANIMATED.try_with(|images| images.borrow_mut().retain(|(link, _)| *link != self.link));
     }
 }
 
@@ -134,7 +169,7 @@ struct ImageState {
     current: Option<Rc<ImageSurface>>,
     /// The source version `ImageOpened` was raised for (Uno `_imageOpenedVersion`).
     image_opened_version: Option<u64>,
-    frame_index: usize,
+    frame_index: u32,
     /// The layout-rounded drawn size (`_imageSprite.Size`).
     sprite: SizeF,
     animation: Option<Animation>,
@@ -148,6 +183,12 @@ thread_local! {
     /// pointer round-trips: `uno-element` is `forbid(unsafe_code)`).
     static LINKS: RefCell<Vec<(u64, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
     static NEXT_LINK: Cell<u64> = const { Cell::new(1) };
+    /// The images that have an [`Animation`], by its link id.
+    static ANIMATED: RefCell<Vec<(u64, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
+    /// The host does not draw the window ([`on_window_hidden`]).
+    // ponytail: one flag for the thread, because each host has one window; with more it belongs into the
+    // `ContentRoot`.
+    static WINDOW_HIDDEN: Cell<bool> = const { Cell::new(false) };
 }
 
 fn new_link(image: &Weak<DependencyObject>) -> u64 {
@@ -381,9 +422,9 @@ fn process_pending(image: &DependencyObject) {
 fn set_current(image: &DependencyObject, surface: Option<Rc<ImageSurface>>) {
     let animation = surface
         .as_ref()
-        .and_then(|surface| surface.frames())
-        .filter(|frames| frames.frames().len() > 1)
-        .and_then(|frames| start_animation(image, &frames));
+        .and_then(|surface| Some((surface, surface.frames()?)))
+        .filter(|(_, frames)| frames.len() > 1)
+        .and_then(|(surface, frames)| start_animation(image, surface, &frames));
     image.class_data_mut::<ImageState, _>(|data| {
         data.current = surface;
         data.frame_index = 0;
@@ -392,31 +433,114 @@ fn set_current(image: &DependencyObject, surface: Option<Rc<ImageSurface>>) {
     UIElement::invalidate_render(image);
 }
 
-fn start_animation(image: &DependencyObject, frames: &ImageFrames) -> Option<Animation> {
+/// Starts to play the `frames` of `surface`. `None` without a dispatcher queue: the image then
+/// shows the first picture of its surface.
+fn start_animation(
+    image: &DependencyObject,
+    surface: &ImageSurface,
+    frames: &ImageFrames,
+) -> Option<Animation> {
     let queue = DispatcherQueue::get_for_current_thread()?;
-    let start_ns = queue.now_ns()?;
-    let timing = AnimatedFrames::from_image_frames(frames);
+    let now = queue.now_ns()?;
+    let timing = surface.timing()?;
     let weak = image.class_data::<ImageState, _>(|data| data.self_weak.clone())?;
     let timer = DispatcherQueueTimer::new();
     let first = timing.durations_ns().first().copied().unwrap_or(0);
     timer.set_interval(ticks(first)).ok()?;
     timer.start().ok()?;
+    let mut player = WicAnimatedGifDecoder::new(surface.target());
+    let picture = player.decode_frame(frames, 0).ok()?;
     let id = new_link(&weak);
     timer.add_tick(animation_tick, link_ctx(id));
+    ANIMATED.with(|images| images.borrow_mut().push((id, weak)));
     Some(Animation {
-        timing,
-        start_ns,
+        clock: FrameClock::new(timing, now),
         timer,
         link: id,
+        player,
+        picture,
+        suspended: false,
     })
+}
+
+/// `root` was drawn: the images that were in the window play, the others do not.
+pub(crate) fn on_frame_drawn(root: &ContentRoot) {
+    WINDOW_HIDDEN.set(false);
+    let images: Vec<_> =
+        ANIMATED.with(|images| images.borrow().iter().filter_map(|(_, image)| image.upgrade()).collect());
+    if images.is_empty() {
+        return;
+    }
+    let Some(now) = DispatcherQueue::get_for_current_thread().and_then(|queue| queue.now_ns()) else {
+        return;
+    };
+    let (container, window) = (root.composition_root(), root.size());
+    for image in images {
+        if !root_state_for_element(&image).is_some_and(|state| Rc::ptr_eq(&state, root.state())) {
+            continue; // in another window
+        }
+        let is_seen = UIElement::existing_visual(&image)
+            .and_then(|visual| visual.drawn_bounds(container.as_visual()))
+            .is_some_and(|bounds| {
+                bounds.x < window.width
+                    && bounds.y < window.height
+                    && bounds.x + bounds.width > 0.0
+                    && bounds.y + bounds.height > 0.0
+            });
+        image.class_data_mut::<ImageState, _>(|state| {
+            if let Some(animation) = &mut state.animation {
+                if is_seen { animation.resume(now) } else { animation.suspend() }
+            }
+        });
+    }
+}
+
+/// The host does not draw the window any longer, until the next [`on_frame_drawn`].
+pub(crate) fn on_window_hidden() {
+    WINDOW_HIDDEN.set(true);
 }
 
 fn ticks(ns: u64) -> i64 {
     i64::try_from(ns.div_ceil(NS_PER_TICK).max(1)).unwrap_or(i64::MAX)
 }
 
+/// Shows the frame that is due at the host time `now` and sets the timer to its end. Returns whether
+/// the frame changed. When it cannot be decoded, the image keeps the frame it shows and the timer
+/// stops.
+fn show_due_frame(state: &mut ImageState, now: u64) -> Result<bool, GfxError> {
+    let Some(animation) = &mut state.animation else {
+        return Ok(false);
+    };
+    let Some(frames) = state.current.as_ref().and_then(|surface| surface.frames()) else {
+        // A released surface has no file to decode from: the animation ends, with its pictures.
+        state.animation = None;
+        return Ok(false);
+    };
+    if WINDOW_HIDDEN.get() {
+        animation.suspend();
+        return Ok(false);
+    }
+    let (frame, left) = animation.clock.advance(now);
+    let changed = frame != state.frame_index;
+    if changed {
+        let picture = animation.player.decode_frame(&frames, frame);
+        if picture.is_err() {
+            let _ = animation.timer.stop();
+        }
+        animation.picture = picture?;
+        state.frame_index = frame;
+    }
+    let _ = match left {
+        Some(left) => animation.timer.set_interval(ticks(left)),
+        None => animation.timer.stop(),
+    };
+    Ok(changed)
+}
+
 /// Uno `AnimatedImageFrameProvider.OnTimerCallback`: show the frame for the current host time and
-/// re-arm the timer for the next frame boundary (or stop once a finite loop count is played out).
+/// re-arm the timer for the end of that frame (or stop once a finite loop count is played out). When
+/// the frame cannot be decoded, the source has failed, as in WinUI: the error comes back to each image
+/// that shows the source, for the next measure.
 extern "C" fn animation_tick(ctx: *mut c_void) {
     let Some(image) = image_for(ctx) else {
         return;
@@ -424,64 +548,17 @@ extern "C" fn animation_tick(ctx: *mut c_void) {
     let Some(now) = DispatcherQueue::get_for_current_thread().and_then(|queue| queue.now_ns()) else {
         return;
     };
-    let step = image
-        .class_data::<ImageState, _>(|data| {
-            data.animation.as_ref().map(|animation| {
-                let elapsed = now.saturating_sub(animation.start_ns);
-                let frame = animation.timing.frame_at(elapsed);
-                (frame, next_boundary(&animation.timing, elapsed))
-            })
-        })
-        .flatten();
-    let Some((frame, next)) = step else {
-        return;
-    };
-    let changed = image
-        .class_data_mut::<ImageState, _>(|data| {
-            let changed = data.frame_index != frame;
-            data.frame_index = frame;
-            changed
-        })
-        .unwrap_or(false);
-    if changed {
-        UIElement::invalidate_render(&image);
-    }
-    image.class_data::<ImageState, _>(|data| {
-        if let Some(animation) = &data.animation {
-            match next {
-                Some(due) => {
-                    let _ = animation.timer.set_interval(ticks(due));
-                }
-                None => {
-                    let _ = animation.timer.stop();
-                }
+    let step = image.class_data_mut::<ImageState, _>(|state| (show_due_frame(state, now), state.current.clone()));
+    match step {
+        Some((Ok(true), _)) => UIElement::invalidate_render(&image),
+        // The borrow has ended: the event of the source may change the image. So this comes last.
+        Some((Err(_), Some(surface))) => {
+            if let Some(source) = source_of(&image) {
+                BitmapImage::fail_playback(&source, &surface);
             }
         }
-    });
-}
-
-/// Time from `elapsed_ns` to the next frame change, or `None` when the animation has ended.
-fn next_boundary(timing: &AnimatedFrames, elapsed_ns: u64) -> Option<u64> {
-    let durations = timing.durations_ns();
-    let total: u64 = durations.iter().sum();
-    if total == 0 {
-        return None;
+        _ => {}
     }
-    if let Some(repeats) = timing.loop_count() {
-        let plays = u64::from(repeats) + 1;
-        if elapsed_ns >= total.saturating_mul(plays) {
-            return None;
-        }
-    }
-    let in_loop = elapsed_ns % total;
-    let mut boundary = 0u64;
-    for duration in durations {
-        boundary += duration;
-        if in_loop < boundary {
-            return Some(boundary - in_loop);
-        }
-    }
-    Some(total - in_loop)
 }
 
 fn raise(image: &DependencyObject, event: u32) {
@@ -667,16 +744,17 @@ fn nine_grid(image: &DependencyObject) -> Thickness {
 /// with the `Image`'s scale `TransformMatrix`: a linear-sampled `DrawImage` under a scale), or a
 /// nine-slice when `NineGrid` is set.
 fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, factory: &dyn DrawingFactory) {
-    let Some((frames, index, sprite)) = element
+    let Some((frame, sprite)) = element
         .class_data::<ImageState, _>(|data| {
-            let frames = data.current.as_ref().and_then(|surface| surface.frames())?;
-            Some((frames, data.frame_index, data.sprite))
+            let surface = data.current.as_ref().filter(|surface| !surface.is_released())?;
+            let frame = match &data.animation {
+                Some(animation) => Arc::clone(&animation.picture),
+                None => surface.first_picture()?,
+            };
+            Some((frame, data.sprite))
         })
         .flatten()
     else {
-        return;
-    };
-    let Some(frame) = frames.frames().get(index).or_else(|| frames.frames().first()) else {
         return;
     };
     let (pixel_w, pixel_h) = (frame.width() as f32, frame.height() as f32);
@@ -774,8 +852,8 @@ impl Image {
         create_image(TypeIndex(TYPE_IMAGE))
     }
 
-    /// The decoded frames the image currently draws (`None` before open, after a failure, or
-    /// once its source released them).
+    /// The still picture or the opened animated file that the image draws (`None` before open, after a
+    /// failure, or once its source released it).
     pub fn frames(image: &DependencyObject) -> Option<Rc<ImageFrames>> {
         image
             .class_data::<ImageState, _>(|data| data.current.as_ref().and_then(|surface| surface.frames()))
@@ -789,7 +867,7 @@ impl Image {
 
     /// The index of the frame the image draws (0 for a still image).
     pub fn frame_index(image: &DependencyObject) -> usize {
-        image.class_data::<ImageState, _>(|data| data.frame_index).unwrap_or(0)
+        image.class_data::<ImageState, _>(|data| data.frame_index as usize).unwrap_or(0)
     }
 
     /// The layout-rounded size the image is drawn at.
@@ -815,5 +893,101 @@ impl Image {
     /// The current `MonochromeColor`, if set.
     pub fn monochrome_color(image: &DependencyObject) -> Option<uno_gfx::Color> {
         image.class_data::<ImageState, _>(|data| data.monochrome).flatten()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::any::Any;
+
+    use uno_gfx::{FrameDecoder, FrameRule, ImageEncoderDecoder};
+    use uno_host::HostCallbacks;
+
+    use super::*;
+
+    thread_local! {
+        static DECODES: Cell<u32> = const { Cell::new(0) };
+        static CLOSED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    struct Pixel;
+
+    impl uno_gfx::Image for Pixel {
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+        fn width(&self) -> u32 {
+            1
+        }
+        fn height(&self) -> u32 {
+            1
+        }
+        fn copy_pixels(&self, destination: &mut [u8]) {
+            destination.fill(0xFF);
+        }
+    }
+
+    struct Frames;
+
+    impl FrameDecoder for Frames {
+        fn decode_frame(
+            &self,
+            _: u32,
+            _: Option<(u32, &dyn uno_gfx::Image)>,
+        ) -> Result<Arc<dyn uno_gfx::Image>, GfxError> {
+            DECODES.set(DECODES.get() + 1);
+            Ok(Arc::new(Pixel))
+        }
+    }
+
+    impl Drop for Frames {
+        fn drop(&mut self) {
+            CLOSED.set(true);
+        }
+    }
+
+    /// Any bytes are an image with three frames of 100 ms.
+    struct Decoder;
+
+    impl ImageEncoderDecoder for Decoder {
+        fn decode(&self, _: &[u8]) -> Result<ImageFrames, GfxError> {
+            let rule = FrameRule { required: None, restore_previous: false };
+            ImageFrames::animated(Arc::new(Pixel), vec![100; 3], None, vec![rule; 3], Box::new(Frames))
+        }
+        fn decode_header(&self, _: &[u8]) -> Result<(u32, u32, u32), GfxError> {
+            Ok((1, 1, 3))
+        }
+        fn encode_png(&self, _: &dyn uno_gfx::Image) -> Result<Vec<u8>, GfxError> {
+            Err(GfxError::PngEncode)
+        }
+    }
+
+    extern "C" fn no_wake(_: *mut c_void) {}
+
+    /// The subscription of an `Image` keeps its surface from being released, so the surface is given
+    /// to the `Image` without one here.
+    #[test]
+    fn a_tick_that_finds_a_released_surface_ends_the_animation() {
+        const MS: u64 = 1_000_000;
+        let callbacks = HostCallbacks { ctx: std::ptr::null_mut(), wake: no_wake, request_frame: no_wake };
+        let queue = DispatcherQueue::create_on_current_thread(callbacks);
+        uno_imaging::install_image_decoder(Box::new(Decoder));
+        let source = BitmapImage::create();
+        BitmapImage::set_source(&source, b"any");
+        queue.pump(0).expect("pump");
+        let surface = BitmapImage::image_data(&source).surface().cloned().expect("a surface");
+
+        let image = Image::create();
+        set_current(&image, Some(Rc::clone(&surface)));
+        queue.pump(100 * MS).expect("pump");
+        assert_eq!((Image::frame_index(&image), DECODES.get()), (1, 1), "it plays");
+
+        drop(source);
+        assert!(surface.is_released() && CLOSED.get(), "the source releases what it owns when it is dropped");
+        queue.pump(200 * MS).expect("pump");
+        assert_eq!((Image::frame_index(&image), DECODES.get()), (1, 1), "nothing is decoded");
+        assert!(image.class_data::<ImageState, _>(|data| data.animation.is_none()).unwrap_or(false), "it has ended");
+        assert_eq!(queue.next_wake(), Some(1_000 * MS), "only the wait that the source began is left");
+        uno_imaging::uninstall_image_decoder();
     }
 }

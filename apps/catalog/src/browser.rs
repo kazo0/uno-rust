@@ -709,3 +709,92 @@ mod diag {
         STATE.with(Cell::get)
     }
 }
+
+/// Diagnostic packages only (12.1-05): an animated image of the page's choice, for the cases `animated`
+/// and `animated-view` of `tools/wasm/scenarios/measure.mjs`. The page is as before until `open`.
+#[cfg(feature = "browser-diagnostic")]
+mod animation {
+    use std::cell::RefCell;
+
+    use uno_base::Strong;
+    use uno_element::Image;
+    use uno_host_wasm::browser::with_host;
+    use uno_imaging::{BitmapImage, WicAnimatedGifDecoder};
+    use uno_meta::tables::PROP_IMAGE_SOURCE;
+    use uno_props::{DependencyObject, Value};
+
+    /// The largest file the page may pass.
+    const MAX_FILE: u32 = 64 * 1024 * 1024;
+    /// The largest width and height to scale to.
+    const MAX_SIDE: u32 = 4096;
+
+    #[derive(Default)]
+    struct Animation {
+        file: Vec<u8>,
+        source: Option<Strong<DependencyObject>>,
+        /// The player that `step` times, beside the one of the `Image`, and the size it scales to.
+        player: Option<((u32, u32), WicAnimatedGifDecoder)>,
+    }
+
+    thread_local! {
+        static ANIMATION: RefCell<Animation> = RefCell::new(Animation::default());
+    }
+
+    /// The address of a buffer of `len` bytes for the file, valid until the next call; null when `len`
+    /// is 0 or above 64 MiB.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_diag_animation_buffer(len: u32) -> *mut u8 {
+        if len == 0 || len > MAX_FILE {
+            return std::ptr::null_mut();
+        }
+        ANIMATION.with_borrow_mut(|animation| {
+            animation.file = vec![0; len as usize];
+            animation.file.as_mut_ptr()
+        })
+    }
+
+    /// Shows the file of the buffer in an `Image` in place of the page's content. The file opens on the
+    /// next pump. `0`, or `-1` without a file or a host.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_diag_animation_open() -> i32 {
+        let file = ANIMATION.with_borrow_mut(|animation| std::mem::take(&mut animation.file));
+        if file.is_empty() {
+            return -1;
+        }
+        let source = BitmapImage::create();
+        BitmapImage::set_source(&source, &file);
+        let image = Image::create();
+        let shown = super::set(&image, PROP_IMAGE_SOURCE, Value::Object(source.clone()))
+            .is_ok_and(|()| matches!(with_host(|host| host.set_content(image)), Some(Ok(()))));
+        ANIMATION.with_borrow_mut(|animation| {
+            animation.player = None;
+            animation.source = shown.then_some(source);
+        });
+        if shown { 0 } else { -1 }
+    }
+
+    /// Decodes frame `index` with the player that `Image` uses, scaled to `width` x `height`; 0 and 0
+    /// mean its own size. `0`, or `-1` when the file is not open yet, an argument is out of range or the
+    /// frame cannot be decoded.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_diag_animation_step(index: u32, width: u32, height: u32) -> i32 {
+        let size = (width, height);
+        let scaled = size != (0, 0);
+        if scaled && (width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE) {
+            return -1;
+        }
+        ANIMATION.with_borrow_mut(|animation| {
+            let Some(frames) = animation.source.as_ref().and_then(|source| BitmapImage::image_frames(source)) else {
+                return -1;
+            };
+            if index as usize >= frames.len() {
+                return -1;
+            }
+            if animation.player.as_ref().is_none_or(|(held, _)| *held != size) {
+                animation.player = Some((size, WicAnimatedGifDecoder::new(scaled.then_some(size))));
+            }
+            let Some((_, player)) = &mut animation.player else { return -1 };
+            if std::hint::black_box(player.decode_frame(&frames, index)).is_ok() { 0 } else { -1 }
+        })
+    }
+}

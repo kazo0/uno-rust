@@ -156,7 +156,7 @@ impl Capture {
             .create_image_decoder()
             .decode(&png)
             .expect("decode capture");
-        let image = &frames.frames()[0];
+        let image = frames.first_picture().expect("picture of the capture");
         Self {
             width: image.width() as usize,
             pixels: image.read_pixels(),

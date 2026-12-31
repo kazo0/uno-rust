@@ -24,7 +24,8 @@
 //! URI loads go through Uno's bitmap cache unless it is disabled or `CreateOptions` has
 //! `IgnoreImageCache`: one load per key (URI, decode size, display scale) is shared by every
 //! source opening it, its result is the cache's (never released by a source) and a failed load is
-//! evicted. A stream (`set_source`) is decoded on the UI thread from a posted work item when the
+//! evicted, as is a file with a later frame that cannot be decoded (`fail_playback`). A stream
+//! (`set_source`) is decoded on the UI thread from a posted work item when the
 //! source opens; Uno decodes it on a worker thread and applies it from a dispatched continuation.
 
 use std::any::Any;
@@ -46,7 +47,6 @@ use uno_meta::tables::{
 use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::Uri;
 
-use crate::animated_frames::AnimatedFrames;
 use crate::asset_loader::{self, LoadError, LoadOwner, PendingRequest};
 use crate::exif_orientation;
 use crate::image_data::{ImageData, ImageSurface};
@@ -276,6 +276,26 @@ impl BitmapImage {
         image_source::dispose(image);
     }
 
+    /// WinUI `CBitmapImage::OnDownloadImageAvailableImpl` for a frame that failed: a later frame of the
+    /// animated `surface` cannot be decoded, so the source has an error in place of it, with
+    /// `ImageFailed` and a pixel size of 0. The bitmap cache loads the file again for the next source.
+    ///
+    /// An `Image` that plays the surface calls this. Nothing happens when the source has another surface
+    /// by now, or none: another `Image` was first, or the source was changed. The event runs code of the
+    /// app, so the caller borrows no data of an object.
+    pub fn fail_playback(source: &Strong<DependencyObject>, surface: &Rc<ImageSurface>) {
+        let open = with_core(source, |core| Some((core.begin_failed_open(surface)?, core.source_version)));
+        let Some((token, version)) = open.flatten() else {
+            return;
+        };
+        CACHE.with(|cache| {
+            cache.borrow_mut().retain(|(_, entry)| {
+                !entry.borrow().result.as_ref().is_some_and(|data| data.same_surface(Some(surface)))
+            });
+        });
+        finish(source, token, version, error_data("image could not be decoded"));
+    }
+
     /// Uno `IsOpened`: whether the source holds decoded data.
     pub fn is_opened(image: &DependencyObject) -> bool {
         with_core(image, |core| core.image_data.has_data()).unwrap_or(false)
@@ -337,18 +357,12 @@ impl BitmapImage {
         }
     }
 
-    /// The decoded frames, or `None` before a successful load, after a failure or once
-    /// released.
+    /// The still picture or the opened animated file, or `None` before a successful load, after a
+    /// failure or once released. The frames of an animated file have its own size, also with
+    /// `DecodePixelWidth` ([`ImageSurface::first_picture`] has the drawn one).
     pub fn image_frames(image: &DependencyObject) -> Option<Rc<ImageFrames>> {
         with_core(image, |core| core.image_data.surface().and_then(|surface| surface.frames()))
             .flatten()
-    }
-
-    /// The frame displayed at `elapsed_ns` since the source opened (0 before a load or for a
-    /// still image); timing is the decoded frames' durations and loop count.
-    pub fn frame_at(image: &DependencyObject, elapsed_ns: u64) -> usize {
-        Self::image_frames(image)
-            .map_or(0, |frames| AnimatedFrames::from_image_frames(&frames).frame_at(elapsed_ns))
     }
 
     /// Registers an `ImageOpened` handler; returns the token that removes it.
@@ -793,11 +807,8 @@ fn decode(bytes: &[u8], width: Option<i32>, height: Option<i32>, shared: bool) -
     let Some(result) = asset_loader::with_decoder(|decoder| decode_frames(decoder, bytes, width, height)) else {
         return error_data("no image decoder installed");
     };
-    match result {
-        Ok(frames) => ImageData::Surface {
-            surface: ImageSurface::new(Rc::new(frames)),
-            shared,
-        },
+    match result.and_then(|(frames, target)| ImageSurface::new(frames, target, bytes.len())) {
+        Ok(surface) => ImageData::Surface { surface, shared },
         Err(GfxError::TooLarge) => error_data("image header exceeds the decode caps"),
         Err(_) => error_data("image could not be decoded"),
     }
@@ -837,18 +848,19 @@ fn decode_pixel_size(
     )
 }
 
-/// Decodes `bytes`, scaling the frames to the requested target size when set.
+/// Decodes `bytes`. A still image is scaled to the requested target size; an animated one comes with
+/// the size, and who shows a frame scales it.
 fn decode_frames(
     decoder: &dyn ImageEncoderDecoder,
     bytes: &[u8],
     target_width: Option<i32>,
     target_height: Option<i32>,
-) -> Result<ImageFrames, GfxError> {
-    let frames = orient(decoder.decode(bytes)?, exif_orientation::jpeg_orientation(bytes));
+) -> Result<(ImageFrames, Option<(u32, u32)>), GfxError> {
+    let frames = orient(decoder.decode(bytes)?, exif_orientation::jpeg_orientation(bytes))?;
     if target_width.is_none() && target_height.is_none() {
-        return Ok(frames);
+        return Ok((frames, None));
     }
-    let first = frames.frames().first().ok_or(GfxError::Decode)?;
+    let first = frames.first_picture()?;
     let native_width = i64::from(first.width());
     let native_height = i64::from(first.height());
     // A zero-sized frame would divide by zero in the aspect ratio and underflow in the scaler.
@@ -858,53 +870,40 @@ fn decode_frames(
     let (dst_width, dst_height) =
         compute_target_dimensions(native_width, native_height, target_width, target_height);
     if dst_width == native_width && dst_height == native_height {
-        return Ok(frames);
+        return Ok((frames, None));
     }
-    // One target scales the other by the (untrusted) aspect ratio: apply the same caps the
-    // decoder applies to the native size before allocating the scaled frames (WR-04).
+    // One target scales the other by the (untrusted) aspect ratio: apply the same cap the
+    // decoder applies to the native size before allocating a scaled picture (WR-04).
     let (Ok(dst_width), Ok(dst_height)) = (u32::try_from(dst_width), u32::try_from(dst_height)) else {
         return Err(GfxError::TooLarge);
     };
-    uno_gfx::check_image_caps(dst_width, dst_height, u32::try_from(frames.frames().len()).unwrap_or(u32::MAX))?;
-    let scaled: Vec<Arc<dyn Image>> = frames
-        .frames()
-        .iter()
-        .map(|frame| {
-            Arc::new(scale_image(frame.as_ref(), dst_width, dst_height))
-                as Arc<dyn Image>
-        })
-        .collect();
-    Ok(ImageFrames::new(
-        scaled,
-        frames.durations_ms().to_vec(),
-        frames.loop_count(),
-    ))
+    uno_gfx::check_image_caps(dst_width, dst_height, frames.len() > 1)?;
+    if frames.len() > 1 {
+        return Ok((frames, Some((dst_width, dst_height))));
+    }
+    let scaled = scale_image(first.as_ref(), dst_width, dst_height);
+    Ok((ImageFrames::still(Arc::new(scaled)), None))
 }
 
-/// Uno `SkiaImageDecoder.GetImage`: the decoded frames remapped for the JPEG's EXIF orientation,
-/// so the natural size is the upright one; the target size then applies to the upright image.
-fn orient(frames: ImageFrames, orientation: u16) -> ImageFrames {
-    if orientation <= 1 {
-        return frames;
+/// Uno `SkiaImageDecoder.GetImage`: the decoded picture remapped for the JPEG's EXIF orientation,
+/// so the natural size is the upright one; the target size then applies to the upright image. A JPEG
+/// has one frame.
+fn orient(frames: ImageFrames, orientation: u16) -> Result<ImageFrames, GfxError> {
+    if orientation <= 1 || frames.len() > 1 {
+        return Ok(frames);
     }
-    let oriented: Vec<Arc<dyn Image>> = frames
-        .frames()
-        .iter()
-        .map(|frame| {
-            let (width, height, pixels) = exif_orientation::orient_pixels(
-                &frame.read_pixels(),
-                frame.width() as usize,
-                frame.height() as usize,
-                orientation,
-            );
-            Arc::new(PixelImage {
-                width: width as u32,
-                height: height as u32,
-                pixels,
-            }) as Arc<dyn Image>
-        })
-        .collect();
-    ImageFrames::new(oriented, frames.durations_ms().to_vec(), frames.loop_count())
+    let picture = frames.first_picture()?;
+    let (width, height, pixels) = exif_orientation::orient_pixels(
+        &picture.read_pixels(),
+        picture.width() as usize,
+        picture.height() as usize,
+        orientation,
+    );
+    Ok(ImageFrames::still(Arc::new(PixelImage {
+        width: width as u32,
+        height: height as u32,
+        pixels,
+    })))
 }
 
 /// Uno `SkiaImageDecoder.ComputeTargetDimensions`: both targets are taken as given; one target
@@ -931,10 +930,10 @@ fn compute_target_dimensions(
     }
 }
 
-/// A bitmap produced in-process: EXIF-oriented frames, or frames scaled when
+/// A bitmap produced in-process: an EXIF-oriented picture, or one scaled when
 /// `DecodePixelWidth`/`DecodePixelHeight` request a size other than the codec's native one
 /// (BGRA8888 premultiplied, as `Image::copy_pixels`).
-struct PixelImage {
+pub(crate) struct PixelImage {
     width: u32,
     height: u32,
     pixels: Vec<u8>,
@@ -963,32 +962,44 @@ impl Image for PixelImage {
 /// Uno resamples with Skia's Catmull-Rom cubic (`SkiaImageDecoder.ScaleToTargetIfNeeded`); the
 /// `uno-gfx` decoder trait has no target-size entry point yet, so the scale happens here in
 /// pure Rust. Pixel sizes match Uno exactly; resampling filter quality differs slightly.
-fn scale_image(source: &dyn Image, dst_width: u32, dst_height: u32) -> PixelImage {
+///
+/// An animated image is scaled at each frame change, so this has to be fast: each step is the same as
+/// for a single pixel, but the columns are computed once and a source row is blended once.
+pub(crate) fn scale_image(source: &dyn Image, dst_width: u32, dst_height: u32) -> PixelImage {
+    /// A wide picture is scaled in strips, so that the numbers of a row stay small beside its pixels.
+    const STRIP: u32 = 2048;
     let src_width = source.width() as usize;
-    let src_height = source.height() as usize;
-    let src = source.read_pixels();
+    let src_pixels = source.read_pixels();
+    let (src, _) = src_pixels.as_chunks::<4>();
     let mut pixels = vec![0u8; dst_width as usize * dst_height as usize * 4];
-    let x_ratio = src_width as f64 / dst_width as f64;
-    let y_ratio = src_height as f64 / dst_height as f64;
-    for y in 0..dst_height as usize {
-        let sy = ((y as f64 + 0.5) * y_ratio - 0.5).clamp(0.0, (src_height - 1) as f64);
-        let y0 = sy.floor() as usize;
-        let y1 = (y0 + 1).min(src_height - 1);
-        let fy = sy - y0 as f64;
-        for x in 0..dst_width as usize {
-            let sx = ((x as f64 + 0.5) * x_ratio - 0.5).clamp(0.0, (src_width - 1) as f64);
-            let x0 = sx.floor() as usize;
-            let x1 = (x0 + 1).min(src_width - 1);
-            let fx = sx - x0 as f64;
-            let index = (y * dst_width as usize + x) * 4;
-            for channel in 0..4 {
-                let p00 = f64::from(src[(y0 * src_width + x0) * 4 + channel]);
-                let p10 = f64::from(src[(y0 * src_width + x1) * 4 + channel]);
-                let p01 = f64::from(src[(y1 * src_width + x0) * 4 + channel]);
-                let p11 = f64::from(src[(y1 * src_width + x1) * 4 + channel]);
-                let top = p00 + (p10 - p00) * fx;
-                let bottom = p01 + (p11 - p01) * fx;
-                pixels[index + channel] = (top + (bottom - top) * fy).round().clamp(0.0, 255.0) as u8;
+    let (dst, _) = pixels.as_chunks_mut::<4>();
+    for left in (0..dst_width).step_by(STRIP as usize) {
+        let columns: Vec<_> =
+            neighbours(src_width, dst_width, left..dst_width.min(left.saturating_add(STRIP))).collect();
+        let blend_columns = |row: usize, blended: &mut Vec<[f64; 4]>| {
+            let row = &src[row * src_width..][..src_width];
+            blended.clear();
+            blended.extend(columns.iter().map(|&(x0, x1, fx)| {
+                let (p0, p1) = (row[x0].map(f64::from), row[x1].map(f64::from));
+                std::array::from_fn(|channel| p0[channel] + (p1[channel] - p0[channel]) * fx)
+            }));
+        };
+        // The two source rows around the target row, each with its number.
+        let mut top = (usize::MAX, Vec::with_capacity(columns.len()));
+        let mut bottom = (usize::MAX, Vec::with_capacity(columns.len()));
+        let rows = neighbours(source.height() as usize, dst_height, 0..dst_height);
+        for (row, (y0, y1, fy)) in dst.chunks_exact_mut(dst_width as usize).zip(rows) {
+            if bottom.0 == y0 {
+                std::mem::swap(&mut top, &mut bottom);
+            }
+            for (held, wanted) in [(&mut top, y0), (&mut bottom, y1)] {
+                if held.0 != wanted {
+                    blend_columns(wanted, &mut held.1);
+                    held.0 = wanted;
+                }
+            }
+            for ((pixel, top), bottom) in row[left as usize..].iter_mut().zip(&top.1).zip(&bottom.1) {
+                *pixel = std::array::from_fn(|channel| to_byte(top[channel] + (bottom[channel] - top[channel]) * fy));
             }
         }
     }
@@ -997,6 +1008,27 @@ fn scale_image(source: &dyn Image, dst_width: u32, dst_height: u32) -> PixelImag
         height: dst_height,
         pixels,
     }
+}
+
+/// For each of the `places` out of `dst`: the two of `src` that it lies between, and how far it is
+/// from the first.
+fn neighbours(src: usize, dst: u32, places: std::ops::Range<u32>) -> impl Iterator<Item = (usize, usize, f64)> {
+    let ratio = src as f64 / f64::from(dst);
+    places.map(move |place| {
+        let at = ((f64::from(place) + 0.5) * ratio - 0.5).clamp(0.0, (src - 1) as f64);
+        let first = at.floor() as usize;
+        (first, (first + 1).min(src - 1), at - first as f64)
+    })
+}
+
+/// `value.round().clamp(0.0, 255.0) as u8` for a value from 0 to 255, give or take the error of the last
+/// digit. `round` is a call into the C library for each byte, which is slow.
+fn to_byte(value: f64) -> u8 {
+    // From here on a number has no digits after the point, so the sum is rounded to a whole number,
+    // which its lowest bits are. In the middle between two it takes the even one, `round` the larger.
+    const WHOLE: f64 = (1u64 << 52) as f64;
+    let sum = value + WHOLE;
+    (sum.to_bits() as u8).wrapping_add(u8::from(value - (sum - WHOLE) == 0.5))
 }
 
 fn raise_image_opened(image: &DependencyObject) {

@@ -197,7 +197,7 @@ mod tests {
 
             let png = target.encode_png().expect("PNG");
             let mut decoded = [0u8; 8];
-            decoder.decode(&png).expect("the PNG decodes").frames()[0].copy_pixels(&mut decoded);
+            decoder.decode(&png).expect("the PNG decodes").first_picture().expect("picture").copy_pixels(&mut decoded);
             assert_eq!(decoded, bgra_premul, "decoded PNG, type {color_type}");
             png
         });

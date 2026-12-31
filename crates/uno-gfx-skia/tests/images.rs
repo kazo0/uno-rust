@@ -6,12 +6,17 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/ImageFrames.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaImageDecoder.cs
 
+use std::sync::Arc;
+
 use uno_gfx::{
-    check_image_caps, DrawingFactory, EdgeExtend, GfxError, ImageSampling, RectF,
-    MAX_ANIMATION_PIXELS, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS,
+    check_image_caps, DrawingFactory, EdgeExtend, FrameDecoder, FrameRule, GfxError, Image,
+    ImageFrames, ImageSampling, RectF, MAX_IMAGE_PIXELS,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_skia_sys as sys;
+
+#[path = "../../uno-imaging/tests/support/animated_files.rs"]
+mod animated_files;
 
 const JPG: &[u8] = include_bytes!("../../../tests/assets/images/uno-overalls.jpg");
 const WEBP: &[u8] = include_bytes!("../../../tests/assets/images/uno-overalls.webp");
@@ -59,9 +64,9 @@ fn sk_codec_info_size(bytes: &[u8]) -> (u32, u32) {
 fn assert_decodes_with_header_size(bytes: &[u8]) {
     let decoder = factory().create_image_decoder();
     let frames = decoder.decode(bytes).expect("fixture decodes");
-    assert_eq!(frames.frames().len(), 1, "still image has one frame");
+    assert_eq!(frames.len(), 1, "still image has one frame");
     let (expected_w, expected_h) = sk_codec_info_size(bytes);
-    let frame = &frames.frames()[0];
+    let frame = frames.first_picture().expect("first picture");
     assert_eq!(frame.width(), expected_w, "width equals sk_codec_get_info");
     assert_eq!(frame.height(), expected_h, "height equals sk_codec_get_info");
     let mut pixels = vec![0u8; (expected_w * expected_h * 4) as usize];
@@ -100,8 +105,8 @@ fn png_roundtrip_matches_pixels() {
 
     let decoder = factory.create_image_decoder();
     let frames = decoder.decode(&png).expect("encoded PNG decodes");
-    assert_eq!(frames.frames().len(), 1);
-    let frame = &frames.frames()[0];
+    assert_eq!(frames.len(), 1);
+    let frame = frames.first_picture().expect("first picture");
     assert_eq!((frame.width(), frame.height()), (4, 4));
     let mut pixels = vec![0u8; 4 * 4 * 4];
     frame.copy_pixels(&mut pixels);
@@ -118,8 +123,8 @@ fn png_roundtrip_matches_pixels() {
 fn animated_frames_decode_with_sk_codec_durations() {
     let decoder = factory().create_image_decoder();
     let frames = decoder.decode(ANIMATED_GIF).expect("animated.gif decodes");
-    assert!(frames.frames().len() > 1, "animated.gif has multiple frames");
-    assert_eq!(frames.durations_ms().len(), frames.frames().len());
+    assert!(frames.len() > 1, "animated.gif has multiple frames");
+    assert_eq!(frames.durations_ms().len(), frames.len());
 
     // Compare durations against what sk_codec reports per frame (Uno clamps zero durations to 100 ms).
     let path = uno_skia_sys::locate_library().expect("libSkiaSharp");
@@ -146,6 +151,108 @@ fn animated_frames_decode_with_sk_codec_durations() {
     assert_eq!(frames.durations_ms(), reported.as_slice());
 }
 
+/// Frames 1 to 32 of animated.gif each need the one before. A call without a usable base is refused:
+/// Skia would decode all earlier frames inside this one call, and nobody would see it.
+#[test]
+fn one_frame_is_decoded_onto_its_base_only() {
+    let factory = factory();
+    let frames = factory.create_image_decoder().decode(ANIMATED_GIF).expect("animated.gif decodes");
+    assert_eq!(frames.len(), 33);
+    let mut pictures: Vec<Arc<dyn Image>> = vec![frames.decode_frame(0, None).expect("frame 0")];
+    for index in 1..33 {
+        let rule = FrameRule { required: Some(index - 1), restore_previous: false };
+        assert_eq!(frames.rule(index), Some(rule), "frame {index}");
+        let base = pictures[index as usize - 1].as_ref();
+        pictures.push(frames.decode_frame(index, Some((index - 1, base))).expect("a frame on its base"));
+    }
+
+    let decode = |index: u32, base: Option<u32>| {
+        let base = base.map(|base| (base, pictures[base as usize].as_ref()));
+        let expected = pictures.get(index as usize).map(|picture| picture.read_pixels());
+        frames.decode_frame(index, base).map(|picture| Some(picture.read_pixels()) == expected)
+    };
+    assert_eq!(decode(5, Some(4)), Ok(true));
+    assert_eq!(decode(0, Some(4)), Ok(true), "frame 0 ignores a base");
+    assert_eq!(decode(5, None), Err(GfxError::Decode), "no base");
+    assert_eq!(decode(5, Some(3)), Err(GfxError::Decode), "older than the needed frame");
+    assert_eq!(decode(5, Some(5)), Err(GfxError::Decode), "the frame itself");
+    assert_eq!(decode(5, Some(6)), Err(GfxError::Decode), "a later frame");
+    assert_eq!(decode(33, None), Err(GfxError::Decode), "past the last frame");
+    assert_eq!(decode(33, Some(32)), Err(GfxError::Decode), "past the last frame");
+    assert_eq!(decode(u32::MAX, None), Err(GfxError::Decode), "past the last frame");
+    assert_eq!(frames.rule(33), None);
+
+    let (_, small) = nine_slice_source();
+    let small = small.first_picture().expect("a still picture");
+    assert_eq!(
+        frames.decode_frame(5, Some((4, small.as_ref()))).err(),
+        Some(GfxError::Decode),
+        "another size"
+    );
+}
+
+/// Frames 3 to 5 of the file are "restore previous" and stand on frame 2, and so does frame 6.
+#[test]
+fn a_restore_previous_frame_is_no_base() {
+    let bytes = animated_files::gif_with_rows_of_restore_previous();
+    let frames = factory().create_image_decoder().decode(&bytes).expect("the GIF decodes");
+    assert_eq!(frames.rule(5), Some(FrameRule { required: Some(2), restore_previous: true }));
+    assert_eq!(frames.rule(6), Some(FrameRule { required: Some(2), restore_previous: false }));
+    let second = frames.decode_frame(2, None).expect("frame 2");
+    let fifth = frames.decode_frame(5, Some((2, second.as_ref()))).expect("frame 5");
+    assert!(frames.decode_frame(6, Some((2, second.as_ref()))).is_ok());
+    assert_eq!(frames.decode_frame(6, Some((5, fifth.as_ref()))).err(), Some(GfxError::Decode));
+}
+
+/// An animated image holds frame 0 from the load until somebody takes it; then it is decoded again for
+/// each caller. A still image keeps its picture.
+#[test]
+fn the_first_picture_is_held_until_it_is_taken() {
+    let frames = factory().create_image_decoder().decode(ANIMATED_GIF).expect("animated.gif decodes");
+    let first = frames.first_picture().expect("frame 0");
+    let pixels = first.read_pixels();
+    assert!(Arc::ptr_eq(&first, &frames.first_picture().expect("frame 0")));
+    assert!(Arc::ptr_eq(&first, &frames.take_first_picture().expect("frame 0")));
+    assert_eq!(Arc::strong_count(&first), 1, "the image does not hold it any longer");
+    for again in [frames.first_picture(), frames.take_first_picture()] {
+        let again = again.expect("frame 0 again");
+        assert!(!Arc::ptr_eq(&first, &again) && again.read_pixels() == pixels);
+        assert_eq!(Arc::strong_count(&again), 1, "nor the one that was decoded again");
+    }
+
+    let (_, still) = nine_slice_source();
+    let picture = still.take_first_picture().expect("a still picture");
+    assert!(Arc::ptr_eq(&picture, &still.take_first_picture().expect("a still picture")));
+}
+
+/// The rules come from a file: a frame that needs itself, a later frame or one that is taken away
+/// again would never end or have no base.
+#[test]
+fn an_animated_image_refuses_rules_that_cannot_be_followed() {
+    struct NoFrames;
+    impl FrameDecoder for NoFrames {
+        fn decode_frame(&self, _: u32, _: Option<(u32, &dyn Image)>) -> Result<Arc<dyn Image>, GfxError> {
+            Err(GfxError::Decode)
+        }
+    }
+    let (_, still) = nine_slice_source();
+    let picture = still.first_picture().expect("a still picture");
+    let with_rules = |rules: &[(Option<u32>, bool)]| {
+        let rules = rules
+            .iter()
+            .map(|&(required, restore_previous)| FrameRule { required, restore_previous })
+            .collect();
+        ImageFrames::animated(picture.clone(), vec![100; 3], None, rules, Box::new(NoFrames)).map(|frames| frames.len())
+    };
+    assert_eq!(with_rules(&[(None, false), (Some(0), true), (Some(0), false)]), Ok(3));
+    let refused = Err(GfxError::Decode);
+    assert_eq!(with_rules(&[(Some(0), false), (None, false), (None, false)]), refused, "itself");
+    assert_eq!(with_rules(&[(None, false), (Some(2), false), (None, false)]), refused, "a later one");
+    assert_eq!(with_rules(&[(None, false), (None, true), (Some(1), false)]), refused, "restore previous");
+    assert_eq!(with_rules(&[(None, false), (None, false)]), refused, "too few rules");
+    assert_eq!(with_rules(&[(None, false); 4]), refused, "too many rules");
+}
+
 #[test]
 fn invalid_image_returns_decode_error() {
     let decoder = factory().create_image_decoder();
@@ -158,16 +265,14 @@ fn invalid_image_returns_decode_error() {
 #[test]
 fn too_large_header_is_rejected_before_allocation() {
     assert_eq!(MAX_IMAGE_PIXELS, 64 * 1024 * 1024);
-    assert_eq!(check_image_caps(70_000, 70_000, 1), Err(GfxError::TooLarge));
-    assert_eq!(check_image_caps(8192, 8192, 1), Ok(()));
-    assert_eq!(check_image_caps(8192, 8193, 1), Err(GfxError::TooLarge));
-    assert_eq!(check_image_caps(16, 16, MAX_GIF_FRAMES), Ok(()));
-    assert_eq!(
-        check_image_caps(16, 16, MAX_GIF_FRAMES + 1),
-        Err(GfxError::TooLarge)
-    );
-    assert_eq!(check_image_caps(0, 16, 1), Err(GfxError::Decode));
-    assert_eq!(check_image_caps(16, 16, 0), Err(GfxError::Decode));
+    assert_eq!(check_image_caps(70_000, 70_000, false), Err(GfxError::TooLarge));
+    assert_eq!(check_image_caps(8192, 8192, false), Ok(()));
+    assert_eq!(check_image_caps(8192, 8193, false), Err(GfxError::TooLarge));
+    assert_eq!(check_image_caps(u32::MAX, u32::MAX, false), Err(GfxError::TooLarge), "no overflow");
+    assert_eq!(check_image_caps(4096, 4096, true), Ok(()));
+    assert_eq!(check_image_caps(4096, 4097, true), Err(GfxError::TooLarge));
+    assert_eq!(check_image_caps(0, 16, false), Err(GfxError::Decode));
+    assert_eq!(check_image_caps(16, 0, false), Err(GfxError::Decode));
 
     // A synthetic image header claiming a 30000x30000 screen (900 Mpx, over MAX_IMAGE_PIXELS) is
     // rejected by decode_header from the header alone, before any pixel allocation (T-03-09).
@@ -176,34 +281,33 @@ fn too_large_header_is_rejected_before_allocation() {
     assert_eq!(decoder.decode_header(&header), Err(GfxError::TooLarge));
 }
 
-/// CO-78: all frames of an animation are held in memory, so the limit counts them together.
+/// LAYT-14: an animated image has no limit on its length, as in WinUI, nor on all its frames together.
+/// The limit is for one picture.
 #[test]
-fn too_large_animation_is_rejected_by_the_sum_of_its_frames() {
-    assert_eq!(MAX_ANIMATION_PIXELS, 128 * 1024 * 1024);
-    assert_eq!(check_image_caps(1024, 1024, 128), Ok(()), "equal to the limit");
-    assert_eq!(check_image_caps(1024, 1024, 129), Err(GfxError::TooLarge));
-    assert_eq!(check_image_caps(800, 600, 140), Ok(()));
-    assert_eq!(
-        check_image_caps(u32::MAX, u32::MAX, MAX_GIF_FRAMES),
-        Err(GfxError::TooLarge),
-        "no overflow"
-    );
+fn a_long_animation_is_accepted() {
+    let decoder = factory().create_image_decoder();
+    for (width, height, frames) in [(16, 16, 2_000), (1024, 1024, 129), (800, 600, 2_000)] {
+        let file = synthetic_gif_header(width, height, frames);
+        assert_eq!(decoder.decode_header(&file), Ok((width.into(), height.into(), frames as u32)));
+        let decoded = decoder.decode(&file).unwrap_or_else(|error| panic!("{width} x {height}, {frames}: {error}"));
+        assert_eq!(decoded.len(), frames);
+    }
 }
 
-/// The same limit for a file: the error comes from the header, before a frame is decoded.
+/// A playing image needs several pictures at a time, so the limit for one of them is lower than for a
+/// still image. It does not depend on the number of frames.
 #[test]
-fn too_large_animation_file_is_rejected_from_the_header() {
+fn a_picture_of_an_animation_has_a_lower_limit() {
     let decoder = factory().create_image_decoder();
-    for (width, height, frames) in [(1024, 1024, 128), (800, 600, 140)] {
-        let accepted = synthetic_gif_header(width, height, frames);
-        assert_eq!(
-            decoder.decode_header(&accepted),
-            Ok((width.into(), height.into(), frames as u32))
-        );
+    for frames in [2, 2_000] {
+        let at_the_limit = synthetic_gif_header(4096, 4096, frames);
+        assert_eq!(decoder.decode_header(&at_the_limit), Ok((4096, 4096, frames as u32)));
+        let above = synthetic_gif_header(4096, 4097, frames);
+        assert_eq!(decoder.decode_header(&above), Err(GfxError::TooLarge), "{frames} frames");
+        assert_eq!(decoder.decode(&above).err(), Some(GfxError::TooLarge), "{frames} frames");
     }
-    let refused = synthetic_gif_header(1024, 1024, 129);
-    assert_eq!(decoder.decode_header(&refused), Err(GfxError::TooLarge));
-    assert_eq!(decoder.decode(&refused).err(), Some(GfxError::TooLarge));
+    let still = synthetic_gif_header(8192, 8192, 1);
+    assert_eq!(decoder.decode_header(&still), Ok((8192, 8192, 1)));
 }
 
 /// A minimal GIF89a header claiming a `width` x `height` logical screen with `frames` 1x1 frame
@@ -248,7 +352,8 @@ fn nine_slice_source() -> (SkiaDrawingFactory, uno_gfx::ImageFrames) {
 #[test]
 fn nine_slice_hollow_leaves_center_transparent() {
     let (factory, frames) = nine_slice_source();
-    let image = frames.frames()[0].as_ref();
+    let image = frames.first_picture().expect("first picture");
+    let image = image.as_ref();
     let center = rect(8.0, 8.0, 8.0, 8.0);
     let dst = rect(0.0, 0.0, 24.0, 24.0);
 
@@ -277,7 +382,8 @@ fn nine_slice_hollow_leaves_center_transparent() {
 #[test]
 fn draw_image_and_tiled_blit_pixels() {
     let (factory, frames) = nine_slice_source();
-    let image = frames.frames()[0].as_ref();
+    let image = frames.first_picture().expect("first picture");
+    let image = image.as_ref();
 
     let mut target = factory.create_software_target(48, 24).expect("target");
     {

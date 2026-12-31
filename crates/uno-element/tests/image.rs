@@ -511,7 +511,7 @@ fn opens_and_draws(uri: &str) {
     settle(&root);
     assert_eq!(log(), vec!["Image_ImageOpened".to_string()], "{uri} opens");
     let frames = Image::frames(&image).expect("decoded frames");
-    let frame = &frames.frames()[0];
+    let frame = frames.first_picture().expect("first picture");
     let desired = UIElement::desired_size(&image);
     assert_eq!(
         (desired.width, desired.height),
@@ -564,7 +564,7 @@ fn gif_advances_with_clock() {
     root.set_content(&image);
     settle(&root);
     let frames = Image::frames(&image).expect("animated frames");
-    assert!(frames.frames().len() > 1, "animated.gif has several frames");
+    assert!(frames.len() > 1, "animated.gif has several frames");
     let first_ns = uno_imaging::AnimatedFrames::from_image_frames(&frames).durations_ns()[0];
     assert_eq!(Image::frame_index(&image), 0);
     // Pumping again at the same host time changes nothing.
@@ -705,7 +705,7 @@ fn image_nine_grid_keeps_corners() {
     root.set_content(&image);
     settle(&root);
     let frames = Image::frames(&image).expect("opened");
-    let source = frames.frames()[0].read_pixels();
+    let source = frames.first_picture().expect("first picture").read_pixels();
     let shot = Shot::take(&root, &factory, 200, 100);
     // The top-left corner is drawn 1:1: destination (2,2) shows source pixel (2,2).
     let [b, g, r, _] = [source[(2 * 100 + 2) * 4], source[(2 * 100 + 2) * 4 + 1], source[(2 * 100 + 2) * 4 + 2], source[(2 * 100 + 2) * 4 + 3]];

@@ -115,8 +115,8 @@ mod tests {
     fn decode_png(factory: &SkiaDrawingFactory, bytes: &[u8]) -> (u32, u32, Vec<u8>) {
         let decoder = factory.create_image_decoder();
         let frames = decoder.decode(bytes).expect("PNG decodes");
-        assert_eq!(frames.frames().len(), 1, "the PNG has one frame");
-        let frame = &frames.frames()[0];
+        assert_eq!(frames.len(), 1, "the PNG has one frame");
+        let frame = frames.first_picture().expect("first picture");
         let (width, height) = (frame.width(), frame.height());
         let mut pixels = vec![0u8; width as usize * height as usize * 4];
         frame.copy_pixels(&mut pixels);
