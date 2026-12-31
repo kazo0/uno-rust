@@ -29,6 +29,7 @@ tech-stack:
 key-files:
   created:
     - tracking/deviations/14-04-inserted-text.md
+    - .planning/phases/14-text-keys-and-theme-animations/deferred-items.md
   modified:
     - crates/uno-element/src/text_editing/mod.rs
     - crates/uno-element/src/text_editing/text_box.rs
@@ -118,7 +119,7 @@ status: complete
 
 ## Size
 
-`cargo xtask size`: 6,958,592 bytes before, 6,959,104 after: 512 more, against the limit of 2 KB for this plan. `max_bytes` is 7,119,974, so 160,870 are left.
+`cargo xtask size`: 6,958,592 bytes before, 6,959,104 after: 512 more, against the limit of 2 KB for this plan. `max_bytes` is 7,119,974, so 160,870 are left. The base is 4,096 bytes above the last number of plan 14-01, because plan 14-03 is merged as well.
 
 ## Checks
 
@@ -128,7 +129,8 @@ status: complete
 - `cargo xtask port-status` with the test log, for phases 1 to 9: exit 0. `stub-gate`, `core-purity`, `skia-gate`: exit 0.
 - `cargo xtask image-diff --all`: 83 references, 0 failed, 1 more not rendered in this run, as before. The eight TextInput cases differ in 1, 39, 1, 0, 39, 1, 39 and 1 pixels, the same as after plan 14-01.
 - The longest paste, 1,200,001 units with CR LF, took 75 ms in the model and 110 ms before (debug build, best of five, other builds were running). No test has a time limit.
-- No browser scenario ran. The plan asks for none, and the change is in the core. The tests of uno-host-wasm passed in the workspace run.
+- No browser scenario ran. The plan asks for none, and the change is in the core. The scenario input-fonts.mjs pastes only text without a line break and does not use `SelectedText`. The tests of uno-host-wasm passed in the workspace run.
+- The port-status log is from the same workspace run on 2361d72f.
 
 ## Deviations from Plan
 
@@ -144,12 +146,12 @@ status: complete
 
 **1. [Rule 1 - Bug] `Text` and the display could differ after `AcceptsReturn` went off**
 - **Issue:** The box kept its second line, but the next edit wrote `Text` through a function that cuts it to the first line.
-- **Fix:** Uno's `OnAcceptsReturnChanged` (TextBoxCore.cs:856-868): the text is cut when the property goes off. So no paste meets an old second line in such a box. The plan says to follow the reference here.
+- **Fix:** Uno's `OnAcceptsReturnChanged` (TextBoxCore.cs:856-868): the text is cut when the property goes off. So no paste meets an old second line in such a box. The cut is a write of `Text`: it also clears the undo history and puts the caret at the start, as each write of `Text` does. The plan says to follow the reference here.
 - **Commit:** 581806ed
 
 **2. [Rule 1 - Bug] A handler read the old selection from the properties**
 - **Issue:** They were written after the events of an edit.
-- **Fix:** One call moved, for all edits.
+- **Fix:** One call moved, for all edits, also undo and redo.
 - **Commit:** 2361d72f
 
 **3. [Rule 1 - Bug] The `SelectedText` property kept what the app wrote**
@@ -159,6 +161,7 @@ status: complete
 
 ## Known limits
 
+- `TextCompositionEnded` still gives the length of the text that the input method sent: 4 for a commit of `x\r\ny`, where the box got 3 characters, or 1 without `AcceptsReturn`. It was so before, and it is in `deferred-items.md`.
 - When a handler of `BeforeTextChanging` refuses the cut of `AcceptsReturn = false`, the box keeps two lines, and the next edit makes `Text` and the display differ, as before this plan.
 - What WinUI does with two lines when `AcceptsReturn` goes off cannot be read: that code is not in the public sources.
 
@@ -171,7 +174,7 @@ status: complete
 ## For the next plans
 
 - **14-07:** the selection properties are now right inside `TextChanging`, `TextChanged` and `SelectionChanged` of an edit. An edit still ends with `super::caret_moved::<TextBox>`.
-- **14-07:** PasswordBox pastes through the same `replace_selection` with `AcceptsReturn` off: only the first line goes in, and the text behind the caret stays.
+- **14-07:** PasswordBox pastes through the same `replace_selection` with `AcceptsReturn` off: only the first line goes in, and the text behind the caret stays. PasswordBox has its own `apply_model_op`; this plan did not touch it.
 
 ## Self-Check: PASSED
 
