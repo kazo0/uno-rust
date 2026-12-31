@@ -1,13 +1,18 @@
 //! Conditional XAML suite (XAML-03): `mc:Ignorable` and conditional namespaces are decided
 //! before schema resolution.
+//!
+//! Tests: uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators.Tests/XamlCodeGeneratorTests/Given_Parser.RemovedPrefixes.cs
 
+use uno_base::Strong;
+use uno_element::{FrameworkElement, TextBlock};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_TAG, TYPE_BORDER, TYPE_GRID, TYPE_SETTER,
-    TYPE_STATICRESOURCE, TYPE_TEXTBLOCK,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_TAG, PROP_USERCONTROL_CONTENT, TYPE_BORDER,
+    TYPE_GRID, TYPE_SETTER, TYPE_STATICRESOURCE, TYPE_TEXTBLOCK,
 };
+use uno_props::{DependencyObject, Value};
 use uno_xaml::namespace::{PlatformProfile, UNIVERSAL_API_CONTRACT_LEVEL};
-use uno_xaml::{ParseOptions, XamlDocument, XamlNode, parse, parse_with_options};
+use uno_xaml::{ParseOptions, XamlDocument, XamlNode, XamlReader, parse, parse_with_options};
 
 const PRESENTATION: &str = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
@@ -420,7 +425,6 @@ fn fluent_contract_prefixes_keep_the_present_branch_on_both_profiles() {
 
 #[test]
 fn fluent_contract_level_is_the_platform_constant() {
-    assert_eq!(PlatformProfile::current(), PlatformProfile::SkiaDesktop);
     assert_eq!(
         ParseOptions::untrusted().profile,
         PlatformProfile::current()
@@ -496,4 +500,209 @@ fn uno_themes_platform_prefixes_on_webassembly() {
     assert!(!m.contains(&"desktop:Tag"), "{m:?}");
     assert!(!m.contains(&"win:Height"), "{m:?}");
     assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+}
+
+/// Each target of rustc, the profile that it means, and the platform prefixes that it keeps (Uno's
+/// `Uno.UI.SourceGenerators.props:132-167`). It leaves out all others of `PREFIXES`.
+const TARGETS: [(&str, PlatformProfile, [&str; 7]); 7] = {
+    const DESKTOP: [&str; 7] = [
+        "desktop", "not_wasm", "not_android", "not_ios", "not_tvos", "not_win", "not_winappsdk",
+    ];
+    [
+        ("windows", PlatformProfile::SkiaDesktop, DESKTOP),
+        ("linux", PlatformProfile::SkiaDesktop, DESKTOP),
+        ("macos", PlatformProfile::SkiaDesktop, DESKTOP),
+        // A target that no table knows.
+        ("haiku", PlatformProfile::SkiaDesktop, DESKTOP),
+        (
+            "emscripten",
+            PlatformProfile::WebAssembly,
+            ["wasm", "not_desktop", "not_android", "not_ios", "not_tvos", "not_win", "not_winappsdk"],
+        ),
+        (
+            "android",
+            PlatformProfile::Android,
+            ["android", "not_desktop", "not_wasm", "not_ios", "not_tvos", "not_win", "not_winappsdk"],
+        ),
+        (
+            "ios",
+            PlatformProfile::Ios,
+            ["ios", "not_desktop", "not_wasm", "not_android", "not_tvos", "not_win", "not_winappsdk"],
+        ),
+    ]
+};
+
+const PREFIXES: [&str; 14] = [
+    "desktop", "wasm", "android", "ios", "tvos", "win", "winappsdk", "not_desktop", "not_wasm",
+    "not_android", "not_ios", "not_tvos", "not_win", "not_winappsdk",
+];
+
+#[test]
+fn every_target_keeps_the_parts_of_its_platform() {
+    for (target, profile, kept) in TARGETS {
+        assert_eq!(PlatformProfile::for_target_os(target), profile, "{target}");
+        // Pages declare a prefix with an address of its own or with the presentation namespace.
+        for uri in ["http://uno.ui/", PRESENTATION] {
+            for prefix in PREFIXES {
+                let uri = if uri == PRESENTATION { uri.to_owned() } else { format!("{uri}{prefix}") };
+                let xaml = format!(
+                    r#"<Grid xmlns="{PRESENTATION}" xmlns:mc="{MC}" xmlns:{prefix}="{uri}" mc:Ignorable="{prefix}"><{prefix}:Border/></Grid>"#
+                );
+                let doc = with_profile(&xaml, profile);
+                assert_eq!(
+                    objects(&doc).len() == 2,
+                    kept.contains(&prefix),
+                    "{prefix} of {uri} on {target}"
+                );
+                assert_eq!(doc.conditional.len(), 1, "{prefix} on {target}");
+                assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_unit_test_profile_is_desktop_with_a_prefix_of_its_own() {
+    let kept = |prefix: &str, profile| {
+        let xaml = format!(
+            r#"<Grid xmlns="{PRESENTATION}" xmlns:mc="{MC}" xmlns:{prefix}="http://uno.ui/{prefix}" mc:Ignorable="{prefix}"><{prefix}:Border/></Grid>"#
+        );
+        objects(&with_profile(&xaml, profile)).len() == 2
+    };
+    assert!(kept("unittests", PlatformProfile::UnitTests));
+    for prefix in PREFIXES {
+        assert_eq!(
+            kept(prefix, PlatformProfile::UnitTests),
+            kept(prefix, PlatformProfile::SkiaDesktop),
+            "{prefix}"
+        );
+    }
+    for (target, profile, _) in TARGETS {
+        assert_ne!(profile, PlatformProfile::UnitTests, "no target gives it");
+        assert!(!kept("unittests", profile), "{target}");
+    }
+}
+
+/// The loader asks for the target of the build, not for the drawing backend.
+#[test]
+fn the_profile_of_the_build_follows_its_target() {
+    const CURRENT: PlatformProfile = PlatformProfile::current();
+    assert_eq!(CURRENT, PlatformProfile::for_target_os(std::env::consts::OS));
+}
+
+fn on_every_platform(xaml: &str, check: impl Fn(&Strong<DependencyObject>)) {
+    for (_, profile, _) in TARGETS {
+        let options = ParseOptions {
+            profile,
+            ..ParseOptions::untrusted()
+        };
+        let page = XamlReader::load_with_options(xaml, None, &options)
+            .unwrap_or_else(|e| panic!("{profile:?}: {e}\n{xaml}"));
+        check(&page);
+        assert!(uno_xaml::take_deferred_errors().is_empty());
+    }
+}
+
+fn content(page: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    match page.get_value(PropertyIndex(PROP_USERCONTROL_CONTENT)) {
+        Value::Object(content) => Some(content),
+        _ => None,
+    }
+}
+
+// The tests of Uno check a warning of its compiler. The port has no such warning (see
+// tracking/deviations/14-02-removed-prefix-warning.md); they check what the warning says about the content.
+
+#[test]
+fn when_removed_prefix_is_ignorable() {
+    for prefix in [
+        "skia", "netstdref", "androidskia", "iosskia", "tvosskia", "wasmskia", "macos", "xamarin", "legacy",
+    ] {
+        let xaml = format!(
+            r#"<Page xmlns="{PRESENTATION}" xmlns:mc="{MC}" xmlns:{prefix}="http://uno.ui/{prefix}" mc:Ignorable="{prefix}">
+    <{prefix}:TextBlock Text="Hello" />
+</Page>"#
+        );
+        on_every_platform(&xaml, |page| assert!(content(page).is_none(), "{prefix}"));
+    }
+}
+
+#[test]
+fn when_removed_prefix_aliases_presentation_namespace() {
+    for prefix in [
+        "not_skia", "not_netstdref", "not_androidskia", "not_iosskia", "not_tvosskia", "not_wasmskia",
+        "not_macos", "not_mux",
+    ] {
+        let xaml = format!(
+            r#"<Page xmlns="{PRESENTATION}" xmlns:{prefix}="{PRESENTATION}">
+    <TextBlock {prefix}:Text="Hello" />
+</Page>"#
+        );
+        on_every_platform(&xaml, |page| {
+            let text = content(page).expect("TextBlock");
+            assert_eq!(TextBlock::text(&text), Value::Str("Hello".into()), "{prefix}");
+        });
+    }
+}
+
+#[test]
+fn when_removed_prefix_declared_in_nested_element() {
+    let xaml = format!(
+        r#"<Page xmlns="{PRESENTATION}" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel xmlns:not_skia="{PRESENTATION}">
+        <TextBlock x:Name="Text" not_skia:Text="Hello" />
+    </StackPanel>
+</Page>"#
+    );
+    on_every_platform(&xaml, |page| {
+        let text = FrameworkElement::find_name(page, "Text").expect("TextBlock");
+        assert_eq!(TextBlock::text(&text), Value::Str("Hello".into()));
+    });
+}
+
+#[test]
+fn when_removed_prefix_is_clr_namespace_alias() {
+    let control = uno_meta::dynamic_metadata::register_type("TestRepro.MyControl", TypeIndex(TYPE_BORDER))
+        .expect("registers");
+    for prefix in ["skia", "not_skia", "macos", "xamarin", "legacy"] {
+        let xaml = format!(
+            r#"<Page xmlns="{PRESENTATION}" xmlns:{prefix}="using:TestRepro"><{prefix}:MyControl /></Page>"#
+        );
+        on_every_platform(&xaml, |page| {
+            assert_eq!(content(page).expect("control").type_index(), control, "{prefix}");
+        });
+    }
+}
+
+#[test]
+fn when_current_conditional_prefixes_are_used() {
+    let xaml = format!(
+        r#"<Page xmlns="{PRESENTATION}" xmlns:mc="{MC}"
+    xmlns:android="http://uno.ui/android" xmlns:not_winappsdk="http://uno.ui/not_winappsdk"
+    xmlns:winappsdk="{PRESENTATION}" xmlns:not_desktop="{PRESENTATION}"
+    mc:Ignorable="android not_winappsdk">
+    <StackPanel>
+        <android:TextBlock Text="Android" />
+        <not_winappsdk:TextBlock Text="Uno" />
+        <TextBlock winappsdk:Text="WinAppSDK" not_desktop:Tag="NotDesktop" />
+    </StackPanel>
+</Page>"#
+    );
+    for (target, profile, _) in TARGETS {
+        let doc = with_profile(&xaml, profile);
+        let mut elements = vec!["Page", "StackPanel"];
+        if target == "android" {
+            elements.push("android:TextBlock");
+        }
+        elements.extend(["not_winappsdk:TextBlock", "TextBlock"]);
+        assert_eq!(objects(&doc), elements, "{target}");
+        let members = members(&doc);
+        assert!(!members.contains(&"winappsdk:Text"), "{target}");
+        assert_eq!(
+            members.contains(&"not_desktop:Tag"),
+            profile != PlatformProfile::SkiaDesktop,
+            "{target}"
+        );
+        assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+    }
 }
