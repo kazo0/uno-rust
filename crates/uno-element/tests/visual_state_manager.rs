@@ -904,6 +904,16 @@ fn current_state_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
 
     VisualStateGroup::add_state(&group, &VisualState::create_named("Idle")).expect("Idle");
 
+    // <DoubleAnimation To="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}">
+    let bound = VisualState::create_named("BoundAnimation");
+    let animation = double_animation_to("Bar", "Width", 0.0, 0);
+    let binding = uno_binding::Binding::with_path("Tag");
+    let parent = uno_binding::RelativeSource::create(uno_binding::RelativeSourceMode::TemplatedParent);
+    uno_binding::Binding::set_relative_source(&binding, &parent).expect("RelativeSource");
+    uno_binding::set_binding(&animation, PropertyIndex(PROP_DOUBLEANIMATION_TO), &binding);
+    VisualState::set_storyboard(&bound, Some(&storyboard_of(&[animation]))).expect("Storyboard");
+    VisualStateGroup::add_state(&group, &bound).expect("BoundAnimation");
+
     let forever = VisualState::create_named("Forever");
     let width = double_animation_to("Bar", "Width", 200.0, 1000);
     width.set_value(PropertyIndex(PROP_DOUBLEANIMATION_FROM), Value::F64(10.0)).expect("From");
@@ -944,6 +954,27 @@ fn f64_of(element: &DependencyObject, property: u32) -> f64 {
         Value::F64(value) => value,
         other => panic!("not a double: {other:?}"),
     }
+}
+
+#[test]
+fn when_go_to_state_current_state_without_transitions_storyboard_completes_with_new_values() {
+    let (control, bar) = load_states_control();
+    let set_tag = |tag: f64| {
+        control.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), Value::F64(tag)).expect("Tag");
+    };
+    set_tag(30.0);
+    assert!(VisualStateManager::go_to_state(&control, "BoundAnimation", false));
+    tick_ms(16);
+    assert_eq!(f64_of(&bar, PROP_FRAMEWORKELEMENT_WIDTH), 30.0);
+
+    set_tag(60.0);
+    assert!(VisualStateManager::go_to_state(&control, "BoundAnimation", false));
+    tick_ms(32);
+    assert_eq!(
+        f64_of(&bar, PROP_FRAMEWORKELEMENT_WIDTH),
+        60.0,
+        "The filling animation should be completed again with its new To value."
+    );
 }
 
 #[test]
