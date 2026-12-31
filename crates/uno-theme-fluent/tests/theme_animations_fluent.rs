@@ -19,7 +19,7 @@ use uno_element::selectors::selector;
 use uno_element::tabs::{TabView, TabViewItem};
 use uno_element::{
     Canvas, ContentControl, Control, EventIndex, ItemCollection, ItemsControl, Panel, Popup, RoutedEventArgs,
-    UIElement, UIElementCollection, VisualStateGroup, VisualStateManager, theme_layer,
+    TranslateTransform, UIElement, UIElementCollection, VisualStateGroup, VisualStateManager, theme_layer,
 };
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
@@ -80,6 +80,7 @@ with_both_themes!(
     a_combo_box_closes_at_once,
     a_combo_box_that_opens_again_at_once_shows_its_list,
     an_open_list_that_changes_its_length_stays_whole,
+    a_list_that_moves_while_it_opens_opens_on,
     without_animations_a_combo_box_opens_and_closes_at_once,
     a_combo_box_that_closes_or_leaves_before_its_list_was_placed,
     a_handler_may_close_the_list_while_the_layout_opens_it,
@@ -744,6 +745,22 @@ fn an_open_list_that_changes_its_length_stays_whole(theme: &Element) {
             }
         }
     }
+}
+
+/// The list follows its box, and the place of the box in the list is the same but for the rounding.
+fn a_list_that_moves_while_it_opens_opens_on(theme: &Element) {
+    let mut page = Combo::new(theme, 20.0, 4);
+    let shift = TranslateTransform::create();
+    set(&page.combo, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(shift.clone()));
+    page.set_open(true);
+    for frame in 1..12_u8 {
+        TranslateTransform::set_y(&shift, f64::from(frame) * 0.7).expect("Y");
+        set(&page.combo, PROP_CANVAS_TOP, Value::F64(20.0 + f64::from(frame)));
+        page.host.pump_frames(1).expect("a frame");
+        assert!(!page.is_whole(), "frame {frame}: {:?} of {}", page.seen(), page.list_height());
+    }
+    page.host.pump_frames(24).expect("frames");
+    assert!(page.is_whole(), "{:?} of {}", page.seen(), page.list_height());
 }
 
 fn without_animations_a_combo_box_opens_and_closes_at_once(theme: &Element) {

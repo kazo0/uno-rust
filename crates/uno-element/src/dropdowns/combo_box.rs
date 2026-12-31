@@ -1185,32 +1185,25 @@ pub(crate) fn on_list_placed(popup: &Strong<DependencyObject>) {
     if height <= 0.0 || closed_height <= 0.0 || !offset.is_finite() {
         return;
     }
-    let set = |property: u32, value: Value| {
-        let _ = settings.set_value_internal(PropertyIndex(property), value);
-    };
-    // A page that moves with its open list changes nothing, apart from the rounding.
-    let is_same = |property: u32, value: f64| {
-        matches!(settings.get_value(PropertyIndex(property)), Value::F64(old) if (old - value).abs() < 0.01)
-    };
-    if placed
-        && is_same(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, height)
-        && is_same(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, offset)
-    {
-        return;
-    }
+    let opened_height = PropertyIndex(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT);
+    let has_other_height = settings.get_value(opened_height) != Value::F64(height);
     let direction = if offset > 0.0 { DIRECTION_BOTTOM } else { DIRECTION_TOP };
-    set(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, Value::F64(height));
-    set(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT, Value::F64(closed_height));
-    set(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, Value::F64(offset));
-    set(PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION, Value::Enum(direction));
-    if placed {
-        // The clip that the animation leaves fits the list of before. In WinUI the list covers the
-        // box and the clip has room to spare. Here the list is beside the box, so a list that gets
-        // shorter would lose its end.
-        theme_layer::remove_clip(&list);
-    } else {
+    for (property, value) in [
+        (PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, Value::F64(height)),
+        (PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT, Value::F64(closed_height)),
+        (PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, Value::F64(offset)),
+        (PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION, Value::Enum(direction)),
+    ] {
+        let _ = settings.set_value_internal(PropertyIndex(property), value);
+    }
+    if !placed {
         with_data_mut(&control, |data| data.list_placed = true);
         VisualStateManager::go_to_state(&control, "Opened", true);
+    } else if has_other_height {
+        // The clip that the animation leaves fits the list of before. In WinUI the list covers the
+        // box and the clip has room to spare. Here the list is beside the box, so a list that gets
+        // shorter would lose its end. A list that only moves keeps its clip and opens on.
+        theme_layer::remove_clip(&list);
     }
 }
 
