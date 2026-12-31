@@ -1241,3 +1241,21 @@ pub(crate) fn is_in_motion(presenter: &DependencyObject) -> bool {
             || managed.animation.is_some()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scroll_content_presenter::ScrollContentPresenter;
+
+    #[test]
+    fn a_speed_that_is_not_finite_starts_no_fling() {
+        let presenter = ScrollContentPresenter::create();
+        for (x, y) in [(f64::NAN, 0.0), (0.0, f64::NAN), (f64::INFINITY, 0.0), (100.0, f64::NEG_INFINITY)] {
+            start_fling(&presenter, x, y);
+            assert!(!is_fling_running(&presenter), "({x}, {y})");
+        }
+        start_fling(&presenter, 0.0, 100.0);
+        assert!(is_fling_running(&presenter));
+        stop_fling(&presenter);
+    }
+}

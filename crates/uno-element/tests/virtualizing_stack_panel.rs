@@ -29,8 +29,9 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
-    PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED,
+    PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
     PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
+    PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
     PROP_STACKPANEL_ORIENTATION, PROP_VIRTUALIZINGSTACKPANEL_ISVIRTUALIZING,
     PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_LISTBOX,
     TYPE_LISTBOXITEM, TYPE_SCROLLVIEWER,
@@ -917,13 +918,18 @@ struct Heights {
     list: List,
     heights: Vec<f64>,
     root: support::TestRoot,
+    outer: Option<Strong<DependencyObject>>,
 }
 
 impl Heights {
     fn load(heights: Vec<f64>) -> Heights {
         let list = Heights::list(&heights);
         let root = load(&list.list);
-        Heights { list, heights, root }
+        Heights { list, heights, root, outer: None }
+    }
+
+    fn outer(&self) -> Strong<DependencyObject> {
+        self.outer.clone().expect("nested")
     }
 
     fn nested(heights: Vec<f64>) -> Heights {
@@ -937,7 +943,7 @@ impl Heights {
         ScrollViewer::change_view_with_animation(&outer, None, Some(100.0), None, true).expect("ChangeView");
         settle(&root);
         assert_eq!(place(&list.list).1, 100.0, "the list stands in the middle of the outer view");
-        Heights { list, heights, root }
+        Heights { list, heights, root, outer: Some(outer) }
     }
 
     fn list(heights: &[f64]) -> List {
@@ -1298,4 +1304,415 @@ fn a_list_at_its_end_reports_a_final_view_when_the_outer_area_takes_the_flick() 
     assert!(test.places().0 < outer - 100.0, "the outer area took the flick");
     assert_eq!(VIEW_CHANGED.with(std::cell::RefCell::take), [false], "after the release");
     assert!(!ScrollViewer::is_in_manipulation(&test.list.sv()));
+}
+
+// ---- Flicks (13-03 Task 1) ----
+
+const FRAME_NS: u64 = 16_666_667;
+
+/// The clock of the frames. Each frame gets its layout, as in a window: the panel follows an offset
+/// in its measure.
+struct Frames<'a> {
+    root: &'a support::TestRoot,
+    now: u64,
+}
+
+impl<'a> Frames<'a> {
+    fn new(root: &'a support::TestRoot) -> Frames<'a> {
+        Frames { root, now: 0 }
+    }
+
+    fn run(&mut self, count: usize) {
+        for _ in 0..count {
+            self.now += FRAME_NS;
+            uno_element::prepare_frame(&self.root.content_root(), self.now).expect("frame");
+            self.root.pump_at(self.now);
+            self.root.layout().expect("layout");
+        }
+    }
+
+    /// Runs until `sv` does not coast any more, and a little further; returns the frames of the coast.
+    fn coast(&mut self, sv: &DependencyObject) -> usize {
+        let mut count = 0;
+        while ScrollViewer::is_fling_running(sv) {
+            self.run(1);
+            count += 1;
+            assert!(count < 1200, "the coast never ends");
+        }
+        self.run(60);
+        settle(self.root);
+        count
+    }
+}
+
+/// Five moves of `(dx, dy)` 8 ms apart, and a release with one more. The first step passes the start
+/// distance of a pan.
+fn flick(root: &support::TestRoot, at: (f64, f64), (dx, dy): (f64, f64)) {
+    let along = if dx.abs() > dy.abs() { (dx.signum(), 0.0) } else { (0.0, dy.signum()) };
+    let mut finger = Finger::pan(root, at, along);
+    finger.step_ms = 8.0;
+    for _ in 0..5 {
+        finger.moves(dx, dy);
+        settle(root);
+    }
+    finger.lifts(dx, dy);
+}
+
+/// How far the flick moves pixel content of 30,000 px in a view of 200 x 300, release and coast.
+fn pixel_flick(dy: f64) -> f64 {
+    let sv = scroll_viewer(200.0, 300.0, &filler(30_000.0));
+    let root = load(&sv);
+    flick(&root, (100.0, 250.0), (0.0, dy));
+    Frames::new(&root).coast(&sv);
+    ScrollViewer::vertical_offset(&sv)
+}
+
+fn snap_vertically(list: &List, snap_points_type: i64) {
+    set(&list.sv(), PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, Value::Enum(snap_points_type));
+}
+
+/// `SnapPointsType`.
+const OPTIONAL: i64 = 1;
+const MANDATORY: i64 = 2;
+const OPTIONAL_SINGLE: i64 = 3;
+const MANDATORY_SINGLE: i64 = 4;
+
+#[test]
+fn a_flick_moves_a_long_list_as_far_as_pixel_content() {
+    for dy in [-20.0, -6.0] {
+        let expected = pixel_flick(dy);
+        assert!(expected > 6.0 * -dy + 100.0, "the pixel content coasts: {expected}");
+        let test = Heights::load(vec![30.0; 1000]);
+        let before = test.places().1;
+        flick(&test.root, (100.0, 250.0), (0.0, dy));
+        let frames = Frames::new(&test.root).coast(&test.list.sv());
+        assert!(frames > 10, "it runs over several frames: {frames}");
+        let went = before - test.places().1;
+        assert!((went - expected).abs() <= 1.0, "the list went {went} px, pixel content {expected} px");
+    }
+}
+
+#[test]
+fn a_flick_that_is_too_strong_ends_at_the_last_offset() {
+    let test = Heights::load(vec![30.0; 1000]);
+    let sv = test.list.sv();
+    test.list.scroll_to(&test.root, 970.0);
+    UIElement::add_handler(&sv, ScrollViewer::VIEW_CHANGED, record_view_changed, std::ptr::null_mut(), None, false);
+    flick(&test.root, (100.0, 250.0), (0.0, -20.0));
+    let frames = Frames::new(&test.root).coast(&sv);
+    assert!((1..60).contains(&frames), "it does not run on at the edge: {frames} frames");
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 990.0);
+    let log = VIEW_CHANGED.with(std::cell::RefCell::take);
+    assert_eq!(log.iter().filter(|intermediate| !**intermediate).count(), 1, "one final view: {log:?}");
+    assert_eq!(log.last(), Some(&false));
+    assert!(!uno_element::composition_target::has_rendering_handlers(), "no frame callback stays");
+    assert!(!ScrollViewer::is_in_manipulation(&sv));
+}
+
+/// Both axes at once: the one that ends at its edge does not keep the other, and does not hold it.
+#[test]
+fn an_axis_that_ended_leaves_the_flick_to_the_other_one() {
+    let load_wide = |width: f64| {
+        let items = (0..1000).map(|_| Value::Object(sized(Some(width), Some(30.0)))).collect();
+        let list = List::new(items, (200.0, 300.0), false);
+        let root = load(&list.list);
+        for property in [PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED] {
+            set(&list.sv(), property, Value::Bool(false));
+        }
+        set(&list.sv(), PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(SCROLL_BAR_AUTO));
+        set(&list.sv(), PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(SCROLL_MODE_ENABLED));
+        settle(&root);
+        (list, root)
+    };
+    // Ends when the last axis stands: 500 ms after the last movement nothing may run any more.
+    let run = |list: &List, root: &support::TestRoot| {
+        let sv = list.sv();
+        let mut frames = Frames::new(root);
+        let (mut stands_since, mut last) = (0, (f64::NAN, f64::NAN));
+        while ScrollViewer::is_fling_running(&sv) {
+            frames.run(1);
+            let now = (ScrollViewer::horizontal_offset(&sv), ScrollViewer::vertical_offset(&sv));
+            stands_since = if now == last { stands_since + 1 } else { 0 };
+            last = now;
+            assert!(stands_since <= 2, "it stands at {now:?} and the frames go on");
+        }
+        last
+    };
+
+    let (list, root) = load_wide(450.0);
+    flick(&root, (190.0, 250.0), (-30.0, -20.0));
+    let (h, v) = run(&list, &root);
+    assert_eq!(h, 250.0, "the cross axis ends at its edge");
+    let expected = pixel_flick(-20.0);
+    assert!((v * 30.0 - expected).abs() <= 1.0, "the items run the full way: {} of {expected}", v * 30.0);
+
+    let (list, root) = load_wide(5000.0);
+    list.scroll_to(&root, 985.0);
+    flick(&root, (190.0, 250.0), (-20.0, -30.0));
+    let (h, v) = run(&list, &root);
+    assert_eq!(v, 990.0, "the items end at their edge");
+    assert!((h - expected).abs() <= 1.0, "the cross axis runs the full way: {h} of {expected}");
+}
+
+/// The panel does not know the size of an item before it comes into view.
+#[test]
+fn items_of_different_height_do_not_jump_during_a_flick() {
+    let test = Heights::load((0..600).map(|index| [20.0, 60.0, 35.0, 90.0][index % 4]).collect());
+    for (start, dy) in [(100.0, -20.0), (400.0, 20.0)] {
+        test.list.scroll_to(&test.root, start);
+        flick(&test.root, (100.0, 150.0), (0.0, dy));
+        settle(&test.root);
+        let sv = test.list.sv();
+        let mut frames = Frames::new(&test.root);
+        let mut last = test.places().1;
+        let mut count = 0;
+        while ScrollViewer::is_fling_running(&sv) {
+            frames.run(1);
+            count += 1;
+            let now = test.places().1;
+            let step = (now - last) * dy.signum();
+            // The finger ran at 2.5 px/ms, that is 42 px in a frame.
+            assert!((-0.5..=42.5).contains(&step), "frame {count} went {step} px");
+            last = now;
+        }
+        assert!(count > 30, "it coasts: {count} frames");
+    }
+}
+
+/// Moves the list by 18 px, that is 0.6 items, and lets go, with speed or after a rest.
+fn swipe(test: &Heights, start: f64, down: f64, with_speed: bool) -> f64 {
+    test.list.scroll_to(&test.root, start);
+    let mut finger = test.pan(down);
+    if with_speed {
+        finger.step_ms = 8.0;
+        finger.moves(0.0, down * 6.0);
+        settle(&test.root);
+        finger.moves(0.0, down * 6.0);
+        settle(&test.root);
+        finger.lifts(0.0, down * 6.0);
+    } else {
+        finger.moves(0.0, down * 18.0);
+        settle(&test.root);
+        finger.lifts(0.0, 0.0);
+    }
+    settle(&test.root);
+    Frames::new(&test.root).coast(&test.list.sv());
+    assert!(!ScrollViewer::is_in_manipulation(&test.list.sv()), "the gesture is over");
+    ScrollViewer::vertical_offset(&test.list.sv())
+}
+
+/// "The next snap point in the direction of the speed" (`SnapPointsType`), which is a whole item.
+#[test]
+fn a_single_mandatory_snap_ends_at_the_next_item() {
+    let test = Heights::load(vec![30.0; 1000]);
+    snap_vertically(&test.list, MANDATORY_SINGLE);
+    let cases = [
+        (2.8, -1.0, 4.0, "3.4 forwards"),
+        (4.0, 1.0, 3.0, "3.4 backwards"),
+        (2.4, -1.0, 4.0, "3 forwards"),
+        (3.6, 1.0, 2.0, "3 backwards"),
+        (0.6, 1.0, 0.0, "the start backwards"),
+        (989.8, -1.0, 990.0, "the end forwards"),
+    ];
+    for (start, down, expected, what) in cases {
+        assert_eq!(swipe(&test, start, down, true), expected, "released at {what}");
+    }
+}
+
+#[test]
+fn a_mandatory_snap_without_speed_ends_at_the_nearest_item() {
+    for snap_points_type in [MANDATORY, MANDATORY_SINGLE] {
+        let test = Heights::load(vec![30.0; 1000]);
+        snap_vertically(&test.list, snap_points_type);
+        for (start, down, expected) in [(2.8, -1.0, 3.0), (3.0, -1.0, 4.0), (4.0, 1.0, 3.0), (4.2, 1.0, 4.0)] {
+            let stands = swipe(&test, start, down, false);
+            assert_eq!(stands, expected, "type {snap_points_type}, from {start}");
+        }
+    }
+}
+
+#[test]
+fn the_other_snap_kinds_let_a_flick_of_a_list_run() {
+    let expected = pixel_flick(-20.0) / 30.0;
+    assert!((expected - expected.round()).abs() > 0.02, "the end is not a whole item by chance: {expected}");
+    for (snap_points_type, expected) in
+        [(OPTIONAL, expected), (OPTIONAL_SINGLE, expected), (MANDATORY, expected.round())]
+    {
+        let test = Heights::load(vec![30.0; 1000]);
+        snap_vertically(&test.list, snap_points_type);
+        flick(&test.root, (100.0, 250.0), (0.0, -20.0));
+        Frames::new(&test.root).coast(&test.list.sv());
+        let stands = ScrollViewer::vertical_offset(&test.list.sv());
+        assert!((stands - expected).abs() <= 0.01, "type {snap_points_type}: {stands}, expected {expected}");
+    }
+}
+
+/// The panel still stands at 2.4 when the finger lifts; 3.4 was asked for.
+#[test]
+fn a_snap_without_a_layout_starts_at_the_requested_offset() {
+    let test = Heights::load(vec![30.0; 1000]);
+    snap_vertically(&test.list, MANDATORY_SINGLE);
+    test.list.scroll_to(&test.root, 2.4);
+    let mut finger = test.pan(-1.0);
+    finger.step_ms = 8.0;
+    finger.moves(0.0, -12.0);
+    finger.moves(0.0, -12.0);
+    finger.lifts(0.0, -6.0);
+    settle(&test.root);
+    assert_eq!(ScrollViewer::vertical_offset(&test.list.sv()), 4.0);
+}
+
+/// A coast stays with the area that took it (upstream `When_TouchScrollDownWithInertia_Then_DoNot`-
+/// `ChainInertia`). So the list runs to its last pixel, and the next movement goes to the outer area.
+#[test]
+fn a_flick_reaches_the_true_end_of_mixed_items_before_the_outer_area_moves() {
+    let mut large_last = vec![20.0; 99];
+    large_last.push(300.0);
+    let mut large_first = vec![300.0];
+    large_first.extend([20.0; 99]);
+    let mut large_ones_first = vec![100.0; 10];
+    large_ones_first.extend([10.0; 100]);
+    // (heights, first offset, direction, place of item 0 in the list at that end)
+    let cases = [
+        (large_last, 50.0, -1.0, -1980.0),
+        (large_first, 40.0, 1.0, 0.0),
+        (large_ones_first.clone(), 0.0, -1.0, -1700.0),
+        (large_ones_first, 80.0, 1.0, 0.0),
+    ];
+    for (heights, start, down, end) in cases {
+        let what = format!("{} and {}, {down}", heights[0], heights[heights.len() - 1]);
+        let test = Heights::nested(heights);
+        test.list.scroll_to(&test.root, start);
+        let outer = test.places().0;
+        flick(&test.root, (100.0, 250.0), (0.0, down * 30.0));
+        Frames::new(&test.root).coast(&test.list.sv());
+        let places = test.places();
+        assert!((places.1 - end).abs() <= 0.5, "{what}: the list stands at {} px, its end is {end}", places.1);
+        assert_eq!(places.0, outer, "{what}: the outer area waits");
+        let mut finger = test.pan(down);
+        test.check(&what, || finger.moves(0.0, down * 30.0), (0.0, down * 30.0));
+    }
+}
+
+/// The last movement of the finger comes with the release: 12 px are for the list, 18 for the outer
+/// area, whose view then ends too.
+#[test]
+fn the_rest_of_a_release_moves_the_outer_area_once() {
+    let test = Heights::nested(vec![30.0; 1000]);
+    let outer = ScrollViewer::vertical_offset(&test.outer());
+    test.list.scroll_to(&test.root, 988.6);
+    let mut finger = test.pan(-1.0);
+    finger.step_ms = 8.0;
+    test.check("the pan", || finger.moves(0.0, -30.0), (-30.0, 0.0));
+    UIElement::add_handler(&test.outer(), ScrollViewer::VIEW_CHANGED, record_view_changed, std::ptr::null_mut(), None, false);
+    test.check("the release", || finger.lifts(0.0, -30.0), (-12.0, -18.0));
+    Frames::new(&test.root).run(200);
+    assert_eq!(ScrollViewer::vertical_offset(&test.list.sv()), 990.0);
+    assert!((ScrollViewer::vertical_offset(&test.outer()) - outer - 18.0).abs() < 0.01, "and nothing after it");
+    assert_eq!(VIEW_CHANGED.with(std::cell::RefCell::take).last(), Some(&false), "the outer view ends");
+}
+
+/// A flick over ten frames, then `stop`; checks that it moves the list by `expected` px and that no
+/// frame of the flick comes after it. Returns the offset.
+fn stop_a_flick(what: &str, stop: impl FnOnce(&Heights), expected: Option<f64>) -> f64 {
+    let test = Heights::load(vec![30.0; 1000]);
+    let sv = test.list.sv();
+    test.list.scroll_to(&test.root, 100.0);
+    flick(&test.root, (100.0, 250.0), (0.0, -20.0));
+    let mut frames = Frames::new(&test.root);
+    frames.run(10);
+    assert!(ScrollViewer::is_fling_running(&sv), "{what}: the list coasts");
+    let before = test.places().1;
+    UIElement::add_handler(&sv, ScrollViewer::VIEW_CHANGED, record_view_changed, std::ptr::null_mut(), None, false);
+    stop(&test);
+    assert!(!ScrollViewer::is_fling_running(&sv), "{what} ends the flick");
+    settle(&test.root);
+    let after = test.places().1;
+    if let Some(expected) = expected {
+        assert!((before - after - expected).abs() <= 0.5, "{what}: went {} px, expected {expected}", before - after);
+    }
+    frames.run(120);
+    settle(&test.root);
+    assert_eq!(test.places().1, after, "{what}: a frame of the flick came after it");
+    assert!(!uno_element::composition_target::has_rendering_handlers(), "{what}: no frame callback stays");
+    assert!(!ScrollViewer::is_in_manipulation(&sv), "{what}: nothing moves");
+    assert_eq!(VIEW_CHANGED.with(std::cell::RefCell::take).last(), Some(&false), "{what}: the view ends");
+    ScrollViewer::vertical_offset(&sv)
+}
+
+#[test]
+fn a_wheel_notch_ends_the_flick_of_a_long_list() {
+    let notch = |test: &Heights| {
+        let wheel = support::pointer_event(InputKind::PointerWheel, 1, PointerDeviceKind::Mouse, 100.0, 100.0, 0)
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE)
+            .with_wheel_delta(-120);
+        window_input(&test.root.content_root(), &wheel).expect("input");
+    };
+    // 15 % of the view of 300 px.
+    stop_a_flick("a wheel notch", notch, Some(45.0));
+}
+
+/// `VK_PRIOR`, `VK_NEXT`, `VK_UP`, `VK_DOWN`.
+const PAGE_UP: u32 = 33;
+const PAGE_DOWN: u32 = 34;
+const ARROW_UP: u32 = 38;
+const ARROW_DOWN: u32 = 40;
+
+/// Sends `key` to the ScrollViewer of the list, not to the list, which moves its focus with it.
+fn press(test: &Heights, key: u32) {
+    let sv = test.list.sv();
+    set(&sv, uno_meta::tables::PROP_UIELEMENT_ISTABSTOP, Value::Bool(true));
+    ScrollViewer::set_templated_parent_handles_scrolling(&sv, false);
+    assert!(UIElement::focus(&sv, uno_element::FocusState::Programmatic), "the ScrollViewer takes the focus");
+    window_input(&test.root.content_root(), &InputEvent::new(InputKind::KeyDown, 0).with_key(key, 0, 1)).expect("key");
+}
+
+#[test]
+fn a_key_ends_the_flick_of_a_long_list() {
+    for (what, key, expected) in [
+        ("page down", PAGE_DOWN, 300.0),
+        ("page up", PAGE_UP, -300.0),
+        ("arrow down", ARROW_DOWN, 16.0),
+        ("arrow up", ARROW_UP, -16.0),
+    ] {
+        stop_a_flick(what, |test| press(test, key), Some(expected));
+    }
+}
+
+#[test]
+fn a_programmatic_scroll_ends_the_flick_of_a_long_list() {
+    let change_view = |test: &Heights| {
+        ScrollViewer::change_view_with_animation(&test.list.sv(), None, Some(500.0), None, true).expect("ChangeView");
+    };
+    assert_eq!(stop_a_flick("ChangeView", change_view, None), 500.0);
+    let into_view =
+        |test: &Heights| VirtualizingStackPanel::scroll_into_view(&test.list.panel, 700, false, SCROLL_INTO_VIEW_LEADING);
+    assert_eq!(stop_a_flick("ScrollIntoView", into_view, None), 700.0);
+}
+
+/// `ScrollIntoViewAlignment.Leading`.
+const SCROLL_INTO_VIEW_LEADING: i64 = 1;
+
+#[test]
+fn a_press_ends_the_flick_of_a_long_list() {
+    let press = |test: &Heights| {
+        let finger = Finger { root: &test.root, x: 100.0, y: 150.0, ts_ms: 3000.0, step_ms: 10.0 };
+        finger.send(InputKind::PointerDown);
+        finger.lifts(0.0, 0.0);
+    };
+    stop_a_flick("a press", press, Some(0.0));
+}
+
+#[test]
+fn an_unload_ends_the_flick_of_a_long_list() {
+    let test = Heights::load(vec![30.0; 1000]);
+    flick(&test.root, (100.0, 250.0), (0.0, -20.0));
+    let mut frames = Frames::new(&test.root);
+    frames.run(5);
+    assert!(ScrollViewer::is_fling_running(&test.list.sv()));
+    test.root.set_content(&filler(10.0));
+    settle(&test.root);
+    frames.run(2);
+    assert!(!ScrollViewer::is_fling_running(&test.list.sv()));
+    assert!(!uno_element::composition_target::has_rendering_handlers());
 }
