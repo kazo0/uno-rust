@@ -3,6 +3,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Dispatching/Dispatching/DispatcherQueuePriority.cs
 //!   uno@2644c82a6f src/Uno.UI.Dispatching/Native/NativeDispatcher.cs
 //! Implements: Microsoft.UI.Dispatching.DispatcherQueue
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Windows/System/Given_DispatcherQueue.cs
 //!
 //! WinUI has no DispatcherQueue source (RESEARCH OBJM-08), so Uno is the reference.
 //! The queue is driven only by [`DispatcherQueue::pump`]; nothing here creates a

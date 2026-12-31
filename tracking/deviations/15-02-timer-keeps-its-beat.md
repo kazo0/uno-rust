@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-host/src/lib.rs, crates/uno-dispatch/src/dispatcher_timer.rs
+upstream: winui@14364e6c src/dxaml/xcp/core/animation/timer.cpp:230-241; uno@2644c82a6f src/Uno.UI.Dispatching/Dispatching/DispatcherQueueTimer.cs:150-188
+reason: WinUI and Uno count the next interval from the end of the Tick handlers. The core reads no clock (D-18): it knows only the time that the host gives. When that time moves during the handlers (`DispatcherQueue::advance`), the port counts from there too. When it does not, the next tick counts from the time the last one was due, so a pump that comes late does not move the later ticks, and after a slow handler the next tick can come sooner than upstream. It never fires twice in one pump. Counting from each late pump would change what `Dispatcher::next_wake` answers, and with it the frames of every timer.
+evidence: crates/uno-dispatch/tests/upstream_timers.rs, when_sleep_in_tick in both modules; crates/uno-host/src/lib.rs, late_pump_fires_once_and_reschedules_ahead

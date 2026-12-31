@@ -9,7 +9,7 @@ use std::thread::{self, ThreadId};
 
 use uno_dispatch::{
     CoreDispatcherPriority, DispatchError, DispatcherQueue, DispatcherQueueHandle,
-    DispatcherQueuePriority, DispatcherTimer, run_async,
+    DispatcherQueuePriority, DispatcherQueueTimer, DispatcherTimer, run_async,
 };
 use uno_host::HostCallbacks;
 
@@ -532,4 +532,54 @@ fn advance_without_timers_changes_only_the_time() {
         .join()
         .unwrap();
     assert_eq!(queue.now_ns(), Some(HOUR_NS));
+}
+
+// ---- The end of a tick ----
+
+thread_local! {
+    static DROPPED_IN_TICK: std::cell::RefCell<Option<DispatcherQueueTimer>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+extern "C" fn change_and_drop(_: *mut c_void) {
+    let timer = DROPPED_IN_TICK.with(|slot| slot.borrow_mut().take()).expect("one tick");
+    timer.set_interval(2_000_000).unwrap();
+}
+
+#[test]
+fn a_timer_dropped_in_its_tick_leaves_no_wake() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let timer = DispatcherQueueTimer::new();
+    timer.set_interval(1_000_000).unwrap(); // 100 ms
+    timer.add_tick(change_and_drop, std::ptr::null_mut());
+    timer.start().unwrap();
+    DROPPED_IN_TICK.with(|slot| *slot.borrow_mut() = Some(timer));
+    assert_eq!(queue.pump(100_000_000).unwrap().next_wake_ns, None);
+}
+
+struct IntervalCtx {
+    timer: DispatcherQueueTimer,
+    ticks: AtomicUsize,
+}
+
+extern "C" fn set_50_ms(ctx: *mut c_void) {
+    let c = unsafe { &*(ctx as *const IntervalCtx) };
+    c.ticks.fetch_add(1, Ordering::SeqCst);
+    c.timer.set_interval(500_000).unwrap();
+}
+
+/// An animated image sets the time of its next picture in each tick, counted from that pump.
+#[test]
+fn an_interval_set_in_a_tick_counts_from_that_pump() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let ctx = IntervalCtx { timer: DispatcherQueueTimer::new(), ticks: AtomicUsize::new(0) };
+    ctx.timer.set_interval(1_000_000).unwrap(); // 100 ms
+    ctx.timer.add_tick(set_50_ms, &ctx as *const IntervalCtx as *mut c_void);
+    ctx.timer.start().unwrap();
+    // 7 ms late. The second time the value is the same as before.
+    assert_eq!(queue.pump(107_000_000).unwrap().next_wake_ns, Some(157_000_000));
+    assert_eq!(queue.pump(164_000_000).unwrap().next_wake_ns, Some(214_000_000));
+    assert_eq!(ctx.ticks.load(Ordering::SeqCst), 2);
 }

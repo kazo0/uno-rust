@@ -1,0 +1,20 @@
+{
+  "blob": "14bc170f1b52a9c824fcd1c464264ad9bfd7d1e2",
+  "path": "src/Uno.UI.RuntimeTests/Windows/System/Given_DispatcherQueue.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_GetForCurrentThreadFromBackgroundThread"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GetForCurrentThreadFromDispatcher"
+    },
+    {
+      "disposition": "n/a:where the rest of a C# `async` method runs after `Task.Yield`; Rust code has no synchronization context",
+      "name": "When_NativeDispatcherSynchronizationContext_Continuation_Scheduling"
+    }
+  ]
+}

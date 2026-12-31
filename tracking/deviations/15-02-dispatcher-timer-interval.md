@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-dispatch/src/dispatcher_timer.rs, crates/uno-dispatch/tests/dispatch.rs, crates/uno-dispatch/tests/upstream_timers.rs
+upstream: winui@14364e6c src/dxaml/xcp/core/animation/timer.cpp:89; uno@2644c82a6f src/Uno.UI.Dispatching/Dispatching/DispatcherQueueTimer.cs:129-148
+reason: When `DispatcherTimer.Interval` changes while the timer runs, WinUI and Uno compare the new interval with the time since the last tick. From 300 ms to 600 ms after 100 ms, the tick comes 500 ms after the change. The port counts the new interval from the change, so 600 ms. The port has done so since Phase 2, and `setting_interval_while_running_restarts_countdown_from_last_pump_time` fixes it. Nothing in the port changes the interval of a running `DispatcherTimer`; an app can. Left for a decision of its own, because the repair changes that test.
+evidence: crates/uno-dispatch/tests/upstream_timers.rs, given_dispatcher_timer::when_change_interval_higher (the bound of upstream, 400 ms or more, holds)
