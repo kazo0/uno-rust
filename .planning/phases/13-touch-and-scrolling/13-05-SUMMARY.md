@@ -149,14 +149,20 @@ RED default style, fast, past half: from page 1, let go after 0.560, stands at 3
 RED item panel, fast, short: from page 1, let go after 0.120, stands at 1, page 1 (expected 2), its left edge at Some(0.0), 0 changes
 ```
 
-The release before the layout:
+The four tests of the end of a motion, as they are committed, on the source of `c5b77992`: 4 failed.
 
 ```
-thread 'a_release_before_the_layout_ends_once' panicked at crates\uno-element\tests\scroll_viewer.rs:1886:9:
-type 0, 45 px in steps of 500 ms: [(0.0, false)], expected one final view at 1.5
+a_release_before_the_layout_ends_once
+  type 0, 45 px in steps of 500 ms: [(0.0, false)], expected one final view at 1.5
+a_motion_that_ends_inside_a_layout_ends_once
+  in a layout: [(6.666666666666667, false), (7.0, false)], expected one final view at 7
+a_list_that_goes_away_in_the_last_layout_ends_once
+  assertion `left == right` failed: list: the last layout shows item 20   left: 0  right: 1
+a_change_view_in_the_last_layout_wins
+  assertion `left == right` failed   left: 0  right: 1
 ```
 
-A release inside a layout had `(6.67, true)` as its last view and no final one, expected `(7.0, false)`. Two more tests, about a list that goes away in the last layout and about a `ChangeView` in it, failed because the old code runs no layout there, so their handler was never called.
+The last two are red because the old release runs no layout, so the handler of the test was not called yet. They do not show a wrong end in the old code; they guard the new layout.
 
 The snap rule:
 
@@ -165,6 +171,7 @@ The snap rule:
 "let go at 230 of 1000, down 1, frames true: 100, expected 200"
 "let go at 130, down -1: 400, expected 200"      (zoom 2)
 "let go at 930, down -1: 1130, expected 1000"    (zoom 2, beyond the unzoomed length)
+a_change_view_reaches_every_point_of_zoomed_content: to 1130, left: 1130.0, right: 1200.0
 ```
 
 The interval of 1e-6 with centred points did not end on the old source: `timeout 30` stopped it with exit 124.
@@ -175,8 +182,6 @@ The flick back:
 RED default style, forwards and back, frames false: from page 2, let go after 0.300, stands at 1, page 1 (expected 2)
 RED default style, backwards and forth, frames false: from page 2, let go after -0.300, stands at 3, page 3 (expected 2)
 ```
-
-`a_change_view_reaches_every_point_of_zoomed_content` was added after the change and was not seen red.
 
 ## Checks
 
@@ -203,9 +208,9 @@ The equal size was checked: the program was built again, and its code grew by 11
 
 ## Deviations from Plan
 
-**1. The part "Release before the layout" of plan 13-07 was built here**, as decided after Task 1. The record is `tracking/deviations/13-05-end-of-a-swipe.md`.
+**1. `ChangeView` on zoomed content sees another range of snap points.** This touches a prohibition of the plan ("MUST NOT change what ChangeView does with snap points"). The action of the plan asks for the last offset as extent times zoom minus viewport, and that calculation is shared. So it also counts for `ChangeView`, for the resting snap and for the irregular points that are in range. At zoom 2 a `ChangeView` to 1130 now goes to the point 1200, as in WinUI (`AdjustTargetHorizontalOffset`); before it stayed at 1130. Below zoom 1 the range is shorter than before. At zoom 1 nothing changes. The reason of the prohibition, the single rule, holds: `ChangeView` does not reach it.
 
-**2. `ChangeView` on zoomed content sees more snap points.** The plan asks for the last offset as extent times zoom minus viewport, and that calculation is shared. At zoom 2 with the type Mandatory, a `ChangeView` beyond the unzoomed length now snaps, as in WinUI (`AdjustTargetHorizontalOffset`); before it stayed between two points. The plan also says that `ChangeView` must not change. Its reason there is the single rule, which `ChangeView` still does not reach. At zoom 1 nothing changes.
+**2. The part "Release before the layout" of plan 13-07 was built here**, as decided after Task 1. The record is `tracking/deviations/13-05-end-of-a-swipe.md`.
 
 **3. `resting_snap_offsets` now passes `can_bypass_single: true`.** The result is the same nearest point as before; with the release point from the presenter it could have looked like a movement.
 
@@ -225,12 +230,14 @@ No expectation of an upstream test changed.
 - **13-07:** `end_motion` in `scroll_content_presenter_managed.rs` is the one place where a motion of an item panel ends, and where Completed can go. After its layout everything is read again, because the layout runs code of the app. `ends_in_measure` is the end inside a layout; the final view then comes from `publish_provider_offsets`. The snap of the default style does not go through `end_motion`: it is an animated `set`, and its last frame publishes the final view.
 - **13-08:** the range for snap points is `last_offset(extent, zoom, viewport)` in `scroll_viewer_snap_points.rs`. `next_regular_snap_point` serves only a finger that lifts.
 - **13-09:** nothing.
-- **13-10:** an item panel jumps to its page at the end of a swipe, the default style glides. The finger tests take their times from `DispatcherQueue::now_ns()`; with invented times the recogniser coasts for minutes and the host is never idle.
+- **13-10:** an item panel jumps to its page at the end of a swipe, the default style glides. The finger tests take their times from `DispatcherQueue::now_ns()`; with times far ahead of the host the recogniser's coast does not end and the host is never idle.
 
 ## Not proven here
 
 - No real touch screen and no browser was used. All fingers are made by tests.
 - Irregular single snap points: the rule for them did not change, but the release point now comes from the presenter. Only the tests that were there cover it.
+- The release point comes from the presenter and not from the property that lags (T-13-15). No test shows a difference: `apply_pending_update` already brings the property up to date before the lookup, and the tests without frames gave the same numbers on the old source as those with frames.
+- The range of zoomed content is tested with regular points at zoom 2 only, not below zoom 1 and not with irregular points.
 - `baseline/run.ps1` was not run.
 
 ## Self-Check: PASSED
