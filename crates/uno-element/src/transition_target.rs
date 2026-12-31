@@ -11,8 +11,9 @@
 //! animates its fade-out; the layout manager's `TransitionRoot` renders the target on top of the
 //! live tree. This port keeps the same lifetime contract in a smaller shape: a
 //! `TransitionTarget` holds a `Strong` for the leaving element and its generated fade-out
-//! storyboard, the frame pipeline renders its visual alongside the root content, and the target
-//! runs the normal leave sequence (`live_tree::leave` + parent unlink) and drops the element
+//! storyboard, which fades the theme layer of the element (`theme_layer`, the other half of
+//! WinUI's class) and not its `Opacity`; the frame pipeline renders its visual alongside the root
+//! content, and the target runs the normal leave sequence (`live_tree::leave` + parent unlink) and drops the element
 //! when the storyboard completes, when the transition is stopped, or when the root subtree it
 //! belongs to leaves the live tree.
 //!

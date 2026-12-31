@@ -145,6 +145,31 @@ fn unknown_member_is_a_positioned_error() {
     assert!(error.message().contains("Bogosity"), "{error}");
 }
 
+/// The theme layer registers its hidden properties on `UIElement` at run time. Their names hold a
+/// character that XML does not allow, so no markup reaches them.
+#[test]
+fn the_hidden_properties_of_the_theme_layer_are_unknown_members() {
+    use uno_element::theme_layer::{self, OPACITY_NAME, TRANSFORM_ORIGIN_NAME};
+    let border = uno_element::Border::create();
+    assert!(theme_layer::opacity_property(&border).is_some());
+    assert!(theme_layer::transform_origin_property(&border).is_some());
+    for name in [OPACITY_NAME, TRANSFORM_ORIGIN_NAME] {
+        assert!(name.contains('\u{1}'));
+        for name in [name.to_string(), name.replace('\u{1}', "&#1;"), name.replace('\u{1}', "")] {
+            for xaml in [
+                format!(r#"<Border NS {name}="0"/>"#),
+                format!(r#"<Border NS UIElement.{name}="0"/>"#),
+                format!("<Border NS><{name}>0</{name}></Border>"),
+                format!("<Border NS><Border.{name}>0</Border.{name}></Border>"),
+                format!(r#"<Style NS TargetType="Border"><Setter Property="{name}" Value="0"/></Style>"#),
+                format!(r#"<Style NS TargetType="Border"><Setter Property="UIElement.{name}" Value="0"/></Style>"#),
+            ] {
+                assert!(XamlReader::load(&with_namespaces(&xaml), None).is_err(), "{xaml:?} loads");
+            }
+        }
+    }
+}
+
 #[test]
 fn value_that_does_not_convert_is_a_positioned_error() {
     let error = load_error(r#"<Border NS Width="wide"/>"#);
