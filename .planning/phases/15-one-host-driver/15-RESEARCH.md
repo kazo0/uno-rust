@@ -831,27 +831,32 @@ Phase 13 measures touch times on all hosts. When 07 and 13 run together, the tim
 | A10 | `Instant + Duration` can fail for a huge time | CO-63 | medium | none; `checked_add` is right anyway |
 | A11 | Late messages of an old run reach the next one | Pitfall 4 | medium | none; the check is cheap |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 At most these five are for the owner. Each has a default, and the plans can go on with it.
 
 1. **Timers of the app while the window is hidden on Windows.** D-03 says that a hidden app does not wake up. WinUI goes on to run the app's own timers; only drawing stops. The planning notes say the same for a desktop: "zero size, hidden: no frames, keep timers" (`ARCHITECTURE.md`, "Surface lifecycle").
+   - RESOLVED (owner, 2026-12-31): as recommended, D-06 in 15-CONTEXT.md.
    - Recommendation: Windows and headless keep the app's timers and stop every wake that the framework makes. The browser stops all, as today. The catalog has no such timer, so criterion 3 holds.
    - Otherwise: an app that counts or saves in the background stands still when minimised, unlike WinUI.
 
 2. **Is a focused text box with a blinking caret "idle"?** It wakes about twice a second.
+   - RESOLVED (owner, 2026-12-31): as recommended, D-07 in 15-CONTEXT.md.
    - Recommendation: no, it is not idle; keep the blink as in WinUI and Uno. The test uses a page without focus in a text box.
    - Otherwise: the caret must stop after some seconds, which neither upstream does here.
 
 3. **A real reset cannot be forced for sure.** What counts as proof for criterion 6?
+   - RESOLVED (owner, 2026-12-31): as recommended, D-08 in 15-CONTEXT.md.
    - Recommendation: the test with an injected status, plus one try by the owner with a restart of the graphics driver. If the status stays 0, the record says so and the criterion counts as met by the test.
    - Otherwise: the phase stays open until some driver reports a reset.
 
 4. **Images after a scale change.** WinUI loads them again for the new scale. Uno and the port do not.
+   - RESOLVED (owner, 2026-12-31): as recommended, D-09 in 15-CONTEXT.md.
    - Recommendation: a written deviation now, and an item for phase 24, where the display services come.
    - Otherwise: plan 05 grows by the reload of images, and pictures of a changed page can differ.
 
 5. **The C interface during a delayed animation.** `uno_window_frame` says "another frame" all the time, and a test fixes that.
+   - RESOLVED (owner, 2026-12-31): as recommended, D-10 in 15-CONTEXT.md.
    - Recommendation: leave it now and write it down for the C# milestone, which is the first real user.
    - Otherwise: `uno_next_wake` also reports animations and `uno_window_frame` means only "now". One test and two comments in the header change.
 

@@ -1,8 +1,8 @@
 # Phase 15: One Host Driver - Context
 
 **Gathered:** 2026-12-31
-**Status:** In research
-**Source:** The approved roadmap of v2.0. No separate discussion was held; the open choices that research names go to the owner.
+**Status:** Ready for planning
+**Source:** The approved roadmap of v2.0. No separate discussion was held; the owner answered the open choices of the research (D-06 to D-10).
 
 <domain>
 ## Phase Boundary
@@ -23,6 +23,16 @@ Not in this phase: any host for macOS, Linux, Android or iOS, and the C# project
 - **D-03:** A hidden or idle app draws no frame and does not wake up.
 - **D-04:** A change of the display scale lays out every element again, and the app gets `DisplayInformation.DpiChanged`.
 - **D-05:** The Windows host asks the graphics driver whether the GL context was reset (owner, 2026-12-30).
+
+### From the owner (2026-12-31, the five questions of the research)
+- **D-06:** On Windows and headless the timers of the app go on while the window is hidden, as in WinUI; every wake that the framework makes itself stops.
+  The browser stops all, as today.
+- **D-07:** The caret in a focused text box goes on blinking, as in WinUI and Uno. "Idle" in D-03 and in the success criteria is a page without a focused
+  text box.
+- **D-08:** The proof for the GL reset (D-05, criterion 6) is a test with a status that is put in, plus one try by the owner with a restart of the graphics
+  driver. If the driver reports nothing in that try, the record says so and the criterion counts as met by the test.
+- **D-09:** Images are not loaded again after a change of the scale in this phase. That is a written deviation and an item for phase 24.
+- **D-10:** The C interface goes on asking for frames during a delayed animation. That is written down for the C# milestone.
 
 ### Standing
 - **D-90:** No golden, reference, tolerance, policy or size budget changes. Only the owner may approve one. A plan whose fix changes a picture says so
