@@ -28,7 +28,6 @@ tech-stack:
 key-files:
   created:
     - crates/uno-dispatch/tests/upstream_timers.rs
-    - tracking/deviations/15-02-dispatcher-timer-interval.md
     - tracking/deviations/15-02-timer-keeps-its-beat.md
     - tracking/deviations/15-02-timer-stays-on-its-thread.md
     - tracking/upstream-tests/uno/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_DispatcherTimer.cs.json
@@ -43,7 +42,7 @@ key-files:
 key-decisions:
   - "A changed interval leaves the scheduled tick of a DispatcherQueueTimer where it is, as in Uno"
   - "The next interval counts from the end of the Tick handlers only when the clock of the queue moved in them; without that nothing changes"
-  - "The interval of a running DispatcherTimer still counts from the change; that differs from WinUI and Uno and waits for a decision"
+  - "The interval of a running DispatcherTimer counts from the last tick, as in WinUI and Uno (repaired at the review, after the runs in this summary)"
 
 requirements-completed: []
 
@@ -122,7 +121,7 @@ The tests ran on Windows only; macOS and Linux are for CI. The browser scenario 
 
 ## Findings about upstream
 
-1. **A changed interval, `DispatcherTimer`.** WinUI (timer.cpp:89) and Uno (`Restart`) count the new interval from the last tick; the port counts it from the change. From 300 to 600 ms after 100 ms the tick comes 500 ms after the change upstream, 600 ms here. The bound of the upstream test (400 ms or more) holds in both. **Not repaired**: `setting_interval_while_running_restarts_countdown_from_last_pump_time` fixes what the port does, and this plan edits no existing test. No code in the port changes the interval of a running `DispatcherTimer`, so only apps can see it. Record: `15-02-dispatcher-timer-interval.md`.
+1. **A changed interval, `DispatcherTimer`.** WinUI (timer.cpp:89) and Uno (`Restart`) count the new interval from the last tick; the port counted it from the change, and a test of the port held that. From 300 to 600 ms after 100 ms the tick came 600 ms after the change, upstream 500 ms. Repaired at the review: `an_interval_set_while_running_counts_from_the_last_tick` replaces the old test, and `when_change_interval_higher` has an upper bound now. Both were red first (250 ms for 400 ms; `600000000 ns after the change`). The deviation record is gone.
 2. **A changed interval, `DispatcherQueueTimer`.** Uno leaves the scheduled tick alone and uses the new interval after it. The port moved the tick. Repaired. An interval that is set in a tick still counts from that pump, as before (`an_interval_set_in_a_tick_counts_from_that_pump`, green on the old code too); animated images and `RepeatButton` need that.
 3. **The end of a tick.** WinUI (`WorkComplete`) and Uno (`RaiseTick`) count the next interval from the end of the handlers. The port does so now when the clock of the queue moved in a handler. No host moves it there today, so for real slow handlers and late pumps the difference stays: the next tick counts from the time the last one was due. To count from each late pump would change `next_wake`, which this plan forbids. Record: `15-02-timer-keeps-its-beat.md`.
 4. **An interval of 0** is 1 ns in the port, as before. Uno waits at least 1 ms, and WinUI ticks once for each frame. So a timer without an interval that is left running wakes a host again at once, without end. Not repaired, because it changes `next_wake`.
@@ -172,6 +171,10 @@ The tests ran on Windows only; macOS and Linux are for CI. The browser scenario 
 ## Known Stubs
 
 None.
+
+## After the review
+
+The rule for a changed interval was repaired after the runs above. All checks ran again on the result: 6223 passed, 0 failed, 1 ignored; clippy, port-status, stub-gate, core-purity and skia-gate exit 0; image-diff 83 goldens, 0 failed; hello 6,966,272 bytes, as before the repair.
 
 ## Self-Check: PASSED
 

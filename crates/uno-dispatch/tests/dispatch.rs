@@ -226,7 +226,7 @@ fn stop_inside_tick_prevents_further_ticks_and_start_resumes_from_pump_time() {
 }
 
 #[test]
-fn setting_interval_while_running_restarts_countdown_from_last_pump_time() {
+fn an_interval_set_while_running_counts_from_the_last_tick() {
     let wakes = AtomicUsize::new(0);
     let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
     let timer = DispatcherTimer::new();
@@ -239,10 +239,19 @@ fn setting_interval_while_running_restarts_countdown_from_last_pump_time() {
     assert_eq!(ticks.load(Ordering::SeqCst), 0);
     timer.set_interval(2_000_000).unwrap(); // 200 ms while running
     assert_eq!(timer.interval(), 2_000_000);
-    queue.pump(249_999_999).unwrap();
-    assert_eq!(ticks.load(Ordering::SeqCst), 0, "countdown restarted from the 50 ms pump");
-    queue.pump(250_000_000).unwrap();
+    queue.pump(199_999_999).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 0, "200 ms from the start, not from the change");
+    // The tick after it comes a whole interval later, not the rest of one.
+    assert_eq!(queue.pump(200_000_000).unwrap().next_wake_ns, Some(400_000_000));
     assert_eq!(ticks.load(Ordering::SeqCst), 1);
+
+    // The new interval is over already: the next pump ticks, the setter does not.
+    queue.pump(300_000_000).unwrap();
+    timer.set_interval(500_000).unwrap(); // 50 ms
+    assert_eq!(ticks.load(Ordering::SeqCst), 1);
+    queue.pump(310_000_000).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 2);
+    timer.set_interval(2_000_000).unwrap();
 
     assert_eq!(timer.set_interval(-1), Err(DispatchError::NegativeInterval));
     assert_eq!(timer.interval(), 2_000_000, "rejected interval leaves the value unchanged");

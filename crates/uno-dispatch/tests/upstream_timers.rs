@@ -127,10 +127,9 @@ mod given_dispatcher_timer {
         let changed = now(&queue);
 
         wait_for(&queue, || !timer.is_enabled());
-        // Upstream comes about 500 ms after the change. This port counts the new interval from the
-        // change, so 600 ms (tracking/deviations/15-02-dispatcher-timer-interval.md).
+        // 600 ms from the start, of which 100 ms were over.
         let elapsed = tick_at.get() - changed;
-        assert!(elapsed >= 400 * MS, "{elapsed} ns after the change");
+        assert!((400 * MS..600 * MS).contains(&elapsed), "{elapsed} ns after the change");
     }
 }
 
