@@ -2002,3 +2002,111 @@ fn manipulation_press_without_inertia_then_no_inertia_reported_as_stopped() {
     sut.down_at(50.0, 50.0, 1, Some(0), DeviceType::Touch);
     assert!(!sut.sut.last_down_stopped_inertia());
 }
+
+// ---- Two fingers close together (13-04) ----
+
+/// Every scale and expansion of the events, delta before cumulative.
+fn scales(events: &[GestureEvent]) -> Vec<(f32, f32)> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            GestureEvent::ManipulationUpdated { delta, cumulative, .. }
+            | GestureEvent::ManipulationInertiaStarting { delta, cumulative, .. } => {
+                Some((delta.scale, cumulative.scale))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn assert_usable(events: &[GestureEvent], what: &str) {
+    for (delta, cumulative) in scales(events) {
+        assert!(
+            delta.is_finite() && delta > 0.0 && cumulative.is_finite() && cumulative > 0.0,
+            "{what}: delta {delta}, cumulative {cumulative}"
+        );
+    }
+}
+
+fn two_fingers(from1: f64, from2: f64) -> GestureRecognizer {
+    let mut sut = GestureRecognizer::new();
+    sut.set_gesture_settings(
+        GestureSettings::MANIPULATION_TRANSLATE_X | GestureSettings::MANIPULATION_SCALE,
+    );
+    sut.set_reports_unquantized_deltas(true);
+    sut.process_down_event(touch(1, from1, 0.0, 0));
+    sut.process_down_event(touch(2, from2, 0.0, 0));
+    drain(&mut sut);
+    sut
+}
+
+/// T-13-09: `to.distance / from.distance` is infinite or NaN for two fingers on one point.
+#[test]
+fn fingers_on_one_point_give_scale_one() {
+    let _queue = test_dispatcher();
+
+    let mut sut = two_fingers(50.0, 50.0);
+    sut.process_move_events(&[touch(2, 150.0, 0.0, 8_000)]);
+    let events = drain(&mut sut);
+    assert_eq!(scales(&events), [(1.0, 1.0)], "from one point apart");
+    assert_eq!(delta_of(&events[0]).translation.x, 50.0, "the pan still counts");
+
+    let mut sut = two_fingers(50.0, 50.0);
+    sut.process_move_events(&[touch(1, 80.0, 0.0, 8_000), touch(2, 80.0, 0.0, 8_000)]);
+    let events = drain(&mut sut);
+    assert_eq!(scales(&events), [(1.0, 1.0)], "both stay on one point");
+    assert_eq!(delta_of(&events[0]).translation.x, 30.0, "the pan still counts");
+}
+
+/// Fingers that meet hold the scale they had: a step back to 1 would be a jump by the inverse of it.
+#[test]
+fn fingers_that_meet_and_part_make_no_jump() {
+    let _queue = test_dispatcher();
+    let mut sut = two_fingers(0.0, 100.0);
+    let mut events = Vec::new();
+    for (step, x) in [50.0, 10.0, 0.5, 0.0, 0.5, 10.0, 50.0, 100.0].into_iter().enumerate() {
+        sut.process_move_events(&[touch(2, x, 0.0, 8_000 * (step as u64 + 1))]);
+        events.extend(drain(&mut sut));
+    }
+    assert_usable(&events, "100 px, 0 px, 100 px");
+    let cumulative: Vec<f32> = scales(&events).into_iter().map(|(_, cumulative)| cumulative).collect();
+    for (at, expected) in [0.5, 0.1, 0.1, 0.1, 0.1, 0.1, 0.5, 1.0].into_iter().enumerate() {
+        assert_close(cumulative[at] as f64, expected, "the scale of the distance, held below one pixel");
+    }
+    let product: f32 = scales(&events).into_iter().map(|(delta, _)| delta).product();
+    assert_close(product as f64, 1.0, "the deltas come back to where they began");
+}
+
+#[test]
+fn scales_of_fingers_a_pixel_apart_are_the_quotient_of_the_distances() {
+    let _queue = test_dispatcher();
+    for (from, to, expected) in [(100.0, 1.0, 0.01), (1.0, 100.0, 100.0), (1.0, 1.5, 1.5), (40.0, 30.0, 0.75)] {
+        let mut sut = two_fingers(0.0, from);
+        sut.process_move_events(&[touch(2, to, 0.0, 8_000)]);
+        let events = drain(&mut sut);
+        assert_close(delta_of(&events[0]).scale as f64, expected, &format!("{from} to {to} px"));
+    }
+}
+
+/// The coast of a scale divides by the first distance too, and can run past the point where the
+/// fingers would meet.
+#[test]
+fn a_coasting_scale_never_reaches_zero() {
+    let queue = test_dispatcher();
+    let mut sut = GestureRecognizer::new();
+    sut.set_gesture_settings(GestureSettings::MANIPULATION_SCALE | GestureSettings::MANIPULATION_SCALE_INERTIA);
+    sut.process_down_event(touch(1, 0.0, 0.0, 0));
+    sut.process_down_event(touch(2, 100.0, 0.0, 0));
+    for step in 1..=5_u64 {
+        sut.process_move_events(&[touch(2, 100.0 - 18.0 * step as f64, 0.0, 10_000 * step)]);
+    }
+    sut.process_up_event(touch(2, 10.0, 0.0, 51_000));
+    let mut events = drain(&mut sut);
+    assert!(sut.is_coasting(), "the fingers came together fast: {events:?}");
+    for frame in 1..=60_u64 {
+        queue.pump(frame * 34_000_000).expect("pump");
+        events.extend(drain(&mut sut));
+    }
+    assert!(!sut.is_coasting());
+    assert_usable(&events, "coast");
+}
