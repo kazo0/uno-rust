@@ -148,12 +148,14 @@ fn the_ime_follows_the_focused_text_box() {
     scene.focus_text();
     let focused = ime_state();
     assert!(focused.enabled && focused.width > 0.0 && focused.height > 0.0, "{focused:?}");
-    // A caret move re-reports the rectangle. The Fluent TextBox currently reports the core's
-    // fallback caret (0, 0, 1, 1) here (text_box.rs `on_caret_rect`); the host positions the
-    // textarea at whatever rectangle the core reports.
+    assert!(focused.x > 0.0 && focused.y > 0.0, "inside the box: {focused:?}");
+    // An edit moves the caret, and the frame reports it, once.
     scene.text(UNO_INPUT_CHARACTER, "a", 0);
+    assert_eq!(ime_state().generation, focused.generation, "not before the layout");
+    scene.frames(2);
     let typed = ime_state();
-    assert!(typed.enabled && typed.generation > focused.generation, "{typed:?}");
+    assert!(typed.enabled && typed.generation == focused.generation + 1, "{typed:?}");
+    assert!(typed.x > focused.x && typed.y == focused.y && typed.height == focused.height, "{focused:?} {typed:?}");
     scene.tap(100.0, 100.0);
     let off = ime_state();
     assert!(!off.enabled && off.generation > typed.generation, "{off:?}");

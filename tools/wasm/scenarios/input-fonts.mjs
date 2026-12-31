@@ -261,7 +261,12 @@ function fnv(text) {
 
 const TEXT_STATE = `({ len: Module._uno_diag_text_len(), hash: Module._uno_diag_text_hash() >>> 0, selection: Module._uno_diag_selection(),
   focus: Module._uno_diag_focus(), stats: Object.assign({}, unoHost.input.stats), active: document.activeElement && document.activeElement.id,
-  ime: [0, 1, 2, 3, 4, 6].map((f) => Module._uno_ime_state(f)) })`;
+  ime: [0, 1, 2, 3, 4, 6].map((f) => Module._uno_ime_state(f)),
+  sink: ['left', 'top', 'height'].map((side) => parseFloat(document.getElementById('uno-input').style[side])) })`;
+
+// The hidden text field stands at the caret rectangle of the module, inside the TextBox (560, 440, 300 x 36).
+const sinkAtCaret = ({ ime, sink }) => ime[0] === 1 && ime[1] > 560 && ime[1] < 860 && ime[2] > 440 && ime[2] + ime[4] < 476
+  && [ime[1], ime[2], ime[4]].every((value, i) => Math.abs(value - sink[i]) < 0.01);
 
 async function editingCell(ctx, report, backend) {
   const label = `editing.${backend}`;
@@ -287,9 +292,16 @@ async function editingCell(ctx, report, backend) {
   const focused = await read();
   report.check(`${label}.focus`, focused.focus === 2 && focused.active === 'uno-input' && focused.ime[0] === 1, JSON.stringify({ focus: focused.focus, active: focused.active, ime: focused.ime }));
 
+  report.check(`${label}.ime.at_caret_of_empty_box`, sinkAtCaret(focused), JSON.stringify({ ime: focused.ime, sink: focused.sink }));
+
   // Plain text, a typed key (keydown routed and its character inserted once) and an emoji.
   await browser.send('Input.insertText', { text: 'ab' });
   await expectValue('plain_text_once', 'ab');
+  // The caret has its new place after the frame, and no input call follows it.
+  await sleep(100);
+  const typed = await read();
+  report.check(`${label}.ime.at_caret_after_the_frame`, sinkAtCaret(typed) && typed.sink[0] > focused.sink[0],
+    JSON.stringify({ ime: typed.ime, sink: typed.sink, before: focused.sink }));
   await browser.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyC', key: 'c', text: 'c', windowsVirtualKeyCode: 67 });
   await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyC', key: 'c', windowsVirtualKeyCode: 67 });
   await expectValue('typed_key_once', 'abc');
