@@ -1,0 +1,48 @@
+{
+  "blob": "d0db8b6b0a34e076d56f592b9b5383a6a62daa92",
+  "path": "src/Uno.UI.RuntimeTests/Windows/System/Given_DispatcherQueueTimer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Change_Interval_Higher"
+    },
+    {
+      "disposition": "n/a:a Tick handler is an `extern \"C\"` function without a result: it cannot fail, and a panic in it ends the process in every profile, so there is no tick after it",
+      "name": "When_Exception_In_Tick"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_No_Interval_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ScheduleNonRepeatingWorkItem"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ScheduleRepeatingWorkItem"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ScheduleWorkItem"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetNegativeInterval"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Sleep_In_Tick"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_StartAndStopFromBackgroundThread"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tick_Then_RunningOnDispatcher"
+    }
+  ]
+}

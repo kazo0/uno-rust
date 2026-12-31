@@ -9,7 +9,7 @@ use std::thread::{self, ThreadId};
 
 use uno_dispatch::{
     CoreDispatcherPriority, DispatchError, DispatcherQueue, DispatcherQueueHandle,
-    DispatcherQueuePriority, DispatcherTimer, run_async,
+    DispatcherQueuePriority, DispatcherQueueTimer, DispatcherTimer, run_async,
 };
 use uno_host::HostCallbacks;
 
@@ -226,7 +226,7 @@ fn stop_inside_tick_prevents_further_ticks_and_start_resumes_from_pump_time() {
 }
 
 #[test]
-fn setting_interval_while_running_restarts_countdown_from_last_pump_time() {
+fn an_interval_set_while_running_counts_from_the_last_tick() {
     let wakes = AtomicUsize::new(0);
     let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
     let timer = DispatcherTimer::new();
@@ -239,10 +239,19 @@ fn setting_interval_while_running_restarts_countdown_from_last_pump_time() {
     assert_eq!(ticks.load(Ordering::SeqCst), 0);
     timer.set_interval(2_000_000).unwrap(); // 200 ms while running
     assert_eq!(timer.interval(), 2_000_000);
-    queue.pump(249_999_999).unwrap();
-    assert_eq!(ticks.load(Ordering::SeqCst), 0, "countdown restarted from the 50 ms pump");
-    queue.pump(250_000_000).unwrap();
+    queue.pump(199_999_999).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 0, "200 ms from the start, not from the change");
+    // The tick after it comes a whole interval later, not the rest of one.
+    assert_eq!(queue.pump(200_000_000).unwrap().next_wake_ns, Some(400_000_000));
     assert_eq!(ticks.load(Ordering::SeqCst), 1);
+
+    // The new interval is over already: the next pump ticks, the setter does not.
+    queue.pump(300_000_000).unwrap();
+    timer.set_interval(500_000).unwrap(); // 50 ms
+    assert_eq!(ticks.load(Ordering::SeqCst), 1);
+    queue.pump(310_000_000).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 2);
+    timer.set_interval(2_000_000).unwrap();
 
     assert_eq!(timer.set_interval(-1), Err(DispatchError::NegativeInterval));
     assert_eq!(timer.interval(), 2_000_000, "rejected interval leaves the value unchanged");
@@ -408,4 +417,178 @@ fn next_wake_reports_pending_work_timers_and_idle() {
     assert_eq!(queue.next_wake(), Some(100_000_000));
     timer.stop().unwrap();
     assert_eq!(queue.next_wake(), None, "idle again");
+}
+
+// ---- Long intervals (CO-63) and two queues on one thread (CO-65) ----
+
+const HOUR_NS: u64 = 3_600_000_000_000;
+
+#[test]
+fn the_longest_interval_never_fires() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    queue.pump(1).unwrap(); // the sum with the clock overflows only above 0
+    let timer = DispatcherTimer::new();
+    let ticks = AtomicUsize::new(0);
+    timer.set_interval(i64::MAX).unwrap();
+    timer.add_tick(bump, &ticks as *const _ as *mut c_void);
+    timer.start().unwrap();
+    assert_eq!(queue.next_wake(), Some(u64::MAX));
+    let result = queue.pump(HOUR_NS).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 0);
+    assert_eq!(result.next_wake_ns, Some(u64::MAX));
+}
+
+#[test]
+fn an_old_queue_that_goes_last_takes_nothing_away() {
+    let (old_wakes, wakes) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let old = DispatcherQueue::create_on_current_thread(callbacks(&old_wakes));
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    drop(old);
+
+    let current = DispatcherQueue::get_for_current_thread().expect("the new queue stays");
+    let ran = AtomicUsize::new(0);
+    assert!(current.try_enqueue(
+        DispatcherQueuePriority::Normal,
+        bump,
+        &ran as *const _ as *mut c_void
+    ));
+    assert_eq!(wakes.load(Ordering::SeqCst), 1, "the post wakes the host of the new queue");
+    assert_eq!(old_wakes.load(Ordering::SeqCst), 0);
+    queue.pump(0).expect("the new queue belongs to this thread");
+    assert_eq!(ran.load(Ordering::SeqCst), 1);
+
+    drop(current);
+    drop(queue);
+    assert!(DispatcherQueue::get_for_current_thread().is_none());
+}
+
+#[test]
+fn an_old_timer_stops_no_new_one() {
+    let wakes = AtomicUsize::new(0);
+    let old_queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let old = DispatcherTimer::new();
+    old.set_interval(1_000_000).unwrap(); // 100 ms
+    old.start().unwrap();
+    drop(old_queue);
+
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let new = DispatcherTimer::new();
+    let ticks = AtomicUsize::new(0);
+    new.set_interval(1_000_000).unwrap(); // 100 ms
+    new.add_tick(bump, &ticks as *const _ as *mut c_void);
+    new.start().unwrap();
+    old.stop().unwrap();
+    queue.pump(100_000_000).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 1, "the timer of the new queue still runs");
+}
+
+#[test]
+fn id_differs_between_queues() {
+    let wakes = AtomicUsize::new(0);
+    let old = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    assert_ne!(old.id(), queue.id());
+    assert_eq!(queue.clone().id(), queue.id());
+    let current = DispatcherQueue::get_for_current_thread().expect("queue of this thread");
+    assert_eq!(current.id(), queue.id());
+}
+
+// ---- The clock before input ----
+
+#[test]
+fn advance_moves_the_clock_and_runs_nothing() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let rec = Recorder::new();
+    let mut keep = Vec::new();
+    let due = DispatcherTimer::new();
+    due.set_interval(1_000_000).unwrap(); // 100 ms
+    due.add_tick(record, tag(&rec, 2, &mut keep));
+    due.start().unwrap();
+    assert!(queue.try_enqueue(DispatcherQueuePriority::Low, record, tag(&rec, 1, &mut keep)));
+
+    queue.advance(300_000_000).unwrap();
+    assert_eq!(rec.events(), Vec::<u32>::new(), "advance runs no work and no timer");
+    assert_eq!(queue.now_ns(), Some(300_000_000));
+    assert_eq!(queue.next_wake(), Some(0), "the work still waits");
+    queue.advance(200_000_000).unwrap();
+    assert_eq!(queue.now_ns(), Some(300_000_000), "the clock does not go back");
+
+    let later = DispatcherTimer::new();
+    later.set_interval(1_000_000).unwrap(); // 100 ms
+    later.add_tick(record, tag(&rec, 3, &mut keep));
+    later.start().unwrap();
+    queue.pump(300_000_000).unwrap();
+    assert_eq!(rec.events(), vec![1, 2], "the next pump runs both, work before timers");
+    due.stop().unwrap();
+    queue.pump(399_999_999).unwrap();
+    assert_eq!(rec.events(), vec![1, 2], "a new timer counts from the time of advance");
+    queue.pump(400_000_000).unwrap();
+    assert_eq!(rec.events(), vec![1, 2, 3]);
+}
+
+#[test]
+fn advance_without_timers_changes_only_the_time() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    queue.advance(HOUR_NS).unwrap();
+    assert_eq!(queue.now_ns(), Some(HOUR_NS));
+    assert_eq!(queue.next_wake(), None);
+    assert_eq!(wakes.load(Ordering::SeqCst), 0);
+    let q = queue.clone();
+    thread::spawn(move || assert_eq!(q.advance(2 * HOUR_NS), Err(DispatchError::WrongThread)))
+        .join()
+        .unwrap();
+    assert_eq!(queue.now_ns(), Some(HOUR_NS));
+}
+
+// ---- The end of a tick ----
+
+thread_local! {
+    static DROPPED_IN_TICK: std::cell::RefCell<Option<DispatcherQueueTimer>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+extern "C" fn change_and_drop(_: *mut c_void) {
+    let timer = DROPPED_IN_TICK.with(|slot| slot.borrow_mut().take()).expect("one tick");
+    timer.set_interval(2_000_000).unwrap();
+}
+
+#[test]
+fn a_timer_dropped_in_its_tick_leaves_no_wake() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let timer = DispatcherQueueTimer::new();
+    timer.set_interval(1_000_000).unwrap(); // 100 ms
+    timer.add_tick(change_and_drop, std::ptr::null_mut());
+    timer.start().unwrap();
+    DROPPED_IN_TICK.with(|slot| *slot.borrow_mut() = Some(timer));
+    assert_eq!(queue.pump(100_000_000).unwrap().next_wake_ns, None);
+}
+
+struct IntervalCtx {
+    timer: DispatcherQueueTimer,
+    ticks: AtomicUsize,
+}
+
+extern "C" fn set_50_ms(ctx: *mut c_void) {
+    let c = unsafe { &*(ctx as *const IntervalCtx) };
+    c.ticks.fetch_add(1, Ordering::SeqCst);
+    c.timer.set_interval(500_000).unwrap();
+}
+
+/// An animated image sets the time of its next picture in each tick, counted from that pump.
+#[test]
+fn an_interval_set_in_a_tick_counts_from_that_pump() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let ctx = IntervalCtx { timer: DispatcherQueueTimer::new(), ticks: AtomicUsize::new(0) };
+    ctx.timer.set_interval(1_000_000).unwrap(); // 100 ms
+    ctx.timer.add_tick(set_50_ms, &ctx as *const IntervalCtx as *mut c_void);
+    ctx.timer.start().unwrap();
+    // 7 ms late. The second time the value is the same as before.
+    assert_eq!(queue.pump(107_000_000).unwrap().next_wake_ns, Some(157_000_000));
+    assert_eq!(queue.pump(164_000_000).unwrap().next_wake_ns, Some(214_000_000));
+    assert_eq!(ctx.ticks.load(Ordering::SeqCst), 2);
 }

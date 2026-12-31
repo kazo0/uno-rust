@@ -3,6 +3,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Dispatching/Dispatching/DispatcherQueuePriority.cs
 //!   uno@2644c82a6f src/Uno.UI.Dispatching/Native/NativeDispatcher.cs
 //! Implements: Microsoft.UI.Dispatching.DispatcherQueue
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Windows/System/Given_DispatcherQueue.cs
 //!
 //! WinUI has no DispatcherQueue source (RESEARCH OBJM-08), so Uno is the reference.
 //! The queue is driven only by [`DispatcherQueue::pump`]; nothing here creates a
@@ -91,8 +92,14 @@ impl Drop for Inner {
         self.alive.store(false, Ordering::SeqCst);
         if thread::current().id() == self.thread {
             // The queue may be dropped during thread-local destruction (for example when the
-            // C ABI's thread-local handle to it is torn down), after `CURRENT` is gone.
-            let _ = CURRENT.try_with(|c| *c.borrow_mut() = None);
+            // C ABI's thread-local handle to it is torn down), after `CURRENT` is gone. A newer
+            // queue may have replaced this one: the thread keeps that.
+            let _ = CURRENT.try_with(|c| {
+                let mut current = c.borrow_mut();
+                if current.as_ref().is_some_and(|state| state.id == self.id) {
+                    *current = None;
+                }
+            });
         }
     }
 }
@@ -153,6 +160,11 @@ impl DispatcherQueue {
             .flatten()
     }
 
+    /// A number that no other queue of the process has, also after this queue is gone.
+    pub fn id(&self) -> u64 {
+        self.inner.id
+    }
+
     /// True only on the thread that created the queue.
     pub fn has_thread_access(&self) -> bool {
         self.inner.thread == thread::current().id()
@@ -193,10 +205,18 @@ impl DispatcherQueue {
         self.with_dispatcher(|d| d.next_wake()).ok().flatten()
     }
 
-    /// The host time passed to the latest [`DispatcherQueue::pump`] (0 before the first one),
-    /// or `None` on another thread. Core code reads elapsed host time here, never a clock (D-18).
+    /// The latest host time passed to [`DispatcherQueue::pump`] or [`DispatcherQueue::advance`]
+    /// (0 before the first), or `None` on another thread. Core code reads elapsed host time here,
+    /// never a clock (D-18).
     pub fn now_ns(&self) -> Option<u64> {
         self.with_dispatcher(|d| d.now_ns()).ok()
+    }
+
+    /// Moves the time of the queue on to `now_ns` without running anything, so that a timer that
+    /// starts now does not count from a pump long ago. An earlier time changes nothing. UI-thread
+    /// only.
+    pub fn advance(&self, now_ns: u64) -> Result<(), DispatchError> {
+        self.with_dispatcher(|d| d.advance(now_ns))
     }
 
     fn with_dispatcher<R>(
