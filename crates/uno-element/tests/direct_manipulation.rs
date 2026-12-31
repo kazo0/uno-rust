@@ -772,6 +772,8 @@ fn two_fingers_are_one_manipulation() {
     hand.by(1, 55.0, 0.0);
     hand.by(2, -55.0, 0.0);
     assert_total((0.0, 0.0, 2.0), "from 110 px apart to 220 px");
+    let last = *samples().last().expect("delta");
+    assert_eq!((last.pointer_count, last.pointer_distance), (2, 220.0));
     assert_eq!(starts(), 1, "the second finger is not offered to the handler that has the first");
 
     hand.by(1, 40.0, 0.0);
