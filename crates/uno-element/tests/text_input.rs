@@ -6783,7 +6783,11 @@ mod frame_caret {
 mod inserted_text {
     use super::*;
     use uno_element::text_editing::MAX_PASTE_UTF16;
-    use uno_meta::tables::{PROP_TEXTBOX_ACCEPTSRETURN, PROP_TEXTBOX_MAXLENGTH};
+    use uno_element::text_editing::text_box::TextBoxBeforeTextChangingEventArgs;
+    use uno_meta::tables::{
+        EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_TEXTCHANGED, PROP_TEXTBOX_ACCEPTSRETURN, PROP_TEXTBOX_MAXLENGTH,
+        PROP_TEXTBOX_SELECTEDTEXT, PROP_TEXTBOX_SELECTIONLENGTH, PROP_TEXTBOX_SELECTIONSTART,
+    };
 
     type Element = Strong<DependencyObject>;
 
@@ -6922,5 +6926,113 @@ mod inserted_text {
         set_max_length(&text_box, 10);
         paste(&text_box, "abcdefgh");
         assert_state(&text_box, "0123ab6789", 6, 0);
+    }
+
+    // ---- SelectedText (CO-04) ----
+
+    fn set_selected_text(text_box: &Element, text: &str) {
+        TextBox::set_selected_text(text_box, text).expect("SelectedText");
+    }
+
+    /// `SelectedText`, `SelectionStart` and `SelectionLength` as an app reads them.
+    fn properties(text_box: &DependencyObject) -> (String, i32, i32) {
+        let read = |property| text_box.get_value(PropertyIndex(property));
+        match (read(PROP_TEXTBOX_SELECTEDTEXT), read(PROP_TEXTBOX_SELECTIONSTART), read(PROP_TEXTBOX_SELECTIONLENGTH)) {
+            (TbValue::Str(text), TbValue::I32(start), TbValue::I32(length)) => (text.to_string(), start, length),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[track_caller]
+    fn assert_selected(text_box: &Element, text: &str, start: i32, selected: &str) {
+        assert_state(text_box, text, start, selected.encode_utf16().count() as i32);
+        assert_eq!(TextBox::selected_text(text_box), selected);
+        assert_eq!(properties(text_box), (selected.to_owned(), start, selected.encode_utf16().count() as i32));
+    }
+
+    #[test]
+    fn selected_text_leaves_the_new_text_selected() {
+        let (root, text_box) = focused(false, "one two", (4, 3));
+        set_selected_text(&text_box, "three");
+        assert_selected(&text_box, "one three", 4, "three");
+        TextBox::undo(&text_box);
+        assert_selected(&text_box, "one two", 4, "two");
+        TextBox::redo(&text_box);
+        assert_selected(&text_box, "one three", 4, "three");
+        tb_type(&root, "x");
+        assert_selected(&text_box, "one x", 5, "");
+
+        TextBox::select(&text_box, 0, 3).expect("Select");
+        set_selected_text(&text_box, "");
+        assert_selected(&text_box, " x", 0, "");
+    }
+
+    #[test]
+    fn selected_text_selects_what_is_in_the_box() {
+        let (_root, text_box) = focused(true, "one two", (0, 3));
+        set_selected_text(&text_box, "a\r\nb\n");
+        assert_selected(&text_box, "a\rb\r two", 0, "a\rb\r");
+
+        let (_root, text_box) = focused(false, "one two", (0, 3));
+        set_selected_text(&text_box, "a\nb");
+        assert_selected(&text_box, "a two", 0, "a");
+
+        let (_root, text_box) = focused(false, "one two", (4, 3));
+        set_max_length(&text_box, 7);
+        set_selected_text(&text_box, "12\u{1F600}");
+        assert_selected(&text_box, "one 12", 4, "12");
+
+        // A MaxLength that was set later cuts the text in front of the selection.
+        let (_root, text_box) = focused(false, "one two", (5, 1));
+        set_max_length(&text_box, 3);
+        set_selected_text(&text_box, "x");
+        assert_selected(&text_box, "one", 3, "");
+    }
+
+    /// The property shows the selection of the box, also when nothing or the same text went in.
+    #[test]
+    fn selected_text_that_changes_nothing_reads_the_selection() {
+        let (_root, text_box) = focused(false, "one two", (4, 3));
+        set_selected_text(&text_box, "two");
+        assert_selected(&text_box, "one two", 4, "two");
+        assert!(!TextBox::can_undo(&text_box), "the same text makes no step");
+        set_selected_text(&text_box, "two\nthree");
+        assert_selected(&text_box, "one two", 4, "two");
+        assert!(!TextBox::can_undo(&text_box), "the same text makes no step");
+
+        TextBox::select(&text_box, 3, 0).expect("Select");
+        set_selected_text(&text_box, "\n");
+        assert_selected(&text_box, "one two", 3, "");
+        set_max_length(&text_box, 7);
+        set_selected_text(&text_box, "x");
+        assert_selected(&text_box, "one two", 3, "");
+
+        extern "C" fn refuse(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+            args.payload_mut::<TextBoxBeforeTextChangingEventArgs>().expect("payload").set_cancel(true);
+        }
+        let event = EventIndex(EVENT_TEXTBOX_BEFORETEXTCHANGING);
+        TextBox::select(&text_box, 4, 3).expect("Select");
+        UIElement::add_handler(&text_box, event, refuse, std::ptr::null_mut(), None, false);
+        set_selected_text(&text_box, "x");
+        assert_selected(&text_box, "one two", 4, "two");
+    }
+
+    thread_local! {
+        static SEEN: RefCell<Vec<(String, (String, i32, i32))>> = const { RefCell::new(Vec::new()) };
+    }
+
+    #[test]
+    fn handlers_see_the_selection_of_selected_text() {
+        extern "C" fn see(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+            SEEN.with(|seen| seen.borrow_mut().push((TextBox::text(sender), properties(sender))));
+        }
+        let (_root, text_box) = focused(false, "one two", (4, 3));
+        for event in [EVENT_TEXTBOX_TEXTCHANGED, EVENT_TEXTBOX_SELECTIONCHANGED] {
+            UIElement::add_handler(&text_box, EventIndex(event), see, std::ptr::null_mut(), None, false);
+        }
+        SEEN.take();
+        set_selected_text(&text_box, "three");
+        let expected = ("one three".to_owned(), ("three".to_owned(), 4, 5));
+        assert_eq!(SEEN.take(), [expected.clone(), expected]);
     }
 }
