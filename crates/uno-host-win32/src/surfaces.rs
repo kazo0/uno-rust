@@ -524,7 +524,7 @@ mod tests {
             _ => Err("not supported"),
         };
         assert_eq!(robust_or_plain(refuses), Ok(("plain", false)));
-        assert_eq!(robust_or_plain(|it| Ok::<_, String>(it)), Ok((Robustness::RobustLoseContextOnReset, true)));
+        assert_eq!(robust_or_plain(Ok::<_, String>), Ok((Robustness::RobustLoseContextOnReset, true)));
         assert_eq!(robust_or_plain(|_| Err::<(), _>("no context")), Err("no context"));
     }
 }
