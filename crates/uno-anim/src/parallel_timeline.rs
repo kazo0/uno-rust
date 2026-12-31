@@ -7,7 +7,8 @@
 //!   winui@14364e6c src/dxaml/xcp/core/animation/TimelineGroup.cpp
 //!
 //! `Storyboard` is the only group type in the public model (`ParallelTimeline` and
-//! `TimelineGroup` are internal WinUI bases), so these steps run for storyboards.
+//! `TimelineGroup` are internal WinUI bases), so these steps run for storyboards and for the
+//! dynamic timelines of `dynamic_timeline`.
 
 use uno_base::Strong;
 use uno_props::DependencyObject;

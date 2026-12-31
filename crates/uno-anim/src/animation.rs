@@ -87,7 +87,7 @@ impl AnimValue {
                 _ => None,
             },
             TimelineKind::ObjectAnimationUsingKeyFrames => Some(AnimValue::Object(value.clone())),
-            TimelineKind::Storyboard => None,
+            TimelineKind::Storyboard | TimelineKind::Dynamic => None,
         }
     }
 }
@@ -162,57 +162,61 @@ fn string_property(object: &DependencyObject, property: u32) -> Option<String> {
     }
 }
 
-/// `CTimeline::ResolveLocalTarget`: the manual target, else `TargetName` (this timeline's or
-/// the nearest group's) resolved through the namescope from this timeline; then the property
-/// from the manual property or the `TargetProperty` path.
+/// The first half of `CTimeline::ResolveLocalTarget`: the manual target of `timeline` or of the
+/// nearest group, else the target name of the same, found in the namescope from `timeline`.
+/// `own_name` comes before the attached `Storyboard.TargetName`: a theme animation has a property
+/// `TargetName` of its own. `None` when nothing names a target.
+pub fn resolve_target_object(
+    timeline: &Strong<DependencyObject>,
+    own_name: Option<String>,
+) -> Result<Option<Strong<DependencyObject>>, StoryboardError> {
+    let mut name = own_name;
+    let mut current = Some(timeline.clone());
+    while let Some(member) = current {
+        if let Some(target) = with_state(&member, |s| s.manual_target.as_ref().and_then(Weak::upgrade)) {
+            return Ok(Some(target));
+        }
+        if name.is_none() {
+            name = string_property(&member, PROP_STORYBOARD_TARGETNAME);
+        }
+        current = timeline::timing_parent(&member);
+    }
+    let Some(name) = name else {
+        return Ok(None);
+    };
+    if let Some(found) = namescope::find_name(timeline, &name) {
+        return Ok(Some(found));
+    }
+    diagnostics::record(
+        DiagnosticKind::StoryboardTargetUnresolved,
+        timeline,
+        None,
+        &name,
+        "Storyboard.TargetName did not resolve in the namescope",
+    );
+    Err(StoryboardError::InvalidTarget(name))
+}
+
+/// `CTimeline::ResolveLocalTarget`: the target object, then the property from the manual property
+/// or the `TargetProperty` path.
 fn resolve_local_target(animation: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
     with_state(animation, |s| {
         s.target = None;
         s.target_property = None;
         s.animation.brush_owner = None;
     });
-    let (mut target, mut property) = with_state(animation, |s| {
-        (
-            s.manual_target.as_ref().and_then(Weak::upgrade),
-            s.manual_target_property,
-        )
-    });
-    let mut name = string_property(animation, PROP_STORYBOARD_TARGETNAME);
+    let Some(mut target) = resolve_target_object(animation, None)? else {
+        return Ok(());
+    };
+    let mut property = with_state(animation, |s| s.manual_target_property);
     let mut path = string_property(animation, PROP_STORYBOARD_TARGETPROPERTY);
     let mut parent = timeline::timing_parent(animation);
     while let Some(group) = parent {
-        if name.is_none() {
-            name = string_property(&group, PROP_STORYBOARD_TARGETNAME);
-        }
         if path.is_none() {
             path = string_property(&group, PROP_STORYBOARD_TARGETPROPERTY);
         }
-        if target.is_none() {
-            target = with_state(&group, |s| s.manual_target.as_ref().and_then(Weak::upgrade));
-        }
         parent = timeline::timing_parent(&group);
     }
-    let mut target = match target {
-        Some(target) => target,
-        None => {
-            let Some(name) = name else {
-                return Ok(());
-            };
-            match namescope::find_name(animation, &name) {
-                Some(found) => found,
-                None => {
-                    diagnostics::record(
-                        DiagnosticKind::StoryboardTargetUnresolved,
-                        animation,
-                        None,
-                        &name,
-                        "Storyboard.TargetName did not resolve in the namescope",
-                    );
-                    return Err(StoryboardError::InvalidTarget(name));
-                }
-            }
-        }
-    };
     if property.is_none() {
         let Some(path) = path else {
             return Ok(());
@@ -401,7 +405,7 @@ fn resolve_local_target_checked(
                     kind == Some(VALUE_KIND_STRUCT) && value_type == Some(TYPE_POINT)
                 }
                 TimelineKind::ObjectAnimationUsingKeyFrames => true,
-                TimelineKind::Storyboard => false,
+                TimelineKind::Storyboard | TimelineKind::Dynamic => false,
             };
             if !compatible {
                 return Err(StoryboardError::IncompatibleType);
@@ -836,7 +840,7 @@ fn enable_dependent_animation(animation: &DependencyObject) -> bool {
         TimelineKind::ObjectAnimationUsingKeyFrames => {
             PROP_OBJECTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION
         }
-        TimelineKind::Storyboard => return false,
+        TimelineKind::Storyboard | TimelineKind::Dynamic => return false,
     };
     matches!(
         animation.get_value(PropertyIndex(property)),

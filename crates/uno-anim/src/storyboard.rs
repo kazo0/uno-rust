@@ -26,7 +26,7 @@ use crate::timeline::{
     self, ClockState, ComputeStateParams, DurationType, TICKS_PER_SECOND, TimelineKind,
     TimelineState, time_tolerance, with_state,
 };
-use crate::{TIMELINE_VTABLE, parallel_timeline, time_manager};
+use crate::{TIMELINE_VTABLE, dynamic_timeline, parallel_timeline, time_manager};
 
 /// Why a storyboard operation was refused (WinUI's `E_NER_INVALID_OPERATION` with the
 /// `AG_E_RUNTIME_SB_*` resource, or `E_INVALIDARG`).
@@ -118,8 +118,16 @@ fn on_storyboard_theme_changed(
     let children = with_state(sender, |s| s.children.clone());
     for child in children {
         uno_props::theming::notify_theme_changed_force_refresh(&child, new_theme);
-        if timeline::kind(&child) == TimelineKind::Storyboard {
-            continue;
+        match timeline::kind(&child) {
+            TimelineKind::Storyboard => continue,
+            // It has no listener of its own: the storyboard that it made has one.
+            TimelineKind::Dynamic => {
+                for generated in parallel_timeline::children(&child) {
+                    uno_props::theming::notify_theme_changed_force_refresh(&generated, new_theme);
+                }
+                continue;
+            }
+            _ => {}
         }
         if let Some(collection) = crate::key_frame_collection::key_frames_of(&child) {
             for frame in crate::key_frame_collection::frames(&collection) {
@@ -414,7 +422,7 @@ impl Storyboard {
 
 /// `E_INVALIDARG`: the entry point exists only on `Storyboard` in WinUI, so any other
 /// timeline (a bare animation, a parallel timeline) is refused.
-fn require_storyboard(object: &DependencyObject) -> Result<(), StoryboardError> {
+pub(crate) fn require_storyboard(object: &DependencyObject) -> Result<(), StoryboardError> {
     if timeline::is_timeline(object) && timeline::kind(object) == TimelineKind::Storyboard {
         Ok(())
     } else {
@@ -466,6 +474,7 @@ pub(crate) fn begin_private(
     for child in parallel_timeline::children(storyboard) {
         let result = match timeline::kind(&child) {
             TimelineKind::Storyboard => begin_private(&child, false),
+            TimelineKind::Dynamic => dynamic_timeline::on_begin(&child),
             _ => crate::animation::on_begin(&child),
         };
         if let Err(error) = result {

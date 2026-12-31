@@ -395,3 +395,29 @@ fn a_completed_handler_may_begin_the_storyboard_again() {
     tick(501 * MS);
     assert_eq!((value(&object, property), COMPLETED.get()), (1.0, 2));
 }
+
+#[test]
+fn a_begin_without_a_stop_plays_the_children_that_are_there() {
+    let (object, property) = target();
+    let timeline = dynamic(&object, generate);
+    let storyboard = storyboard(&[&timeline]);
+    // Its own event counts too.
+    register_completed_callback(&timeline, count_completed, std::ptr::null_mut(), None);
+    for end_state_only in [false, true] {
+        DynamicTimeline::set_end_state_only(&timeline, end_state_only);
+        COMPLETED.set(0);
+        Storyboard::begin(&storyboard).unwrap();
+        let before = made();
+        for ms in [0, 200, 201] {
+            tick(ms * MS);
+        }
+        assert_eq!((value(&object, property), COMPLETED.get()), (1.0, 2));
+        Storyboard::begin(&storyboard).unwrap();
+        for ms in [300, 500, 501] {
+            tick(ms * MS);
+        }
+        assert_eq!((value(&object, property), COMPLETED.get(), made()), (1.0, 4, before));
+        Storyboard::stop(&storyboard).unwrap();
+        assert_eq!((value(&object, property), alive()), (0.0, 0));
+    }
+}
