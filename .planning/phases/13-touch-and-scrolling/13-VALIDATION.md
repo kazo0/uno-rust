@@ -1,0 +1,74 @@
+---
+phase: "13"
+slug: "touch-and-scrolling"
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "2026-12-30"
+---
+
+# Phase 13 — Validation Strategy
+
+> From `13-RESEARCH.md`, "Validation Architecture", and the eight plans. The exact commands with their visible failure signs are in the plans.
+
+## Test Infrastructure
+
+| Property | Value |
+|----------|-------|
+| **Framework** | `cargo test`, Rust 1.100.1; Node 24 for the browser |
+| **Config file** | none; set `UNO_SKIA_LIB` or run `tools/fetch-skia.ps1` |
+| **Quick run command** | `cargo test -p uno-element --test scroll_viewer --test virtualizing_stack_panel --test direct_manipulation --test button` |
+| **Full suite command** | `cargo test --workspace --no-fail-fast` |
+
+## Sampling Rate
+
+- **After every task commit:** the commands of the task, and `cargo clippy -p <crate> --all-targets -- -D warnings`
+- **After every plan:** clippy and all tests of the workspace, `port-status` with the test log, `cargo xtask stub-gate`, `core-purity`, `skia-gate`
+- **Before `/gsd:verify-work`:** `cargo xtask image-diff --all` with fresh candidates, `cargo xtask size`, `size-report --check`, the wasm build, CI green on all systems
+
+"Workspace checks" below means the lines of "After every plan".
+
+## Per-Task Verification Map
+
+| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
+| 13-01-01 | 01 | 1 | LAYT-05, CTRL-01 | T-13-03 | The offset stays in its range between two layouts | integration | `cargo test -p uno-element --test virtualizing_stack_panel`; `--test scroll_viewer --test scroll_viewer_snap_zoom --test selectors --test direct_manipulation` | yes, cases new | pending |
+| 13-01-02 | 01 | 1 | LAYT-05, CTRL-01 | T-13-01, T-13-02, T-13-SC | Infinite, NaN and huge distances end; items of height zero end | integration, workspace | `cargo test -p uno-element --test virtualizing_stack_panel --test scroll_viewer --test scroll_viewer_anchoring --test scroll_bar --test selectors`; the record; workspace checks | yes, cases new | pending |
+| 13-02-01 | 02 | 1 | TREE-13 | T-13-04, T-13-05 | No Click after a release outside, for three devices | integration | `cargo test -p uno-element --test button`; `grep` for the one registration (plan) | yes, cases new | pending |
+| 13-02-02 | 02 | 1 | TREE-13 | T-13-04, T-13-SC | The same for each control of the base; the browser too | integration, browser, workspace | `cargo test -p uno-element --test buttons --test button --test scroll_primitives --test scroll_bar --test selectors`; `cargo test -p uno-host-wasm --test input`; `node tools/wasm/test.mjs input-fonts --case routing --timeout-ms 600000`; workspace checks; `image-diff --all` | yes, cases new | pending |
+| 13-03-01 | 03 | 2 | LAYT-05 | T-13-06, T-13-07 | A fling always ends; a speed that is not finite starts none | integration, unit | `cargo test -p uno-element --test virtualizing_stack_panel --test scroll_viewer --test scroll_viewer_snap_zoom --test selectors`; `cargo test -p uno-element --lib scroll_velocity_tracker` | yes, cases new; tracker file new | pending |
+| 13-03-02 | 03 | 2 | CTRL-01 | T-13-07 | Arrow and track stop at both ends | integration | `cargo test -p uno-element --test virtualizing_stack_panel --test scroll_viewer --test scroll_bar` | yes, cases new | pending |
+| 13-03-03 | 03 | 2 | LAYT-05 | T-13-08, T-13-SC | No distance is used twice | integration, workspace | `cargo test -p uno-element --test scroll_viewer_anchoring --test virtualizing_stack_panel --test scroll_viewer --test direct_manipulation`; workspace checks; `image-diff --all` | yes, cases new | pending |
+| 13-04-01 | 04 | 2 | TREE-14 | T-13-09 | Two fingers on one point give scale 1 | unit | `cargo test -p uno-input`; `cargo test -p uno-host-headless --test input_pointer` | yes, cases new | pending |
+| 13-04-02 | 04 | 2 | TREE-14 | T-13-10, T-13-11, T-13-12, T-13-13 | No finger stays in the list; none of them clicks; handlers may change the tree | integration | `cargo test -p uno-element --test direct_manipulation --test manipulations --test button --test scroll_viewer --test context_requested_input` | yes, cases new | pending |
+| 13-04-03 | 04 | 2 | TREE-14 | T-13-SC | No package is added | upstream test, workspace | `cargo test -p uno-element --test manipulations --test direct_manipulation`; workspace checks | yes, case new | pending |
+| 13-05-01 | 05 | 3 | LAYT-05 | T-13-15 | none new; it shows the state of today | integration | `cargo test -p uno-theme-fluent --test lists_fluent -- --list` with the name of the test (plan); `cargo test -p uno-element --test selectors` | yes, cases new; tracker file new | pending |
+| 13-05-02 | 05 | 3 | LAYT-05 | T-13-14, T-13-15, T-13-SC | A tiny snap interval ends at once | integration, workspace | `cargo test -p uno-theme-fluent --test lists_fluent`, also with `--features compiled`; `cargo test -p uno-element --test selectors --test scroll_viewer_snap_zoom --test scroll_viewer --test virtualizing_stack_panel`; workspace checks; `image-diff --all` | yes, cases new | pending |
+| 13-06-01 | 06 | 3 | TREE-14 | T-13-16, T-13-17 | A tap hits what is drawn there; a zoom that is not finite is refused | integration, pictures | `cargo test -p uno-element --test hit_test --test transforms --test pinch_zoom --test scroll_viewer_snap_zoom --test scroll_viewer --test scroll_viewer_viewport`; `cargo test -p uno-element --lib set_refuses_a_zoom_that_is_not_finite`; fresh candidates and `image-diff --all` | yes, cases new | pending |
+| 13-06-02 | 06 | 3 | TREE-14 | T-13-18, T-13-19 | A pinch clicks nothing; the smallest zoom divides safely | integration | `cargo test -p uno-element --test pinch_zoom`; the neighbours (plan) | no, Task 1 makes it | pending |
+| 13-06-03 | 06 | 3 | TREE-14 | T-13-SC | No package is added | upstream tests, workspace | `cargo test -p uno-element --test items_repeater_scroll`; the record; workspace checks; `image-diff --all` | yes, cases new | pending |
+| 13-07-01 | 07 | 4 | CTRL-01, TREE-14 | T-13-20, T-13-21 | A handler may scroll or remove the ScrollViewer | integration | `cargo test -p uno-element --test scroll_viewer --test scroll_viewer_snap_zoom --test scroll_viewer_anchoring --test scroll_viewer_viewport --test selectors --test virtualizing_stack_panel --test pinch_zoom --test event_inventory` | yes, cases new | pending |
+| 13-07-02 | 07 | 4 | TREE-14 | T-13-23 | Snap points that are not finite do not count | integration | `cargo test -p uno-element --test scroll_viewer_snap_zoom zoom`; `cargo test -p uno-element --test pinch_zoom`; `cargo test -p uno-xaml` | yes, cases new | pending |
+| 13-07-03 | 07 | 4 | TREE-14 | T-13-22, T-13-SC | No frame callback after the end or an unload | integration, workspace, size | `cargo test -p uno-element --test scroll_viewer_snap_zoom --test pinch_zoom --test scroll_viewer --test direct_manipulation`; workspace checks; `image-diff --all`; `size`; `size-report --check`; `tools/wasm/build.ps1 -Mode Adapter` | yes, cases new | pending |
+| 13-08-01 | 08 | 5 | LAYT-05, CTRL-01, TREE-13, TREE-14 | T-13-26, T-13-SC | The normal build has no page Touch | integration, size, pictures | `cargo test -p catalog --test touch_page`, also with `--features touch-page`; size and marker of the release file, both ways (plan); `image-diff --all`; `xaml-check`; `size`; `size-report --check` | no, Task 1 makes it | pending |
+| 13-08-02 | 08 | 5 | TREE-14 | T-13-24, T-13-25, T-13-26, T-13-28 | The server gives out only the files of the package; no address in a file | host, browser, workspace | `pwsh -NoProfile -File tools/wasm/build.ps1 -Mode Touch`; `node tools/wasm/serve-lan.mjs --package target/wasm/touch --check`; `cargo test -p uno-host-win32 --test pointer_injection`; `cargo test -p uno-host-wasm --test input`; `node tools/wasm/test.mjs input-fonts --case routing --timeout-ms 600000`; workspace checks | no, Task 2 makes server and mode | pending |
+| 13-08-03 | 08 | 5 | LAYT-05, CTRL-01, TREE-13, TREE-14 | T-13-27 | Only the owner's own answer is recorded | person | none: `checkpoint:human-verify`, gate `blocking-human` | no, Task 2 makes the list | pending |
+
+## Wave 0 Requirements
+
+No separate wave: each task writes its tests first.
+
+- [ ] A finger with an own id in the headless host (13-04, Task 1)
+- [ ] `crates/uno-element/tests/pinch_zoom.rs` (13-06, Task 1)
+- [ ] Swipe tests with the real style of FlipView (13-05, Task 1)
+- [ ] Tracker files for the speed tracker and for FlipView with a StackPanel (13-03, 13-05)
+- [ ] The size of the release catalog before the page Touch (13-08, Task 1, before its first change)
+
+## Manual-Only Verifications
+
+| Behavior | Requirement | Why Manual | Test Instructions |
+|----------|-------------|------------|-------------------|
+| A long press opens a menu that stays open, and the item runs (check 2) | TREE-14 | Needs a finger on a real screen | 13-08, Task 3, point 1 |
+| List, FlipView, button and zoom under real fingers | LAYT-05, CTRL-01, TREE-13, TREE-14 | How it feels, and what real hardware sends | 13-08, Task 3, points 2 to 5 |
+
+**Approval:** pending

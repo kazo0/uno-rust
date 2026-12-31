@@ -163,7 +163,29 @@ Plans:
   3. A Button does not click when the finger or the mouse is let go outside it.
   4. Two fingers zoom a ScrollViewer around the point between them, and the ported upstream tests for scrolling and zoom pass.
   5. A person does check 2 (touch) and tries points 1 to 4 on a Windows touch screen or, if there is none, on a phone in the browser build.
-**Plans**: TBD
+**Plans**: 8 plans in 5 waves
+
+**Wave 1**
+- [ ] 13-01-PLAN.md — A finger moves a long ListBox by its own distance, tracer
+- [ ] 13-02-PLAN.md — A click can be taken back, for every control of the button base
+
+**Wave 2** *(blocked on Wave 1)*
+- [ ] 13-03-PLAN.md — Fling, arrows, track and chaining use the same pixel path
+- [ ] 13-04-PLAN.md — The second finger joins the first
+
+**Wave 3** *(blocked on Wave 2)*
+- [ ] 13-05-PLAN.md — One swipe, one FlipView page; starts with tests of today's behaviour
+- [ ] 13-06-PLAN.md — Zoom around the fingers; hit tests and TransformToVisual know the zoom
+
+**Wave 4** *(blocked on Wave 3)*
+- [ ] 13-07-PLAN.md — Event order, zoom snap points, zoom inertia
+
+**Wave 5** *(blocked on Wave 4)*
+- [ ] 13-08-PLAN.md — Page "Touch" behind a feature, the way to a phone, host tests, the owner's check
+
+**Cross-cutting constraints**
+- No golden, tolerance, policy or budget change; no new crate; no push
+- The state between 13-04 and 13-06 is not shown to anyone: the old zoom maths can be reached there
 
 ### Phase 14: Text, Keys and Theme Animations
 **Goal**: The open rests of text editing, accelerators, theme animations and XAML prefixes are closed, and an input method gets the right caret.
