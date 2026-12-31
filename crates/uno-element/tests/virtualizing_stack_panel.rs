@@ -12,7 +12,7 @@ mod support;
 use std::rc::Rc;
 
 use uno_base::Strong;
-use uno_element::scrolling::{ScrollViewer, ScrollViewerViewChangedEventArgs};
+use uno_element::scrolling::{ScrollBar, ScrollEventArgs, ScrollEventType, ScrollViewer, ScrollViewerViewChangedEventArgs};
 use uno_element::{
     ContentPresenter, Control, ControlTemplate, DataTemplate, Grid, ItemCollection, ItemsControl,
     ItemsPanelTemplate, ItemsPresenter, OrientedVirtualizingPanel, ScrollContentPresenter, StackPanel,
@@ -26,8 +26,8 @@ use uno_host::input_event::{
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
+    EVENT_SCROLLBAR_SCROLL, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_SCROLLBAR_ORIENTATION,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
     PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE, PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED,
     PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
@@ -1656,7 +1656,7 @@ fn the_rest_of_a_release_moves_the_outer_area_once() {
 /// A flick over ten frames, then `stop`; checks that it moves the list by `expected` px and that no
 /// frame of the flick comes after it. Returns the offset.
 fn stop_a_flick(what: &str, stop: impl FnOnce(&Heights), expected: Option<f64>) -> f64 {
-    let test = Heights::load(vec![30.0; 1000]);
+    let test = heights_with_scroll_bars();
     let sv = test.list.sv();
     test.list.scroll_to(&test.root, 100.0);
     flick(&test.root, (100.0, 250.0), (0.0, -20.0));
@@ -1781,4 +1781,167 @@ fn an_unload_ends_the_flick_of_a_long_list() {
     frames.run(2);
     assert!(!ScrollViewer::is_fling_running(&test.list.sv()));
     assert!(!uno_element::composition_target::has_rendering_handlers());
+}
+
+// ---- The scroll bar (13-03 Task 2) ----
+
+/// The template with the two scroll bars, without a look.
+fn template_with_scroll_bars(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = scroll_viewer_template(cx);
+    for (name, orientation) in [("VerticalScrollBar", 0), ("HorizontalScrollBar", 1)] {
+        let bar = ScrollBar::create();
+        set(&bar, PROP_SCROLLBAR_ORIENTATION, Value::Enum(orientation));
+        cx.register_name(name, &bar).expect("name");
+        support::append_child(&root, &bar);
+    }
+    root
+}
+
+/// Before the list is loaded: its ScrollViewer gets the template with the scroll bars.
+fn add_scroll_bars(list: &List) {
+    fn list_box(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let sv = list_box_template(cx);
+        let factory = TemplateFactory::new(template_with_scroll_bars);
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), factory);
+        Control::set_template(&sv, Some(&template)).expect("template");
+        sv
+    }
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_LISTBOX), TemplateFactory::new(list_box));
+    Control::set_template(&list.list, Some(&template)).expect("template");
+}
+
+/// 1000 items of 30 px in a list with scroll bars.
+fn heights_with_scroll_bars() -> Heights {
+    let heights = vec![30.0; 1000];
+    let list = Heights::list(&heights);
+    add_scroll_bars(&list);
+    let root = load(&list.list);
+    Heights { list, heights, root, outer: None }
+}
+
+/// The bar of the template raises its Scroll event, as an arrow, the track or the thumb makes it.
+fn scroll_bar(sv: &DependencyObject, bar: &str, scroll_event_type: ScrollEventType, new_value: f64) {
+    let bar = Control::get_template_child(sv, bar).expect("scroll bar");
+    let mut args = uno_element::RoutedEventArgs::new();
+    args.set_payload(ScrollEventArgs { scroll_event_type, new_value });
+    uno_element::raise_direct_event(&bar, uno_element::EventIndex(EVENT_SCROLLBAR_SCROLL), &mut args);
+}
+
+const VERTICAL: &str = "VerticalScrollBar";
+const HORIZONTAL: &str = "HorizontalScrollBar";
+
+/// `LineDown` and `LineUp` of the panel (`ScrollViewer::HandleVerticalScroll`,
+/// ScrollViewer_Partial.cpp:3104). The later layouts do not bring back what `ChangeView` asked for.
+#[test]
+fn a_scroll_bar_arrow_moves_a_long_list_by_sixteen_pixels() {
+    let test = heights_with_scroll_bars();
+    let sv = test.list.sv();
+    for start in [0.0, 100.0] {
+        test.list.scroll_to(&test.root, start);
+        test.check("an arrow down", || scroll_bar(&sv, VERTICAL, ScrollEventType::SmallIncrement, 0.0), (-16.0, 0.0));
+        test.check("a layout", || UIElement::invalidate_measure(&test.list.panel), (0.0, 0.0));
+        test.check("an arrow up", || scroll_bar(&sv, VERTICAL, ScrollEventType::SmallDecrement, 0.0), (16.0, 0.0));
+        let twice = || {
+            scroll_bar(&sv, VERTICAL, ScrollEventType::SmallIncrement, 0.0);
+            scroll_bar(&sv, VERTICAL, ScrollEventType::SmallIncrement, 0.0);
+        };
+        test.check("two arrows before a layout", twice, (-32.0, 0.0));
+    }
+    assert!(!uno_element::composition_target::has_rendering_handlers(), "a list is never animated");
+}
+
+/// `PageDown` and `PageUp` of the panel: the items in view.
+#[test]
+fn the_track_of_the_scroll_bar_moves_a_long_list_by_a_page() {
+    let test = heights_with_scroll_bars();
+    let sv = test.list.sv();
+    for (event, expected) in [
+        (ScrollEventType::LargeIncrement, 10.0),
+        (ScrollEventType::LargeIncrement, 20.0),
+        (ScrollEventType::LargeDecrement, 10.0),
+        (ScrollEventType::LargeDecrement, 0.0),
+    ] {
+        scroll_bar(&sv, VERTICAL, event, 0.0);
+        settle(&test.root);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), expected, "{event:?}");
+    }
+}
+
+#[test]
+fn the_scroll_bar_moves_no_list_past_its_ends() {
+    let test = heights_with_scroll_bars();
+    let sv = test.list.sv();
+    for (offset, events) in [
+        (0.0, [ScrollEventType::SmallDecrement, ScrollEventType::LargeDecrement]),
+        (990.0, [ScrollEventType::SmallIncrement, ScrollEventType::LargeIncrement]),
+    ] {
+        test.list.scroll_to(&test.root, offset);
+        for event in events {
+            scroll_bar(&sv, VERTICAL, event, 0.0);
+            settle(&test.root);
+            assert_eq!(ScrollViewer::vertical_offset(&sv), offset, "{event:?}");
+            assert_eq!(panel_vertical_offset(&test.list.panel), offset, "{event:?}");
+        }
+    }
+}
+
+/// The same numbers across; on the cross axis a line is 16 px and a page the view, both in pixels.
+#[test]
+fn the_scroll_bars_of_a_horizontal_list_move_it_by_the_same_numbers() {
+    let items = (0..1000).map(|_| Value::Object(sized(Some(30.0), Some(1000.0)))).collect();
+    let list = List::new(items, (300.0, 200.0), true);
+    add_scroll_bars(&list);
+    let root = load(&list.list);
+    let sv = list.sv();
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(SCROLL_BAR_AUTO));
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(SCROLL_MODE_ENABLED));
+    settle(&root);
+    for (bar, event, expected) in [
+        (HORIZONTAL, ScrollEventType::SmallIncrement, (16.0 / 30.0, 0.0)),
+        (HORIZONTAL, ScrollEventType::SmallDecrement, (0.0, 0.0)),
+        (HORIZONTAL, ScrollEventType::LargeIncrement, (10.0, 0.0)),
+        (HORIZONTAL, ScrollEventType::LargeDecrement, (0.0, 0.0)),
+        (VERTICAL, ScrollEventType::SmallIncrement, (0.0, 16.0)),
+        (VERTICAL, ScrollEventType::LargeIncrement, (0.0, 216.0)),
+        (VERTICAL, ScrollEventType::SmallDecrement, (0.0, 200.0)),
+        (VERTICAL, ScrollEventType::LargeDecrement, (0.0, 0.0)),
+    ] {
+        scroll_bar(&sv, bar, event, 0.0);
+        settle(&root);
+        let stands = (ScrollViewer::horizontal_offset(&sv), ScrollViewer::vertical_offset(&sv));
+        assert!(
+            (stands.0 - expected.0).abs() < 1e-6 && (stands.1 - expected.1).abs() < 1e-6,
+            "{bar} {event:?}: {stands:?}, expected {expected:?}"
+        );
+    }
+}
+
+/// The value of the bar is an offset, so it counts items.
+#[test]
+fn the_thumb_of_a_long_list_applies_the_value_of_the_bar() {
+    let test = heights_with_scroll_bars();
+    let sv = test.list.sv();
+    for (event, value) in [
+        (ScrollEventType::ThumbTrack, 400.25),
+        (ScrollEventType::ThumbPosition, 500.0),
+        (ScrollEventType::First, 0.0),
+        (ScrollEventType::Last, 990.0),
+    ] {
+        scroll_bar(&sv, VERTICAL, event, value);
+        settle(&test.root);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), value, "{event:?}");
+    }
+}
+
+#[test]
+fn the_scroll_bar_ends_the_flick_of_a_long_list() {
+    for (event, expected) in [
+        (ScrollEventType::SmallIncrement, 16.0),
+        (ScrollEventType::SmallDecrement, -16.0),
+        (ScrollEventType::LargeIncrement, 300.0),
+        (ScrollEventType::LargeDecrement, -300.0),
+    ] {
+        let click = |test: &Heights| scroll_bar(&test.list.sv(), VERTICAL, event, 0.0);
+        stop_a_flick(&format!("{event:?}"), click, Some(expected));
+    }
 }

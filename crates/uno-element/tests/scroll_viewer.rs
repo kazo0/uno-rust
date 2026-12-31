@@ -18,7 +18,7 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 
 use uno_base::Strong;
-use uno_element::scrolling::{ScrollViewer, ScrollViewerViewChangedEventArgs};
+use uno_element::scrolling::{ScrollBar, ScrollEventArgs, ScrollEventType, ScrollViewer, ScrollViewerViewChangedEventArgs};
 use uno_element::{
     Border, ColumnDefinition, ColumnDefinitionCollection, ContentControl, Control, ControlTemplate, EventIndex, FocusState, Grid,
     ItemsControl, PointerRoutedEventArgs, RoutedEventArgs, ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory,
@@ -39,10 +39,10 @@ use uno_meta::tables::{
     PROP_UIELEMENT_VISIBILITY, TYPE_SCROLLVIEWER,
 };
 use uno_meta::tables::{
-    EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
+    EVENT_SCROLLBAR_SCROLL, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED, EVENT_UIELEMENT_POINTERPRESSED,
     EVENT_UIELEMENT_POINTERRELEASED, PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED,
-    PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
+    PROP_SCROLLBAR_ORIENTATION, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
 };
 use uno_props::{DependencyObject, PropertyError, SolidColorBrush, StructValue, Value};
 use uno_types::{GridLength, GridUnitType, SizeF, Thickness};
@@ -1724,4 +1724,53 @@ fn a_single_snap_counts_the_last_movement_of_the_release() {
 fn an_optional_single_snap_runs_the_way_of_the_coast() {
     let rest = release_past_a_snap_point(3);
     assert!(rest > 220.0, "the content rests at {rest} px");
+}
+
+/// The Fluent parts with the two scroll bars, without a look.
+fn template_with_scroll_bars(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let grid = Grid::create();
+    let presenter = ScrollContentPresenter::create();
+    cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+    support::append_child(&grid, &presenter);
+    for (name, orientation) in [("VerticalScrollBar", 0), ("HorizontalScrollBar", 1)] {
+        let bar = ScrollBar::create();
+        set(&bar, PROP_SCROLLBAR_ORIENTATION, Value::Enum(orientation));
+        cx.register_name(name, &bar).expect("name");
+        support::append_child(&grid, &bar);
+    }
+    grid
+}
+
+/// Pixel content: an arrow is 16 px and the track the size of the ScrollViewer, both animated
+/// (`OnVerticalScrollBarScrolled`, ScrollViewer.cs:1148). The thumb applies its value at once.
+#[test]
+fn the_scroll_bar_moves_pixel_content_by_sixteen_pixels_and_by_its_size() {
+    let sv = templated_with(template_with_scroll_bars, &tall_border(2000.0, 2000.0));
+    size(&sv, 200.0, 300.0);
+    align(&sv, 0, 0);
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(1));
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(1));
+    let root = load(&sv);
+    let mut now = 0;
+    for (part, page, offset) in [
+        ("VerticalScrollBar", 300.0, ScrollViewer::vertical_offset as fn(&DependencyObject) -> f64),
+        ("HorizontalScrollBar", 200.0, ScrollViewer::horizontal_offset),
+    ] {
+        let bar = Control::get_template_child(&sv, part).expect("scroll bar");
+        for (scroll_event_type, new_value, expected, animated) in [
+            (ScrollEventType::SmallIncrement, 0.0, 16.0, true),
+            (ScrollEventType::LargeIncrement, 0.0, 16.0 + page, true),
+            (ScrollEventType::SmallDecrement, 0.0, page, true),
+            (ScrollEventType::LargeDecrement, 0.0, 0.0, true),
+            (ScrollEventType::ThumbTrack, 700.0, 700.0, false),
+        ] {
+            let before = offset(&sv);
+            let mut args = RoutedEventArgs::new();
+            args.set_payload(ScrollEventArgs { scroll_event_type, new_value });
+            uno_element::raise_direct_event(&bar, EventIndex(EVENT_SCROLLBAR_SCROLL), &mut args);
+            assert_eq!(offset(&sv), if animated { before } else { expected }, "{part} {scroll_event_type:?}: at once");
+            frames(&root, &mut now, 60);
+            assert_eq!(offset(&sv), expected, "{part} {scroll_event_type:?}");
+        }
+    }
 }
