@@ -1119,3 +1119,161 @@ fn element_stub_is_never_a_hit_test_result() {
     assert!(contains(&hits, &content), "the real element is hit");
     assert!(!contains(&hits, &stub), "the materialized stub is not");
 }
+
+// ---------------------------------------------------------------------------------------------
+// 13-06: zoomed content of a ScrollViewer. The scale was only on the picture, so a tap hit what
+// would stand there at zoom 1. Uno: `ApplyElementCustomTransform` (UIElement.cs:702).
+// ---------------------------------------------------------------------------------------------
+
+mod zoomed {
+    use std::cell::RefCell;
+    use std::ffi::c_void;
+
+    use uno_element::scrolling::ScrollViewer;
+    use uno_element::{
+        Button, Control, ControlTemplate, EventIndex, RoutedEventArgs, ScrollContentPresenter, TemplateContext,
+        TemplateFactory, window_input,
+    };
+    use uno_host::input_event::{
+        InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON,
+        UNO_INPUT_FLAG_PRIMARY,
+    };
+    use uno_meta::tables::{
+        EVENT_BUTTONBASE_CLICK, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
+        PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, PROP_SCROLLVIEWER_ZOOMMODE, PROP_STACKPANEL_ORIENTATION,
+    };
+
+    use super::*;
+
+    thread_local! {
+        static CLICKS: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    }
+
+    extern "C" fn on_click(label: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        CLICKS.with(|clicks| clicks.borrow_mut().push(label as usize));
+    }
+
+    fn sized(element: Strong<DependencyObject>, width: f64, height: f64) -> Strong<DependencyObject> {
+        support::set_f64(&element, PROP_FRAMEWORKELEMENT_WIDTH, width);
+        support::set_f64(&element, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+        support::set_enum(&element, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+        support::set_enum(&element, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+        element
+    }
+
+    fn templated(
+        control: Strong<DependencyObject>,
+        template: fn(&mut TemplateContext) -> Strong<DependencyObject>,
+    ) -> Strong<DependencyObject> {
+        let template = ControlTemplate::create_for_target(control.type_index(), TemplateFactory::new(template));
+        Control::set_template(&control, Some(&template)).expect("Template");
+        control
+    }
+
+    /// Five buttons of 40 x 40 px in a row, with the labels 0 to 4.
+    fn row() -> Strong<DependencyObject> {
+        fn face(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+            border_with_background()
+        }
+        let row = sized(StackPanel::create(), 200.0, 40.0);
+        support::set_enum(&row, PROP_STACKPANEL_ORIENTATION, 1);
+        for label in 0..5_usize {
+            let button = sized(templated(Button::create(), face), 40.0, 40.0);
+            let click = EventIndex(EVENT_BUTTONBASE_CLICK);
+            UIElement::add_handler(&button, click, on_click, label as *mut c_void, None, false);
+            support::append_child(&row, &button);
+        }
+        row
+    }
+
+    fn viewer(width: f64, height: f64, content: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+        fn presenter(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+            let presenter = ScrollContentPresenter::create();
+            cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+            presenter
+        }
+        let viewer = sized(templated(ScrollViewer::create(), presenter), width, height);
+        ContentControl::set_content(&viewer, Value::Object(content.clone())).expect("Content");
+        support::set_enum(&viewer, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, 1);
+        support::set_enum(&viewer, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, 1);
+        support::set_enum(&viewer, PROP_SCROLLVIEWER_ZOOMMODE, 1);
+        viewer
+    }
+
+    fn zoom(viewer: &Strong<DependencyObject>, x: f64, y: f64, zoom: f32) {
+        ScrollViewer::change_view_with_animation(viewer, Some(x), Some(y), Some(zoom), true).expect("ChangeView");
+    }
+
+    fn load(content: &Strong<DependencyObject>) -> support::TestRoot {
+        let root = window(400.0, 400.0);
+        root.set_content(content);
+        root.layout().expect("layout");
+        root.pump();
+        root
+    }
+
+    /// The label of the button that a tap at this place clicks.
+    fn tap(root: &support::TestRoot, (x, y): (f64, f64), at_ms: u64) -> Vec<usize> {
+        root.pump();
+        root.layout().expect("layout");
+        let pressed = UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+        for (kind, flags) in [(InputKind::PointerDown, pressed), (InputKind::PointerUp, 0)] {
+            let event = support::pointer_event(kind, 1, PointerDeviceKind::Touch, x, y, at_ms * 1_000_000)
+                .with_flags(flags | UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY);
+            window_input(&root.content_root(), &event).expect("input");
+        }
+        CLICKS.with(RefCell::take)
+    }
+
+    pub(super) fn check() {
+        let mut wrong = Vec::new();
+        let mut expect = |what: &str, clicked: Vec<usize>, expected: &[usize]| {
+            if clicked != expected {
+                wrong.push(format!("{what}: clicked {clicked:?}, expected {expected:?}"));
+            }
+        };
+
+        // 80 px each: the third one stands from 160 to 240.
+        let content = row();
+        let area = viewer(300.0, 300.0, &content);
+        let root = load(&area);
+        expect("zoom 1", tap(&root, (100.0, 20.0), 1000), &[2]);
+        zoom(&area, 0.0, 0.0, 2.0);
+        // 80 px high, in the middle of 300.
+        expect("zoom 2", tap(&root, (170.0, 150.0), 2000), &[2]);
+        expect("zoom 2, its last pixel", tap(&root, (239.0, 189.0), 3000), &[2]);
+        expect("zoom 2, below the row", tap(&root, (170.0, 195.0), 4000), &[]);
+        zoom(&area, 100.0, 0.0, 2.0);
+        expect("zoom 2, scrolled by 100", tap(&root, (70.0, 150.0), 5000), &[2]);
+        expect("zoom 2, scrolled by 100, the end", tap(&root, (290.0, 150.0), 6000), &[4]);
+        // 20 px each, from 100 on.
+        zoom(&area, 0.0, 0.0, 0.5);
+        expect("zoom 0.5 in the middle", tap(&root, (145.0, 150.0), 7000), &[2]);
+        expect("zoom 0.5, beside the row", tap(&root, (95.0, 150.0), 8000), &[]);
+
+        // Moved by 10 px of its own, which are 20 on the screen.
+        let translate = TranslateTransform::create();
+        TranslateTransform::set_x(&translate, 10.0).expect("X");
+        content.set_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM), Value::Object(translate)).expect("RenderTransform");
+        zoom(&area, 0.0, 0.0, 2.0);
+        expect("with a RenderTransform", tap(&root, (175.0, 150.0), 9000), &[1]);
+        expect("with a RenderTransform", tap(&root, (185.0, 150.0), 10_000), &[2]);
+
+        // 40 px at zoom 1.5 in one at zoom 2: 120 px each.
+        let inner = viewer(150.0, 60.0, &row());
+        let outer = viewer(300.0, 120.0, &inner);
+        let root = load(&outer);
+        zoom(&inner, 60.0, 0.0, 1.5);
+        zoom(&outer, 0.0, 0.0, 2.0);
+        // The third one starts at 2 * (120 - 60) = 120.
+        expect("nested", tap(&root, (125.0, 60.0), 1000), &[2]);
+        expect("nested, one before", tap(&root, (115.0, 60.0), 2000), &[1]);
+        expect("nested, one after", tap(&root, (245.0, 60.0), 3000), &[3]);
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+}
+
+#[test]
+fn a_tap_in_zoomed_content_hits_what_is_drawn_there() {
+    zoomed::check();
+}

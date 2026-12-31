@@ -716,7 +716,7 @@ fn layout_round_if_needed(scroll_viewer: &DependencyObject, element: &Dependency
 }
 
 /// `CalculateExtent` (:727-755).
-fn calculate_extent(scroll_viewer: &DependencyObject, content: &DependencyObject, horizontal: bool) -> f64 {
+pub(crate) fn calculate_extent(scroll_viewer: &DependencyObject, content: &DependencyObject, horizontal: bool) -> f64 {
     let margin = match content.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN)) {
         Value::Struct(StructValue::Thickness(Thickness { left, top, right, bottom })) => {
             if horizontal { left + right } else { top + bottom }
@@ -800,7 +800,7 @@ pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_
     // `scaledExtent = Extent * ZoomFactor` (`ScrollViewer.cs:770-779`); the extent and viewport
     // DPs themselves stay unzoomed.
     let zoom_factor = presenter(scroll_viewer)
-        .map(|p| f64::from(scroll_content_presenter_managed::zoom_factor(&p)))
+        .map(|p| f64::from(scroll_content_presenter_managed::range_zoom(&p)))
         .unwrap_or(1.0);
     let scaled_extent_height = extent_height * zoom_factor;
     let scaled_extent_width = extent_width * zoom_factor;
@@ -890,8 +890,11 @@ fn current_presenter_offsets(scroll_viewer: &DependencyObject) -> (f64, f64) {
 
 /// The zoom factor a request is validated against (`ValidateOffsetIntent`,
 /// `ScrollViewer.cs:1543-1557`): the requested zoom clamped to the enabled range, else the
-/// current `ZoomFactor`.
+/// current `ZoomFactor`. An item panel, which counts items, has none.
 fn intent_zoom(scroll_viewer: &DependencyObject, zoom_factor: Option<f32>) -> f64 {
+    if presenter(scroll_viewer).is_some_and(|p| crate::scroll_content_presenter::scroll_info_provider(&p).is_some()) {
+        return 1.0;
+    }
     let mut zoom = get_f64(scroll_viewer, PROP_SCROLLVIEWER_ZOOMFACTOR);
     if let Some(requested) = zoom_factor
         && requested.is_finite()

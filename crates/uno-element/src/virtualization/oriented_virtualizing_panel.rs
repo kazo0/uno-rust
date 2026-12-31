@@ -627,10 +627,10 @@ pub(crate) fn reset_scrolling(panel: &DependencyObject) {
     });
 }
 
-/// `GetZoomFactor` (`:4468-4483`): the owner's zoom factor, or 1 when there is no owner.
+/// `GetZoomFactor` (`:4468-4483`): the factor the owner draws with, or 1 when there is no owner.
 pub(crate) fn get_zoom_factor(panel: &DependencyObject) -> f32 {
     match scroll_owner(panel) {
-        Some(owner) => crate::scrolling::scroll_content_presenter_managed::zoom_factor(&owner),
+        Some(owner) => crate::scroll_content_presenter::scroll_state(&owner, |state| state.drawn_zoom),
         None => 1.0,
     }
 }

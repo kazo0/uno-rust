@@ -2100,3 +2100,82 @@ fn when_rotated_rounded_clip() {
         "the rotated circular clip cuts the other tip"
     );
 }
+
+// ---- zoomed content of a ScrollViewer (13-06) ----
+
+/// A button-sized border at (30, 50) in content of 400 px in a view of 300 px.
+fn zoomable_area() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+    use uno_element::{ContentControl, Control, ControlTemplate, ScrollContentPresenter, TemplateContext, TemplateFactory};
+    fn presenter(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let presenter = ScrollContentPresenter::create();
+        cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+        presenter
+    }
+    let target = fixed_border(0xFF00_0000, 40.0, 20.0);
+    support::set_enum(&target, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&target, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_thickness(&target, PROP_FRAMEWORKELEMENT_MARGIN, margin(30.0, 50.0, 0.0, 0.0));
+    let content = Grid::create();
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_WIDTH, 400.0);
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 400.0);
+    support::append_child(&content, &target);
+    let viewer = uno_element::scrolling::ScrollViewer::create();
+    let template = ControlTemplate::create_for_target(viewer.type_index(), TemplateFactory::new(presenter));
+    Control::set_template(&viewer, Some(&template)).expect("Template");
+    ContentControl::set_content(&viewer, Value::Object(content)).expect("Content");
+    support::set_f64(&viewer, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    support::set_f64(&viewer, PROP_FRAMEWORKELEMENT_HEIGHT, 300.0);
+    support::set_enum(&viewer, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&viewer, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_thickness(&viewer, PROP_FRAMEWORKELEMENT_MARGIN, margin(100.0, 200.0, 0.0, 0.0));
+    support::set_enum(&viewer, uno_meta::tables::PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, 1);
+    support::set_enum(&viewer, uno_meta::tables::PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, 1);
+    support::set_enum(&viewer, uno_meta::tables::PROP_SCROLLVIEWER_ZOOMMODE, 1);
+    let page = Grid::create();
+    support::append_child(&page, &viewer);
+    let root = support::TestRoot::new(SizeF { width: 600.0, height: 600.0 }, 1.0);
+    root.set_content(&page);
+    root.layout().expect("layout");
+    root.pump();
+    (root, viewer, target)
+}
+
+fn zoom_to(root: &support::TestRoot, viewer: &Strong<DependencyObject>, offset: f64, zoom: f32) {
+    use uno_element::scrolling::ScrollViewer;
+    ScrollViewer::change_view_with_animation(viewer, Some(offset), Some(offset), Some(zoom), true).expect("ChangeView");
+    root.pump();
+    root.layout().expect("layout");
+}
+
+#[test]
+fn transform_to_visual_knows_the_zoom() {
+    let (root, viewer, target) = zoomable_area();
+    let page = uno_element::VisualTreeHelper::get_parent(&viewer).expect("page");
+    zoom_to(&root, &viewer, 20.0, 2.0);
+    let there = UIElement::transform_to_visual(&target, Some(&page));
+    // 100 + 2 * 30 - 20 and 200 + 2 * 50 - 20, twice as large.
+    let expected = Matrix { m11: 2.0, m12: 0.0, m21: 0.0, m22: 2.0, offset_x: 140.0, offset_y: 280.0 };
+    assert_eq!(there, expected, "from the element to the page");
+    let back = UIElement::transform_to_visual(&page, Some(&target));
+    let (x, y) = (180.0, 320.0);
+    let start = (x * back.m11 + back.offset_x, y * back.m22 + back.offset_y);
+    assert_eq!(start, (20.0, 20.0), "from the page to the element");
+}
+
+/// At zoom 1 nothing is multiplied, so every matrix is what it was, to the last bit.
+#[test]
+fn zoom_one_leaves_the_matrices_alone() {
+    let (root, viewer, target) = zoomable_area();
+    let transform = ScaleTransform::create();
+    ScaleTransform::set_scale_x(&transform, 1.1).expect("ScaleX");
+    ScaleTransform::set_scale_y(&transform, 0.7).expect("ScaleY");
+    set_render_transform(&target, &transform);
+    root.layout().expect("layout");
+    let before = UIElement::transform_to_visual(&target, None);
+    assert_eq!((before.m11, before.m22), (f64::from(1.1_f32), f64::from(0.7_f32)));
+    assert_eq!((before.offset_x, before.offset_y), (130.0, 250.0));
+    zoom_to(&root, &viewer, 0.0, 2.0);
+    assert_ne!(UIElement::transform_to_visual(&target, None), before);
+    zoom_to(&root, &viewer, 0.0, 1.0);
+    assert_eq!(UIElement::transform_to_visual(&target, None), before);
+}

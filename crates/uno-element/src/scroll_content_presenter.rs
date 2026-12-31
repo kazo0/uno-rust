@@ -37,16 +37,18 @@
 //! here, matching Uno's `Content is UIElement` check (`ScrollContentPresenter.cs:113`).
 
 use uno_base::Strong;
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_SCROLLCONTENTPRESENTER_CANCONTENTRENDEROUTSIDEBOUNDS,
+    PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_SCROLLCONTENTPRESENTER_CANCONTENTRENDEROUTSIDEBOUNDS,
     PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL,
     PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL, PROP_SCROLLCONTENTPRESENTER_EXTENTHEIGHT,
     PROP_SCROLLCONTENTPRESENTER_EXTENTWIDTH, PROP_SCROLLCONTENTPRESENTER_HORIZONTALOFFSET,
     PROP_SCROLLCONTENTPRESENTER_VERTICALOFFSET, PROP_SCROLLCONTENTPRESENTER_VIEWPORTHEIGHT,
     PROP_SCROLLCONTENTPRESENTER_VIEWPORTWIDTH, TYPE_SCROLLCONTENTPRESENTER,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, ScrollerViewport, Value};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, ScrollerViewport, StructValue, Value};
 use uno_types::{RectF, SizeF};
 
 use crate::content_presenter::{
@@ -58,12 +60,18 @@ use crate::content_presenter::{
 use crate::items_presenter::ItemsPresenter;
 use crate::virtualization::oriented_virtualizing_panel::{self, OrientedVirtualizingPanel};
 use crate::scrolling::scroll_content_presenter_managed::ManagedScrollState;
+use crate::scrolling::scroll_viewer::calculate_extent;
 use crate::ui_element::{UIElement, is_framework_element};
+
+/// `HorizontalAlignment` and `VerticalAlignment`.
+const LEFT_OR_TOP: i64 = 0;
+const RIGHT_OR_BOTTOM: i64 = 2;
+const STRETCH: i64 = 3;
 
 /// `ScrollData`'s layout state (`ScrollData.h:20-85`): viewport and extent are `XSIZEF`
 /// (`f32`); the requested and computed offsets are `DOUBLE` like WinUI's `m_Offset`/
 /// `m_ComputedOffset`.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub(crate) struct ScrollState {
     pub(crate) viewport: SizeF,
     pub(crate) extent: SizeF,
@@ -71,10 +79,53 @@ pub(crate) struct ScrollState {
     pub(crate) offset_y: f64,
     pub(crate) computed_x: f64,
     pub(crate) computed_y: f64,
+    /// The zoom factor the content was drawn with. An item panel keeps 1, whatever factor is set, and
+    /// a new factor counts only from the next arrange on.
+    pub(crate) drawn_zoom: f32,
     /// Uno's managed scrolling fields (`ScrollContentPresenter.Managed.cs:34-69`).
     pub(crate) managed: ManagedScrollState,
 }
 
+impl Default for ScrollState {
+    fn default() -> Self {
+        Self {
+            viewport: SizeF::default(),
+            extent: SizeF::default(),
+            offset_x: 0.0,
+            offset_y: 0.0,
+            computed_x: 0.0,
+            computed_y: 0.0,
+            drawn_zoom: 1.0,
+            managed: ManagedScrollState::default(),
+        }
+    }
+}
+
+/// The view that a ScrollContentPresenter clips its content to. Uno's hit test takes the clip of the
+/// visual, WinUI's the `Clip` that `UpdateClip` sets.
+pub(crate) fn view_clip(element: &DependencyObject) -> Option<RectF> {
+    if !is_assignable_from(TypeIndex(TYPE_SCROLLCONTENTPRESENTER), element.type_index())
+        || bool_property(element, PROP_SCROLLCONTENTPRESENTER_CANCONTENTRENDEROUTSIDEBOUNDS)
+    {
+        return None;
+    }
+    let size = UIElement::render_size(element);
+    Some(RectF { x: 0.0, y: 0.0, width: size.width, height: size.height })
+}
+
+/// The factor by which `presenter` draws its child `element` larger. The transforms and the hit test
+/// ask for each element, so this applies no template.
+pub(crate) fn drawn_zoom_of(presenter: &DependencyObject, element: &DependencyObject) -> f32 {
+    if !is_assignable_from(TypeIndex(TYPE_SCROLLCONTENTPRESENTER), presenter.type_index()) {
+        return 1.0;
+    }
+    let zoom = scroll_state(presenter, |state| state.drawn_zoom);
+    if zoom != 1.0 && hosted_ui_element_content(presenter).is_some_and(|content| std::ptr::eq(&*content, element)) {
+        zoom
+    } else {
+        1.0
+    }
+}
 
 /// `ScrollContentPresenter.HitTest` (ScrollContentPresenter.Managed.cs:234-237): true anywhere
 /// in the viewport, so the presenter receives pointer events even when neither it nor its
@@ -204,6 +255,8 @@ fn hook_scroll_info_provider(presenter: &DependencyObject, provider: &Strong<Dep
     }
     OrientedVirtualizingPanel::set_can_horizontally_scroll(provider, can_horizontally_scroll(presenter));
     OrientedVirtualizingPanel::set_can_vertically_scroll(provider, can_vertically_scroll(presenter));
+    // Before the panel measures or arranges with a factor of the content before it.
+    scroll_state_mut(presenter, |state| state.drawn_zoom = 1.0);
 }
 
 /// Mirrors the provider's logical scroll data into the presenter's `ScrollState` so the
@@ -262,15 +315,17 @@ pub(crate) fn validate_input_offset(offset: f64, min_offset: f64, max_offset: f6
 }
 
 /// `ScrollContentPresenter::VerifyScrollData` (`ScrollContentPresenter_Partial.cpp:3123-3170`)
-/// and `CoerceOffsets` (:3170-3255): stores viewport/extent and coerces the offsets.
+/// and `CoerceOffsets` (:3170-3255): stores viewport/extent and coerces the offsets. The extent is
+/// kept without the zoom factor, which the offsets have to know.
 fn verify_scroll_data(element: &DependencyObject, viewport: SizeF, extent: SizeF) {
     let can_h = can_horizontally_scroll(element);
     let can_v = can_vertically_scroll(element);
     scroll_state_mut(element, |state| {
         state.viewport = viewport;
         state.extent = extent;
-        state.computed_x = coerce_offset(state.offset_x, f64::from(extent.width), f64::from(viewport.width));
-        state.computed_y = coerce_offset(state.offset_y, f64::from(extent.height), f64::from(viewport.height));
+        let zoom = f64::from(state.managed.zoom_factor);
+        state.computed_x = coerce_offset(state.offset_x, f64::from(extent.width) * zoom, f64::from(viewport.width));
+        state.computed_y = coerce_offset(state.offset_y, f64::from(extent.height) * zoom, f64::from(viewport.height));
         if !can_h {
             state.offset_x = 0.0;
             state.computed_x = 0.0;
@@ -377,7 +432,7 @@ fn scroll_content_presenter_measure(element: &DependencyObject, available: SizeF
     UIElement::measure(&child, child_available);
     let desired = UIElement::desired_size(&child);
 
-    // Zoom is Phase 7; the extent is the child's desired size (zoom factor 1).
+    // The extent is the child's desired size, without the zoom factor.
     let viewport = scroll_state(element, |state| state.viewport);
     verify_scroll_data(element, viewport, desired);
 
@@ -390,6 +445,68 @@ fn scroll_content_presenter_measure(element: &DependencyObject, available: SizeF
     SizeF {
         width: available.width.min(desired.width),
         height: available.height.min(desired.height),
+    }
+}
+
+/// Arranges zoomed content: it is one picture with its margin, which scales as a whole, and stands in
+/// the middle when it is smaller than the view (`Managed.cs:494-504`). So its slot is no larger than
+/// itself, or its alignment would move it inside the slot by unscaled pixels.
+fn arrange_zoomed(element: &DependencyObject, child: &Strong<DependencyObject>, view: SizeF, zoom: f32) {
+    let factor = f64::from(zoom);
+    let mut size = (unzoomed_slot(child, true, view.width), unzoomed_slot(child, false, view.height));
+    let (margin_x, margin_y) = match child.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN)) {
+        Value::Struct(StructValue::Thickness(margin)) => (margin.left, margin.top),
+        _ => (0.0, 0.0),
+    };
+    // The second time for content that fills less of a slot than it is given, such as an Image.
+    for _ in 0..2 {
+        let (offset_x, offset_y) = scroll_state(element, |state| (state.offset_x, state.offset_y));
+        let start = |horizontal: bool, offset: f64, size: f64, view: f32, margin: f64| {
+            let (size, view) = (size * factor, f64::from(view));
+            let can_scroll = if horizontal { can_horizontally_scroll(element) } else { can_vertically_scroll(element) };
+            let offset = if can_scroll { coerce_offset(offset, size, view) } else { 0.0 };
+            (offset, space_before(child, horizontal, zoom, size, view) - offset + margin * (factor - 1.0))
+        };
+        let (computed_x, x) = start(true, offset_x, size.0, view.width, margin_x);
+        let (computed_y, y) = start(false, offset_y, size.1, view.height, margin_y);
+        scroll_state_mut(element, |state| (state.computed_x, state.computed_y) = (computed_x, computed_y));
+        UIElement::arrange(child, RectF { x: x as f32, y: y as f32, width: size.0 as f32, height: size.1 as f32 });
+        let actual = (calculate_extent(element, child, true), calculate_extent(element, child, false));
+        if (actual.0 - size.0).abs() < 0.5 && (actual.1 - size.1).abs() < 0.5 {
+            break;
+        }
+        size = actual;
+    }
+}
+
+/// The slot of zoomed content on one axis: what it wants, or the view when it stretches to that.
+fn unzoomed_slot(child: &DependencyObject, horizontal: bool, view: f32) -> f64 {
+    let desired = UIElement::desired_size(child);
+    let desired = if horizontal { desired.width } else { desired.height };
+    let size = if horizontal { PROP_FRAMEWORKELEMENT_WIDTH } else { PROP_FRAMEWORKELEMENT_HEIGHT };
+    let stretches = is_framework_element(child)
+        && alignment(child, horizontal) == STRETCH
+        && !matches!(child.get_value(PropertyIndex(size)), Value::F64(size) if size.is_finite());
+    f64::from(if stretches { desired.max(view) } else { desired })
+}
+
+fn alignment(child: &DependencyObject, horizontal: bool) -> i64 {
+    let property =
+        if horizontal { PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT } else { PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT };
+    match child.get_value(PropertyIndex(property)) {
+        Value::Enum(alignment) => alignment,
+        _ => LEFT_OR_TOP,
+    }
+}
+
+/// The space before content of this drawn length on one axis: zoomed content stands in the middle, and
+/// at zoom 1 the layout aligns it.
+pub(crate) fn space_before(child: &DependencyObject, horizontal: bool, zoom: f32, length: f64, view: f64) -> f64 {
+    let space = (view - length).max(0.0);
+    match alignment(child, horizontal) {
+        LEFT_OR_TOP if zoom == 1.0 => 0.0,
+        RIGHT_OR_BOTTOM if zoom == 1.0 => space,
+        _ => space / 2.0,
     }
 }
 
@@ -412,53 +529,35 @@ fn scroll_content_presenter_arrange(element: &DependencyObject, final_size: Rect
             let back = |offset: f64| -UIElement::layout_round(element, offset as f32);
             let slot = RectF { x: back(x), y: back(y), width: final_size.width, height: final_size.height };
             UIElement::arrange(&child, slot);
+            UIElement::element_visual(&child).set_scale(1.0, 1.0, 1.0);
         }
         update_clip(element);
         sync_state_from_provider(element, &provider);
         return SizeF { width: final_size.width, height: final_size.height };
     }
-    let extent = scroll_state(element, |state| state.extent);
-    verify_scroll_data(
-        element,
-        SizeF {
-            width: final_size.width,
-            height: final_size.height,
-        },
-        extent,
-    );
+    let view = SizeF { width: final_size.width, height: final_size.height };
+    let (extent, zoom) = scroll_state(element, |state| (state.extent, state.managed.zoom_factor));
+    verify_scroll_data(element, view, extent);
 
     if let Some(child) = hosted_ui_element_content(element) {
-        let desired = UIElement::desired_size(&child);
-        let (computed_x, computed_y, zoom, extent, viewport) = scroll_state(element, |state| {
-            (
-                state.computed_x,
-                state.computed_y,
-                state.managed.zoom_factor,
-                state.extent,
-                state.viewport,
-            )
-        });
-        // Zoom scales the content visual (`Visual.Scale`, `ScrollContentPresenter.Managed.cs:513`)
-        // and centres content smaller than the viewport (`Managed.cs:494-504`).
-        let scaled_width = extent.width * zoom;
-        let scaled_height = extent.height * zoom;
-        // Centring applies to zoomed content (Uno's `Update` centres whenever the scaled extent is
-        // smaller than the viewport; at zoom 1 the port keeps the unzoomed left/top alignment
-        // the existing layout tests expect).
-        let zoomed = zoom != 1.0;
-        let centering_x = if zoomed && scaled_width < viewport.width { (viewport.width - scaled_width) / 2.0 } else { 0.0 };
-        let centering_y = if zoomed && scaled_height < viewport.height { (viewport.height - scaled_height) / 2.0 } else { 0.0 };
-        let visual = UIElement::element_visual(&child);
-        visual.set_scale(zoom, zoom, 1.0);
-        UIElement::arrange(
-            &child,
-            RectF {
-                x: -(computed_x as f32) + centering_x,
-                y: -(computed_y as f32) + centering_y,
-                width: desired.width.max(final_size.width),
-                height: desired.height.max(final_size.height),
-            },
-        );
+        // Zoom scales the content visual (`Visual.Scale`, `ScrollContentPresenter.Managed.cs:513`).
+        UIElement::element_visual(&child).set_scale(zoom, zoom, 1.0);
+        scroll_state_mut(element, |state| state.drawn_zoom = zoom);
+        if zoom == 1.0 {
+            let (x, y) = scroll_state(element, |state| (state.computed_x, state.computed_y));
+            let desired = UIElement::desired_size(&child);
+            UIElement::arrange(
+                &child,
+                RectF {
+                    x: -(x as f32),
+                    y: -(y as f32),
+                    width: desired.width.max(final_size.width),
+                    height: desired.height.max(final_size.height),
+                },
+            );
+        } else {
+            arrange_zoomed(element, &child, view, zoom);
+        }
     }
 
     update_clip(element);
@@ -496,11 +595,11 @@ impl ScrollContentPresenter {
         if !can_horizontally_scroll(presenter) {
             return;
         }
-        let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
+        let (extent, viewport, zoom) = scroll_state(presenter, |state| (state.extent, state.viewport, state.managed.zoom_factor));
         let validated = validate_input_offset(
             offset,
             0.0,
-            f64::from(extent.width) - f64::from(viewport.width),
+            f64::from(extent.width) * f64::from(zoom) - f64::from(viewport.width),
         );
         let changed = scroll_state_mut(presenter, |state| {
             let changed = state.offset_x != validated;
@@ -524,11 +623,11 @@ impl ScrollContentPresenter {
         if !can_vertically_scroll(presenter) {
             return;
         }
-        let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
+        let (extent, viewport, zoom) = scroll_state(presenter, |state| (state.extent, state.viewport, state.managed.zoom_factor));
         let validated = validate_input_offset(
             offset,
             0.0,
-            f64::from(extent.height) - f64::from(viewport.height),
+            f64::from(extent.height) * f64::from(zoom) - f64::from(viewport.height),
         );
         let changed = scroll_state_mut(presenter, |state| {
             let changed = state.offset_y != validated;
