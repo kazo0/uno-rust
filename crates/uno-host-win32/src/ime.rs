@@ -519,6 +519,9 @@ pub fn remove_window(hwnd: HWND) {
     WINDOW_STATES.with(|states| {
         states.borrow_mut().remove(&(hwnd as isize));
     });
+    PLACEMENTS.with(|placements| {
+        placements.borrow_mut().remove(&(hwnd as isize));
+    });
 }
 
 /// Whether a composition is open on the UI thread; key-press `Character` events are suppressed
@@ -588,7 +591,7 @@ pub fn placement_of(hwnd: HWND) -> Option<ImePlacement> {
 }
 
 /// Applies the core's requested IME state to `hwnd` (ABI-05, D-05): enables or disables the IME
-/// context, and when enabled places the composition and candidate windows at the caret
+/// context when that changes, and when enabled places the composition and candidate windows at the caret
 /// rectangle in DIPs scaled by `scale` (`Win32ImeCaretManager.cs`). A password input scope keeps
 /// the IME disabled (T-05-38).
 ///
@@ -603,17 +606,21 @@ pub unsafe fn apply_state(
 ) {
     let enabled = enabled && !is_password_scope(input_scope);
     let position = enabled.then(|| candidate_position(caret_dips, scale));
-    PLACEMENTS.with(|placements| {
+    let previous = PLACEMENTS.with(|placements| {
         placements.borrow_mut().insert(
             hwnd as isize,
             ImePlacement { enabled, position },
-        );
+        )
     });
-    #[cfg(test)]
-    ASSOCIATED.set(ASSOCIATED.get() + 1);
-    // SAFETY: hwnd is a live window handle on this thread (a null handle is rejected harmlessly).
-    unsafe {
-        ImmAssociateContextEx(hwnd, ptr::null_mut(), associate_flags(enabled));
+    // The core sends a new place with the frames, and a second "on" could end a composition. An "off"
+    // always goes through: a password must not depend on the record of an old window with this handle.
+    if !enabled || previous.is_none_or(|previous| !previous.enabled) {
+        #[cfg(test)]
+        ASSOCIATED.set(ASSOCIATED.get() + 1);
+        // SAFETY: hwnd is a live window handle on this thread (a null handle is rejected harmlessly).
+        unsafe {
+            ImmAssociateContextEx(hwnd, ptr::null_mut(), associate_flags(enabled));
+        }
     }
     if !enabled {
         return;
