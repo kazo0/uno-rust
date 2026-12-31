@@ -549,6 +549,12 @@ pub fn vertical_offset(panel: &DependencyObject) -> f64 {
     st(panel, |state| state.scroll.computed_y).unwrap_or(0.0)
 }
 
+/// The offsets that were asked for last (`m_ScrollData.m_OffsetX`/`m_OffsetY`). The computed ones
+/// above follow them in the next measure.
+pub(crate) fn requested_offsets(panel: &DependencyObject) -> (f64, f64) {
+    st(panel, |state| (state.scroll.offset_x, state.scroll.offset_y)).unwrap_or((0.0, 0.0))
+}
+
 /// `CanHorizontallyScroll` (`:508-517`).
 pub fn can_horizontally_scroll(panel: &DependencyObject) -> bool {
     st(panel, |state| state.can_horizontally_scroll).unwrap_or(false)
@@ -1153,6 +1159,50 @@ fn realized_item_dimension(panel: &DependencyObject, realized: &[Strong<Dependen
         return 0.0;
     }
     f64::from(cumulated) / f64::from(count)
+}
+
+/// Room below this is none: the rounding of an offset that counts items leaves such rests.
+const PIXEL_ROOM_EPSILON: f64 = 0.01;
+
+/// The part of `delta`, in pixels, that the stacking axis has room for, from the offset that was
+/// requested last. No WinUI counterpart: `Translate*PixelDeltaToOffset` does not tell how much it
+/// used at an edge (`tracking/deviations/13-01-pixel-translation.md`). Walks over the sizes that
+/// the translation uses, one step per item at most.
+pub(crate) fn limit_pixel_delta(panel: &DependencyObject, delta: f64, horizontal: bool) -> f64 {
+    let Some((offset, viewport, count, first_child)) = st(panel, |state| {
+        (
+            if horizontal { state.scroll.offset_x } else { state.scroll.offset_y },
+            f64::from(if horizontal { state.last_set_available_size.width } else { state.last_set_available_size.height }),
+            state.items_count as i32,
+            state.first_visible_child_index - state.visible_start,
+        )
+    }) else {
+        return 0.0;
+    };
+    let zoom_factor = f64::from(get_zoom_factor(panel));
+    let realized = get_realized_children(panel);
+    let size = |item: i32| realized_item_dimension(panel, &realized, first_child + item, horizontal).max(0.0) * zoom_factor;
+
+    let wanted = delta.abs();
+    let enough = wanted.max(PIXEL_ROOM_EPSILON);
+    let mut item = (offset.floor() as i32).clamp(0, count);
+    let before_offset = if fractional(offset) > 0.0 { fractional(offset) * size(item) } else { 0.0 };
+    let room = if delta < 0.0 {
+        let mut room = before_offset;
+        while room < enough && item > 0 {
+            item -= 1;
+            room += size(item);
+        }
+        room
+    } else {
+        let mut room = -before_offset - viewport;
+        while room < enough && item < count {
+            room += size(item);
+            item += 1;
+        }
+        room
+    };
+    if room < PIXEL_ROOM_EPSILON { 0.0 } else { room.min(wanted).copysign(delta) }
 }
 
 /// `TranslateVerticalPixelDeltaToOffset` (`:3092-3251`).
