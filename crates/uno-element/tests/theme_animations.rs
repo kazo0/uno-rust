@@ -14,7 +14,7 @@
 mod support;
 
 use uno_anim::{
-    DoubleAnimation, DoubleAnimationUsingKeyFrames, KeySpline, LinearDoubleKeyFrame,
+    DoubleAnimation, DoubleAnimationUsingKeyFrames, DynamicTimeline, KeySpline, LinearDoubleKeyFrame,
     ObjectAnimationUsingKeyFrames, SplineDoubleKeyFrame, Storyboard, StoryboardError,
 };
 use uno_base::Strong;
@@ -2468,6 +2468,33 @@ fn set_if_present(animation: &DependencyObject, name: &str, value: Value) {
     }
 }
 
+/// The theme animation `name` with every target and offset that its type has.
+fn configured(
+    name: &str,
+    sut: &Strong<DependencyObject>,
+    second: &Strong<DependencyObject>,
+    opened: &Strong<DependencyObject>,
+    content: &Strong<DependencyObject>,
+) -> Strong<DependencyObject> {
+    let animation = activate(&format!("Microsoft.UI.Xaml.Media.Animation.{name}ThemeAnimation"))
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    for (property, value) in [
+        ("EntranceTarget", Value::Object(sut.clone())),
+        ("ExitTarget", Value::Object(second.clone())),
+        ("OpenedTarget", Value::Object(opened.clone())),
+        ("ContentTarget", Value::Object(content.clone())),
+        ("ClosedTarget", Value::Object(second.clone())),
+        ("OpenedLength", Value::F64(100.0)),
+        ("ContentTranslationOffset", Value::F64(12.0)),
+        ("FromHorizontalOffset", Value::F64(12.0)),
+        ("ToOffset", Value::F64(12.0)),
+        ("ToHorizontalOffset", Value::F64(12.0)),
+    ] {
+        set_if_present(&animation, property, value);
+    }
+    animation
+}
+
 /// Where the point `(x, y)` of an element of 100 x 100 goes: first the 7 px of the app, then the
 /// scale and the way of the hidden transform.
 fn expected_point(sut: &Strong<DependencyObject>, x: f64, y: f64) -> (f64, f64) {
@@ -2538,22 +2565,7 @@ fn each_theme_animation_leaves_transform_and_opacity_of_the_app_alone() {
         support::set_f64(&sut, PROP_UIELEMENT_OPACITY, 0.8);
         scene.frame(0);
 
-        let animation = activate(&format!("Microsoft.UI.Xaml.Media.Animation.{name}ThemeAnimation"))
-            .unwrap_or_else(|error| panic!("{name}: {error}"));
-        for (property, value) in [
-            ("EntranceTarget", Value::Object(sut.clone())),
-            ("ExitTarget", Value::Object(second.clone())),
-            ("OpenedTarget", Value::Object(opened.clone())),
-            ("ContentTarget", Value::Object(content.clone())),
-            ("ClosedTarget", Value::Object(second.clone())),
-            ("OpenedLength", Value::F64(100.0)),
-            ("ContentTranslationOffset", Value::F64(12.0)),
-            ("FromHorizontalOffset", Value::F64(12.0)),
-            ("ToOffset", Value::F64(12.0)),
-            ("ToHorizontalOffset", Value::F64(12.0)),
-        ] {
-            set_if_present(&animation, property, value);
-        }
+        let animation = configured(name, &sut, &second, opened, content);
         let mut start = 1000;
         let down = PointerDownThemeAnimation::create();
         if name == "FadeIn" {
@@ -2669,4 +2681,103 @@ fn a_storyboard_still_refuses_a_theme_animation() {
             "{name}"
         );
     }
+}
+
+/// What the timelines of a storyboard say at their end: target, property and value.
+fn end_values(storyboard: &DependencyObject) -> Vec<(Strong<DependencyObject>, PropertyIndex, Value)> {
+    let of = |timeline: &Strong<DependencyObject>| {
+        let (target, property) = uno_anim::lookup_target(timeline).expect("a target");
+        let is_double = is_type(timeline, TYPE_DOUBLEANIMATIONUSINGKEYFRAMES);
+        let (frames, value) = if is_double {
+            (key_frames(timeline), PROP_DOUBLEKEYFRAME_VALUE)
+        } else {
+            (object_key_frames(timeline), PROP_OBJECTKEYFRAME_VALUE)
+        };
+        let last = frames.iter().max_by_key(|frame| key_time_ms(frame)).expect("a key frame");
+        (target, property, last.get_value(PropertyIndex(value)))
+    };
+    Storyboard::children(storyboard).iter().map(of).collect()
+}
+
+#[test]
+fn the_end_state_of_each_theme_animation_has_no_length_and_the_same_end() {
+    for (name, ..) in THEME_ANIMATIONS {
+        let (scene, sut) = layer_setup();
+        let (second, third) = (border(), border());
+        for part in [&second, &third] {
+            support::append_child(&sut.parent().expect("the page"), part);
+        }
+        scene.frame(0);
+        let animation = configured(name, &sut, &second, &third, &third);
+        ThemeAnimationBase::make_timeline(&animation);
+        Storyboard::set_target(&animation, &sut).expect("target");
+        if name == "PointerUp" {
+            let layer = theme_layer::transform(&sut);
+            support::set_f64(&layer, PROP_COMPOSITETRANSFORM_SCALEX, 0.97);
+        }
+        let played = DynamicTimeline::generate(&animation, false).expect("play");
+        let end = DynamicTimeline::generate(&animation, true).expect("end state");
+        assert!(Storyboard::duration_seconds(&played).expect("an end") > 0.1, "{name}");
+        assert_eq!(Storyboard::duration_seconds(&end), Some(0.0), "{name}");
+        for timeline in Storyboard::children(&end) {
+            assert_eq!(Storyboard::duration_seconds(&timeline), Some(0.0), "{name}");
+            assert_eq!(begin_time_ms(&timeline), 0, "{name}");
+        }
+        if name == "SwipeHint" {
+            // It comes back to where it was, so WinUI has nothing to say here.
+            assert!(Storyboard::children(&end).is_empty());
+            continue;
+        }
+        let (played, end) = (end_values(&played), end_values(&end));
+        assert_eq!(played.len(), end.len(), "{name}");
+        for ((target, property, value), (end_target, end_property, end_value)) in played.iter().zip(&end) {
+            assert!(target.ptr_eq(end_target), "{name}");
+            assert_eq!((property, value), (end_property, end_value), "{name}");
+        }
+    }
+}
+
+/// The begin of an app or a page plays, and a name that is not there is an error.
+#[test]
+fn a_storyboard_of_a_page_plays_its_theme_animations() {
+    let (scene, sut) = layer_setup();
+    let page = uno_element::UserControl::create();
+    uno_element::register_name(&page, "part", &sut).expect("register name");
+    let animation = FadeOutThemeAnimation::create();
+    set_if_present(&animation, "TargetName", Value::Str("nowhere".into()));
+    ThemeAnimationBase::make_timeline(&animation);
+    let storyboard = Storyboard::create();
+    storyboard.set_parent(Some(&page));
+    Storyboard::add_child(&storyboard, &animation).expect("a timeline");
+    assert_eq!(
+        Storyboard::begin(&storyboard),
+        Err(StoryboardError::InvalidTarget("nowhere".into()))
+    );
+    set_if_present(&animation, "TargetName", Value::Str("".into()));
+    assert_eq!(Storyboard::begin(&storyboard), Err(StoryboardError::NoTarget));
+
+    // The name of the type comes before the attached one, and a target object before both.
+    Storyboard::set_target_name(&animation, "part").expect("attached name");
+    for round in 0..2u64 {
+        let start = 1000 * (round + 1);
+        Storyboard::begin(&storyboard).expect("begin");
+        scene.frame(start);
+        assert_near(visual_opacity(&sut), 1.0);
+        scene.frame(start + 83);
+        let half = visual_opacity(&sut);
+        assert!(half > 0.01 && half < 0.99, "{half}");
+        scene.frame(start + 300);
+        assert_near(visual_opacity(&sut), 0.0);
+        Storyboard::stop(&storyboard).expect("stop");
+        scene.frame(start + 400);
+        assert_near(visual_opacity(&sut), 1.0);
+        set_if_present(&animation, "TargetName", Value::Str("part".into()));
+        Storyboard::set_target_name(&animation, "nowhere").expect("attached name");
+    }
+    let other = border();
+    Storyboard::set_target(&animation, &other).expect("target");
+    Storyboard::begin(&storyboard).expect("begin");
+    scene.frame(5000);
+    scene.frame(5300);
+    assert_eq!((layer_opacity(&other), layer_opacity(&sut)), (0.0, 1.0));
 }
