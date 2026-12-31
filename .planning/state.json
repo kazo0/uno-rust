@@ -11,7 +11,7 @@
     {
       "number": "12.1",
       "name": "Animated Images One Frame at a Time",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "13",
@@ -116,8 +116,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 2 of 22 · 5% · executing"
+    "label": "Advance to the next step (plan phase 13)",
+    "reason": "Phase 3 of 22 — needs a plan"
   },
-  "updated_at": "2026-12-30T16:58:33.600Z"
+  "updated_at": "2026-12-31T15:08:36.393Z"
 }

@@ -250,7 +250,7 @@ Each task was committed atomically:
 
 **7. [Rule 3 - Blocking] Windows clang link flags and compiler discovery**
 - **Found during:** Task 1 harness on this Windows box
-- **Issue:** `rustc --print native-static-libs` prints `foo.lib` names and `/defaultlib:msvcrt`; clang could not resolve bare `.lib` names and clang is not on this Bash PATH (it lives at `C:\Users\SteveBilogan\LLVM\LLVM\bin`).
+- **Issue:** `rustc --print native-static-libs` prints `foo.lib` names and `/defaultlib:msvcrt`; clang could not resolve bare `.lib` names and clang is not on this Bash PATH (it lives at `%USERPROFILE%\LLVM\LLVM\bin`).
 - **Fix:** `capi-harness` converts `*.lib` to `-l*`, drops `/`-prefixed link.exe flags, and `find_compiler` tries `$CC`, `cc`, `clang`, then common Windows LLVM paths.
 - **Files modified:** tools/xtask/src/capi.rs
 

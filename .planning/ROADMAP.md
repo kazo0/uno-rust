@@ -53,7 +53,7 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
 </details>
 
 - [x] **Phase 12: Drawing Faults, Start Faults and Mac CI** - The window never stays blank, and the core is tested on macOS and arm64 (completed 2026-12-30)
-- [ ] **Phase 12.1: Animated Images One Frame at a Time** - An animated image holds one picture in memory, as in WinUI, and has no limit on its length
+- [x] **Phase 12.1: Animated Images One Frame at a Time** - An animated image holds one picture in memory, as in WinUI, and has no limit on its length (completed 2026-12-31)
 - [ ] **Phase 13: Touch and Scrolling** - A finger scrolls by pixels, a click can be taken back, two fingers zoom
 - [ ] **Phase 14: Text, Keys and Theme Animations** - The caret, accelerators, access keys, theme animations and XAML prefixes work as in WinUI
 - [ ] **Phase 15: One Host Driver** - Windows, browser and headless run on one driver with one frame scheduler
@@ -129,7 +129,7 @@ Plans:
   3. Two Images with the same source and different start times both play, and neither decodes from the first frame again for each tick.
   4. `MAX_ANIMATION_PIXELS` and its deviation record are gone; the limit for a single picture stays.
   5. The time that one frame of a large image takes on the UI thread is measured and written down, with a decision about decoding in the background.
-**Plans**: 5/6 plans executed
+**Plans**: 6/6 plans complete
 
 Plans:
 **Wave 1**
@@ -148,7 +148,7 @@ Plans:
 - [x] 12.1-04-PLAN.md — Two limits go, 1920 x 1080 with 100 frames, frame time on Windows, faster scaling (CO-78) (wave 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 12.1-05-PLAN.md — Frame time in a browser, decision, checks by the owner (wave 6)
+- [x] 12.1-05-PLAN.md — Frame time in a browser, decision, checks by the owner (wave 6)
 
 ### Phase 13: Touch and Scrolling
 **Goal**: A finger scrolls every list by the right distance, a click can be taken back, and two fingers zoom.
@@ -489,7 +489,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 10/10 | Complete    | 2026-12-30 |
-| 12.1. Animated Images One Frame at a Time | v2.0 | 5/6 | In Progress | - |
+| 12.1. Animated Images One Frame at a Time | v2.0 | 6/6 | Complete    | 2026-12-31 |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |
