@@ -2833,3 +2833,318 @@ mod closed_while_it_opens {
         }
     }
 }
+
+/// When the popup of a closing tooltip goes: after the transition to `Closed` and the storyboard of
+/// the state, and at once when nothing would tell the end (T-14-28).
+mod every_close_ends {
+    use uno_anim::{ClockState, DoubleAnimation, Storyboard};
+    use uno_element::{
+        Control, ControlTemplate, TemplateContext, TemplateFactory, VisualState, VisualStateGroup,
+        VisualStateManager, VisualTransition,
+    };
+    use uno_meta::metadata_api::TypeIndex;
+    use uno_meta::tables::{
+        PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_DURATION, TYPE_TOOLTIP,
+    };
+    use uno_props::StructValue;
+    use uno_types::Duration;
+
+    use super::*;
+
+    /// The storyboard of a state or of a transition.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Plays {
+        No,
+        /// 100 ms on the opacity.
+        Fade,
+        /// The animation names no target: its begin fails.
+        NoTarget,
+        /// The animation names a part that is not there: it is dropped.
+        UnknownName,
+        /// Two animations of one property: the begin fails.
+        Twice,
+    }
+    use Plays::*;
+
+    /// A transition of the test template: the length in ms that is generated, and a storyboard.
+    type Transition = Option<(i64, Plays)>;
+
+    thread_local! {
+        /// `Closed` of the next template, and the transition to it.
+        static TEMPLATE: Cell<(Plays, Transition)> = const { Cell::new((No, None)) };
+        /// The start of the present step, in ms: the clock never goes back.
+        static START: Cell<u64> = const { Cell::new(0) };
+        static REOPEN: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    }
+
+    fn duration(ms: i64) -> Duration {
+        Duration::TimeSpan(ms * 10_000)
+    }
+
+    fn storyboard(plays: Plays, from: f64, to: f64) -> Option<Strong<DependencyObject>> {
+        let targets: &[Option<&str>] = match plays {
+            No => return None,
+            Fade => &[Some("LayoutRoot")],
+            NoTarget => &[None],
+            UnknownName => &[Some("Nobody")],
+            Twice => &[Some("LayoutRoot"); 2],
+        };
+        let storyboard = Storyboard::create();
+        for target in targets {
+            let animation = DoubleAnimation::create();
+            for (property, value) in [
+                (PROP_DOUBLEANIMATION_FROM, Value::F64(from)),
+                (PROP_DOUBLEANIMATION_TO, Value::F64(to)),
+                (PROP_TIMELINE_DURATION, Value::Struct(StructValue::Duration(duration(100)))),
+            ] {
+                animation.set_value(PropertyIndex(property), value).expect("set");
+            }
+            if let Some(target) = target {
+                Storyboard::set_target_name(&animation, target).expect("TargetName");
+            }
+            Storyboard::set_target_property(&animation, "Opacity").expect("TargetProperty");
+            Storyboard::add_child(&storyboard, &animation).expect("child");
+        }
+        Some(storyboard)
+    }
+
+    fn template_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let (closed_plays, transition) = TEMPLATE.get();
+        let root = uno_element::ContentPresenter::create();
+        cx.register_name("LayoutRoot", &root).expect("register LayoutRoot");
+        let group = VisualStateGroup::create_named("OpenStates");
+        for (name, storyboard) in
+            [("Closed", storyboard(closed_plays, 1.0, 0.0)), ("Opened", storyboard(Fade, 0.0, 1.0))]
+        {
+            let state = VisualState::create_named(name);
+            VisualState::set_storyboard(&state, storyboard.as_ref()).expect("Storyboard");
+            VisualStateGroup::add_state(&group, &state).expect("state");
+        }
+        if let Some((ms, plays)) = transition {
+            let transition = VisualTransition::create_between(None, Some("Closed"));
+            VisualTransition::set_generated_duration(&transition, duration(ms)).expect("duration");
+            let own = storyboard(plays, 1.0, 0.0);
+            VisualTransition::set_storyboard(&transition, own.as_ref()).expect("Storyboard");
+            VisualStateGroup::add_transition(&group, &transition).expect("transition");
+        }
+        VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
+        root
+    }
+
+    struct Tip {
+        root: support::TestRoot,
+        tooltip: Strong<DependencyObject>,
+    }
+
+    /// A tick `ms` after the start of the present step.
+    fn at(ms: u64) {
+        uno_anim::time_manager::tick((START.get() + ms) * 1_000_000);
+    }
+
+    fn play_to_the_end() {
+        for ms in [0, 300, 316, 600, 616] {
+            at(ms);
+        }
+        START.set(START.get() + 1000);
+        at(0);
+    }
+
+    /// An open tooltip whose `Opened` storyboard is over.
+    fn open_tip(closed: Plays, transition: Transition) -> Tip {
+        TEMPLATE.set((closed, transition));
+        let root = window(400.0, 300.0);
+        let target = border_owner(&root, 100.0, 100.0, 100.0, 40.0);
+        let tooltip = ToolTip::create();
+        let template = ControlTemplate::create_for_target(
+            TypeIndex(TYPE_TOOLTIP),
+            TemplateFactory::new(template_root),
+        );
+        Control::set_template(&tooltip, Some(&template)).expect("Template");
+        let _ = ContentControl::set_content(&tooltip, Value::Str("tip".into()));
+        ToolTip::set_placement_target(&tooltip, Some(&target)).expect("PlacementTarget");
+        let tip = Tip { root, tooltip };
+        at(0);
+        tip.set_open(true);
+        play_to_the_end();
+        reset_events();
+        watch_tooltip(&tip.tooltip);
+        tip
+    }
+
+    impl Tip {
+        fn set_open(&self, open: bool) {
+            ToolTip::set_is_open(&self.tooltip, open).expect("IsOpen");
+        }
+
+        fn has_popup(&self) -> bool {
+            !open_popups(&self.root).is_empty()
+        }
+
+        fn group(&self) -> Strong<DependencyObject> {
+            let root = Control::template_root(&self.tooltip).expect("template root");
+            VisualStateManager::visual_state_groups(&root).remove(0)
+        }
+
+        /// It is open, its `Opened` storyboard plays from here to its end, and nothing closes it.
+        fn assert_it_opens(&self, what: &str) {
+            assert!(ToolTip::is_open(&self.tooltip), "{what}: IsOpen");
+            assert!(self.has_popup(), "{what}: the popup");
+            let opened = VisualStateGroup::states(&self.group()).remove(1);
+            let storyboard = VisualState::storyboard(&opened).expect("Storyboard");
+            assert_eq!(Storyboard::get_current_state(&storyboard), ClockState::Active, "{what}: Opened plays");
+            let closed = closed_count();
+            play_to_the_end();
+            assert_eq!(Storyboard::get_current_state(&storyboard), ClockState::Filling, "{what}: Opened holds");
+            assert!(self.has_popup(), "{what}: it stays open");
+            assert_eq!(closed_count(), closed, "{what}: no Closed after it opened");
+            let state = VisualStateGroup::current_state(&self.group()).expect("a state");
+            assert_eq!(VisualState::name(&state).as_deref(), Some("Opened"), "{what}");
+        }
+    }
+
+    #[test]
+    fn a_close_that_nothing_would_end_ends_at_once() {
+        for (closed, transition) in [
+            (No, None),
+            (NoTarget, None),
+            (UnknownName, None),
+            (Twice, None),
+            (No, Some((0, No))),
+            // The storyboard of the transition fails, so the transition never ends.
+            (No, Some((100, NoTarget))),
+            (Fade, Some((0, NoTarget))),
+        ] {
+            let what = format!("{closed:?}, {transition:?}");
+            let tip = open_tip(closed, transition);
+            tip.set_open(false);
+            assert!(!tip.has_popup(), "{what}: the popup is closed");
+            assert_eq!(closed_count(), 1, "{what}: Closed");
+            play_to_the_end();
+            assert_eq!(closed_count(), 1, "{what}: Closed comes once");
+            tip.set_open(true);
+            tip.assert_it_opens(&what);
+        }
+    }
+
+    #[test]
+    fn a_close_ends_after_the_transition_and_the_storyboard() {
+        for (closed, transition, open_at, closed_at) in [
+            (Fade, None, &[0, 50][..], 116),
+            (Fade, Some((100, No)), &[0, 50, 150], 250),
+            (Fade, Some((0, Fade)), &[0, 50, 150], 250),
+            (No, Some((100, No)), &[0, 50], 116),
+            // The transition ends, and then the state has nothing that runs.
+            (NoTarget, Some((100, No)), &[0, 50], 116),
+        ] {
+            let what = format!("{closed:?}, {transition:?}");
+            let tip = open_tip(closed, transition);
+            tip.set_open(false);
+            for ms in open_at {
+                at(*ms);
+                assert!(tip.has_popup(), "{what}: open at {ms} ms");
+                assert_eq!(closed_count(), 0, "{what}: at {ms} ms");
+                // The end of the transition comes with a frame of its own.
+                if *ms == 50 && closed_at > 200 {
+                    at(116);
+                    assert!(tip.has_popup(), "{what}: the transition is over, not the state");
+                }
+            }
+            at(closed_at);
+            at(closed_at + 16);
+            assert!(!tip.has_popup(), "{what}: closed at {closed_at} ms");
+            assert_eq!(closed_count(), 1, "{what}: Closed");
+            play_to_the_end();
+            assert_eq!(closed_count(), 1, "{what}: Closed comes once");
+            tip.set_open(true);
+            tip.assert_it_opens(&what);
+        }
+    }
+
+    /// The `Closed` of the close that was cut short comes before the tooltip opens again
+    /// (ToolTip_Partial.cpp:330-334), and none comes after.
+    #[test]
+    fn a_tool_tip_that_opens_again_while_it_closes_stays_open() {
+        for (closed, transition, ms) in
+            [(Fade, None, 50), (Fade, Some((100, No)), 50), (Fade, Some((100, No)), 150), (No, Some((100, No)), 50)]
+        {
+            let what = format!("{closed:?}, {transition:?} at {ms} ms");
+            let tip = open_tip(closed, transition);
+            tip.set_open(false);
+            for ms in [0, ms.min(116), ms] {
+                at(ms);
+            }
+            assert_eq!(closed_count(), 0, "{what}: it still closes");
+            tip.set_open(true);
+            assert_eq!((closed_count(), opened_count()), (1, 1), "{what}: Closed, then Opened");
+            tip.assert_it_opens(&what);
+        }
+    }
+
+    extern "C" fn reopen(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        if let Some(tooltip) = REOPEN.take() {
+            ToolTip::set_is_open(&tooltip, true).expect("IsOpen");
+        }
+    }
+
+    #[test]
+    fn a_closed_handler_may_open_the_tool_tip_again() {
+        for (closed, transition) in [
+            (No, None),
+            (NoTarget, None),
+            (Fade, None),
+            (No, Some((100, No))),
+            (Fade, Some((100, No))),
+            (No, Some((100, NoTarget))),
+        ] {
+            let what = format!("{closed:?}, {transition:?}");
+            let tip = open_tip(closed, transition);
+            ToolTip::add_closed_handler(&tip.tooltip, reopen, std::ptr::null_mut(), None);
+            REOPEN.set(Some(tip.tooltip.clone()));
+            tip.set_open(false);
+            for ms in (0..300).step_by(10) {
+                if opened_count() == 0 {
+                    at(ms);
+                }
+            }
+            assert_eq!((closed_count(), opened_count()), (1, 1), "{what}: Closed, then Opened");
+            tip.assert_it_opens(&what);
+
+            // The service still knows it: another tooltip closes it.
+            let other = ToolTip::create();
+            ToolTip::set_is_open(&other, true).expect("IsOpen");
+            assert!(!ToolTip::is_open(&tip.tooltip), "{what}: only one tooltip is open");
+            ToolTip::set_is_open(&other, false).expect("IsOpen");
+            play_to_the_end();
+            assert!(!tip.has_popup(), "{what}: it closes");
+        }
+    }
+
+    #[test]
+    fn a_tool_tip_may_leave_the_tree_while_it_closes() {
+        for (closed, transition, ms) in
+            [(Fade, None, 50), (Fade, Some((100, No)), 50), (Fade, Some((100, No)), 150), (No, Some((100, No)), 50)]
+        {
+            for goes in ["the popup", "the window"] {
+                let what = format!("{closed:?}, {transition:?} at {ms} ms: {goes}");
+                let tip = open_tip(closed, transition);
+                tip.set_open(false);
+                for ms in [0, ms.min(116), ms] {
+                    at(ms);
+                }
+                if goes == "the popup" {
+                    let popup = open_popups(&tip.root).remove(0);
+                    Popup::set_is_open(&popup, false).expect("IsOpen");
+                    assert!(!tip.has_popup(), "{what}");
+                    play_to_the_end();
+                    assert_eq!(closed_count(), 1, "{what}: Closed comes once");
+                    tip.set_open(true);
+                    tip.assert_it_opens(&what);
+                } else {
+                    drop(tip);
+                    play_to_the_end();
+                    assert!(closed_count() <= 1, "{what}: Closed at most once");
+                }
+            }
+        }
+    }
+}
