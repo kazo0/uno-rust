@@ -221,7 +221,7 @@ Plans:
   4. When the display scale changes, all elements are laid out again at the new scale, and the app gets `DisplayInformation.DpiChanged`.
   5. A person uses the catalog on Windows and in the browser, minimises and restores it and changes the display scale, and finds nothing worse than in Phase 12.
   6. The Windows host asks the graphics driver whether the GL context was reset. After a real reset the page comes back, also when neither Skia nor SwapBuffers reported an error (owner, 2026-12-30).
-**Plans**: 10 plans in 7 waves
+**Plans**: 11 plans in 8 waves
 
 **Wave 1**
 
@@ -235,22 +235,26 @@ Plans:
 
 **Wave 3**
 
-- [ ] 15-04-PLAN.md - The end of an app, and ten starts headless with the catalog
+- [ ] 15-04-PLAN.md - The end of an app: nothing calls the old one any more
 
 **Wave 4**
 
-- [ ] 15-05-PLAN.md - A change of the display scale and `DpiChanged`; CO-54, CO-71
+- [ ] 15-11-PLAN.md - Nothing keeps the old app alive, and ten starts headless with the catalog
 
 **Wave 5**
+
+- [ ] 15-05-PLAN.md - A change of the display scale and `DpiChanged`; CO-54, CO-71
+
+**Wave 6**
 
 - [ ] 15-06-PLAN.md - The browser on the driver, the idle case, ten starts on one page (needs 14-02)
 - [ ] 15-07-PLAN.md - Windows on the driver without continuous drawing; CO-73
 
-**Wave 6**
+**Wave 7**
 
 - [ ] 15-08-PLAN.md - Windows starts ten times in one process
 
-**Wave 7**
+**Wave 8**
 
 - [ ] 15-09-PLAN.md - All checks on one commit, then the owner's check
 
