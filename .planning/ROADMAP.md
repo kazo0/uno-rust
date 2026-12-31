@@ -392,26 +392,31 @@ Plans:
   2. A handler that changes its own control again, or sets the first `ItemTemplate` during measure, does not end the app.
   3. Numbers that are not finite, very small or far too large in dashes, effects, sizes and item widths neither hang the app nor use up its memory.
   4. An app that uses one shared brush for a long time does not grow in memory.
-**Plans**: 7 plans in 4 waves
+**Plans**: 10 plans in 5 waves
 
 **Wave 1**
-- [ ] 28-01-PLAN.md — One guard stops handlers that undo each other, shown on ToolTip and AppBar, with measured limits, cost and size
-- [ ] 28-02-PLAN.md — Dashes, number sizes in effects, list of dependents
+- [ ] 28-01-PLAN.md — One guard and its report stop handlers that undo each other, also through property changes, tracer
+- [ ] 28-02-PLAN.md — Dashes, number sizes in effects, list of dependents of a shared brush
 
 **Wave 2** *(blocked on Wave 1)*
-- [ ] 28-03-PLAN.md — ItemsRepeater takes changes during its layout, debug check for open borrows, payload defaults
-- [ ] 28-04-PLAN.md — WinUI's number checks, sizes that are not finite, memory of the wrap grid
-- [ ] 28-05-PLAN.md — Limits for Loaded, x:Bind, selection and collections
+- [ ] 28-03-PLAN.md — Listeners of the framework are never refused; measured limits, cost and size
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] 28-06-PLAN.md — All other pairs, handlers called directly, the C interface
+- [ ] 28-04-PLAN.md — ItemsRepeater takes changes during its layout; debug check for open borrows
+- [ ] 28-05-PLAN.md — A layout cycle is reported and the window is drawn; limit for the depth
+- [ ] 28-06-PLAN.md — WinUI's number checks, sizes that are not finite, memory of the wrap grid
+- [ ] 28-07-PLAN.md — Limits for Loaded, x:Bind, selection and collections
 
 **Wave 4** *(blocked on Wave 3)*
-- [ ] 28-07-PLAN.md — Measurement in Chrome, example program, the owner's check
+- [ ] 28-08-PLAN.md — All other pairs of controls, nested Loaded, the C interface
+- [ ] 28-09-PLAN.md — Handlers that are called directly
+
+**Wave 5** *(blocked on Wave 4)*
+- [ ] 28-10-PLAN.md — Measurement in Chrome, example program, the owner's check
 
 **Cross-cutting constraints**
 - No golden, tolerance, policy or budget change; no new crate; tests that force a stop begin with `runaway_`
-- `tool_tip.rs`, `scroll_viewer.rs`, `composition_target.rs` and the hosts stay untouched
+- `tool_tip.rs`, `scroll_viewer.rs` and the hosts stay untouched; after the merge with phase 14 two lines of `tool_tip.rs` use the function for the framework
 
 ### Phase 29: Android Host
 **Goal**: The catalog runs on the Pixel, survives rotation, Home and lock, and respects system bars and back.
