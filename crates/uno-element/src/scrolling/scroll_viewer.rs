@@ -156,6 +156,28 @@ pub struct ScrollViewerViewChangedEventArgs {
     pub is_intermediate: bool,
 }
 
+/// `ScrollViewerView`: a place of the content and its zoom factor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollViewerView {
+    /// `HorizontalOffset`.
+    pub horizontal_offset: f64,
+    /// `VerticalOffset`.
+    pub vertical_offset: f64,
+    /// `ZoomFactor`.
+    pub zoom_factor: f32,
+}
+
+/// `ScrollViewerViewChangingEventArgs`, carried in the `RoutedEventArgs` payload of `ViewChanging`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollViewerViewChangingEventArgs {
+    /// `NextView`: what the ScrollViewer shows after this event.
+    pub next_view: ScrollViewerView,
+    /// `FinalView`: where the content comes to rest, or `next_view` when that is not known.
+    pub final_view: ScrollViewerView,
+    /// `IsInertial`: the content moves on its own.
+    pub is_inertial: bool,
+}
+
 /// `ScrollBarVisibility` values.
 const SCROLL_BAR_VISIBILITY_DISABLED: i64 = 0;
 const SCROLL_BAR_VISIBILITY_AUTO: i64 = 1;

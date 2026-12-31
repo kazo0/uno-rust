@@ -10,6 +10,8 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer_Zoom.cs
 
 mod support;
+#[path = "support/view_events.rs"]
+mod view_events;
 
 use uno_base::Strong;
 use std::cell::Cell;
@@ -978,4 +980,61 @@ fn a_tiny_interval_of_centred_snap_points_ends() {
             assert!((0.0..=800.0).contains(&rest), "interval {interval}, type {snap_points_type}: {rest}");
         }
     }
+}
+
+// ---- The events of a gesture (13-07) ----
+
+use view_events::{ViewEvent, order, take, watch};
+
+/// Two layouts and some frames after the end: nothing follows.
+#[track_caller]
+fn assert_nothing_follows(root: &support::TestRoot, now: &mut u64, sv: &Strong<DependencyObject>, what: &str) {
+    for _ in 0..2 {
+        UIElement::invalidate_measure(sv);
+        root.layout().expect("layout");
+        for _ in 0..40 {
+            *now += FRAME_NS;
+            prepare_frame(&root.content_root(), *now).expect("frame");
+            root.pump_at(*now);
+        }
+    }
+    assert_eq!(order(&take(sv)), "", "{what}: something follows");
+}
+
+/// Two fingers zoom in ten movements: every view on the way is an intermediate one, and has the zoom
+/// factor and the offsets of the same movement.
+#[test]
+fn a_pinch_raises_one_final_view_changed() {
+    let content = border(400.0, 400.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, true);
+    let root = load(&sv);
+    let finger = |kind, id: u32, y: f64, time: f64| {
+        let flags = if kind == InputKind::PointerUp { 0 } else { UNO_INPUT_FLAG_IN_CONTACT } | UNO_INPUT_FLAG_IN_RANGE;
+        let event = InputEvent::new(kind, (time * 1_000_000.0) as u64)
+            .with_pointer(id, PointerDeviceKind::Touch, 100.0, y)
+            .with_flags(flags | UNO_INPUT_FLAG_PRIMARY);
+        send(&root, if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) });
+        root.layout().expect("layout");
+        root.pump();
+    };
+    finger(InputKind::PointerDown, 1, 60.0, 1000.0);
+    finger(InputKind::PointerDown, 2, 100.0, 1000.0);
+    // The start distance.
+    finger(InputKind::PointerMove, 2, 120.0, 1010.0);
+    watch(&sv);
+    for step in 1..=10 {
+        finger(InputKind::PointerMove, 2, 120.0 + 6.0 * f64::from(step), 1010.0 + 10.0 * f64::from(step));
+    }
+    finger(InputKind::PointerUp, 2, 180.0, 2000.0);
+    finger(InputKind::PointerUp, 1, 60.0, 3000.0);
+    let events = take(&sv);
+    assert_eq!(order(&events), format!("S{}FC", "gi".repeat(10)));
+    for pair in events[1..21].chunks(2) {
+        let [ViewEvent::Changing(args, _), ViewEvent::Changed(view, true)] = pair else { panic!("{pair:?}") };
+        assert_eq!(args.next_view, *view);
+        assert!(!args.is_inertial && args.final_view == args.next_view, "{args:?}");
+    }
+    assert_eq!(ScrollViewer::zoom_factor(&sv), 2.0);
+    assert!(!ScrollViewer::is_in_manipulation(&sv));
+    assert_nothing_follows(&root, &mut 0, &sv, "pinch");
 }
