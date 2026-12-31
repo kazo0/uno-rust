@@ -67,9 +67,9 @@
 //! 07-25).
 //!
 //! Zoom (07-19): `_zoomFactor` with `_minZoomFactor`/`_maxZoomFactor` bounds (`Managed.cs:131-135`),
-//! `Set`'s zoom-first clamping (`:342-448`), `OnMin/MaxZoomFactorChanged` (`:289-319`), pinch
-//! zoom from the manipulation scale (`:1002-1028`) and Ctrl+wheel zoom toward the viewport
-//! centre (`ScrollContentPresenter.cs:236-268`). The presenter notifies the ScrollViewer
+//! `Set`'s zoom-first clamping (`:342-448`), `OnMin/MaxZoomFactorChanged` (`:289-319`) and Ctrl+wheel
+//! zoom toward the viewport centre (`ScrollContentPresenter.cs:236-268`). Two fingers follow WinUI's
+//! `HandleManipulationDelta`, not Uno (`tracking/deviations/13-06-pinch-zoom.md`). The presenter notifies the ScrollViewer
 //! through `OnPresenterZoomed`; the layout half applies the visual scale.
 //!
 //! Snap points (07-19): `OnInertiaStarting` claims inertia when a snap type is configured and
