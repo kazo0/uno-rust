@@ -480,7 +480,7 @@ update_layout(root)?;
 - Conventional Commits. No pushes or PRs without asking. No new dependencies without asking (D-18). Match repo conventions. Keep diffs minimal.
 - Binary-size rules from the first file: no per-type startup registration (static vtables, sorted `VTABLES`), function pointers over closures, thin generics, optional subsystems behind features.
 - `forbid(unsafe_code)` except `uno-base`, `uno-capi`, FFI and host crates. Core never reads a clock or spawns a thread (`core-purity`).
-- GSD workflow: implementation runs through `/gsd-execute-phase` executors in worktrees `X:\src\uno-rust-wt\NN-NN`. `gsd_run` lives at `C:\Users\steve\.claude-personal\gsd-core\bin` (on this machine it resolved under `C:\Users\SteveBilogan\.claude-personal\gsd-core\bin`).
+- GSD workflow: implementation runs through `/gsd-execute-phase` executors in worktrees `X:\src\uno-rust-wt\NN-NN`. `gsd_run` lives at `C:\Users\steve\.claude-personal\gsd-core\bin` (on this machine it resolved under `%USERPROFILE%\.claude-personal\gsd-core\bin`).
 - Generated outputs are checked in and drift-checked. `ids.lock` is append-only.
 
 ## Sources

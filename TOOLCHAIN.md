@@ -22,7 +22,7 @@ rustup 1.29.3 (winget `Rustlang.Rustup`). An unpinned `nightly` toolchain
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| LLVM / libclang | 23.1.7 (winget `LLVM.LLVM` MSI, extracted user-scope) | user env `LIBCLANG_PATH=C:\Users\SteveBilogan\LLVM\LLVM\bin` (for bindgen); also on user `PATH` |
+| LLVM / libclang | 23.1.7 (winget `LLVM.LLVM` MSI, extracted user-scope) | user env `LIBCLANG_PATH=%USERPROFILE%\LLVM\LLVM\bin` (for bindgen); also on user `PATH` |
 | .NET SDK | 11.0.101 | pinned by `global.json` |
 | Emscripten (.NET pack) | `Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64` 11.0.0, `emscripten-revision.txt` = `6ea9c28c38cdd40c1032fa04400c9d16230ee180` | use this pack's emcc for both WASM spikes |
 | dotnet-trace | 10.0.750501+ad724c4b85e7ae775e42f393c6e95a7557a57954 | global tool |
