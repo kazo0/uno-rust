@@ -149,12 +149,12 @@ fn play_scaled_too(file: &File) {
 
 #[test]
 fn animated_gif_has_the_same_pixels() {
-    play(&Opener::new().open("animated.gif".into(), ANIMATED_GIF), None);
+    play_scaled_too(&Opener::new().open("animated.gif".into(), ANIMATED_GIF));
 }
 
 #[test]
 fn animated_webp_has_the_same_pixels() {
-    play(&Opener::new().open("animated.webp".into(), ANIMATED_WEBP), None);
+    play_scaled_too(&Opener::new().open("animated.webp".into(), ANIMATED_WEBP));
 }
 
 #[test]
