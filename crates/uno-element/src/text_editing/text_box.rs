@@ -702,14 +702,16 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
                 Value::Str(text) => text.to_string(),
                 _ => String::new(),
             };
-            let accepts = accepts_return(&text_box);
-            let max = max_length(&text_box);
-            let inserted_units = new_text.encode_utf16().count() as u32;
-            apply_model_op(&text_box, EditKind::Step, |model, _, _, _| {
+            // The new text is selected, as `ITextSelection2::SetText` leaves it (TextBox.cpp:699-722).
+            apply_model_op(&text_box, EditKind::Step, |model, _, accepts, max| {
+                let start = model.selection_range().0;
                 let changed = model.insert_str(&new_text, accepts, max);
-                model.set_selection(model.selection_start(), inserted_units);
-                changed || inserted_units > 0
+                model.set_range(start, model.selection_start());
+                changed
             });
+            // The property holds what the app wrote. That is not the selection when the text was
+            // cut, or refused by a handler.
+            sync_selection_dps(&text_box);
         }
         PROP_TEXTBOX_HEADER | PROP_TEXTBOX_HEADERTEMPLATE => {
             update_header_presenter_visibility(&text_box);
@@ -1000,6 +1002,10 @@ fn apply_model_op(
             Value::Str(new_text.as_str().into()),
         );
         with_data(text_box, |data| data.syncing = false);
+    }
+    // Before the events, so that a handler reads the new selection from the properties.
+    sync_selection_dps(text_box);
+    if text_changed {
         raise_text_events(text_box, true, true, composition);
         text_box_automation_peer::raise_value_changed(
             text_box,
@@ -1012,7 +1018,6 @@ fn apply_model_op(
     {
         raise_selection_changed(text_box);
     }
-    sync_selection_dps(text_box);
     sync_ui(text_box);
     super::caret_moved::<TextBox>(text_box);
     true
