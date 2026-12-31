@@ -8,8 +8,8 @@
 //!
 //! XAML-built trees are translated to code-built trees with citations (D-12). Time comes from
 //! `composition_target::frame(now_ns)` on the test root (the fake clock), never a wall clock.
-//! Where WinUI animates the internal `TransitionTarget` layer, this port targets the element
-//! (Opacity) and a `CompositeTransform` on `RenderTransform`; those rows note the adaptation.
+//! Where WinUI animates the internal `TransitionTarget`, this port animates the theme layer: two
+//! hidden properties of the element (opacity and origin) and a hidden `CompositeTransform`.
 
 mod support;
 
@@ -36,8 +36,8 @@ use uno_element::{
     PopInThemeAnimation, PopOutThemeAnimation, PopupThemeTransition,
     RepositionThemeAnimation, ScalarTransition, SplitCloseThemeAnimation,
     SplitOpenThemeAnimation, StackPanel, SwipeBackThemeAnimation, SwipeHintThemeAnimation,
-    ThemeAnimationBase, Transition, TransitionCollection, UIElement, Vector3Transition, activate,
-    composition_target, theme_layer,
+    ThemeAnimationBase, Transition, TransitionCollection, TranslateTransform, UIElement,
+    Vector3Transition, activate, composition_target, theme_layer,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -117,6 +117,13 @@ fn border_with_opacity(scene: &Scene, value: f64) -> Strong<DependencyObject> {
     border
 }
 
+/// The same with the hidden opacity of the theme layer, which the generators animate.
+fn border_with_layer_opacity(scene: &Scene, value: f64) -> Strong<DependencyObject> {
+    let border = border_with_opacity(scene, 1.0);
+    set_layer_opacity(&border, value);
+    border
+}
+
 fn border() -> Strong<DependencyObject> {
     let border = Border::create();
     support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
@@ -128,6 +135,28 @@ fn render_transform(element: &DependencyObject) -> Strong<DependencyObject> {
     match element.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)) {
         Value::Object(transform) => transform,
         _ => panic!("element has no RenderTransform object"),
+    }
+}
+
+/// The hidden transform that the generators animate.
+fn layer_transform(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    theme_layer::transform(element)
+}
+
+/// The hidden opacity that the generators animate.
+fn layer_opacity(element: &DependencyObject) -> f64 {
+    match element.get_value(layer_opacity_property(element)) {
+        Value::F64(value) => value,
+        other => panic!("the hidden opacity is a number, not {other:?}"),
+    }
+}
+
+/// The origin of the hidden transform.
+fn layer_origin(element: &DependencyObject) -> (f64, f64) {
+    let property = theme_layer::transform_origin_property(element).expect("a number");
+    match element.get_value(property) {
+        Value::Struct(StructValue::Point(point)) => (point.x, point.y),
+        other => panic!("the origin is a point, not {other:?}"),
     }
 }
 
@@ -271,44 +300,44 @@ fn when_fade_out_theme_animation_reparented_to_timeline() {
 #[test]
 fn when_fade_in_theme_animation_animates_opacity() {
     let scene = Scene::new();
-    let border = border_with_opacity(&scene, 0.0);
+    let border = border_with_layer_opacity(&scene, 0.0);
 
     let animation = FadeInThemeAnimation::create();
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
     scene.frame(0);
-    assert_eq!(opacity(&border), 0.0, "fade-in starts at the base opacity");
+    assert_eq!(layer_opacity(&border), 0.0, "fade-in starts at the base opacity");
     scene.frame(167);
     assert!(
-        (opacity(&border) - 1.0).abs() < 0.001,
+        (layer_opacity(&border) - 1.0).abs() < 0.001,
         "fade-in ends at 1.0, got {}",
-        opacity(&border)
+        layer_opacity(&border)
     );
-    assert!(border.is_animated(PropertyIndex(PROP_UIELEMENT_OPACITY)));
+    assert!(border.is_animated(layer_opacity_property(&border)));
 
     ThemeAnimationBase::stop(&animation).expect("stop");
     scene.frame(200);
-    assert_eq!(opacity(&border), 0.0, "stopping restores the base value");
+    assert_eq!(layer_opacity(&border), 0.0, "stopping restores the base value");
 }
 
 #[test]
 fn when_fade_out_theme_animation_animates_opacity() {
     let scene = Scene::new();
-    let border = border_with_opacity(&scene, 1.0);
+    let border = border_with_layer_opacity(&scene, 1.0);
 
     let animation = FadeOutThemeAnimation::create();
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
     scene.frame(0);
-    assert_eq!(opacity(&border), 1.0, "fade-out starts at the base opacity");
+    assert_eq!(layer_opacity(&border), 1.0, "fade-out starts at the base opacity");
     scene.frame(167);
     assert!(
-        opacity(&border).abs() < 0.001,
+        layer_opacity(&border).abs() < 0.001,
         "fade-out ends at 0.0, got {}",
-        opacity(&border)
+        layer_opacity(&border)
     );
 
     ThemeAnimationBase::stop(&animation).expect("stop");
     scene.frame(200);
-    assert_eq!(opacity(&border), 1.0, "stopping restores the base value");
+    assert_eq!(layer_opacity(&border), 1.0, "stopping restores the base value");
 }
 
 // ---- Tracer: fade on the fake clock + offset translate on CompositeTransform ----------------
@@ -316,21 +345,21 @@ fn when_fade_out_theme_animation_animates_opacity() {
 #[test]
 fn tracer_fade_in_theme_animation_fades_opacity_on_the_fake_clock() {
     let scene = Scene::new();
-    let border = border_with_opacity(&scene, 0.0);
+    let border = border_with_layer_opacity(&scene, 0.0);
 
     let animation = FadeInThemeAnimation::create();
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
 
     scene.frame(1_000);
-    assert_eq!(opacity(&border), 0.0);
+    assert_eq!(layer_opacity(&border), 0.0);
     scene.frame(1_083);
-    let mid = opacity(&border);
+    let mid = layer_opacity(&border);
     assert!(
         mid > 0.3 && mid < 0.7,
         "fade-in should be mid-way at 83ms, got {mid}"
     );
     scene.frame(1_167);
-    assert!((opacity(&border) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
     assert_eq!(
         Storyboard::get_current_state(&ThemeAnimationBase::storyboard(&animation).expect("sb")),
         uno_anim::ClockState::Filling
@@ -340,15 +369,15 @@ fn tracer_fade_in_theme_animation_fades_opacity_on_the_fake_clock() {
     let out = FadeOutThemeAnimation::create();
     ThemeAnimationBase::begin(&out, &border).expect("begin out");
     scene.frame(2_000);
-    assert!((opacity(&border) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
     scene.frame(2_167);
-    assert!(opacity(&border).abs() < 0.001);
+    assert!(layer_opacity(&border).abs() < 0.001);
 }
 
 #[test]
 fn tracer_from_offset_translates_the_composite_transform() {
     let scene = Scene::new();
-    let border = border_with_opacity(&scene, 1.0);
+    let border = border_with_layer_opacity(&scene, 1.0);
 
     let storyboard = generate(
         TAS_DRAGBETWEENENTER,
@@ -358,7 +387,7 @@ fn tracer_from_offset_translates_the_composite_transform() {
         (0.0, 0.0),
         &border,
     );
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     assert_eq!(transform.type_index(), TypeIndex(TYPE_COMPOSITETRANSFORM));
     let _ = CompositeTransform::class_vtable();
 
@@ -405,20 +434,20 @@ fn when_pop_in_translates_from_offset_and_fades() {
     let border = border();
     let animation = PopInThemeAnimation::create();
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
         40.0,
         "PopIn's default FromHorizontalOffset is 40"
     );
-    assert_eq!(opacity(&border), 0.0);
+    assert_eq!(layer_opacity(&border), 0.0);
     scene.frame(167);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
         0.0
     );
-    assert!((opacity(&border) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
 }
 
 #[test]
@@ -428,9 +457,9 @@ fn when_pop_out_fades_out() {
     let animation = PopOutThemeAnimation::create();
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
     scene.frame(0);
-    assert!((opacity(&border) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
     scene.frame(167);
-    assert!(opacity(&border).abs() < 0.001);
+    assert!(layer_opacity(&border).abs() < 0.001);
 }
 
 #[test]
@@ -442,7 +471,7 @@ fn when_pointer_down_and_pointer_up_scale_the_composite_transform() {
 
     let down = PointerDownThemeAnimation::create();
     ThemeAnimationBase::begin(&down, &border).expect("begin down");
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_CENTERX),
         25.0
@@ -463,35 +492,11 @@ fn when_pointer_down_and_pointer_up_scale_the_composite_transform() {
     assert!(
         (f64_property(&transform, PROP_COMPOSITETRANSFORM_SCALEX) - 1.0).abs() < 0.001
     );
-    assert!(
-        !matches!(
-            border.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)),
-            Value::Object(_)
-        ),
-        "PointerUp's Completed handler removes the RenderTransform"
+    assert_eq!(
+        border.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)),
+        Value::Null,
+        "nothing touched RenderTransform"
     );
-}
-
-/// Stopped PointerUp runs never fire Completed; their completion links must not pile up (WR-03).
-#[test]
-fn pointer_up_stop_does_not_accumulate_links() {
-    let scene = Scene::new();
-    let border = border();
-    scene.host(&border);
-    scene.frame(0);
-
-    let down = PointerDownThemeAnimation::create();
-    ThemeAnimationBase::begin(&down, &border).expect("begin down");
-    scene.frame(0);
-    scene.frame(200);
-
-    let up = PointerUpThemeAnimation::create();
-    for _ in 0..50 {
-        ThemeAnimationBase::begin(&up, &border).expect("begin up");
-        ThemeAnimationBase::stop(&up).expect("stop up");
-    }
-    let links = PointerUpThemeAnimation::pending_link_count();
-    assert!(links <= 1, "PointerUp completion links stay bounded, got {links}");
 }
 
 #[test]
@@ -510,7 +515,7 @@ fn when_reposition_translates_from_offset() {
         -5.0,
     );
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
@@ -537,16 +542,16 @@ fn when_drag_item_scales_and_fades() {
     let border = border();
     let animation = DragItemThemeAnimation::create();
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     scene.frame(0);
     scene.frame(240);
     assert!(
         (f64_property(&transform, PROP_COMPOSITETRANSFORM_SCALEX) - 1.05).abs() < 0.001
     );
     assert!((f64_property(&transform, PROP_COMPOSITETRANSFORM_SCALEY) - 1.05).abs() < 0.001);
-    assert!((opacity(&border) - 0.65).abs() < 0.001);
+    assert!((layer_opacity(&border) - 0.65).abs() < 0.001);
     assert_eq!(
-        point_property(&border, PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+        layer_origin(&border),
         (0.5, 0.5)
     );
 }
@@ -563,7 +568,7 @@ fn when_drag_over_translates_in_the_direction() {
         2, // Right
     );
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
@@ -593,25 +598,25 @@ fn when_drill_in_scales_and_fades_entrance_and_exit() {
     );
     set_object(&animation, PROP_DRILLINTHEMEANIMATION_EXITTARGET, &exit);
     ThemeAnimationBase::begin(&animation, &entrance).expect("begin");
-    let entrance_transform = render_transform(&entrance);
-    let exit_transform = render_transform(&exit);
+    let entrance_transform = layer_transform(&entrance);
+    let exit_transform = layer_transform(&exit);
 
     scene.frame(0);
     assert_eq!(f64_property(&exit_transform, PROP_COMPOSITETRANSFORM_SCALEX), 1.0);
-    assert_eq!(opacity(&exit), 1.0);
+    assert_eq!(layer_opacity(&exit), 1.0);
     assert!((f64_property(&entrance_transform, PROP_COMPOSITETRANSFORM_SCALEX) - 0.94).abs() < 0.001);
-    assert_eq!(opacity(&entrance), 0.0);
+    assert_eq!(layer_opacity(&entrance), 0.0);
     assert_eq!(
-        point_property(&entrance, PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+        layer_origin(&entrance),
         (0.5, 0.5)
     );
 
     scene.frame(100);
     assert!((f64_property(&exit_transform, PROP_COMPOSITETRANSFORM_SCALEX) - 1.04).abs() < 0.001);
-    assert_eq!(opacity(&exit), 0.0);
+    assert_eq!(layer_opacity(&exit), 0.0);
 
     scene.frame(533);
-    assert!((opacity(&entrance) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&entrance) - 1.0).abs() < 0.001);
     scene.frame(983);
     assert!((f64_property(&entrance_transform, PROP_COMPOSITETRANSFORM_SCALEX) - 1.0).abs() < 0.001);
 }
@@ -629,18 +634,18 @@ fn when_drill_out_scales_and_fades_entrance_and_exit() {
     );
     set_object(&animation, PROP_DRILLOUTTHEMEANIMATION_EXITTARGET, &exit);
     ThemeAnimationBase::begin(&animation, &entrance).expect("begin");
-    let entrance_transform = render_transform(&entrance);
-    let exit_transform = render_transform(&exit);
+    let entrance_transform = layer_transform(&entrance);
+    let exit_transform = layer_transform(&exit);
 
     scene.frame(0);
     assert!((f64_property(&entrance_transform, PROP_COMPOSITETRANSFORM_SCALEX) - 1.06).abs() < 0.001);
-    assert_eq!(opacity(&entrance), 0.0);
+    assert_eq!(layer_opacity(&entrance), 0.0);
     scene.frame(100);
     assert!((f64_property(&exit_transform, PROP_COMPOSITETRANSFORM_SCALEX) - 0.96).abs() < 0.001);
-    assert_eq!(opacity(&exit), 0.0);
+    assert_eq!(layer_opacity(&exit), 0.0);
     scene.frame(533);
     assert!((f64_property(&entrance_transform, PROP_COMPOSITETRANSFORM_SCALEX) - 1.0).abs() < 0.001);
-    assert!((opacity(&entrance) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&entrance) - 1.0).abs() < 0.001);
 }
 
 #[test]
@@ -649,7 +654,7 @@ fn when_drop_target_item_scales() {
     let border = border();
     let animation = DropTargetItemThemeAnimation::create();
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     scene.frame(0);
     scene.frame(240);
     assert!(
@@ -686,19 +691,19 @@ fn when_split_open_runs_background_content_and_faceplate() {
     assert_eq!(Storyboard::children(&storyboard).len(), 5);
     let clip_scale = Storyboard::children(&storyboard)[0].clone();
     let clip_transform = Storyboard::target(&clip_scale).expect("clip transform");
-    let content_transform = render_transform(&content);
+    let content_transform = layer_transform(&content);
 
     scene.frame(0);
-    assert_eq!(opacity(&opened), 1.0);
+    assert_eq!(layer_opacity(&opened), 1.0);
     assert_eq!(
         f64_property(&content_transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
         -20.0
     );
-    assert_eq!(opacity(&closed), 1.0);
+    assert_eq!(layer_opacity(&closed), 1.0);
     assert!((f64_property(&clip_transform, PROP_COMPOSITETRANSFORM_SCALEY) - 0.5).abs() < 0.001);
 
     scene.frame(83);
-    assert!((opacity(&closed) - 0.5).abs() < 0.001);
+    assert!((layer_opacity(&closed) - 0.5).abs() < 0.001);
     scene.frame(250);
     assert_eq!(
         f64_property(&content_transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
@@ -735,18 +740,18 @@ fn when_split_close_runs_background_content_and_faceplate() {
     assert_eq!(Storyboard::children(&storyboard).len(), 6);
     let clip_scale = Storyboard::children(&storyboard)[0].clone();
     let clip_transform = Storyboard::target(&clip_scale).expect("clip transform");
-    let content_transform = render_transform(&content);
+    let content_transform = layer_transform(&content);
 
     scene.frame(0);
-    assert_eq!(opacity(&opened), 1.0);
-    assert_eq!(opacity(&content), 1.0);
-    assert_eq!(opacity(&closed), 0.0);
+    assert_eq!(layer_opacity(&opened), 1.0);
+    assert_eq!(layer_opacity(&content), 1.0);
+    assert_eq!(layer_opacity(&closed), 0.0);
     assert!((f64_property(&clip_transform, PROP_COMPOSITETRANSFORM_SCALEY) - 1.0).abs() < 0.001);
 
     scene.frame(167);
-    assert!(opacity(&opened).abs() < 0.001);
-    assert!(opacity(&content).abs() < 0.001);
-    assert!((opacity(&closed) - 1.0).abs() < 0.001);
+    assert!(layer_opacity(&opened).abs() < 0.001);
+    assert!(layer_opacity(&content).abs() < 0.001);
+    assert!((layer_opacity(&closed) - 1.0).abs() < 0.001);
     assert_eq!(
         f64_property(&content_transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
         -20.0
@@ -760,7 +765,7 @@ fn when_swipe_back_translates_from_offset() {
     let border = border();
     let animation = SwipeBackThemeAnimation::create();
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
@@ -782,7 +787,7 @@ fn when_swipe_hint_translates_down_and_back() {
     support::set_f64(&animation, PROP_SWIPEHINTTHEMEANIMATION_TOHORIZONTALOFFSET, 0.0);
     support::set_f64(&animation, PROP_SWIPEHINTTHEMEANIMATION_TOVERTICALOFFSET, 10.0);
     ThemeAnimationBase::begin(&animation, &border).expect("begin");
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     scene.frame(0);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
@@ -797,7 +802,7 @@ fn when_swipe_hint_translates_down_and_back() {
 #[test]
 fn when_theme_animation_target_name_resolves_through_the_namescope() {
     let scene = Scene::new();
-    let border = border_with_opacity(&scene, 0.0);
+    let border = border_with_layer_opacity(&scene, 0.0);
     // A page scope owns the name; the theme animation sits in the template/page scope.
     let page = uno_element::UserControl::create();
     scene.host(&page);
@@ -813,7 +818,7 @@ fn when_theme_animation_target_name_resolves_through_the_namescope() {
     ThemeAnimationBase::begin_by_name(&animation).expect("begin by name");
     scene.frame(0);
     scene.frame(167);
-    assert!((opacity(&border) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
 
     let missing = FadeOutThemeAnimation::create();
     missing.set_parent(Some(&page));
@@ -844,12 +849,12 @@ fn when_easing_null_key_frame_is_discrete() {
     assert!(is_type(&frames[0], TYPE_DISCRETEDOUBLEKEYFRAME));
     assert_eq!(key_frame_value(&frames[0]), 0.5);
     assert_eq!(key_time_ms(&frames[0]), 100);
-    // Adapted: the target is the element itself (no TransitionTarget layer).
+    // Adapted: the element carries the hidden opacity of its theme layer itself.
     let target = Storyboard::target(&timeline).expect("target");
     assert!(target.ptr_eq(&border));
     assert_eq!(
         Storyboard::target_property_index(&timeline),
-        Some(PropertyIndex(PROP_UIELEMENT_OPACITY))
+        theme_layer::opacity_property(&border)
     );
     // Adapted: WinUI's IsThemeGenerated flag is modelled by the dependent opt-in.
     assert!(is_theme_generated(&timeline));
@@ -883,7 +888,7 @@ fn when_easing_curve_key_frame_is_spline_from_inner_control_points() {
     assert_point(KeySpline::control_point1(&spline), 0.1, 0.9);
     assert_point(KeySpline::control_point2(&spline), 0.2, 1.0);
     let target = Storyboard::target(&timeline).expect("target");
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     assert!(target.ptr_eq(&transform));
     assert_eq!(
         Storyboard::target_property_index(&timeline),
@@ -972,7 +977,7 @@ fn when_fade_in() {
     assert!(target.ptr_eq(&border));
     assert_eq!(
         Storyboard::target_property_index(&opacity),
-        Some(PropertyIndex(PROP_UIELEMENT_OPACITY))
+        theme_layer::opacity_property(&border)
     );
     let frame = &key_frames(&opacity)[0];
     assert!(is_type(frame, TYPE_LINEARDOUBLEKEYFRAME));
@@ -1018,7 +1023,7 @@ fn when_drag_source_start_drag_source() {
     assert!(target.ptr_eq(&border));
     assert_eq!(
         Storyboard::target_property_index(opacity),
-        Some(PropertyIndex(PROP_UIELEMENT_OPACITY))
+        theme_layer::opacity_property(&border)
     );
     assert_curve_key_frame(&key_frames(opacity)[0], 0.65, 240);
 }
@@ -1055,7 +1060,7 @@ fn when_drag_between_translates_to_destination() {
     assert_eq!(children.len(), 2);
     let x = &children[0];
     let y = &children[1];
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     assert!(Storyboard::target(x).expect("x target").ptr_eq(&transform));
     assert_eq!(
         Storyboard::target_property_index(x),
@@ -1120,13 +1125,13 @@ fn when_origin_storyboard_begins_value_applies_and_reverts_on_stop() {
     // inside Begin (WinUI's zero-duration key frame writes during Begin).
     scene.frame(0);
     assert_eq!(
-        point_property(&border, PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+        layer_origin(&border),
         (0.5, 0.5),
         "applied on the first tick"
     );
     scene.frame(100);
     assert_eq!(
-        point_property(&border, PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+        layer_origin(&border),
         (0.5, 0.5),
         "held after the zero duration"
     );
@@ -1134,7 +1139,7 @@ fn when_origin_storyboard_begins_value_applies_and_reverts_on_stop() {
     Storyboard::stop(&storyboard).expect("stop");
     scene.frame(200);
     assert_eq!(
-        point_property(&border, PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+        layer_origin(&border),
         (0.0, 0.0),
         "stopping restores the default origin"
     );
@@ -1153,25 +1158,25 @@ fn when_drag_source_start_runs_to_end_and_reverts_on_stop() {
         (0.0, 0.0),
         &border,
     );
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
 
     Storyboard::begin(&storyboard).expect("begin");
     scene.frame(0);
     scene.frame(600);
     assert!((f64_property(&transform, PROP_COMPOSITETRANSFORM_SCALEX) - 1.05).abs() < 0.001);
     assert!((f64_property(&transform, PROP_COMPOSITETRANSFORM_SCALEY) - 1.05).abs() < 0.001);
-    assert!((opacity(&border) - 0.65).abs() < 0.001);
+    assert!((layer_opacity(&border) - 0.65).abs() < 0.001);
     assert_eq!(
-        point_property(&border, PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+        layer_origin(&border),
         (0.5, 0.5)
     );
 
     Storyboard::stop(&storyboard).expect("stop");
     scene.frame(700);
     assert!((f64_property(&transform, PROP_COMPOSITETRANSFORM_SCALEX) - 1.0).abs() < 0.001);
-    assert!((opacity(&border) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
     assert_eq!(
-        point_property(&border, PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+        layer_origin(&border),
         (0.0, 0.0)
     );
 }
@@ -1181,7 +1186,7 @@ fn assert_origin(timeline: &DependencyObject, border: &Strong<DependencyObject>,
     assert!(target.ptr_eq(border));
     assert_eq!(
         Storyboard::target_property_index(timeline),
-        Some(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN))
+        theme_layer::transform_origin_property(border)
     );
     assert_eq!(
         timeline.get_value(PropertyIndex(PROP_TIMELINE_DURATION)),
@@ -1201,7 +1206,7 @@ fn assert_origin(timeline: &DependencyObject, border: &Strong<DependencyObject>,
 
 fn assert_scale(storyboard: &DependencyObject, border: &Strong<DependencyObject>, scale: f64) {
     let children = Storyboard::children(storyboard);
-    let transform = render_transform(border);
+    let transform = layer_transform(border);
     let scale_x = &children[1];
     let scale_y = &children[2];
     assert!(Storyboard::target(scale_x).expect("scale x").ptr_eq(&transform));
@@ -1716,7 +1721,7 @@ fn when_popup_theme_transition_stores_offsets_and_generates_storyboard() {
     let border = border();
     let storyboard = PopupThemeTransition::create_storyboard(&transition, &border, TRIGGER_LOAD);
     assert_eq!(Storyboard::children(&storyboard).len(), 3);
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     Storyboard::begin(&storyboard).expect("begin");
     scene.frame(0);
     assert_eq!(
@@ -1727,7 +1732,7 @@ fn when_popup_theme_transition_stores_offsets_and_generates_storyboard() {
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
         40.0
     );
-    assert_eq!(opacity(&border), 0.0);
+    assert_eq!(layer_opacity(&border), 0.0);
     scene.frame(167);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
@@ -1737,7 +1742,7 @@ fn when_popup_theme_transition_stores_offsets_and_generates_storyboard() {
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
         0.0
     );
-    assert!((opacity(&border) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&border) - 1.0).abs() < 0.001);
 }
 
 #[test]
@@ -1754,7 +1759,7 @@ fn when_edge_ui_theme_transition_slides_from_edge() {
         &border,
         TRIGGER_LOAD,
     );
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     Storyboard::begin(&load).expect("begin load");
     scene.frame(0);
     assert_eq!(
@@ -1799,7 +1804,7 @@ fn when_pane_theme_transition_slides_from_edge() {
         &border,
         TRIGGER_LOAD,
     );
-    let transform = render_transform(&border);
+    let transform = layer_transform(&border);
     Storyboard::begin(&load).expect("begin load");
     scene.frame(0);
     assert_eq!(
@@ -1824,20 +1829,20 @@ fn when_content_theme_transition_slides_and_fades() {
     let incoming =
         ContentThemeTransition::storyboards(&transition, &incoming_border, TRIGGER_LOAD);
     assert_eq!(incoming.len(), 1);
-    let transform = render_transform(&incoming_border);
+    let transform = layer_transform(&incoming_border);
     Storyboard::begin(&incoming[0]).expect("begin incoming");
     scene.frame(0);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
         28.0
     );
-    assert_eq!(opacity(&incoming_border), 0.0);
+    assert_eq!(layer_opacity(&incoming_border), 0.0);
     scene.frame(200);
     assert_eq!(
         f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
         0.0
     );
-    assert!((opacity(&incoming_border) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&incoming_border) - 1.0).abs() < 0.001);
 
     let outgoing_border = border();
     let outgoing =
@@ -1845,9 +1850,9 @@ fn when_content_theme_transition_slides_and_fades() {
     assert_eq!(outgoing.len(), 1);
     Storyboard::begin(&outgoing[0]).expect("begin outgoing");
     scene.frame(300);
-    assert!((opacity(&outgoing_border) - 1.0).abs() < 0.001);
+    assert!((layer_opacity(&outgoing_border) - 1.0).abs() < 0.001);
     scene.frame(467);
-    assert!(opacity(&outgoing_border).abs() < 0.001);
+    assert!(layer_opacity(&outgoing_border).abs() < 0.001);
 
     assert_eq!(
         ContentThemeTransition::storyboards(&transition, &incoming_border, TRIGGER_LAYOUT).len(),
@@ -2278,4 +2283,194 @@ fn a_property_path_does_not_find_the_hidden_properties() {
             assert!(refused, "{path}");
         }
     }
+}
+
+// ---- The generators move the layer, not the properties of the app ---------------------------
+
+/// Sets the property `name` of a theme animation when its type has it.
+fn set_if_present(animation: &DependencyObject, name: &str, value: Value) {
+    if let Some(property) = metadata_api::property_by_name(animation.type_index(), name) {
+        animation.set_value(property, value).unwrap_or_else(|error| panic!("{name}: {error:?}"));
+    }
+}
+
+/// Where the point `(x, y)` of an element of 100 x 100 goes: first the 7 px of the app, then the
+/// scale and the way of the hidden transform.
+fn expected_point(sut: &Strong<DependencyObject>, x: f64, y: f64) -> (f64, f64) {
+    let layer = theme_layer::transform(sut);
+    let origin = theme_layer::transform_origin_property(sut).expect("a number");
+    let Value::Struct(StructValue::Point(origin)) = sut.get_value(origin) else {
+        panic!("the origin is a point");
+    };
+    let axis = |at: f64, origin: f64, center: u32, scale: u32, translate: u32| {
+        let center = origin * 100.0 + f64_property(&layer, center);
+        (at - center) * f64_property(&layer, scale) + center + f64_property(&layer, translate)
+    };
+    (
+        axis(
+            x + 7.0,
+            origin.x,
+            PROP_COMPOSITETRANSFORM_CENTERX,
+            PROP_COMPOSITETRANSFORM_SCALEX,
+            PROP_COMPOSITETRANSFORM_TRANSLATEX,
+        ),
+        axis(
+            y,
+            origin.y,
+            PROP_COMPOSITETRANSFORM_CENTERY,
+            PROP_COMPOSITETRANSFORM_SCALEY,
+            PROP_COMPOSITETRANSFORM_TRANSLATEY,
+        ),
+    )
+}
+
+/// Every theme animation: `(type, how long it runs in ms, where to look for a value in between
+/// of the opacity: (on the second element, at which ms))`.
+const THEME_ANIMATIONS: [(&str, u64, Option<(bool, u64)>); 16] = [
+    ("FadeIn", 167, Some((false, 83))),
+    ("FadeOut", 167, Some((false, 83))),
+    ("PopIn", 167, Some((false, 83))),
+    ("PopOut", 167, Some((false, 83))),
+    ("PointerDown", 177, None),
+    ("PointerUp", 350, None),
+    ("Reposition", 200, None),
+    ("DragItem", 240, Some((false, 24))),
+    ("DragOver", 200, None),
+    ("DrillIn", 983, Some((true, 20))),
+    ("DrillOut", 533, Some((true, 20))),
+    ("DropTargetItem", 240, None),
+    ("SplitOpen", 250, Some((true, 41))),
+    ("SplitClose", 167, Some((false, 125))),
+    ("SwipeBack", 200, None),
+    ("SwipeHint", 600, None),
+];
+
+#[test]
+fn each_theme_animation_leaves_transform_and_opacity_of_the_app_alone() {
+    for (name, duration, fade) in THEME_ANIMATIONS {
+        let (scene, sut) = layer_setup();
+        let second = border();
+        support::append_child(&sut.parent().expect("the page"), &second);
+        // Not a CompositeTransform: one of those could be taken over by accident.
+        let of_the_app = TranslateTransform::create();
+        support::set_f64(&of_the_app, PROP_TRANSLATETRANSFORM_X, 7.0);
+        set_object(&sut, PROP_UIELEMENT_RENDERTRANSFORM, &of_the_app);
+        support::set_f64(&sut, PROP_UIELEMENT_OPACITY, 0.8);
+        scene.frame(0);
+
+        let animation = activate(&format!("Microsoft.UI.Xaml.Media.Animation.{name}ThemeAnimation"))
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        for (property, value) in [
+            ("EntranceTarget", Value::Object(sut.clone())),
+            ("ExitTarget", Value::Object(second.clone())),
+            ("OpenedTarget", Value::Object(sut.clone())),
+            ("ContentTarget", Value::Object(sut.clone())),
+            ("ClosedTarget", Value::Object(second.clone())),
+            ("OpenedLength", Value::F64(100.0)),
+            ("ContentTranslationOffset", Value::F64(12.0)),
+            ("FromHorizontalOffset", Value::F64(12.0)),
+            ("ToOffset", Value::F64(12.0)),
+            ("ToHorizontalOffset", Value::F64(12.0)),
+        ] {
+            set_if_present(&animation, property, value);
+        }
+        let mut start = 1000;
+        let down = PointerDownThemeAnimation::create();
+        if name == "FadeIn" {
+            set_layer_opacity(&sut, 0.0);
+        } else if name == "PointerUp" {
+            ThemeAnimationBase::begin(&down, &sut).expect("begin down");
+            scene.frame(500);
+            scene.frame(700);
+            start = 700;
+        }
+
+        ThemeAnimationBase::begin(&animation, &sut).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let storyboard = ThemeAnimationBase::storyboard(&animation).expect("storyboard");
+        assert!(!Storyboard::children(&storyboard).is_empty(), "{name} has timelines");
+        let mut moved = false;
+        let half = fade.map_or(duration / 2, |(_, half)| half);
+        for time in [0, half, duration - 1, duration + 50] {
+            scene.frame(start + time);
+            let what = format!("{name} at {time} ms");
+            assert!(
+                matches!(
+                    sut.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)),
+                    Value::Object(transform) if transform.ptr_eq(&of_the_app)
+                ),
+                "{what}: RenderTransform is the object of the app"
+            );
+            assert_eq!(f64_property(&of_the_app, PROP_TRANSLATETRANSFORM_X), 7.0, "{what}");
+            assert_eq!(
+                point_property(&sut, PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+                (0.0, 0.0),
+                "{what}"
+            );
+            assert_eq!(opacity(&sut), 0.8, "{what}: Opacity is that of the app");
+            let layer = sut.get_value(layer_opacity_property(&sut));
+            let Value::F64(layer) = layer else { panic!("{what}: {layer:?}") };
+            assert_near(visual_opacity(&sut), 0.8 * layer);
+            for (x, y) in [(0.0, 0.0), (100.0, 100.0)] {
+                let actual = visual_point(&sut, x as f32, y as f32);
+                let expected = expected_point(&sut, x, y);
+                assert!(
+                    (f64::from(actual.0) - expected.0).abs() < 0.01
+                        && (f64::from(actual.1) - expected.1).abs() < 0.01,
+                    "{what}: ({x}, {y}) goes to {actual:?}, not {expected:?}"
+                );
+            }
+            moved |= layer != 1.0 || visual_point(&sut, 0.0, 0.0) != (7.0, 0.0);
+            // A timeline that does not tick has no value in between.
+            if let Some((on_second, half)) = fade
+                && half == time
+            {
+                let element = if on_second { &second } else { &sut };
+                let of_the_app = if on_second { 1.0 } else { 0.8 };
+                let value = visual_opacity(element) / of_the_app;
+                let end = if name == "DragItem" { 0.65 } else if name == "SplitOpen" { 0.5 } else { 0.0 };
+                assert!(value > end + 0.01 && value < 0.99, "{what}: opacity {value}");
+            }
+        }
+        assert!(moved, "{name} moves or fades the element");
+
+        ThemeAnimationBase::stop(&animation).expect("stop");
+        ThemeAnimationBase::stop(&down).expect("stop down");
+        if name == "FadeIn" {
+            set_layer_opacity(&sut, 1.0);
+        }
+        scene.frame(start + duration + 100);
+        assert_near(visual_opacity(&sut), 0.8);
+        assert_eq!(visual_point(&sut, 0.0, 0.0), (7.0, 0.0), "{name} after its end");
+        assert!(render_transform(&sut).ptr_eq(&of_the_app), "{name} after its end");
+    }
+}
+
+#[test]
+fn pointer_up_needs_a_tilt_of_the_layer_and_not_a_transform_of_the_app() {
+    let (scene, sut) = layer_setup();
+    let of_the_app = set_translate(&sut, 7.0);
+    support::set_f64(&of_the_app, PROP_COMPOSITETRANSFORM_SCALEX, 0.5);
+    let up = PointerUpThemeAnimation::create();
+    let timelines = |up| {
+        let storyboard = ThemeAnimationBase::create_storyboard(up, &sut).expect("storyboard");
+        Storyboard::children(&storyboard).len()
+    };
+    assert_eq!(timelines(&up), 0, "nothing pressed the element");
+
+    let down = PointerDownThemeAnimation::create();
+    ThemeAnimationBase::begin(&down, &sut).expect("begin down");
+    scene.frame(0);
+    scene.frame(200);
+    let scale = || f64_property(&theme_layer::transform(&sut), PROP_COMPOSITETRANSFORM_SCALEX);
+    assert_near(scale(), 0.97);
+    assert_eq!(timelines(&up), 2);
+
+    ThemeAnimationBase::begin(&up, &sut).expect("begin up");
+    scene.frame(200);
+    scene.frame(550);
+    assert_near(scale(), 1.0);
+    assert_eq!(timelines(&up), 0, "the element is at rest again");
+    assert!(render_transform(&sut).ptr_eq(&of_the_app));
+    assert_eq!(f64_property(&of_the_app, PROP_COMPOSITETRANSFORM_SCALEX), 0.5);
+    assert_eq!(f64_property(&of_the_app, PROP_COMPOSITETRANSFORM_CENTERX), 0.0);
 }

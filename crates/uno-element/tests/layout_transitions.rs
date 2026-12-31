@@ -2,22 +2,18 @@
 //! Reorder run from the layout pass on the fake clock, leaving elements animate out through a
 //! `TransitionTarget`, and final layout slots are identical with and without transitions.
 //!
-//! Ported from Uno's runtime tests:
-//!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_TransitionTarget.cs
-//!
 //! XAML-built trees are translated to code-built trees with citations (D-12). Time comes from
 //! `composition_target::frame(now_ns)` on the test root (the fake clock), never a wall clock.
-//! Where WinUI animates the internal `TransitionTarget` layer, this port targets the element
-//! (Opacity) and a `CompositeTransform` on `RenderTransform`; those rows note the adaptation.
+//! The transitions animate the theme layer (WinUI's internal `TransitionTarget`).
 
 mod support;
 
 use uno_base::{Strong, live_objects};
 use uno_element::{
-    AddDeleteThemeTransition, Border, CollectionError, CompositeTransform, EntranceThemeTransition,
-    Grid, Panel, ReorderThemeTransition, RepositionThemeTransition, StackPanel,
-    TransitionCollection, TransitionTarget, TransitionKind, UIElement, UIElementCollection,
-    activate, composition_target, is_live, is_transitioning, layout_transition,
+    AddDeleteThemeTransition, Border, CollectionError, EntranceThemeTransition, Grid, Panel,
+    ReorderThemeTransition, RepositionThemeTransition, StackPanel, TransitionCollection,
+    TransitionTarget, TransitionKind, TranslateTransform, UIElement, UIElementCollection, activate,
+    composition_target, is_live, is_transitioning, layout_transition, theme_layer,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -78,27 +74,22 @@ fn f64_property(element: &DependencyObject, property: u32) -> f64 {
     }
 }
 
+/// The opacity of the theme layer, which the transitions animate; `Opacity` is that of the app.
 fn opacity(element: &DependencyObject) -> f64 {
-    match element.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)) {
+    let property = theme_layer::opacity_property(element).expect("a number");
+    match element.get_value(property) {
         Value::F64(value) => value,
         _ => 1.0,
     }
 }
 
-/// The element's `RenderTransform` `CompositeTransform` translation `(TranslateX, TranslateY)`;
-/// `(0, 0)` when no `CompositeTransform` is installed.
-fn translate(element: &DependencyObject) -> (f64, f64) {
-    match element.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)) {
-        Value::Object(transform)
-            if transform.type_index() == TypeIndex(TYPE_COMPOSITETRANSFORM) =>
-        {
-            (
-                f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
-                f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
-            )
-        }
-        _ => (0.0, 0.0),
-    }
+/// The translation `(TranslateX, TranslateY)` of the theme layer.
+fn translate(element: &Strong<DependencyObject>) -> (f64, f64) {
+    let transform = theme_layer::transform(element);
+    (
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
+    )
 }
 
 fn slot(element: &DependencyObject) -> RectF {
@@ -937,71 +928,125 @@ fn reorder_transition_animates_displaced_siblings() {
     assert!(!is_transitioning(&c));
 }
 
-// ---- Ported Given_TransitionTarget rows ---------------------------------------------------
+// ---- The transitions move the theme layer, not the properties of the app -------------------
 
-/// Uno `When_TranslateX_Moves_Pixels_But_Not_Layout`: a translate transform moves the visual
-/// without changing the layout slot or ActualOffset. Adapted: WinUI/Uno animate the internal
-/// `TransitionTarget` layer; this port's stand-in is the element's `CompositeTransform` on
-/// `RenderTransform`.
-#[test]
-fn when_translate_x_moves_pixels_but_not_layout() {
-    let scene = Scene::new();
-    let panel = StackPanel::create();
-    scene.host(&panel);
-    scene.layout();
-
-    let child = red_border(20.0);
-    append_child(&panel, &child);
-    scene.layout();
-    let slot_before = slot(&child);
-    let offset_before = UIElement::layout_offset(&child);
-
-    let transform = CompositeTransform::create();
-    CompositeTransform::set_translate_x(&transform, 50.0).expect("translate");
-    set_object(&child, PROP_UIELEMENT_RENDERTRANSFORM, &transform);
-    scene.frame(0);
-
-    assert_eq!(slot(&child), slot_before, "the layout slot is unchanged");
-    assert_eq!(
-        UIElement::layout_offset(&child),
-        offset_before,
-        "ActualOffset is unchanged"
-    );
-    let matrix = UIElement::transform_to_visual(&child, Some(&panel));
-    assert_eq!(
-        matrix.offset_x,
-        f64::from(offset_before.x) + 50.0,
-        "the visual transform carries the translate on top of the layout offset"
-    );
-    assert_eq!(matrix.offset_y, f64::from(offset_before.y));
+fn app_transform(element: &DependencyObject, x: f64) -> Strong<DependencyObject> {
+    let transform = TranslateTransform::create();
+    support::set_f64(&transform, PROP_TRANSLATETRANSFORM_X, x);
+    set_object(element, PROP_UIELEMENT_RENDERTRANSFORM, &transform);
+    transform
 }
 
-/// Uno `When_No_TransitionTarget_Unaffected`: an element with no transition keeps its own
-/// opacity and has no transition target / render transform.
-#[test]
-fn when_no_transition_target_unaffected() {
-    let scene = Scene::new();
-    let panel = StackPanel::create();
-    scene.host(&panel);
-    scene.layout();
-
-    let child = red_border(20.0);
-    support::set_f64(&child, PROP_UIELEMENT_OPACITY, 0.5);
-    append_child(&panel, &child);
-    scene.layout();
-    scene.frame(0);
-
-    assert_eq!(opacity(&child), 0.5, "element opacity is unaffected");
-    assert_eq!(translate(&child), (0.0, 0.0), "no transition transform");
-    assert_eq!(TransitionTarget::active_count(), 0);
-    assert!(!is_transitioning(&child));
+fn has_transform(element: &DependencyObject, transform: &Strong<DependencyObject>) -> bool {
+    matches!(
+        element.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)),
+        Value::Object(current) if current.ptr_eq(transform)
+    )
 }
 
-/// Uno `When_TransitionTarget_Removed_Restores_Element`: once the transition is over the
-/// element's animated values are cleared (opacity restored to its base value) and the remaining
-/// elements are unaffected. Adapted: the transition ends when the leave storyboard completes.
 #[test]
-fn when_transition_target_removed_restores_element() {
+fn each_layout_transition_leaves_the_transform_of_the_app_alone() {
+    // (the transition, what happens to the element)
+    for (name, action) in [
+        ("Entrance", "enters"),
+        ("AddDelete", "enters"),
+        ("AddDelete", "moves"),
+        ("AddDelete", "leaves"),
+        ("Reposition", "moves"),
+        ("Reorder", "moves"),
+    ] {
+        let what = format!("{name}, the element {action}");
+        let scene = Scene::new();
+        let panel = StackPanel::create();
+        scene.host(&panel);
+        let sut = red_border(20.0);
+        let of_the_app = app_transform(&sut, 7.0);
+        support::set_f64(&sut, PROP_UIELEMENT_OPACITY, 0.8);
+        if action != "enters" {
+            append_child(&panel, &sut);
+            scene.layout();
+        }
+        let transition =
+            activate(&format!("Microsoft.UI.Xaml.Media.Animation.{name}ThemeTransition"))
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        set_object(&panel, PROP_PANEL_CHILDRENTRANSITIONS, &transition_collection(&transition));
+        match action {
+            "enters" => append_child(&panel, &sut),
+            "moves" => insert_child(&panel, 0, &red_border(30.0)),
+            _ => remove_child_at(&panel, 0),
+        }
+        scene.layout();
+        assert_eq!(
+            is_transitioning(&sut),
+            action != "leaves",
+            "{what}: the transition runs"
+        );
+        assert_eq!(TransitionTarget::active_count(), usize::from(action == "leaves"), "{what}");
+
+        scene.frame(0);
+        for time in [0, 60, 120] {
+            scene.frame(time);
+            assert!(has_transform(&sut, &of_the_app), "{what}, {time} ms");
+            assert_eq!(f64_property(&of_the_app, PROP_TRANSLATETRANSFORM_X), 7.0);
+            assert_eq!(f64_property(&sut, PROP_UIELEMENT_OPACITY), 0.8, "{what}, {time} ms");
+            let matrix = UIElement::visual(&sut).transform_matrix();
+            let (x, y) = translate(&sut);
+            assert_eq!(
+                (f64::from(matrix[12]), f64::from(matrix[13])),
+                (7.0 + x, f64::from(y as f32)),
+                "{what}, {time} ms: both movements add up"
+            );
+            let shown = f64::from(UIElement::visual(&sut).opacity());
+            assert!((shown - 0.8 * opacity(&sut)).abs() < 0.001, "{what}, {time} ms: {shown}");
+            if time == 60 {
+                if action == "moves" {
+                    assert!(y > -30.0 && y < 0.0, "{what}: on its way at {y}");
+                } else {
+                    assert!(opacity(&sut) > 0.05 && opacity(&sut) < 0.95, "{what}: fading");
+                }
+            }
+        }
+        scene.frame(600);
+        scene.frame(620);
+        assert!(!is_transitioning(&sut), "{what}");
+        assert_eq!(TransitionTarget::active_count(), 0, "{what}");
+        assert!(has_transform(&sut, &of_the_app), "{what}, afterwards");
+        assert_eq!((opacity(&sut), translate(&sut)), (1.0, (0.0, 0.0)), "{what}, afterwards");
+        assert_eq!(f64_property(&sut, PROP_UIELEMENT_OPACITY), 0.8, "{what}, afterwards");
+    }
+}
+
+#[test]
+fn a_transform_that_the_app_sets_during_a_transition_stays() {
+    let scene = Scene::new();
+    let panel = StackPanel::create();
+    let entrance = EntranceThemeTransition::create();
+    set_object(&panel, PROP_PANEL_CHILDRENTRANSITIONS, &transition_collection(&entrance));
+    scene.host(&panel);
+    let sut = red_border(20.0);
+    app_transform(&sut, 7.0);
+    append_child(&panel, &sut);
+    scene.layout();
+    scene.frame(0);
+    scene.frame(100);
+    assert!(is_transitioning(&sut));
+
+    let new = app_transform(&sut, 9.0);
+    scene.frame(150);
+    let way = translate(&sut).1;
+    assert!(way > 0.0 && way < 28.0, "the transition goes on, {way}");
+    assert_eq!(UIElement::visual(&sut).transform_matrix()[12], 9.0);
+    scene.frame(400);
+    scene.frame(420);
+    assert!(!is_transitioning(&sut));
+    assert!(has_transform(&sut, &new));
+    assert_eq!(UIElement::visual(&sut).transform_matrix()[12], 9.0);
+}
+
+/// Once a delete transition is over the hidden values are cleared and the remaining elements are
+/// unaffected.
+#[test]
+fn a_finished_delete_transition_leaves_the_elements_at_rest() {
     let scene = Scene::new();
     let panel = StackPanel::create();
     let add_delete = AddDeleteThemeTransition::create();
