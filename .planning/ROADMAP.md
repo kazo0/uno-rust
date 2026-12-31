@@ -163,25 +163,29 @@ Plans:
   3. A Button does not click when the finger or the mouse is let go outside it.
   4. Two fingers zoom a ScrollViewer around the point between them, and the ported upstream tests for scrolling and zoom pass.
   5. A person does check 2 (touch) and tries points 1 to 4 on a Windows touch screen or, if there is none, on a phone in the browser build.
-**Plans**: 8 plans in 5 waves
+**Plans**: 10 plans in 6 waves
 
 **Wave 1**
-- [ ] 13-01-PLAN.md — A finger moves a long ListBox by its own distance, tracer
-- [ ] 13-02-PLAN.md — A click can be taken back, for every control of the button base
+- [ ] 13-01-PLAN.md — A finger moves lists of items in pixels, tracer
+- [ ] 13-02-PLAN.md — A click of a finger can be taken back
 
 **Wave 2** *(blocked on Wave 1)*
-- [ ] 13-03-PLAN.md — Fling, arrows, track and chaining use the same pixel path
-- [ ] 13-04-PLAN.md — The second finger joins the first
+- [ ] 13-03-PLAN.md — Fling, arrows, track and chaining
+- [ ] 13-04-PLAN.md — Two fingers, one manipulation
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] 13-05-PLAN.md — One swipe, one FlipView page; starts with tests of today's behaviour
-- [ ] 13-06-PLAN.md — Zoom around the fingers; hit tests and TransformToVisual know the zoom
+- [ ] 13-05-PLAN.md — One swipe turns one page
+- [ ] 13-06-PLAN.md — Pinch zoom and hit testing in zoomed content
 
 **Wave 4** *(blocked on Wave 3)*
-- [ ] 13-07-PLAN.md — Event order, zoom snap points, zoom inertia
+- [ ] 13-07-PLAN.md — The order of the scroll events
 
 **Wave 5** *(blocked on Wave 4)*
-- [ ] 13-08-PLAN.md — Page "Touch" behind a feature, the way to a phone, host tests, the owner's check
+- [ ] 13-08-PLAN.md — Zoom snap points and inertia
+- [ ] 13-09-PLAN.md — The page "Touch", proof, CI
+
+**Wave 6** *(blocked on Wave 5)*
+- [ ] 13-10-PLAN.md — Package for a phone, server for the own network, host tests, the owner's check
 
 **Cross-cutting constraints**
 - No golden, tolerance, policy or budget change; no new crate; no push
