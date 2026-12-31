@@ -1,8 +1,8 @@
 # Phase 28: App Faults That End or Hang the App - Context
 
 **Gathered:** 2026-12-30
-**Status:** Ready for research
-**Source:** The approved roadmap of v2.0. No separate discussion was held; research names the open choices, and the owner decides them before planning.
+**Status:** Ready for planning
+**Source:** The approved roadmap of v2.0. No separate discussion was held; research named the open choices, and the owner decided them on 2026-12-30.
 
 <domain>
 ## Phase Boundary
@@ -20,6 +20,13 @@ Items: CO-16, CO-30, CO-47, CO-48, CO-52, CO-55, CO-84, CO-85. Requirement: OBJM
 - **D-02:** A handler may change its own control again. No borrow is held while a handler of the app runs.
 - **D-03:** Numbers from the app (dashes, effects, sizes, item widths) are checked at the edge where they come in, as WinUI does it.
 - **D-04:** The list of dependents of a shared brush or geometry does not grow with the number of elements that are gone.
+
+### Open choices of the research (recommended by the orchestrator, accepted by the owner on 2026-12-30)
+- **D-05:** One shared guard stops endless pairs of handlers. ToolTip, SplitView and NavigationView keep raising their events in the call; order and timing stay.
+- **D-06:** `Loaded` handlers that add elements for ever: a limit of rounds, one report, then one round for each pass. Each element still gets its `Loaded`. The memory of such an app still grows slowly.
+- **D-07:** A change of `ItemTemplate`, `ItemsSource` or `Layout` during the layout of an ItemsRepeater is applied right after the pass.
+- **D-08:** The owner checks the phase with a small example program with one button for each fault, not with a catalog page.
+- **D-09:** The four runtime effects that do not compile stay as they are. Only the sizes of the inputs and the error message are fixed.
 
 ### Standing
 - **D-90:** No golden, reference, tolerance, policy or size budget changes. Only the owner may approve one. A plan whose fix changes a picture says so
