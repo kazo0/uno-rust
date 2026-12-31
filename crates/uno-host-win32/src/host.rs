@@ -119,6 +119,9 @@ pub struct HostConfig {
     /// Request the next frame as soon as one presents (the render target paces it), so the scene
     /// redraws continuously.
     pub continuous: bool,
+    /// The new window takes the focus. `false` is for a window that nobody has asked for, as in a
+    /// test: the person at the PC goes on typing where they were.
+    pub activate: bool,
 }
 
 impl Default for HostConfig {
@@ -134,6 +137,7 @@ impl Default for HostConfig {
             gl_target: None,
             log_presents: false,
             continuous: false,
+            activate: true,
         }
     }
 }
@@ -401,7 +405,8 @@ impl Core {
         let attrs = Window::default_attributes()
             .with_title(self.config.title.clone())
             .with_inner_size(LogicalSize::new(self.config.width as f64, self.config.height as f64))
-            .with_position(PhysicalPosition::new(120, 120));
+            .with_position(PhysicalPosition::new(120, 120))
+            .with_active(self.config.activate);
         let window = el.create_window(attrs).map_err(|e| format!("create window: {e}"))?;
         let window = Rc::new(window);
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));
@@ -721,6 +726,11 @@ impl Handler {
                     window.request_redraw();
                 }
             });
+        }
+        // A graphics driver that starts again changes the display. A page at rest draws nothing, so
+        // nobody would ask the driver about its context: one frame does (Uno: WM_DISPLAYCHANGE).
+        if wndproc_hook::take_display_changed() {
+            on_request_frame(std::ptr::null_mut());
         }
         let outcome = with_core(|core| {
             let (now, next_wake) = core.pump();
@@ -1760,6 +1770,7 @@ mod tests {
             height: 120,
             max_frames: Some((FRAMES * (PRESSES.len() + 2)) as u64),
             continuous: true,
+            activate: false,
             ..HostConfig::default()
         };
         if let Err(error) = run_with_input(make, key_frame, Some(key_input), config) {
