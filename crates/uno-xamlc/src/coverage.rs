@@ -198,13 +198,13 @@ pub(crate) fn loader_body(job: &Job, file: &str) -> Result<String, CompileError>
                 .ok_or_else(|| crate::error(&source, "non-UTF-8 include path"))?
                 .replace('\\', "/");
             let profile = match job.profile {
-                Some(profile) => format!("{profile:?}"),
-                None => "current()".to_owned(),
+                Some(profile) => format!("PlatformProfile::{profile:?}"),
+                None => "PlatformProfile::current()".to_owned(),
             };
             let uri = format!("ms-appx:///{file}");
             return Ok(format!(
                 r#"        let options = uno_xaml::ParseOptions {{
-            profile: uno_xaml::namespace::PlatformProfile::{profile},
+            profile: uno_xaml::namespace::{profile},
             drop_unresolved_entries: false,
             ..uno_xaml::ParseOptions::trusted_embedded()
         }};
