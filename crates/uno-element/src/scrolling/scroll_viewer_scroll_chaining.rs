@@ -93,6 +93,22 @@ pub(crate) fn chain_scroll_from_descendant(
     is_intermediate: bool,
     is_inertial: bool,
 ) -> ChainedScroll {
+    chain_scroll(origin, (horizontal_delta, vertical_delta), is_intermediate, is_inertial, false)
+}
+
+/// The rest of the last movement of a finger that lifts. It is the end of the gesture for each
+/// ScrollViewer that it reaches.
+pub(crate) fn chain_release_from_descendant(origin: &DependencyObject, horizontal_delta: f64, vertical_delta: f64) {
+    chain_scroll(origin, (horizontal_delta, vertical_delta), true, false, true);
+}
+
+fn chain_scroll(
+    origin: &DependencyObject,
+    (horizontal_delta, vertical_delta): (f64, f64),
+    is_intermediate: bool,
+    is_inertial: bool,
+    is_release: bool,
+) -> ChainedScroll {
     // Nothing guarantees a delta from a hosted element is finite; a NaN must never reach the
     // presenter's offset validation.
     if !horizontal_delta.is_finite() || !vertical_delta.is_finite() {
@@ -122,12 +138,18 @@ pub(crate) fn chain_scroll_from_descendant(
             // `ChangeView` would arm an offset intent that the post-layout recompute keeps
             // re-applying against the drag; go through the presenter as touch instead.
             scroll_viewer::clear_offset_intents(&scroll_viewer);
+            if is_release {
+                scroll_content_presenter_managed::hold(&presenter);
+            }
             let (consumed_h, consumed_v) = scroll_content_presenter_managed::scroll_by_pixels(
                 &presenter,
                 if scrolls_horizontally { remaining.translation.x } else { 0.0 },
                 if scrolls_vertically { remaining.translation.y } else { 0.0 },
                 ScrollOptions { disable_animation: true, is_intermediate, ..Default::default() },
             );
+            if is_release {
+                scroll_content_presenter_managed::lift(&presenter);
+            }
             remaining.translation.x -= consumed_h;
             remaining.translation.y -= consumed_v;
             did_scroll |= consumed_h.abs() >= SCROLL_CHAINING_RESIDUAL_EPSILON
