@@ -993,6 +993,10 @@ struct Offer {
     element: Strong<DependencyObject>,
     /// A `Thumb` or a `Slider` does.
     is_past_control: bool,
+    /// An element without the System bit in its `ManipulationMode` does: it keeps the finger for
+    /// itself, and the handler can only stop its coast (WinUI's `SystemManipulationModes`,
+    /// InputServices.cpp:4920-4977).
+    is_kept: bool,
 }
 
 /// What the handlers answered to a press.
@@ -1012,7 +1016,7 @@ impl Claim {
                 self.is_swallowed |= interrupt(offer.ctx, contact);
             }
         }
-        for offer in offers {
+        for offer in offers.iter().filter(|offer| !offer.is_kept) {
             let modes = (offer.fns.on_starting)(offer.ctx, &offer.element, contact);
             if modes != MANIPULATION_MODE_NONE {
                 if self.handlers.is_empty() {
@@ -1089,6 +1093,10 @@ fn join(root: &ContentRoot, key: usize, event: &InputEvent<'_>, is_swallowed: bo
 /// it stopped a handler's coast (`on_inertia_interrupted`), in which case it and the rest of the
 /// contact are swallowed, as Uno's `BeforePressTryRedirectToManipulations` resume does.
 ///
+/// An element without the System bit in its `ManipulationMode` hands the finger to no handler above
+/// it, whichever axis it names. That is WinUI's rule; Uno cancels only what conflicts
+/// (`conflicts_with`, which the public `cancel_direct_manipulations` keeps).
+///
 /// A finger that no handler claims before it comes to one that already has a finger joins that
 /// manipulation: nothing is asked of its handlers again. Returns whether the press is swallowed.
 fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
@@ -1116,15 +1124,18 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
     let mut offers = Vec::new();
     let mut current = Some(hit);
     let mut is_past_control = false;
+    let mut is_kept = false;
     while let Some(element) = current {
         for id in handlers_for_element(&element) {
             if let Some((fns, ctx)) = snapshot_handler(id) {
-                offers.push(Offer { id, fns, ctx, element: element.clone(), is_past_control });
+                let element = element.clone();
+                offers.push(Offer { id, fns, ctx, element, is_past_control, is_kept });
             }
         }
         is_past_control |= [TYPE_THUMB, TYPE_SLIDER]
             .iter()
             .any(|control| is_assignable_from(TypeIndex(*control), element.type_index()));
+        is_kept |= element_manipulation_mode(&element) & MANIPULATION_MODE_SYSTEM == 0;
         current = element.parent();
     }
     if offers.is_empty() {
@@ -1133,7 +1144,7 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
     let running = offers
         .iter()
         .enumerate()
-        .filter(|_| event.device == HostDevice::Touch)
+        .filter(|(_, offer)| event.device == HostDevice::Touch && !offer.is_kept)
         .find_map(|(index, offer)| Some((index, running_manipulation(root_state, offer)?)));
     let mut claim = Claim::default();
     let (below, rest) = offers.split_at(running.map_or(offers.len(), |(index, _)| index));
