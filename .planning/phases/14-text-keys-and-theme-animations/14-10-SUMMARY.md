@@ -14,11 +14,11 @@ provides:
 affects: [14-06, 14-08]
 
 actuals:
-  tokens: 8608
+  tokens: 9089
   tasks: 2
-  commits: 4
+  commits: 6
   plan_head_before: ca7ce6595e0e0d44d1f1adf36d1c24c9c07adb27
-  plan_head_after: 651c580f01fc5ffe71bdb29323fdf5e88322935d
+  plan_head_after: 286689426ba4e17c17e0d8e9d6de89d3685e5cd9
 
 tech-stack:
   added: []
@@ -61,6 +61,9 @@ ANIM-03 is not ticked: Storyboards still refuse the real theme animations. Plan 
 |------|-----|-------|
 | 1: bound offsets | 50dd3bd8 | 3014428e |
 | 2: the tooltip | c3a4d296 | 651c580f |
+| 2: a template that goes during a close | | 28668942 |
+
+The sixth commit in the count is the first version of this summary.
 
 ## How it works
 
@@ -76,6 +79,7 @@ ANIM-03 is not ticked: Storyboards still refuse the real theme animations. Plan 
 | a timed transition | at its end, or at the end of the storyboard of the state |
 | the transition cannot begin | at once |
 | the app moves the template out of `Closed` | when the state changes |
+| the template is replaced or taken away during the close | at once |
 
 ## Size
 
@@ -88,11 +92,11 @@ The limit of this plan is +6 KB. `max_bytes` is 7,119,974 and did not change; 15
 
 ## Checks
 
-All of these ran on 651c580f, the last commit with code.
+All of these ran on 28668942, the last commit with code.
 
 | Check | Result |
 |-------|--------|
-| `cargo test --workspace --no-fail-fast` | 6133 passed, 0 failed, 1 ignored |
+| `cargo test --workspace --no-fail-fast` | 6134 passed, 0 failed, 1 ignored |
 | `cargo test -p uno-theme-fluent --features compiled` | 497 passed. The suite without the feature is in the workspace run |
 | `cargo test -p uno-capi` | 71 passed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
@@ -130,10 +134,11 @@ After the timelines were returned, the first test was red again for a group with
 
 `a_tool_tip_that_opens_again_while_it_closes_stays_open` was green from the start: it holds what worked.
 
-Two tests came with the green commit and were red before their fix:
+Three tests came with a green commit and were red before their fix:
 
 - `a_tool_tip_closes_when_the_app_leaves_the_closed_state`: "Fade, None: the popup is closed"
 - `a_tool_tip_may_outlive_the_list_of_its_handlers`: "cannot access a Thread Local Storage value during or after destruction"
+- `a_tool_tip_that_loses_its_template_while_it_closes_ends_the_close`: "No, Some((100, No)), a new template: false: the popup is closed"
 
 **Changed on purpose to see a test fail, and put back:** seven places in `tool_tip.rs` (the look in the middle of the change, the length of zero, the failed begin, the failed transition, the running transition, the look after the state change, the order with the service). Each made at least one test fail.
 
@@ -142,7 +147,7 @@ Two tests came with the green commit and were red before their fix:
 | Threat | Evidence |
 |--------|----------|
 | T-14-15, an offset that is not finite | `an_offset_or_a_length_that_is_not_finite_counts_as_zero`: NaN, both infinities, and 1e300, which is infinite as `f32` |
-| T-14-28, a popup that stays, a handler that opens again | the seven tests in `every_close_ends`. One rest, see "Doubtful" |
+| T-14-28, a popup that stays, a handler that opens again | the eight tests in `every_close_ends` |
 | T-14-SC, packages | no package added, Cargo.lock unchanged |
 
 ## Deviations from Plan
@@ -160,8 +165,13 @@ Two tests came with the green commit and were red before their fix:
 - **Fix:** the bookkeeping comes first.
 - **Commit:** 651c580f
 
+**3. [Rule 1 - Bug] A template taken away during a transition to `Closed` left the popup open**
+- **Fix:** a change of `Template` finishes a close that is going on. WinUI has no such rule.
+- **Commit:** 28668942
+
 ### Other differences
 
+- **The Fluent tooltip of today closes one frame earlier.** A `Closed` storyboard without a length counts as nothing to wait for, and the loader drops the fade of the theme, so its storyboard is empty. Tried with the real theme: the popup is gone when `IsOpen = false` returns; with the old rule it was still open then and gone after the next frame. The plan asks for "at once" when the target is missing, and such a storyboard looks the same. With 14-06 the fade gives it a length again.
 - **`animation_members` does not return all timelines**, only those with a binding. With all of them the contract tests of the theme took 2.6 s instead of 1.9 s: the namescope walks all members on each call. With the filter they take 1.9 s again.
 - The one place that reads offsets is `f64_property` in `theme_animations.rs`, so that file changed and `theme_animation_base.rs` did not. `EntranceThemeTransition` uses the function too.
 - **"No `Closed` comes" when it is opened again** is read as: none after it opened. The close that was cut short raises its `Closed` before that, as in WinUI (ToolTip_Partial.cpp:330-334) and as the existing test `templated_tool_tip_plays_open_states_and_closes_after_the_closed_storyboard` expects. No old expectation changed.
@@ -173,7 +183,6 @@ None.
 
 ## Doubtful
 
-- **A template that is taken away (`Template = null`) while a timed transition to `Closed` runs leaves the popup open** until the tooltip opens again. This was tried by hand; no test is in the tree. A new template in place of the old one closes it, and so does `Template = null` while only the storyboard runs.
 - **An endless `Closed` storyboard never closes the tooltip**, as in WinUI. This is from reading the code.
 - **The cause in the VisualStateManager stays:** a transition whose own storyboard cannot begin never ends, for every control. Only the tooltip gets over it. It was not changed here, as asked.
 - **A tooltip that is opened from a handler of `CurrentStateChanging` or `CurrentStateChanged` of its own group** changes the state in the middle of a change. This was so before and is not tested.
@@ -193,5 +202,5 @@ None.
 
 ## Self-Check: PASSED
 
-- The four commits exist on the branch.
+- The commits exist on the branch.
 - Every test that this summary names exists.
