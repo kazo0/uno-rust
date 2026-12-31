@@ -23,7 +23,7 @@ its numbering; `HOST` is new. TREE-11 (input methods) and A11Y-03 (screen reader
 
 - [x] **APP-15**: A window never stays blank: when the GPU surface fails or is lost, it is made again or drawing goes on in software, and a wrong Skia library is reported at start. (CO-68, CO-69, CO-70, CO-72, CO-74)
 - [x] **APP-16**: A gradient with too few positions, an animated image that is too large and a visual inside itself can no longer read foreign memory, use up all memory or hang the frame. (CO-77, CO-78, CO-87)
-- [ ] **LAYT-14**: An animated image is decoded one frame at a time, as in WinUI: its memory does not grow with the number of frames, and a long one plays. (rest of CO-78)
+- [x] **LAYT-14**: An animated image is decoded one frame at a time, as in WinUI: its memory does not grow with the number of frames, and a long one plays. (rest of CO-78)
 - [ ] **OBJM-10**: Handlers of an app that call each other, and numbers that are not finite or far too large, no longer end, hang or fill up the app. (CO-16, CO-30, CO-47, CO-48, CO-52, CO-55, CO-84, CO-85)
 - [x] **TOOL-07**: The core tests run in CI on macOS and on arm64 Linux and pass. The cause of the two tests that fail on the Mac is known, and no tolerance was widened without the owner. (CO-140)
 
@@ -131,7 +131,7 @@ Which phase closes which requirement. Each requirement has exactly one phase.
 | APP-15 | Phase 12 | Complete |
 | APP-16 | Phase 12 | Complete |
 | TOOL-07 | Phase 12 | Complete |
-| LAYT-14 | Phase 12.1 | Pending |
+| LAYT-14 | Phase 12.1 | Complete |
 | LAYT-05 | Phase 13 | Pending |
 | CTRL-01 | Phase 13 | Pending |
 | TREE-13 | Phase 13 | Pending |
