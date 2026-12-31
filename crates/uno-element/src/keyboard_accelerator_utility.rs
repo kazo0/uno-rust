@@ -26,11 +26,15 @@
 //! (`ProcessAllLiveAccelerators` walks `GetParentInternal` to the first `IsActive` parent), which
 //! for content of a closed flyout is the element holding the flyout.
 //!
-//! Every candidate list is snapshotted before an `Invoked` or `ProcessKeyboardAccelerators`
-//! handler runs (T-05-41): a handler may remove or add accelerators without a borrow panic or an
-//! endless walk. The first matching accelerator in a collection is tried even when its handler
-//! leaves `Handled` false (`ProcessAllLiveAccelerators`: "We found an accelerator to try
-//! invoking - even if it wasn't handled, we don't need to look any further").
+//! The search ends before an `Invoked` or `ProcessKeyboardAccelerators` handler runs (T-05-41): a
+//! handler may remove or add accelerators without a borrow panic or an endless walk. The first
+//! matching accelerator in a collection is tried even when its handler leaves `Handled` false
+//! (`ProcessAllLiveAccelerators`: "We found an accelerator to try invoking - even if it wasn't
+//! handled, we don't need to look any further").
+//!
+//! [`run_accelerator_before_text_input`] is not in WinUI's sources: a TextBox or a PasswordBox asks
+//! it for the accelerator of a key that the box would take
+//! (`tracking/deviations/14-07-accelerator-before-text-box.md`).
 
 use std::collections::HashSet;
 
@@ -38,7 +42,7 @@ use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, PROP_BUTTON_FLYOUT, PROP_UIELEMENT_CONTEXTFLYOUT,
-    PROP_UIELEMENT_KEYBOARDACCELERATORS, TYPE_BUTTON,
+    PROP_UIELEMENT_KEYBOARDACCELERATORS, TYPE_BUTTON, TYPE_CONTENTDIALOG,
 };
 use uno_props::events::EventIndex;
 use uno_props::{DependencyObject, RoutedEventArgs, Value};
@@ -47,8 +51,8 @@ use crate::content_root::{ContentRoot, most_recent_root_state, root_state_for_el
 use crate::event_manager::raise_direct_event;
 use crate::focus_properties::{are_all_ancestors_visible, is_enabled, is_visible};
 use crate::keyboard::{
-    VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_MENU, VIRTUAL_KEY_MODIFIER_SHIFT,
-    VIRTUAL_KEY_MODIFIER_WINDOWS,
+    KeyRoutedEventArgs, VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_MENU, VIRTUAL_KEY_MODIFIER_SHIFT,
+    VIRTUAL_KEY_MODIFIER_WINDOWS, accelerator_ran, set_accelerator_ran,
 };
 use crate::keyboard_accelerator::{
     KeyboardAccelerator, KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs,
@@ -145,6 +149,17 @@ pub fn is_key_valid_for_accelerators(original_key: u32, modifier_keys: u32) -> b
         || is_valid_non_symbol_access_key
 }
 
+/// `KeyboardAcceleratorUtility::TextInputHasPriorityForKey` (KeyboardAcceleratorUtility.cpp:357-375):
+/// whether a key that nobody handled belongs to the text input that has the focus and not to a
+/// global accelerator.
+pub fn text_input_has_priority_for_key(original_key: u32, is_ctrl_pressed: bool, is_alt_pressed: bool) -> bool {
+    !(is_ctrl_pressed
+        || is_alt_pressed
+        || (VIRTUAL_KEY_F1..=VIRTUAL_KEY_F24).contains(&original_key)
+        || original_key == VIRTUAL_KEY_ESCAPE
+        || original_key == VIRTUAL_KEY_SNAPSHOT)
+}
+
 /// The accelerator-level half of `ShouldRaiseAcceleratorEvent`: enabled, `Key` equals the pressed
 /// key, and `Modifiers` equals the pressed modifier set exactly. An accelerator with `Key` unset
 /// (`VirtualKey::None`) never matches.
@@ -225,9 +240,12 @@ fn raise_keyboard_accelerator_invoked(
     ) || crate::keyboard_automation_invoker::invoke_automation_action(accelerator_parent_element)
 }
 
-/// `ProcessAllLiveAccelerators`: walks the live accelerator collections in order; the first
-/// enabled, visible match that the policy accepts is invoked. Returns whether it was handled.
-fn process_all_live_accelerators(
+/// An accelerator that matches the key, and the element of its collection.
+type FoundAccelerator = (Strong<DependencyObject>, Strong<DependencyObject>);
+
+/// The search of `ProcessAllLiveAccelerators`: walks the live accelerator collections in order to the
+/// first enabled, visible match that the policy accepts.
+fn find_live_accelerator(
     original_key: u32,
     key_modifiers: u32,
     all_live_accelerators: &[LiveAcceleratorCollection],
@@ -235,35 +253,20 @@ fn process_all_live_accelerators(
     policy_fn: KeyboardAcceleratorPolicyFn,
     focused_element: Option<&Strong<DependencyObject>>,
     is_call_from_try_invoke: bool,
-) -> bool {
-    type AcceleratorCandidate = (
-        Strong<DependencyObject>,
-        Strong<DependencyObject>,
-        Vec<Strong<DependencyObject>>,
-    );
-
-    // Snapshot every candidate before raising any event (T-05-41): an `Invoked` handler may
-    // mutate a collection. Dead collections need no cleanup here: every collection in the list
-    // was collected from a live tree and stays alive in the snapshot.
-    let candidates: Vec<AcceleratorCandidate> = all_live_accelerators
-        .iter()
-        .filter_map(|live| {
-            let parent = live.collection.parent()?;
-            Some((
-                parent,
-                live.visibility_owner.clone(),
-                KeyboardAcceleratorCollection::items(&live.collection),
-            ))
-        })
-        .collect();
-    for (accelerator_parent, visibility_owner, accelerators) in candidates {
-        for accelerator in accelerators {
+) -> Option<FoundAccelerator> {
+    // Dead collections need no cleanup here: every collection in the list was collected from a
+    // live tree and stays alive in the snapshot.
+    for live in all_live_accelerators {
+        let Some(accelerator_parent) = live.collection.parent() else {
+            continue;
+        };
+        for accelerator in KeyboardAcceleratorCollection::items(&live.collection) {
             if policy_fn(&accelerator, owner)
                 && should_raise_accelerator_event(
                     original_key,
                     key_modifiers,
                     &accelerator,
-                    &visibility_owner,
+                    &live.visibility_owner,
                 )
             {
                 // If the parent is disabled search for the next accelerator with enabled parent.
@@ -279,11 +282,11 @@ fn process_all_live_accelerators(
                 }
                 // We found an accelerator to try invoking - even if it wasn't handled, we don't
                 // need to look any further.
-                return raise_keyboard_accelerator_invoked(&accelerator, &accelerator_parent);
+                return Some((accelerator, accelerator_parent));
             }
         }
     }
-    false
+    None
 }
 
 /// One entry of the content root's live accelerator list (`KACollectionAndRefCountPair`).
@@ -405,35 +408,33 @@ fn live_accelerator_collections(root: &Strong<DependencyObject>) -> Vec<LiveAcce
     collections
 }
 
-/// `KeyboardAcceleratorUtility::ProcessLocalAccelerators`: the accelerators in `element`'s own
-/// `KeyboardAccelerators` collection. A disabled element never invokes; the first matching
-/// accelerator stops the collection's search.
-fn process_local_accelerators(
+/// The search of `KeyboardAcceleratorUtility::ProcessLocalAccelerators`: the accelerators in
+/// `element`'s own `KeyboardAccelerators` collection. A disabled element never invokes; the first
+/// matching accelerator stops the collection's search.
+fn find_local_accelerator(
     original_key: u32,
     key_modifiers: u32,
     element: &Strong<DependencyObject>,
     focused_element: Option<&Strong<DependencyObject>>,
     is_call_from_try_invoke: bool,
-) -> bool {
+) -> Option<FoundAccelerator> {
     // If the element is disabled, none of its accelerators are considered invocable anyway, so
     // we can bail out early in that case.
     if is_ui_element(element) && !is_enabled(element) {
-        return false;
+        return None;
     }
     let Value::Object(collection) =
         element.get_value(PropertyIndex(PROP_UIELEMENT_KEYBOARDACCELERATORS))
     else {
-        return false;
+        return None;
     };
     if !KeyboardAcceleratorCollection::is_collection(&collection) {
-        return false;
+        return None;
     }
     // The collection's parent is the element that owns it; a collection set directly on the
     // property falls back to the element.
     let collection_parent = collection.parent().unwrap_or_else(|| element.clone());
-    // Snapshot the items before raising any event (T-05-41).
-    let accelerators = KeyboardAcceleratorCollection::items(&collection);
-    for accelerator in accelerators {
+    for accelerator in KeyboardAcceleratorCollection::items(&collection) {
         if should_raise_accelerator_event(
             original_key,
             key_modifiers,
@@ -447,23 +448,23 @@ fn process_local_accelerators(
             }
             // We found an accelerator to try invoking - even if it wasn't handled, we don't
             // need to look any further.
-            return raise_keyboard_accelerator_invoked(&accelerator, &collection_parent);
+            return Some((accelerator, collection_parent));
         }
     }
-    false
+    None
 }
 
-/// `KeyboardAcceleratorUtility::ProcessOwnedAccelerators`: accelerators in the root's live
-/// collections whose `ScopeOwner` is `element`.
-fn process_owned_accelerators(
+/// The search of `KeyboardAcceleratorUtility::ProcessOwnedAccelerators`: accelerators in the root's
+/// live collections whose `ScopeOwner` is `element`.
+fn find_owned_accelerator(
     original_key: u32,
     key_modifiers: u32,
     all_live_accelerators: &[LiveAcceleratorCollection],
     element: &Strong<DependencyObject>,
     focused_element: Option<&Strong<DependencyObject>>,
     is_call_from_try_invoke: bool,
-) -> bool {
-    process_all_live_accelerators(
+) -> Option<FoundAccelerator> {
+    find_live_accelerator(
         original_key,
         key_modifiers,
         all_live_accelerators,
@@ -476,7 +477,8 @@ fn process_owned_accelerators(
 
 /// `KeyboardAcceleratorUtility::ProcessKeyboardAccelerators`: the per-element accelerator pass
 /// in WinUI's order — local accelerators, owned accelerators, then the element's
-/// `ProcessKeyboardAccelerators` event. Returns `(handled, handled_should_not_impede_text_input)`.
+/// `ProcessKeyboardAccelerators` event. Returns `(ran, handled, handled_should_not_impede_text_input)`;
+/// `ran` also when the accelerator left the key unhandled.
 pub(crate) fn process_keyboard_accelerators(
     original_key: u32,
     key_modifiers: u32,
@@ -484,29 +486,35 @@ pub(crate) fn process_keyboard_accelerators(
     element: &Strong<DependencyObject>,
     focused_element: Option<&Strong<DependencyObject>>,
     is_call_from_try_invoke: bool,
-) -> (bool, bool) {
-    if process_local_accelerators(
+) -> (bool, bool, bool) {
+    let mut ran = false;
+    let mut run = |found: Option<FoundAccelerator>| {
+        ran |= found.is_some();
+        found.is_some_and(|(accelerator, parent)| raise_keyboard_accelerator_invoked(&accelerator, &parent))
+    };
+    if run(find_local_accelerator(
         original_key,
         key_modifiers,
         element,
         focused_element,
         is_call_from_try_invoke,
-    ) || process_owned_accelerators(
+    )) || run(find_owned_accelerator(
         original_key,
         key_modifiers,
         all_live_accelerators,
         element,
         focused_element,
         is_call_from_try_invoke,
-    ) {
-        return (true, false);
+    )) {
+        return (true, true, false);
     }
     if is_ui_element(element) {
         // `UIElement_RaiseProcessKeyboardAccelerators`: the protected OnProcessKeyboardAccelerators
         // virtual runs first, then the public event.
-        return raise_process_keyboard_accelerators(element, original_key, key_modifiers);
+        let (handled, should_not_impede) = raise_process_keyboard_accelerators(element, original_key, key_modifiers);
+        return (ran, handled, should_not_impede);
     }
-    (false, false)
+    (ran, false, false)
 }
 
 /// `UIElement::RaiseProcessKeyboardAcceleratorsStatic` (UIElement_Partial.cpp:1553-1591): the
@@ -603,7 +611,7 @@ fn try_invoke_in_subtree(
     handled: &mut bool,
     handled_should_not_impede_text_input: &mut bool,
 ) {
-    let (element_handled, element_should_not_impede) = process_keyboard_accelerators(
+    let (_, element_handled, element_should_not_impede) = process_keyboard_accelerators(
         key,
         modifiers,
         all_live_accelerators,
@@ -645,13 +653,73 @@ pub(crate) fn process_global_accelerators(
         return false;
     };
     let collections = live_accelerator_collections(&root_visual);
-    process_all_live_accelerators(
+    find_global_accelerator(original_key, key_modifiers, &collections)
+        .is_some_and(|(accelerator, parent)| raise_keyboard_accelerator_invoked(&accelerator, &parent))
+}
+
+fn find_global_accelerator(
+    original_key: u32,
+    key_modifiers: u32,
+    all_live_accelerators: &[LiveAcceleratorCollection],
+) -> Option<FoundAccelerator> {
+    find_live_accelerator(
         original_key,
         key_modifiers,
-        &collections,
+        all_live_accelerators,
         None,
         accelerator_is_global_policy,
         None,
         false,
     )
+}
+
+/// Before `text_control` acts on a key that it gives up (`text_editing::gives_up_key`): runs the
+/// accelerator that matches, in the order of the key route, and returns whether there is one. Then the
+/// key is handled and the control does nothing, whatever the handler says (D-11). The control has to
+/// run it: left alone, the key would go to a ScrollViewer around it before a global accelerator is
+/// looked at.
+pub(crate) fn run_accelerator_before_text_input(
+    text_control: &Strong<DependencyObject>,
+    args: &mut RoutedEventArgs,
+) -> bool {
+    let Some((key, modifiers)) = args.payload::<KeyRoutedEventArgs>().map(|args| (args.key(), args.modifiers())) else {
+        return false;
+    };
+    if !crate::text_editing::gives_up_key(key, modifiers) {
+        return false;
+    }
+    // One of the control itself, or with the control as its scope, has run already.
+    if accelerator_ran(args) {
+        args.set_handled(true);
+        return true;
+    }
+    let Some(mut top) = root_state_for_element(text_control).and_then(|state| state.root_visual()) else {
+        return false;
+    };
+    let mut route = Vec::new();
+    let mut current = text_control.parent();
+    while let Some(element) = current {
+        // Nothing behind a modal dialog runs (`ContentDialog::OnLayoutRootProcessKeyboardAccelerators`).
+        if is_assignable_from(TypeIndex(TYPE_CONTENTDIALOG), element.type_index()) {
+            top = crate::control::Control::template_root(&element).unwrap_or(element);
+            break;
+        }
+        current = element.parent();
+        route.push(element);
+    }
+    let collections = live_accelerator_collections(&top);
+    let found = route
+        .iter()
+        .find_map(|element| {
+            find_local_accelerator(key, modifiers, element, None, false)
+                .or_else(|| find_owned_accelerator(key, modifiers, &collections, element, None, false))
+        })
+        .or_else(|| find_global_accelerator(key, modifiers, &collections));
+    let Some((accelerator, parent)) = found else {
+        return false;
+    };
+    set_accelerator_ran(args);
+    args.set_handled(true);
+    raise_keyboard_accelerator_invoked(&accelerator, &parent);
+    true
 }

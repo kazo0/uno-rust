@@ -16,24 +16,28 @@ use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::Strong;
+use uno_element::buttons::{CheckBox, RadioButton, ToggleButton};
+use uno_element::dropdowns::combo_box::ComboBox;
 use uno_element::keyboard::{VIRTUAL_KEY_MODIFIER_MENU, VIRTUAL_KEY_MODIFIER_SHIFT};
+use uno_element::text_editing::TextBox;
 use uno_element::access_key_manager;
 use uno_element::{
     AccessKeyDisplayDismissedEventArgs, AccessKeyDisplayRequestedEventArgs,
-    AccessKeyInvokedEventArgs, CharacterReceivedRoutedEventArgs, ContentControl, EventIndex,
+    AccessKeyInvokedEventArgs, Button, CharacterReceivedRoutedEventArgs, ContentControl, EventIndex,
     FocusState, Grid, Panel, RoutedEventArgs, UIElement, UIElementCollection,
     window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_KEY_MENU,
-    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
+    UNO_INPUT_FLAG_KEY_WAS_DOWN, UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
 };
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    EVENT_UIELEMENT_ACCESSKEYDISPLAYDISMISSED, EVENT_UIELEMENT_ACCESSKEYDISPLAYREQUESTED,
+    EVENT_BUTTONBASE_CLICK, EVENT_UIELEMENT_ACCESSKEYDISPLAYDISMISSED, EVENT_UIELEMENT_ACCESSKEYDISPLAYREQUESTED,
     EVENT_UIELEMENT_ACCESSKEYINVOKED, EVENT_UIELEMENT_CHARACTERRECEIVED, PROP_CONTROL_ISENABLED,
     PROP_UIELEMENT_ACCESSKEY, PROP_UIELEMENT_ACCESSKEYSCOPEOWNER,
     PROP_UIELEMENT_EXITDISPLAYMODEONACCESSKEYINVOKED, PROP_UIELEMENT_ISACCESSKEYSCOPE,
+    PROP_UIELEMENT_VISIBILITY,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
@@ -1125,7 +1129,7 @@ fn handled_invoked_stops_further_default_processing() {
 }
 
 #[test]
-fn unhandled_invoked_focuses_focusable_element_without_peer() {
+fn unhandled_invoked_focuses_focusable_element_without_an_action() {
     let (root, _grid, control_a, control_b) = two_controls_tree();
     let (a, b) = (addr(&control_a), addr(&control_b));
     assert!(UIElement::focus(&control_b, FocusState::Programmatic));
@@ -1139,9 +1143,216 @@ fn unhandled_invoked_focuses_focusable_element_without_peer() {
     assert_eq!(
         UIElement::focus_state(&control_a),
         FocusState::Keyboard,
-        "an unhandled invoke falls back to focusing the element (no peer consulted)"
+        "an unhandled invoke of an element without a default action focuses the element"
     );
     assert_eq!(UIElement::focus_state(&control_b), FocusState::Unfocused);
     assert_eq!(sorted_dismissed(&events), sorted_ids(&[a, b]));
     assert!(!access_key_manager::is_display_mode_enabled());
+}
+
+// ---- The default action (AccessKeysOwner.h:57-60) ----
+
+thread_local! {
+    static CLICKS: Cell<u32> = const { Cell::new(0) };
+    static ON_CLICK: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+}
+
+extern "C" fn count_click(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    CLICKS.with(|clicks| clicks.set(clicks.get() + 1));
+    if let Some(on_click) = ON_CLICK.with(|slot| slot.borrow_mut().take()) {
+        on_click();
+    }
+}
+
+/// Grid > `target` with the access key A, and a ContentControl that has the focus.
+fn default_action_tree(
+    target: &Strong<DependencyObject>,
+) -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+    let root = new_root();
+    let grid = Grid::create();
+    let other = ContentControl::create();
+    set_access_key(target, "A");
+    support::append_child(&grid, target);
+    support::append_child(&grid, &other);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    root.pump();
+    UIElement::add_handler(target, EventIndex(EVENT_BUTTONBASE_CLICK), count_click, std::ptr::null_mut(), None, false);
+    UIElement::add_handler(target, ACCESS_KEY_INVOKED, record_invoked, std::ptr::null_mut(), None, false);
+    assert!(UIElement::focus(&other, FocusState::Programmatic));
+    CLICKS.with(|clicks| clicks.set(0));
+    take_log();
+    (root, grid, other)
+}
+
+/// Alt with the A key, held for one repeat. The letter comes up while Alt is down, and that key
+/// up has no was-down flag: both hosts send it like this.
+fn press_alt_a(root: &support::TestRoot) -> bool {
+    let down = key_event(InputKind::KeyDown, 65, VIRTUAL_KEY_MODIFIER_MENU, UNO_INPUT_FLAG_KEY_MENU);
+    send(root, &alt_key_down());
+    let handled = send(root, &down).handled;
+    let flags = UNO_INPUT_FLAG_KEY_MENU | UNO_INPUT_FLAG_KEY_WAS_DOWN;
+    send(root, &key_event(InputKind::KeyDown, 65, VIRTUAL_KEY_MODIFIER_MENU, flags));
+    send(root, &key_event(InputKind::KeyUp, 65, VIRTUAL_KEY_MODIFIER_MENU, UNO_INPUT_FLAG_KEY_MENU));
+    send(root, &alt_key_up());
+    handled
+}
+
+fn clicks() -> u32 {
+    CLICKS.with(Cell::get)
+}
+
+/// The Button is clicked once, by Alt and its key and by its key in display mode. The focus does
+/// not move: `ProcessNormalKey` sets it only when no pattern was found (ScopeTree.h:705-715).
+#[test]
+fn an_access_key_clicks_a_button_and_leaves_the_focus() {
+    let button = Button::create();
+    let (root, _grid, other) = default_action_tree(&button);
+
+    assert!(press_alt_a(&root));
+    assert_eq!((sorted_invoked(&take_log()), clicks()), (vec![addr(&button)], 1));
+    assert_ne!(UIElement::focus_state(&other), FocusState::Unfocused);
+    assert_eq!(UIElement::focus_state(&button), FocusState::Unfocused);
+
+    enter_display_mode_with_alt(&root);
+    assert!(access_key_manager::is_display_mode_enabled());
+    send(&root, &character("a"));
+    assert_eq!(clicks(), 2);
+    assert!(!access_key_manager::is_display_mode_enabled());
+    assert_ne!(UIElement::focus_state(&other), FocusState::Unfocused);
+}
+
+#[test]
+fn an_access_key_toggles_selects_and_opens() {
+    let check_box = CheckBox::create();
+    let (root, _grid, _other) = default_action_tree(&check_box);
+    press_alt_a(&root);
+    assert_eq!(ToggleButton::is_checked(&check_box), Some(true), "CheckBox");
+    press_alt_a(&root);
+    assert_eq!(ToggleButton::is_checked(&check_box), Some(false), "CheckBox, second time");
+    drop(root);
+
+    let radio = RadioButton::create();
+    let (root, _grid, _other) = default_action_tree(&radio);
+    press_alt_a(&root);
+    assert_eq!(ToggleButton::is_checked(&radio), Some(true), "RadioButton");
+    press_alt_a(&root);
+    assert_eq!(ToggleButton::is_checked(&radio), Some(true), "RadioButton, second time");
+    drop(root);
+
+    let combo = ComboBox::create();
+    let (root, _grid, _other) = default_action_tree(&combo);
+    press_alt_a(&root);
+    assert!(ComboBox::is_drop_down_open(&combo), "ComboBox");
+}
+
+/// A TextBox has none of the four patterns, so its access key moves the focus to it.
+#[test]
+fn an_access_key_focuses_a_text_box() {
+    let text_box = TextBox::create();
+    let (root, _grid, other) = default_action_tree(&text_box);
+    assert!(press_alt_a(&root));
+    assert_eq!(UIElement::focus_state(&text_box), FocusState::Keyboard);
+    assert_eq!(UIElement::focus_state(&other), FocusState::Unfocused);
+}
+
+#[test]
+fn a_handled_access_key_does_not_click() {
+    let button = Button::create();
+    let (root, _grid, other) = default_action_tree(&button);
+    HANDLE_INVOKE.with(|handle| handle.set(true));
+    assert!(press_alt_a(&root));
+    assert_eq!((sorted_invoked(&take_log()), clicks()), (vec![addr(&button)], 0));
+    assert_ne!(UIElement::focus_state(&other), FocusState::Unfocused);
+}
+
+/// T-14-20: a Button that a person cannot press is not pressed by its access key either. In
+/// display mode the Button becomes so after its key is on the screen.
+#[test]
+fn an_access_key_does_not_click_a_button_that_nobody_can_press() {
+    for display_mode in [false, true] {
+        for case in ["disabled", "hidden", "in a disabled control", "in a hidden control", "removed"] {
+            let button = Button::create();
+            let (root, grid, other) = default_action_tree(&button);
+            let children = Panel::children(&grid).expect("children");
+            let parent = ContentControl::create();
+            if case.starts_with("in a") {
+                UIElementCollection::remove_at(&children, 0).expect("remove");
+                ContentControl::set_content(&parent, Value::Object(button.clone())).expect("Content");
+                support::append_child(&grid, &parent);
+                root.layout().expect("layout");
+                root.pump();
+                assert!(press_alt_a(&root));
+                assert_eq!(clicks(), 1, "{case}: a click before it");
+                CLICKS.with(|clicks| clicks.set(0));
+            }
+            if display_mode {
+                enter_display_mode_with_alt(&root);
+                assert!(access_key_manager::is_display_mode_enabled());
+            }
+            match case {
+                "disabled" => set_enabled(&button, false),
+                "hidden" => support::set_enum(&button, PROP_UIELEMENT_VISIBILITY, 1),
+                "in a disabled control" => set_enabled(&parent, false),
+                "in a hidden control" => support::set_enum(&parent, PROP_UIELEMENT_VISIBILITY, 1),
+                _ => UIElementCollection::remove_at(&children, 0).expect("remove"),
+            }
+            root.layout().expect("layout");
+            if display_mode {
+                send(&root, &character("a"));
+            } else {
+                press_alt_a(&root);
+            }
+            let message = format!("{case}, display mode: {display_mode}");
+            assert_eq!(clicks(), 0, "{message}");
+            assert_eq!(UIElement::focus_state(&button), FocusState::Unfocused, "{message}");
+            assert_ne!(UIElement::focus_state(&other), FocusState::Unfocused, "{message}");
+            access_key_manager::exit_display_mode();
+        }
+    }
+}
+
+/// T-14-22: the click handler removes the Button, takes the content of the window away, or moves
+/// the focus, which changes the scope of the access keys during the call.
+#[test]
+fn a_click_handler_can_change_the_tree_or_the_focus() {
+    for display_mode in [false, true] {
+        for case in ["remove", "clear the window", "move the focus"] {
+            let button = Button::create();
+            let (root, grid, _other) = default_action_tree(&button);
+            let target = ContentControl::create();
+            support::append_child(&grid, &target);
+            root.layout().expect("layout");
+            let content_root = root.content_root();
+            let (weak_grid, weak_button, focus_target) = (grid.downgrade(), button.downgrade(), target.clone());
+            drop((grid, button));
+            ON_CLICK.with(|slot| {
+                *slot.borrow_mut() = Some(Box::new(move || match case {
+                    "remove" => {
+                        let children = Panel::children(&weak_grid.upgrade().expect("grid")).expect("children");
+                        UIElementCollection::remove_at(&children, 0).expect("remove");
+                    }
+                    "clear the window" => content_root.set_root_visual(None).expect("set root visual"),
+                    _ => assert!(UIElement::focus(&focus_target, FocusState::Programmatic)),
+                }));
+            });
+            let press = || {
+                if display_mode {
+                    enter_display_mode_with_alt(&root);
+                    send(&root, &character("a"));
+                } else {
+                    press_alt_a(&root);
+                }
+            };
+            let message = format!("{case}, display mode: {display_mode}");
+            press();
+            assert_eq!(clicks(), 1, "{message}");
+            assert!(!access_key_manager::is_display_mode_enabled(), "{message}");
+            let moved = case == "move the focus";
+            assert_eq!(UIElement::focus_state(&target) != FocusState::Unfocused, moved, "{message}");
+            press();
+            assert_eq!(clicks(), if moved { 2 } else { 1 }, "{message}, second time");
+            assert_eq!(weak_button.upgrade().is_some(), moved, "{message}");
+        }
+    }
 }
