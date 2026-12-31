@@ -479,13 +479,18 @@ fn an_endless_storyboard_ends_when_the_app_replaces_its_brush() {
 /// The control `C` of `markup`, in `state` when there is one, has the same colors in `parts` after
 /// a live theme change as when it is loaded in the new theme. `pixels` compares the window too.
 fn expect_a_fresh_look(markup: &str, state: Option<&str>, parts: &[(&str, u32)], pixels: bool) {
+    expect_a_fresh_look_after(30, markup, state, parts, pixels);
+}
+
+/// As [`expect_a_fresh_look`], which looks after 30 frames.
+fn expect_a_fresh_look_after(frames: u32, markup: &str, state: Option<&str>, parts: &[(&str, u32)], pixels: bool) {
     let load = |theme| {
         Application::set_requested_theme(theme).expect("theme");
         let mut page = Page::new("", markup, "");
         if let Some(state) = state {
             assert!(VisualStateManager::go_to_state(&page.named("C"), state, true), "{state}");
         }
-        page.wait();
+        page.host.pump_frames(frames).expect("frames");
         page
     };
     let look = |page: &Page| {
@@ -498,7 +503,8 @@ fn expect_a_fresh_look(markup: &str, state: Option<&str>, parts: &[(&str, u32)],
         let expected = (look(&fresh), fresh.host.pixels());
         drop(fresh);
         let mut page = load(old);
-        page.set_theme(new);
+        Application::set_requested_theme(new).expect("theme");
+        page.host.pump_frames(frames).expect("frames");
         assert_eq!(look(&page), expected.0, "from theme {old} to {new}");
         assert!(!pixels || page.host.pixels() == expected.1, "the pixels from theme {old} to {new}");
     }
@@ -532,13 +538,20 @@ fn a_disabled_toggle_switch_follows_the_theme() {
 }
 
 fn expect_a_fresh_progress_bar(attributes: &str, indicator: &str, pixels: bool) {
-    let markup = format!(r#"<ProgressBar x:Name="C" Width="200" Value="50" {attributes}/>"#);
-    expect_a_fresh_look(&markup, None, &[(indicator, PROP_SHAPE_FILL)], pixels);
+    expect_a_fresh_progress_bar_after(30, attributes, indicator, pixels);
 }
 
+fn expect_a_fresh_progress_bar_after(frames: u32, attributes: &str, indicator: &str, pixels: bool) {
+    let markup = format!(r#"<ProgressBar x:Name="C" Width="200" Value="50" {attributes}/>"#);
+    expect_a_fresh_look_after(frames, &markup, None, &[(indicator, PROP_SHAPE_FILL)], pixels);
+}
+
+/// 90 frames: the transition to `Error` has a RepositionThemeAnimation and no GeneratedDuration, so
+/// WinUI generates a color animation of the default length, one second, and the animation of the
+/// state (0.167 s) follows.
 #[test]
 fn a_progress_bar_with_an_error_follows_the_theme() {
-    expect_a_fresh_progress_bar(r#"ShowError="True""#, "DeterminateProgressBarIndicator", true);
+    expect_a_fresh_progress_bar_after(90, r#"ShowError="True""#, "DeterminateProgressBarIndicator", true);
 }
 
 #[test]

@@ -965,6 +965,15 @@ fn toggle_switch_tap_and_drag_drive_the_fluent_states() {
     let template_settings = ToggleSwitch::template_settings(switch).expect("TemplateSettings");
     assert_eq!(ToggleSwitchTemplateSettings::offset(&template_settings, settings::KNOB_OFF_TO_ON_OFFSET), -20.0);
 
+    // The transitions from `Dragging` have a RepositionThemeAnimation: 0.2 s until the state is reached.
+    let now = std::cell::Cell::new(0);
+    let wait = || {
+        for _ in 0..20 {
+            uno_anim::time_manager::tick(now.get());
+            now.set(now.get() + 16_666_667);
+        }
+    };
+
     let thumb = Control::get_template_child(switch, "SwitchThumb").expect("SwitchThumb");
     let bounds = UIElement::render_size(&thumb);
     let (x, y) = (f64::from(bounds.width) / 4.0, f64::from(bounds.height) / 2.0);
@@ -972,6 +981,7 @@ fn toggle_switch_tap_and_drag_drive_the_fluent_states() {
     send(&live, InputKind::PointerDown, x, y, true);
     send(&live, InputKind::PointerUp, x, y, false);
     assert!(ToggleSwitch::is_on(switch), "a tap on the thumb toggles");
+    wait();
     assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("On"));
     assert_eq!(current_state(switch, "ContentStates").as_deref(), Some("OnContent"));
     let knob = Control::get_template_child(switch, "KnobTranslateTransform").expect("KnobTranslateTransform");
@@ -985,6 +995,7 @@ fn toggle_switch_tap_and_drag_drive_the_fluent_states() {
     send(&live, InputKind::PointerMove, x - 20.0, y, true);
     send(&live, InputKind::PointerUp, x - 20.0, y, false);
     assert!(!ToggleSwitch::is_on(switch), "the drag past half the range toggles off");
+    wait();
     assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("Off"));
 }
 
