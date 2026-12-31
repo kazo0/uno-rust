@@ -334,15 +334,19 @@ fn scrollable_lengths(presenter: &DependencyObject) -> (f64, f64) {
             get_f64(&scroller, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT),
         );
     }
-    (pixel_length(presenter, true), pixel_length(presenter, false))
+    scroll_state(presenter, |state| {
+        (
+            (f64::from(state.extent.width) - f64::from(state.viewport.width)).max(0.0),
+            (f64::from(state.extent.height) - f64::from(state.viewport.height)).max(0.0),
+        )
+    })
 }
 
-/// The scrollable length of an axis that counts pixels, from the presenter's own extent.
+/// The scrollable length of an axis that counts pixels: the one that [`set`] keeps to. The extent of
+/// the presenter does not know the zoom factor.
 fn pixel_length(presenter: &DependencyObject, horizontal: bool) -> f64 {
-    let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
-    let (extent, viewport) =
-        if horizontal { (extent.width, viewport.width) } else { (extent.height, viewport.height) };
-    (f64::from(extent) - f64::from(viewport)).max(0.0)
+    let (width, height) = scrollable_lengths(presenter);
+    if horizontal { width } else { height }
 }
 
 /// Where the content is drawn: the layout half's requested offsets, which trail the target

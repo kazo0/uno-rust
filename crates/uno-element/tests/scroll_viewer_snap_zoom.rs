@@ -780,3 +780,41 @@ fn zoom_to_factor_sets_zoom_and_rejects_invalid_factors() {
     assert!(ScrollViewer::zoom_to_factor(&sv, -2.0).is_err(), "negative rejected");
     assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 2.0, 0.01, "zoom unchanged after rejected factors");
 }
+
+/// Not upstream: zoomed content is longer than the extent of the presenter, and shorter when it is
+/// zoomed out. A finger, a flick and a chained delta all end at its true end.
+#[test]
+fn a_finger_a_flick_and_a_chained_delta_reach_the_end_of_zoomed_content() {
+    let mut ends = Vec::new();
+    for zoom in [2.0, 0.5] {
+        for what in ["finger", "flick", "chained"] {
+            let content = border(180.0, 1000.0);
+            let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+            let root = load(&sv);
+            let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(zoom), true);
+            let mut now = 0;
+            settle(&root, &mut now, &sv);
+            let end = ScrollViewer::scrollable_height(&sv);
+            assert_close(end, 1000.0 * f64::from(zoom) - 200.0, 1.0, "the zoomed length");
+            let mut rest = 0.0;
+            for turn in 0..15 {
+                match what {
+                    "finger" => drag(&root, (100.0, 180.0, 30.0), 5, (1000.0 + 2000.0 * f64::from(turn), 8.0, 200.0)),
+                    "flick" => drag(&root, (100.0, 180.0, 30.0), 5, (1000.0 + 2000.0 * f64::from(turn), 8.0, 0.0)),
+                    _ => {
+                        rest += ScrollViewer::chain_scroll_from_descendant(&content, 0.0, 150.0, true, false)
+                            .remaining_vertical_delta;
+                        0.0
+                    }
+                };
+                settle(&root, &mut now, &sv);
+            }
+            let stands = ScrollViewer::vertical_offset(&sv);
+            let rest_is_right = what != "chained" || (stands + rest - 15.0 * 150.0).abs() < 0.01;
+            if (stands - end).abs() > 0.5 || !rest_is_right {
+                ends.push(format!("{what} at zoom {zoom}: {stands} of {end}, rest {rest}"));
+            }
+        }
+    }
+    assert!(ends.is_empty(), "{ends:?}");
+}
