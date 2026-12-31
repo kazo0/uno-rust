@@ -1411,6 +1411,24 @@ fn when_zero_duration_ends_with_final_state() {
 }
 
 #[test]
+fn when_not_theme_generated_begin_is_dispatched() {
+    let scene = Scene::new();
+    let border = border_with_opacity(&scene, 1.0);
+    let storyboard = linear_storyboard(&border, &[(0, 0.9)]);
+    let frame = key_frames(&single_double(&storyboard)).remove(0);
+    Storyboard::begin(&storyboard).expect("begin");
+
+    // Mimics a TemplatedParent binding on DoubleKeyFrame.Value that resolves right after Begin.
+    let binding = uno_binding::Binding::create();
+    uno_binding::Binding::set_source(&binding, Value::F64(0.35)).expect("Source");
+    uno_binding::set_binding(&frame, PropertyIndex(PROP_DOUBLEKEYFRAME_VALUE), &binding);
+
+    scene.frame(0);
+    assert!((opacity(&border) - 0.35).abs() < 0.001, "Opacity is {}", opacity(&border));
+    Storyboard::stop(&storyboard).expect("stop");
+}
+
+#[test]
 fn when_superseded_while_running_old_stops_writing() {
     let scene = Scene::new();
     let border = border_with_opacity(&scene, 1.0);
