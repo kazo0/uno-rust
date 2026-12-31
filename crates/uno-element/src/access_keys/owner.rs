@@ -10,10 +10,9 @@
 //!
 //! An owner is a weak reference to an element with a valid access key. `Invoke` raises
 //! `AccessKeyInvoked` on the element while it is live (`IsActive`) and returns whether a
-//! handler marked the event handled; WinUI then falls back to
-//! `KeyboardAutomationInvoker::InvokeAutomationAction` (AccessKeysOwner.h:57-60), which this
-//! port does not have because it has no automation peers until the automation phase (D-09).
-//! That one gap is recorded in `tracking/deviations/05-22-access-key-default-invoke.md`.
+//! handler marked the event handled. If none did, `Invoke` runs the default action of the
+//! element, `KeyboardAutomationInvoker::InvokeAutomationAction` (AccessKeysOwner.h:57-60): it
+//! clicks a Button, toggles a CheckBox, selects a RadioButton and opens a ComboBox.
 //! `ShowAccessKey` requires the element to be live and raises `AccessKeyDisplayRequested`
 //! with the pressed keys; `HideAccessKey` raises `AccessKeyDisplayDismissed` on a live element
 //! even after it has left the tree (its weak reference still upgrades while it is alive).
@@ -31,6 +30,7 @@ use uno_props::DependencyObject;
 use uno_props::events::{EventIndex, RoutedEventArgs, raise_direct_event};
 
 use super::access_key::AccessKey;
+use crate::keyboard_automation_invoker::invoke_automation_action;
 use crate::live_tree::is_live;
 
 /// `UIElement.AccessKeyInvoked` (`KnownEventIndex::UIElement_AccessKeyInvoked`).
@@ -132,20 +132,16 @@ impl AccessKeyOwner {
     }
 
     /// `AKOwner::Invoke` (AccessKeysOwner.h:45-64): raises `AccessKeyInvoked` when the element
-    /// is alive and live in the tree, and returns whether a handler handled it. The
-    /// `KeyboardAutomationInvoker` fallback is the recorded D-09 deviation; no peer exists yet.
+    /// is alive and live in the tree, then runs the default action unless a handler handled the
+    /// event. Returns whether one of the two did something; if not, the scope tree gives the
+    /// element the focus.
     pub(crate) fn invoke(&self) -> bool {
         let Some(element) = self.element() else {
             return false;
         };
-        let mut handled = false;
-        if is_live(&element) {
-            handled = raise_access_key_invoked(&element);
-        }
-        // `KeyboardAutomationInvoker::InvokeAutomationAction` (AccessKeysOwner.h:59) needs an
-        // automation peer; none exists until the automation phase (D-09), so it contributes
-        // nothing. See tracking/deviations/05-22-access-key-default-invoke.md.
-        handled
+        // The default action is outside the live check, as upstream (AccessKeysOwner.h:57-60).
+        (is_live(&element) && raise_access_key_invoked(&element))
+            || invoke_automation_action(&element)
     }
 
     /// `AKOwner::ShowAccessKey` (AccessKeysOwner.h:66-80): a show event when the element is

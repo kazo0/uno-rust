@@ -110,7 +110,9 @@ pub(crate) fn message_from_key_event(event: &InputEvent<'_>, is_key_up: bool) ->
         modifiers: platform_modifiers_from_virtual_key_modifiers(event.modifiers),
         is_extended_key: event.flags & UNO_INPUT_FLAG_KEY_EXTENDED != 0,
         is_menu_key_down: event.flags & UNO_INPUT_FLAG_KEY_MENU != 0,
-        was_key_down: event.flags & UNO_INPUT_FLAG_KEY_WAS_DOWN != 0,
+        // Always true for a key up (KeyboardInputProcessor.cpp:245-253); the hosts do not send it.
+        // Without it, a letter that comes up before Alt is a second hotkey and clicks twice.
+        was_key_down: is_key_up || event.flags & UNO_INPUT_FLAG_KEY_WAS_DOWN != 0,
     }
 }
 
