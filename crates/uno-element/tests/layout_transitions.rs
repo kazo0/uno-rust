@@ -17,7 +17,7 @@ use uno_element::{
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::*;
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{Color, RectF, SizeF};

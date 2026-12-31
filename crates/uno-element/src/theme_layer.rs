@@ -23,7 +23,10 @@
 use uno_base::Strong;
 use uno_meta::dynamic_metadata::{self, DYNAMIC_BASE};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
-use uno_meta::tables::{TYPE_POINT, TYPE_UIELEMENT, VALUE_KIND_F64, VALUE_KIND_STRUCT};
+use uno_meta::tables::{
+    PROP_COMPOSITETRANSFORM_SCALEX, PROP_COMPOSITETRANSFORM_SCALEY, TYPE_POINT, TYPE_UIELEMENT,
+    VALUE_KIND_F64, VALUE_KIND_STRUCT,
+};
 use uno_props::{DependencyObject, StructValue, Value};
 use uno_types::Point;
 
@@ -145,4 +148,13 @@ pub(crate) fn matrix(element: &DependencyObject) -> Option<[f32; 6]> {
         origin.y as f32 * size.height,
     );
     matrix.iter().all(|value| value.is_finite()).then_some(matrix)
+}
+
+/// Whether the hidden transform scales the element: it is pressed (`PointerDownThemeAnimation`).
+pub(crate) fn is_scaled(element: &DependencyObject) -> bool {
+    existing_transform(element).is_some_and(|transform| {
+        [PROP_COMPOSITETRANSFORM_SCALEX, PROP_COMPOSITETRANSFORM_SCALEY]
+            .iter()
+            .any(|scale| transform.get_value(PropertyIndex(*scale)) != Value::F64(1.0))
+    })
 }

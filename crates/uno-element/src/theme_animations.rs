@@ -48,17 +48,14 @@
 //! resolves the target, generates and begins it.
 //!
 //! Boundaries owned by later plans (D-07 split): `PointerDown`/`PointerUp` use a fixed
-//! depression on the element's `CompositeTransform` instead of WinUI's `PlaneProjection` tilt
+//! depression on the `CompositeTransform` of the theme layer instead of WinUI's `PlaneProjection` tilt
 //! and pointer-scrubbed `PointerAnimationUsingKeyFrames` (neither type is in the API model);
 //! `SplitOpen`/`SplitClose` compute their clip transforms and target the clip layer's
 //! `CompositeTransform` (not yet attached to rendering until `TransitionTarget` lands in
 //! plan 04-12).
 
-use std::cell::{Cell, RefCell};
-use std::ffi::c_void;
-
-use uno_anim::{Storyboard, StoryboardError, register_completed_callback};
-use uno_base::{Strong, Weak};
+use uno_anim::{Storyboard, StoryboardError};
+use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::*;
 use uno_props::diagnostics::{self, DiagnosticKind};
@@ -71,6 +68,7 @@ use crate::theme_generator::{
     TAS_FADEIN, TAS_FADEOUT, TAS_HIDEPOPUP, TAS_REPOSITION, TAS_SHOWPOPUP, TAS_SWIPEDESELECT,
     ThemeGenerator, ThemeGeneratorHelper, TimingFunction,
 };
+use crate::theme_layer;
 use crate::ui_element::UIElement;
 
 /// `AnimationDirection` values (`Left = 0`, `Top = 1`, `Right = 2`, `Bottom = 3`).
@@ -381,17 +379,16 @@ fn pointer_down_timelines(
     );
     // Scale symmetrically about the element centre (WinUI sets the CompositeTransform's
     // CenterX/CenterY to half the actual size).
-    if let Some(transform) = object_property(target, PROP_UIELEMENT_RENDERTRANSFORM) {
-        let size = UIElement::render_size(target);
-        let _ = transform.set_value(
-            PropertyIndex(PROP_COMPOSITETRANSFORM_CENTERX),
-            Value::F64(f64::from(size.width) / 2.0),
-        );
-        let _ = transform.set_value(
-            PropertyIndex(PROP_COMPOSITETRANSFORM_CENTERY),
-            Value::F64(f64::from(size.height) / 2.0),
-        );
-    }
+    let transform = theme_layer::transform(target);
+    let size = UIElement::render_size(target);
+    let _ = transform.set_value(
+        PropertyIndex(PROP_COMPOSITETRANSFORM_CENTERX),
+        Value::F64(f64::from(size.width) / 2.0),
+    );
+    let _ = transform.set_value(
+        PropertyIndex(PROP_COMPOSITETRANSFORM_CENTERY),
+        Value::F64(f64::from(size.height) / 2.0),
+    );
     Ok(storyboard)
 }
 
@@ -407,41 +404,12 @@ theme_animation_type!(
     pointer_up_timelines
 );
 
-impl PointerUpThemeAnimation {
-    /// Test diagnostics: live PointerUp completion links.
-    pub fn pending_link_count() -> usize {
-        POINTER_UP_LINKS.with(|links| links.borrow().len())
-    }
-}
-
 /// WinUI's PointerUp hold/duration: begin at 150 ms, run for 200 ms.
 const POINTER_UP_BEGIN_TIME_MS: i64 = 150;
 const POINTER_UP_DURATION_MS: i64 = 200;
 
-thread_local! {
-    /// Live PointerUp completion links: (token, target element, storyboard), both weak.
-    #[allow(clippy::type_complexity)]
-    static POINTER_UP_LINKS: RefCell<Vec<(u64, Weak<DependencyObject>, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
-    static NEXT_POINTER_UP_TOKEN: Cell<u64> = const { Cell::new(1) };
-}
-
-/// `PointerUpThemeAnimation::OnTimelineCompleted`: removes the RenderTransform the tilt
-/// animation attached (WinUI clears Projection and RenderTransform).
-extern "C" fn pointer_up_completed(
-    ctx: *mut c_void,
-    _sender: &DependencyObject,
-    _args: &mut uno_props::RoutedEventArgs,
-) {
-    let id = ctx as usize as u64;
-    let target = POINTER_UP_LINKS.with(|links| {
-        let mut links = links.borrow_mut();
-        let index = links.iter().position(|(key, _, _)| *key == id)?;
-        Some(links.remove(index).1)
-    });
-    if let Some(target) = target.and_then(|weak| weak.upgrade()) {
-        let _ = target.clear_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM));
-    }
-}
+// WinUI clears Projection and RenderTransform when the timeline is over
+// (`PointerUpThemeAnimation::OnTimelineCompleted`). A layer at scale 1 needs no such end.
 
 fn pointer_up_timelines(
     _animation: &Strong<DependencyObject>,
@@ -449,11 +417,10 @@ fn pointer_up_timelines(
     _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let storyboard = Storyboard::create();
-    // WinUI only generates PointerUp timelines when the element is tilted (it has a
-    // projection and a render transform); the projection is not modelled, so require the
-    // CompositeTransform the PointerDown generator installs.
-    let has_transform = object_property(target, PROP_UIELEMENT_RENDERTRANSFORM).is_some();
-    if !has_transform {
+    // WinUI only generates PointerUp timelines when the element is tilted (it has a projection
+    // and a render transform); the projection is not modelled, so the scale of the theme layer
+    // that PointerDown leaves behind says it.
+    if !theme_layer::is_scaled(target) {
         return Ok(storyboard);
     }
     let mut helper = ThemeGeneratorHelper::new(
@@ -481,22 +448,6 @@ fn pointer_up_timelines(
         POINTER_UP_DURATION_MS,
         Some(EASING_POINTER),
     );
-    let token = NEXT_POINTER_UP_TOKEN.with(|next| {
-        let token = next.get();
-        next.set(token + 1);
-        token
-    });
-    POINTER_UP_LINKS.with(|links| {
-        let mut links = links.borrow_mut();
-        // A stopped or handed-off run never fires Completed, but ThemeAnimationBase drops its
-        // storyboard, so its link is dead once the storyboard is gone (WR-03).
-        // ponytail: pruned lazily on push, so at most one stale entry per live storyboard
-        // lingers; remove the link in ThemeAnimationBase::stop if that ever matters.
-        links.retain(|(_, _, storyboard)| storyboard.upgrade().is_some());
-        links.push((token, target.downgrade(), storyboard.downgrade()));
-    });
-    let ctx = std::ptr::without_provenance_mut::<c_void>(token as usize);
-    let _ = register_completed_callback(&storyboard, pointer_up_completed, ctx, None);
     Ok(storyboard)
 }
 

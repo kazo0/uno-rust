@@ -2351,6 +2351,10 @@ fn each_theme_animation_leaves_transform_and_opacity_of_the_app_alone() {
         let (scene, sut) = layer_setup();
         let second = border();
         support::append_child(&sut.parent().expect("the page"), &second);
+        // The part of a split animation that says less about `sut`.
+        let third = border();
+        support::append_child(&sut.parent().expect("the page"), &third);
+        let (opened, content) = if name == "SplitClose" { (&sut, &third) } else { (&third, &sut) };
         // Not a CompositeTransform: one of those could be taken over by accident.
         let of_the_app = TranslateTransform::create();
         support::set_f64(&of_the_app, PROP_TRANSLATETRANSFORM_X, 7.0);
@@ -2363,8 +2367,8 @@ fn each_theme_animation_leaves_transform_and_opacity_of_the_app_alone() {
         for (property, value) in [
             ("EntranceTarget", Value::Object(sut.clone())),
             ("ExitTarget", Value::Object(second.clone())),
-            ("OpenedTarget", Value::Object(sut.clone())),
-            ("ContentTarget", Value::Object(sut.clone())),
+            ("OpenedTarget", Value::Object(opened.clone())),
+            ("ContentTarget", Value::Object(content.clone())),
             ("ClosedTarget", Value::Object(second.clone())),
             ("OpenedLength", Value::F64(100.0)),
             ("ContentTranslationOffset", Value::F64(12.0)),
