@@ -788,4 +788,13 @@ fn a_tab_fades_while_it_is_dragged(theme: &Element) {
     assert!(!TabViewItem::is_being_dragged(&tab), "the drag is over");
     let film = film(&mut host, || opacity(&root));
     assert_moves("dropped", &film, 0.8, 1.0);
+
+    // Dropped on the next tab: all three are at rest in the end.
+    mouse.press(&mut host, x, y).expect("press");
+    mouse.move_to(&mut host, x + 8.0, y).expect("move");
+    mouse.move_to(&mut host, x + 130.0, y).expect("move");
+    mouse.release(&mut host).expect("release");
+    host.pump_frames(24).expect("frames");
+    let tabs = [0, 1, 2].map(|index| TabView::container_from_index(&tab_view, index).expect("a tab"));
+    assert_eq!(tabs.map(|tab| opacity(&part(&tab, "LayoutRoot"))), [1.0; 3]);
 }

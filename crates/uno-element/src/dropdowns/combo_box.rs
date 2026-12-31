@@ -113,11 +113,15 @@ use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
 use crate::selectors::selector::{self, SELECTOR_VTABLE};
 use crate::selectors::selector_item;
 use crate::text_editing::TextBox;
+use crate::theme_layer;
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
 
 /// `PopupPlacementMode.BottomEdgeAlignedLeft` (`Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT`).
 const DROPDOWN_PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT: i64 = 7;
+/// `AnimationDirection.Top` and `.Bottom`.
+const DIRECTION_TOP: i64 = 1;
+const DIRECTION_BOTTOM: i64 = 3;
 /// `ComboBoxSelectionChangedTrigger.Always`.
 const SELECTION_CHANGED_TRIGGER_ALWAYS: i64 = 1;
 /// The type-ahead search string timeout (1000 ms, `HasSearchStringTimedOut`).
@@ -191,6 +195,8 @@ struct ComboBoxData {
     forced_unselected: Option<usize>,
     /// `m_isDropDownClosing`.
     closing_drop_down: bool,
+    /// `m_bPopupHasBeenArrangedOnce`: the layout has placed the list since it opened.
+    list_placed: bool,
     /// A guard around `IsDropDownOpen` handling (no re-entry while opening/closing).
     handling_open_change: bool,
 }
@@ -234,7 +240,7 @@ fn create_combo_box(type_index: TypeIndex) -> Strong<DependencyObject> {
     let settings = DependencyObject::new(&COMBO_BOX_TEMPLATE_SETTINGS_VTABLE);
     let _ = settings.set_value_internal(
         PropertyIndex(PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION),
-        Value::Enum(0),
+        Value::Enum(DIRECTION_TOP),
     );
     let _ = control.set_value_internal(
         PropertyIndex(PROP_COMBOBOX_TEMPLATESETTINGS),
@@ -927,10 +933,11 @@ pub fn change_visual_state(control: &Strong<DependencyObject>, use_transitions: 
     VisualStateManager::go_to_state(control, "Full", use_transitions);
 
     // DropDownStates.
-    let closing = with_data(control, |data| data.closing_drop_down).unwrap_or(false);
+    let (closing, placed) =
+        with_data(control, |data| (data.closing_drop_down, data.list_placed)).unwrap_or_default();
     if closing {
         VisualStateManager::go_to_state(control, "Closed", use_transitions);
-    } else if is_drop_down_open {
+    } else if is_drop_down_open && placed {
         VisualStateManager::go_to_state(control, "Opened", use_transitions);
     }
 }
@@ -1039,6 +1046,7 @@ fn on_open(control: &Strong<DependencyObject>) {
             data.index_to_restore_on_cancel = selected_index;
         }
         data.closing_due_to_cancel = false;
+        data.list_placed = false;
     });
 
     let width = UIElement::render_size(control).width;
@@ -1125,7 +1133,6 @@ fn on_open(control: &Strong<DependencyObject>) {
         }
     }
 
-    update_template_settings_heights(control);
     change_visual_state(control, false);
     let _ = control.set_value_internal(
         PropertyIndex(PROP_COMBOBOX_ISSELECTIONBOXHIGHLIGHTED),
@@ -1148,27 +1155,56 @@ fn template_settings(control: &DependencyObject) -> Option<Strong<DependencyObje
     }
 }
 
-fn update_template_settings_heights(control: &DependencyObject) {
-    let Some(settings) = template_settings(control) else {
+/// The end of `ComboBox::ArrangePopup` (ComboBox_Partial.cpp:5494-5530), called when the layout has
+/// placed the list `popup` of a ComboBox. The first time after the opening the ComboBox goes to
+/// Opened, whose animation starts at the box: it reads the settings when it begins, so they come
+/// first. WinUI waits for the second call, because its list has not its height in the first one.
+pub(crate) fn on_list_placed(popup: &Strong<DependencyObject>) {
+    let Value::Object(control) = popup.get_value(PropertyIndex(PROP_POPUP_PLACEMENTTARGET)) else {
         return;
     };
-    let opened_height = with_data(control, |data| data.popup_border.clone())
-        .flatten()
-        .map(|border| UIElement::desired_size(&border).height as f64)
-        .unwrap_or(0.0);
-    let closed_height = UIElement::render_size(control).height as f64;
-    let _ = settings.set_value_internal(
-        PropertyIndex(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT),
-        Value::F64(opened_height),
-    );
-    let _ = settings.set_value_internal(
-        PropertyIndex(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT),
-        Value::F64(closed_height),
-    );
-    let _ = settings.set_value_internal(
-        PropertyIndex(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET),
-        Value::F64(0.0),
-    );
+    if !is_combo_box(&control) || !is_drop_down_open(&control) {
+        return;
+    }
+    let owns = |data: &ComboBoxData| data.popup.as_ref().is_some_and(|own| own.ptr_eq(popup));
+    let (Some(true), Some(list), Some(settings)) =
+        (with_data(&control, owns), popup::popup_child(popup), template_settings(&control))
+    else {
+        return;
+    };
+    // `TransformComboBoxToVisual`: the box is the Background part, without the header.
+    let closed = Control::get_template_child(&control, "Background").unwrap_or_else(|| control.clone());
+    let (closed_size, height) = (UIElement::render_size(&closed), f64::from(UIElement::render_size(&list).height));
+    let to_list = UIElement::transform_to_visual(&closed, Some(&list));
+    let (middle_x, middle_y) = (f64::from(closed_size.width) / 2.0, f64::from(closed_size.height) / 2.0);
+    let offset = to_list.m12 * middle_x + to_list.m22 * middle_y + to_list.offset_y - height / 2.0;
+    if height <= 0.0 || closed_size.height <= 0.0 || !offset.is_finite() {
+        return;
+    }
+    let mut changed = false;
+    for (property, value) in [
+        (PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, Value::F64(height)),
+        (PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT, Value::F64(closed_size.height.into())),
+        (PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, Value::F64(offset)),
+        (
+            PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION,
+            Value::Enum(if offset > 0.0 { DIRECTION_BOTTOM } else { DIRECTION_TOP }),
+        ),
+    ] {
+        let property = PropertyIndex(property);
+        if settings.get_value(property) != value {
+            changed = true;
+            let _ = settings.set_value_internal(property, value);
+        }
+    }
+    if with_data_mut(&control, |data| std::mem::replace(&mut data.list_placed, true)) == Some(false) {
+        VisualStateManager::go_to_state(&control, "Opened", true);
+    } else if changed {
+        // The clip that the animation leaves fits the list of before. In WinUI the list covers the
+        // box and the clip has room to spare. Here the list is beside the box, so a list that gets
+        // shorter would lose its end.
+        theme_layer::remove_clip(&list);
+    }
 }
 
 fn focus_item(control: &Strong<DependencyObject>, index: usize) {

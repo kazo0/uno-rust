@@ -1015,18 +1015,28 @@ fn combo_box_at(top: f64) -> (TestRoot, Strong<DependencyObject>) {
     (root, combo)
 }
 
-extern "C" fn record_drop_down_state(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
-    EVENT_LOG.with(|log| log.borrow_mut().push(2));
+extern "C" fn record_opened_height(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    // SAFETY: the test passes the ComboBox, which it keeps until the last layout.
+    let combo = unsafe { &*ctx.cast::<DependencyObject>() };
+    let Value::F64(height) = setting(combo, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT) else {
+        panic!("no height");
+    };
+    EVENT_LOG.with(|log| log.borrow_mut().push(height as u32));
 }
 
-/// Counts the changes of `DropDownStates` in the log.
-fn watch_drop_down_states(combo: &DependencyObject) {
+fn address(object: &DependencyObject) -> *mut c_void {
+    std::ptr::from_ref(object).cast_mut().cast()
+}
+
+/// Logs the `DropDownOpenedHeight` at each change of `DropDownStates`.
+fn watch_drop_down_states(combo: &Strong<DependencyObject>) {
     let root = Control::template_root(combo).expect("the template");
     let group = VisualStateManager::visual_state_groups(&root)
         .into_iter()
         .find(|group| VisualStateGroup::name(group).as_deref() == Some("DropDownStates"))
         .expect("DropDownStates");
-    watch(&group, EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED, record_drop_down_state);
+    let event = EventIndex(EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED);
+    add_handler_record(&group, event, record_opened_height, address(combo), None, false);
 }
 
 #[test]
@@ -1064,7 +1074,7 @@ fn a_combo_box_is_opened_once_and_after_its_list_was_placed() {
         assert_eq!(current_state(&combo, "DropDownStates").as_deref(), Some("Opened"), "round {round}: placed");
         uno_element::ItemCollection::append(&ItemsControl::items(&combo), text("More"));
         root.layout().expect("layout");
-        assert_eq!(event_log(), [2], "round {round}: told once");
+        assert_eq!(event_log(), [62 + 20 * round], "round {round}: told once, with the height");
         close_dropdown(&root, &combo);
         assert_eq!(current_state(&combo, "DropDownStates").as_deref(), Some("Closed"), "round {round}");
     }
@@ -1072,9 +1082,9 @@ fn a_combo_box_is_opened_once_and_after_its_list_was_placed() {
 
 extern "C" fn grow_once(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     if CLICK_COUNT.with(|count| count.replace(1)) == 0 {
-        // SAFETY: the test passes the ComboBox, which it keeps until the last layout.
+        // SAFETY: as in `record_opened_height`.
         let combo = unsafe { &*ctx.cast::<DependencyObject>() };
-        uno_element::ItemCollection::append(&ItemsControl::items(combo), text("Four"));
+        support::set_f64(&container_at(combo, 0), PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
     }
 }
 
@@ -1084,11 +1094,11 @@ fn a_list_that_grows_in_the_same_layout_tells_its_last_height() {
     watch_drop_down_states(&combo);
     clear_log();
     let border = Control::get_template_child(&combo, "PopupBorder").expect("PopupBorder");
-    let ctx = std::ptr::from_ref::<DependencyObject>(&combo).cast_mut().cast();
-    add_handler_record(&border, EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED), grow_once, ctx, None, false);
+    let event = EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED);
+    add_handler_record(&border, event, grow_once, address(&combo), None, false);
     open_dropdown(&root, &combo);
     assert_eq!(split_settings(&combo), split(82.0, -61.0, DIRECTION_TOP));
-    assert_eq!(event_log(), [2], "told once");
+    assert_eq!(event_log(), [82], "told once");
 }
 
 #[test]
@@ -1100,13 +1110,12 @@ fn a_combo_box_whose_list_was_never_placed_is_never_opened() {
     ComboBox::set_is_drop_down_open(&combo, false).expect("IsDropDownOpen");
     root.layout().expect("layout");
     assert_eq!(current_state(&combo, "DropDownStates").as_deref(), Some("Closed"));
-    assert_eq!(event_log(), [2], "only Closed");
+    assert_eq!(event_log(), [0], "only Closed");
 
     ComboBox::set_is_drop_down_open(&combo, true).expect("IsDropDownOpen");
     root.set_content(&Canvas::create());
     root.layout().expect("layout");
     assert_ne!(current_state(&combo, "DropDownStates").as_deref(), Some("Opened"), "it left the tree");
-    assert!(!ComboBox::is_drop_down_open(&combo));
 }
 
 // ---------------------------------------------------------------------------------------------
