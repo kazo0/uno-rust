@@ -376,6 +376,11 @@ impl HeadlessHost {
         InjectedPointer::new(PointerDeviceKind::Touch, 42)
     }
 
+    /// A synthetic touch source with its own pointer id (`GetFinger(id)`), for several fingers at once.
+    pub fn finger_with_id(&self, pointer_id: u32) -> Finger {
+        InjectedPointer::new(PointerDeviceKind::Touch, pointer_id)
+    }
+
     /// A synthetic mouse source (`Mouse`, pointer id 1).
     pub fn mouse(&self) -> Mouse {
         InjectedPointer::new(PointerDeviceKind::Mouse, 1)

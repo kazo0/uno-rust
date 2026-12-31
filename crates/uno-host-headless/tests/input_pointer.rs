@@ -211,3 +211,27 @@ fn wheel_helper_sends_wheel_changed_and_scene_still_renders() {
         "the rendered frame is not empty"
     );
 }
+
+extern "C" fn record_id(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let id = args.payload::<uno_element::PointerRoutedEventArgs>().expect("pointer args").pointer().pointer_id;
+    LOG.with(|log| log.borrow_mut().push(("id", id as usize)));
+}
+
+/// Uno's `GetFinger(id: 101)`: two fingers are two pointers.
+#[test]
+fn a_finger_with_an_own_id_is_a_pointer_of_its_own() {
+    let (mut host, col1, _) = two_columns_scene();
+    for event in [POINTER_PRESSED, POINTER_MOVED, POINTER_RELEASED] {
+        UIElement::add_handler(&col1, event, record_id, label(1), None, false);
+    }
+    let (mut first, mut second) = (host.finger(), host.finger_with_id(7));
+    first.press(&mut host, 20.0, 50.0).expect("press");
+    second.press(&mut host, 60.0, 50.0).expect("press");
+    assert_eq!(take_log(), [("id", 42), ("id", 7)]);
+    second.move_to(&mut host, 65.0, 50.0).expect("move");
+    first.move_to(&mut host, 25.0, 50.0).expect("move");
+    assert_eq!(take_log(), [("id", 7), ("id", 42)]);
+    second.release(&mut host).expect("release");
+    first.release(&mut host).expect("release");
+    assert_eq!(take_log(), [("id", 7), ("id", 42)]);
+}

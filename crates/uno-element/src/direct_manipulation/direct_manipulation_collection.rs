@@ -11,6 +11,8 @@ use super::{DirectManipulation, DmHandlerId};
 #[derive(Default)]
 pub(crate) struct DirectManipulationCollection {
     instances: Vec<DirectManipulation>,
+    /// The ids of fingers that no manipulation and no element hears of, until they lift.
+    pub(crate) ignored: Vec<u32>,
 }
 
 impl DirectManipulationCollection {
@@ -24,6 +26,11 @@ impl DirectManipulationCollection {
         self.instances
             .iter()
             .find(|manip| manip.is_tracking(pointer_id))
+    }
+
+    /// The manipulations by touch that run with `handler` as their innermost one.
+    pub(crate) fn held_by(&self, handler: DmHandlerId) -> impl Iterator<Item = &DirectManipulation> {
+        self.instances.iter().filter(move |manip| manip.is_held_by(handler))
     }
 
     /// The manipulation with internal key `key`, if any.
