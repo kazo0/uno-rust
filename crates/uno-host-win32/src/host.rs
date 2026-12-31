@@ -727,6 +727,11 @@ impl Handler {
                 }
             });
         }
+        // A graphics driver that starts again changes the display. A page at rest draws nothing, so
+        // nobody would ask the driver about its context: one frame does (Uno: WM_DISPLAYCHANGE).
+        if wndproc_hook::take_display_changed() {
+            on_request_frame(std::ptr::null_mut());
+        }
         let outcome = with_core(|core| {
             let (now, next_wake) = core.pump();
             (core.start, now, next_wake)

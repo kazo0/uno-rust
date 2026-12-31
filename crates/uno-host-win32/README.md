@@ -46,6 +46,9 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   such a run is never taken for a GPU run. A GL surface that is made again prints
   `GL surface lost (...); making it again`. What Uno does:
   `tracking/deviations/12-06-lost-surface.md`.
+- **A reset of the graphics driver** gives no error by itself, so the render thread asks the target
+  before and after each frame (`RenderTarget::reset_status`). A display change asks for one frame,
+  so that a page at rest asks too: `tracking/deviations/15-03-asks-for-a-reset.md`.
 - **A new surface is never blank because nothing changed.** The host shares the last snapshot with
   the job (`Arc`, no copy). When the frame callback gives `None` and the surface has presented
   nothing yet, the host draws that snapshot again, with the size and scale that the window has now.
@@ -68,6 +71,8 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   render thread, and returns what takes its place. It has an effect only with `gl`, and only the
   program itself can set it. `apps/catalog/tests/surface_loss_win32.rs` uses it and reads the
   pixels of the real window, because a capture is right even when the window stays blank.
+- **`HostConfig::activate`.** `false` opens the window without the focus, for tests and other
+  automatic runs.
 - **Closing.** The host first drops the render thread, which waits until the target is dropped. Only
   then it removes its window hook and lets go of the window.
 - **Resize.** The size travels in the snapshot (`size_px`); only the render thread resizes its
