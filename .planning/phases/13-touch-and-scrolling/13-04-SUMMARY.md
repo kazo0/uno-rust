@@ -16,11 +16,11 @@ provides:
 affects: [13-06, 13-07, 13-08, 13-09, 13-10]
 
 actuals:
-  tokens: 29032
+  tokens: 33618
   tasks: 3
-  commits: 6
+  commits: 8
   plan_head_before: b3aee3a8a6bb522adeb609018940dd3e46eada89
-  plan_head_after: f8ae8fb949320bd51a688b3cf8a07a25b86c06fa
+  plan_head_after: b56ffde971130bd8052d93a704c21f27ca78a896
 
 tech-stack:
   added: []
@@ -40,6 +40,7 @@ key-files:
     - crates/uno-element/tests/manipulations.rs
     - crates/uno-host-headless/src/input.rs
     - crates/uno-host-headless/tests/input_pointer.rs
+    - tracking/deviations/05-05-manipulation-inertia-follows-uno.md
     - tracking/deviations/07-13-managed-direct-manipulation-follows-uno.md
     - tracking/upstream-tests/uno/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.Manipulations.cs.json
     - .planning/phases/13-touch-and-scrolling/deferred-items.md
@@ -113,6 +114,8 @@ status: complete
 | `2c366547` | Task 2, green, and the deviation record |
 | `e7cfb739` | Task 3, red |
 | `f8ae8fb9` | Task 3, green, and the disposition of the upstream test |
+| `163a51dc` | First version of this summary |
+| `b56ffde9` | Two more asserts in `two_fingers_are_one_manipulation`, and the scale rule in the record of the recogniser |
 
 ## Open: the coast after two fingers has a wrong speed
 
@@ -142,7 +145,7 @@ So the rule is:
 | They meet later, switch off (elements of an app) | 0 as in Uno; afterwards the deltas are 1 instead of infinity |
 | A coast | as Uno; it can be 0 or negative |
 
-There is no helper `safe_scale`: the two places need different conditions, so each has its own.
+**There is no helper `safe_scale`**, which the artifact list of the plan and T-13-09 name. The mitigation is one guard at each of the two divisions in `manipulation.rs`, because they need different conditions, and one in `inertia_processor.rs`. The truth "every scale is above 0" holds for the direct manipulation layer while fingers are down, not for the recogniser of an element.
 
 ## Acceptance criteria
 
@@ -173,7 +176,7 @@ A third red test of Task 1, `a_coasting_scale_never_reaches_zero`, was removed a
 
 ## Checks
 
-All on `f8ae8fb9`.
+All on `f8ae8fb9`. After it only two asserts of a test and a record changed (`b56ffde9`); there `cargo test -p uno-element --test direct_manipulation` (34 passed), clippy of uno-element and `port-status --check` ran again.
 
 | Check | Result |
 | --- | --- |
@@ -202,7 +205,7 @@ All on `f8ae8fb9`.
 
 **7. A finger that joins a running pan** gets PointerCanceled on the element under it without a PointerPressed before. The plan asks for the cancel; the press is not routed, so that nothing reacts to it. Commit `2c366547`.
 
-The knowing differences to Uno and WinUI are in the line `update-13-04:` of `tracking/deviations/07-13-managed-direct-manipulation-follows-uno.md`.
+The knowing differences to Uno and WinUI are in the line `update-13-04:` of `tracking/deviations/07-13-managed-direct-manipulation-follows-uno.md` and of `05-05-manipulation-inertia-follows-uno.md`.
 
 ## Notes for the other plans
 
@@ -222,7 +225,7 @@ The knowing differences to Uno and WinUI are in the line `update-13-04:` of `tra
   - A pinch needs the start distance first: 10 px by one finger on a claimed axis, or 10 px of distance. That part is not made up for.
 - **13-10:**
   - To try with real fingers: two taps that overlap, a pinch where one finger rests, one finger that lifts first, and a second finger on a page that already pans.
-  - On Windows, look whether `PointerCaptureLost` comes after our own release of a capture. If it does and the first finger rests, a second one does not join until the first moves.
+  - The Windows host calls `ReleaseCapture` when a pan takes the finger from a control, and maps `WM_POINTERCAPTURECHANGED` to `PointerCaptureLost`. Whether Windows sends that message for a finger then is not known. If it does and the first finger rests, a second one does not join until the first moves.
 
 ## Not proven here
 
@@ -232,4 +235,4 @@ The knowing differences to Uno and WinUI are in the line `update-13-04:` of `tra
 
 ## Self-Check: PASSED
 
-The commits are in the branch, the files are there, no stub is left in them, and every command of the three tasks passed on `f8ae8fb9`; the tests that the plan names were read out of the log of the whole run.
+The commits are in the branch, the files are there, no stub is left in them, and every command of the three tasks passed on `f8ae8fb9` (what changed after it is named under Checks); the tests that the plan names were read out of the log of the whole run.
