@@ -1266,48 +1266,93 @@ fn a_handled_access_key_does_not_click() {
     assert_ne!(UIElement::focus_state(&other), FocusState::Unfocused);
 }
 
-/// T-14-20: a Button that a person cannot press is not pressed by its access key either.
+/// T-14-20: a Button that a person cannot press is not pressed by its access key either. In
+/// display mode the Button becomes so after its key is on the screen.
 #[test]
-fn an_access_key_does_not_click_a_disabled_or_hidden_button() {
-    for hidden in [false, true] {
-        let button = Button::create();
-        let (root, _grid, other) = default_action_tree(&button);
-        if hidden {
-            support::set_enum(&button, PROP_UIELEMENT_VISIBILITY, 1);
+fn an_access_key_does_not_click_a_button_that_nobody_can_press() {
+    for display_mode in [false, true] {
+        for case in ["disabled", "hidden", "in a disabled control", "in a hidden control", "removed"] {
+            let button = Button::create();
+            let (root, grid, other) = default_action_tree(&button);
+            let children = Panel::children(&grid).expect("children");
+            let parent = ContentControl::create();
+            if case.starts_with("in a") {
+                UIElementCollection::remove_at(&children, 0).expect("remove");
+                ContentControl::set_content(&parent, Value::Object(button.clone())).expect("Content");
+                support::append_child(&grid, &parent);
+                root.layout().expect("layout");
+                root.pump();
+                assert!(press_alt_a(&root));
+                assert_eq!(clicks(), 1, "{case}: a click before it");
+                CLICKS.with(|clicks| clicks.set(0));
+            }
+            if display_mode {
+                enter_display_mode_with_alt(&root);
+                assert!(access_key_manager::is_display_mode_enabled());
+            }
+            match case {
+                "disabled" => set_enabled(&button, false),
+                "hidden" => support::set_enum(&button, PROP_UIELEMENT_VISIBILITY, 1),
+                "in a disabled control" => set_enabled(&parent, false),
+                "in a hidden control" => support::set_enum(&parent, PROP_UIELEMENT_VISIBILITY, 1),
+                _ => UIElementCollection::remove_at(&children, 0).expect("remove"),
+            }
             root.layout().expect("layout");
-        } else {
-            set_enabled(&button, false);
+            if display_mode {
+                send(&root, &character("a"));
+            } else {
+                press_alt_a(&root);
+            }
+            let message = format!("{case}, display mode: {display_mode}");
+            assert_eq!(clicks(), 0, "{message}");
+            assert_eq!(UIElement::focus_state(&button), FocusState::Unfocused, "{message}");
+            assert_ne!(UIElement::focus_state(&other), FocusState::Unfocused, "{message}");
+            access_key_manager::exit_display_mode();
         }
-        press_alt_a(&root);
-        assert_eq!(clicks(), 0, "hidden: {hidden}");
-        assert_eq!(UIElement::focus_state(&button), FocusState::Unfocused, "hidden: {hidden}");
-        assert_ne!(UIElement::focus_state(&other), FocusState::Unfocused, "hidden: {hidden}");
     }
 }
 
-/// T-14-22: the click handler removes the Button, or the content of the window goes away.
+/// T-14-22: the click handler removes the Button, takes the content of the window away, or moves
+/// the focus, which changes the scope of the access keys during the call.
 #[test]
-fn a_click_handler_can_remove_the_button_or_the_content_of_the_window() {
-    for whole_window in [false, true] {
-        let button = Button::create();
-        let (root, grid, _other) = default_action_tree(&button);
-        let content_root = root.content_root();
-        let (weak_grid, weak_button) = (grid.downgrade(), button.downgrade());
-        drop((grid, button));
-        ON_CLICK.with(|slot| {
-            *slot.borrow_mut() = Some(Box::new(move || {
-                if whole_window {
-                    content_root.set_root_visual(None).expect("set root visual");
+fn a_click_handler_can_change_the_tree_or_the_focus() {
+    for display_mode in [false, true] {
+        for case in ["remove", "clear the window", "move the focus"] {
+            let button = Button::create();
+            let (root, grid, _other) = default_action_tree(&button);
+            let target = ContentControl::create();
+            support::append_child(&grid, &target);
+            root.layout().expect("layout");
+            let content_root = root.content_root();
+            let (weak_grid, weak_button, focus_target) = (grid.downgrade(), button.downgrade(), target.clone());
+            drop((grid, button));
+            ON_CLICK.with(|slot| {
+                *slot.borrow_mut() = Some(Box::new(move || match case {
+                    "remove" => {
+                        let children = Panel::children(&weak_grid.upgrade().expect("grid")).expect("children");
+                        UIElementCollection::remove_at(&children, 0).expect("remove");
+                    }
+                    "clear the window" => content_root.set_root_visual(None).expect("set root visual"),
+                    _ => assert!(UIElement::focus(&focus_target, FocusState::Programmatic)),
+                }));
+            });
+            let press = || {
+                if display_mode {
+                    enter_display_mode_with_alt(&root);
+                    send(&root, &character("a"));
                 } else {
-                    let children = Panel::children(&weak_grid.upgrade().expect("grid")).expect("children");
-                    assert!(UIElementCollection::remove_at(&children, 0).is_ok());
+                    press_alt_a(&root);
                 }
-            }));
-        });
-        press_alt_a(&root);
-        assert_eq!(clicks(), 1, "whole window: {whole_window}");
-        press_alt_a(&root);
-        assert_eq!(clicks(), 1, "whole window: {whole_window}, after it is gone");
-        assert!(weak_button.upgrade().is_none(), "whole window: {whole_window}");
+            };
+            let message = format!("{case}, display mode: {display_mode}");
+            press();
+            assert_eq!(clicks(), 1, "{message}");
+            assert!(!access_key_manager::is_display_mode_enabled(), "{message}");
+            let moved = case == "move the focus";
+            assert_eq!(UIElement::focus_state(&target) != FocusState::Unfocused, moved, "{message}");
+            press();
+            assert_eq!(clicks(), if moved { 2 } else { 1 }, "{message}, second time");
+            assert_eq!(weak_button.upgrade().is_some(), moved, "{message}");
+        }
     }
 }

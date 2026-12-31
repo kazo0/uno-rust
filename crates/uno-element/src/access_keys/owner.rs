@@ -30,6 +30,7 @@ use uno_props::DependencyObject;
 use uno_props::events::{EventIndex, RoutedEventArgs, raise_direct_event};
 
 use super::access_key::AccessKey;
+use crate::focus_properties::are_all_ancestors_visible;
 use crate::keyboard_automation_invoker::invoke_automation_action;
 use crate::live_tree::is_live;
 
@@ -140,8 +141,10 @@ impl AccessKeyOwner {
             return false;
         };
         // The default action is outside the live check, as upstream (AccessKeysOwner.h:57-60).
+        // WinUI does not look at the ancestors: a panel that is hidden while the keys are shown
+        // stays in the scope. See tracking/deviations/14-07-access-key-in-hidden-panel.md.
         (is_live(&element) && raise_access_key_invoked(&element))
-            || invoke_automation_action(&element)
+            || (are_all_ancestors_visible(&element) && invoke_automation_action(&element))
     }
 
     /// `AKOwner::ShowAccessKey` (AccessKeysOwner.h:66-80): a show event when the element is
