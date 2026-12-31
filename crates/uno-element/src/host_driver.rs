@@ -4,6 +4,7 @@
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.RenderScheduling.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_CompositionTarget.cs
 //!
 //! Followed from Uno: a request while one is outstanding adds nothing, a request during a frame is
 //! kept for the next one, and a frame that is owed stays owed until a host has shown it. Not taken
@@ -51,6 +52,9 @@ pub enum FrameOutcome {
     Again,
     /// Not shown, or the frame or its drawing gave an error: draw after a pause.
     Later,
+    /// The app gave no picture. After a picture that was shown this means "nothing changed", unless
+    /// the core still asks for a frame; else it counts as a fault.
+    Empty,
 }
 
 /// Why `HostDriver::frame` gave no picture. The errors of the drawing are the host's: it owns the
@@ -108,6 +112,8 @@ pub struct HostDriver {
     in_flight: Cell<bool>,
     /// A frame has to be drawn whatever `frame_status` says.
     owed: Cell<bool>,
+    /// A picture has reached the surface.
+    shown: Cell<bool>,
     failures: Cell<u32>,
     /// The end of the pause after a fault.
     retry_at_ns: Cell<Option<u64>>,
@@ -125,6 +131,7 @@ impl HostDriver {
             visible: Cell::new(true),
             in_flight: Cell::new(false),
             owed: Cell::new(true),
+            shown: Cell::new(false),
             failures: Cell::new(0),
             retry_at_ns: Cell::new(None),
             frames: Cell::new(0),
@@ -221,9 +228,21 @@ impl HostDriver {
     pub fn finished(&self, outcome: FrameOutcome, now_ns: u64) -> Next {
         self.in_flight.set(false);
         match outcome {
-            FrameOutcome::Shown => self.failures.set(0),
+            FrameOutcome::Shown => {
+                self.shown.set(true);
+                self.failures.set(0);
+            }
             FrameOutcome::Again => self.owe_frame(),
             FrameOutcome::Later => self.pause(now_ns),
+            // A layout that fails leaves its marks, so the core asks for a frame for good. Without
+            // the pause the host would draw without end.
+            FrameOutcome::Empty => {
+                if self.shown.get() && !frame_status(&self.root, self.time(now_ns)).again {
+                    self.failures.set(0);
+                } else {
+                    self.pause(now_ns);
+                }
+            }
         }
         self.next(now_ns)
     }
