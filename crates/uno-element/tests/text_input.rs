@@ -7038,3 +7038,369 @@ mod inserted_text {
         assert_eq!(SEEN.take(), [expected.clone(), expected]);
     }
 }
+
+// =============================================================================================
+// 14-07: an accelerator of the app on Ctrl with a key of the text box runs before the box (D-11)
+// =============================================================================================
+
+mod accelerator_first {
+    use super::*;
+    use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_MENU;
+    use uno_meta::tables::{PROP_CONTROL_ISENABLED, PROP_TEXTBOX_ACCEPTSRETURN};
+
+    type Element = Strong<DependencyObject>;
+    type Handler = extern "C" fn(*mut c_void, &DependencyObject, &mut RoutedEventArgs);
+
+    const CTRL: u32 = VIRTUAL_KEY_MODIFIER_CONTROL;
+    const SHIFT: u32 = VIRTUAL_KEY_MODIFIER_SHIFT;
+    const VK_ESCAPE: u32 = 27;
+    const VK_PAGE_DOWN: u32 = 34;
+    const VK_DOWN: u32 = 40;
+    const VK_Y: u32 = 89;
+    const VK_Z: u32 = 90;
+    /// The keys that a text box gives up.
+    const KEYS: [u32; 9] = [
+        TB_VK_LEFT, TB_VK_RIGHT, TB_VK_HOME, TB_VK_END, TB_VK_UP, VK_DOWN, TB_VK_BACK, TB_VK_DELETE, TB_VK_RETURN,
+    ];
+    const TEXT: &str = "one two";
+
+    thread_local! {
+        static INVOKED: Cell<u32> = const { Cell::new(0) };
+        static OTHER: RefCell<Option<Element>> = const { RefCell::new(None) };
+    }
+
+    /// Counts, and leaves `Handled` false.
+    extern "C" fn count(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+    }
+
+    extern "C" fn count_and_handle(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        args.payload_mut::<uno_element::KeyboardAcceleratorInvokedEventArgs>().expect("args").set_handled(true);
+    }
+
+    /// Takes the element of the accelerator out of its panel.
+    extern "C" fn take_owner_out(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        let args = args.payload::<uno_element::KeyboardAcceleratorInvokedEventArgs>().expect("args");
+        remove(args.element().expect("element"));
+    }
+
+    /// Takes the element in `OTHER` out of its panel.
+    extern "C" fn take_other_out(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        remove(&OTHER.with_borrow(Clone::clone).expect("other"));
+    }
+
+    extern "C" fn focus_other(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        assert!(UIElement::focus(&OTHER.with_borrow(Clone::clone).expect("other"), FocusState::Programmatic));
+    }
+
+    extern "C" fn remove_accelerator(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        let args = args.payload::<uno_element::KeyboardAcceleratorInvokedEventArgs>().expect("args");
+        let collection = UIElement::keyboard_accelerators(args.element().expect("element"));
+        assert!(KeyboardAcceleratorCollection::remove(&collection, sender));
+    }
+
+    fn remove(element: &Element) {
+        let children = Panel::children(&element.parent().expect("parent")).expect("children");
+        assert!(UIElementCollection::remove(&children, &TbValue::Object(element.clone())));
+    }
+
+    fn accelerator(owner: &Element, key: u32, modifiers: u32, handler: Handler) -> Element {
+        let accelerator = KeyboardAccelerator::create();
+        KeyboardAccelerator::set_key(&accelerator, key).expect("key");
+        KeyboardAccelerator::set_modifiers(&accelerator, modifiers).expect("modifiers");
+        KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(owner), &accelerator).expect("add");
+        KeyboardAccelerator::add_invoked_handler(&accelerator, handler, std::ptr::null_mut(), None);
+        accelerator
+    }
+
+    /// Sends the key and returns whether it was handled, with how often an accelerator ran.
+    fn press(root: &support::TestRoot, key: u32, modifiers: u32) -> (bool, u32) {
+        INVOKED.set(0);
+        let event = InputEvent::new(InputKind::KeyDown, TS).with_key(key, 0, 1).with_modifiers(modifiers);
+        let handled = send(root, &event).handled;
+        (handled, INVOKED.get())
+    }
+
+    /// What the tests need from a control with text.
+    struct Field {
+        name: &'static str,
+        create: fn() -> Element,
+        set_text: fn(&Element, &str),
+        text: fn(&DependencyObject) -> String,
+        select: fn(&Element, i32),
+        caret: fn(&DependencyObject) -> i32,
+    }
+
+    const TEXT_BOX: Field = Field {
+        name: "TextBox",
+        create: tb_create,
+        set_text: |field, text| TextBox::set_text(field, text).expect("Text"),
+        text: |field| TextBox::text(field),
+        select: |field, start| TextBox::select(field, start, 0).expect("Select"),
+        caret: |field| {
+            assert_eq!(TextBox::selection_length(field), 0);
+            TextBox::selection_start(field)
+        },
+    };
+
+    const FIELDS: [Field; 1] = [TEXT_BOX];
+
+    impl Field {
+        /// A panel with `others` and the control, which has the focus.
+        fn beside(&self, others: &[&Element]) -> (support::TestRoot, Element) {
+            let field = (self.create)();
+            let mut children = others.to_vec();
+            children.push(&field);
+            let root = tb_tree_with(&children);
+            tb_focus(&field);
+            (root, field)
+        }
+
+        fn put(&self, field: &Element, text: &str, caret: i32) {
+            (self.set_text)(field, text);
+            (self.select)(field, caret);
+        }
+
+        /// The message has no text, because it can be a password.
+        #[track_caller]
+        fn assert_is(&self, field: &Element, text: &str, caret: i32, name: &str) {
+            assert!((self.text)(field) == text, "{name}: the text of the {} is another one", self.name);
+            assert_eq!((self.caret)(field), caret, "{name}: the caret of the {}", self.name);
+        }
+    }
+
+    /// Success criterion 3: with text, empty, and with the caret at either end.
+    #[test]
+    fn an_accelerator_of_the_app_runs_in_place_of_the_box() {
+        for field in FIELDS {
+            for place in ["beside", "above", "scoped to a panel above"] {
+                for (handler, says) in [(count as Handler, "not handled"), (count_and_handle, "handled")] {
+                    let beside = StackPanel::create();
+                    let (root, element) = field.beside(&[&beside]);
+                    let panel = element.parent().expect("panel");
+                    let owner = if place == "above" { &panel } else { &beside };
+                    for key in KEYS {
+                        let accelerator = accelerator(owner, key, CTRL, handler);
+                        if place.starts_with("scoped") {
+                            KeyboardAccelerator::set_scope_owner(&accelerator, Some(&panel)).expect("ScopeOwner");
+                        }
+                    }
+                    for key in KEYS {
+                        for (text, caret) in [("", 0), (TEXT, 0), (TEXT, 5), (TEXT, 7)] {
+                            let name = format!("Ctrl+{key}, {place}, {says}, caret {caret} of {}", text.len());
+                            field.put(&element, text, caret);
+                            assert_eq!(press(&root, key, CTRL), (true, 1), "{name}");
+                            field.assert_is(&element, text, caret, &name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// T-14-20: the box gives up a key only for an accelerator that would run.
+    #[test]
+    fn an_accelerator_that_does_not_apply_leaves_the_key_to_the_box() {
+        for field in FIELDS {
+            for case in ["disabled", "collapsed", "disabled owner", "disabled parent", "other scope", "more modifiers"] {
+                let owner = Button::create();
+                let outer = ContentControl::create();
+                ContentControl::set_content(&outer, TbValue::Object(owner.clone())).expect("Content");
+                let (root, element) = field.beside(&[&outer]);
+                for key in [TB_VK_LEFT, TB_VK_BACK] {
+                    let accelerator = accelerator(&owner, key, CTRL, count);
+                    match case {
+                        "disabled" => KeyboardAccelerator::set_is_enabled(&accelerator, false).expect("IsEnabled"),
+                        "collapsed" => support::set_visibility(&owner, false),
+                        "disabled owner" => tb_set_bool(&owner, PROP_CONTROL_ISENABLED, false),
+                        "disabled parent" => tb_set_bool(&outer, PROP_CONTROL_ISENABLED, false),
+                        "other scope" => {
+                            KeyboardAccelerator::set_scope_owner(&accelerator, Some(&outer)).expect("ScopeOwner");
+                        }
+                        _ => {}
+                    }
+                }
+                field.put(&element, TEXT, 7);
+                if case == "more modifiers" {
+                    assert_eq!(press(&root, TB_VK_LEFT, CTRL | SHIFT), (true, 0), "{case}");
+                    (field.select)(&element, 7);
+                }
+                if case != "more modifiers" {
+                    assert_eq!(press(&root, TB_VK_LEFT, CTRL), (true, 0), "{case}");
+                    field.assert_is(&element, TEXT, 4, case);
+                    assert_eq!(press(&root, TB_VK_BACK, CTRL), (true, 0), "{case}");
+                    field.assert_is(&element, "two", 0, case);
+                }
+            }
+        }
+    }
+
+    /// The ScrollViewer around the box takes Ctrl+Home and Ctrl+End before a global accelerator is
+    /// looked at, so the box has to run the accelerator.
+    #[test]
+    fn a_scroll_viewer_around_the_box_does_not_take_the_key() {
+        for field in FIELDS {
+            let element = (field.create)();
+            let content = StackPanel::create();
+            support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+            support::append_child(&content, &element);
+            let viewer = ts_scroll_viewer(&content, 200.0, 100.0);
+            let beside = StackPanel::create();
+            for key in [TB_VK_HOME, TB_VK_END] {
+                accelerator(&beside, key, CTRL, count);
+            }
+            let root = tb_tree_with(&[&beside, &viewer]);
+            tb_focus(&element);
+            field.put(&element, TEXT, 3);
+            ScrollViewer::change_view_with_animation(&viewer, None, Some(50.0), None, true).expect("ChangeView");
+            root.layout().expect("layout");
+            assert_eq!(ScrollViewer::vertical_offset(&viewer), 50.0);
+            for key in [TB_VK_HOME, TB_VK_END] {
+                assert_eq!(press(&root, key, CTRL), (true, 1), "Ctrl+{key}");
+                root.pump();
+                root.layout().expect("layout");
+                assert_eq!(ScrollViewer::vertical_offset(&viewer), 50.0, "Ctrl+{key}");
+                field.assert_is(&element, TEXT, 3, "in a ScrollViewer");
+            }
+        }
+    }
+
+    /// The key route has run it before the box gets the key. Without a scope it is a global one as well.
+    #[test]
+    fn an_accelerator_of_the_box_runs_once() {
+        for field in FIELDS {
+            for scoped in [false, true] {
+                for handler in [count as Handler, count_and_handle, remove_accelerator] {
+                    for key in KEYS {
+                        let beside = StackPanel::create();
+                        let (root, element) = field.beside(&[&beside]);
+                        let accelerator = accelerator(if scoped { &beside } else { &element }, key, CTRL, handler);
+                        if scoped {
+                            KeyboardAccelerator::set_scope_owner(&accelerator, Some(&element)).expect("ScopeOwner");
+                        }
+                        let name = format!("Ctrl+{key}, scoped: {scoped}");
+                        field.put(&element, TEXT, 5);
+                        assert_eq!(press(&root, key, CTRL), (true, 1), "{name}");
+                        field.assert_is(&element, TEXT, 5, &name);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ctrl_enter_adds_a_line_only_without_an_accelerator() {
+        let beside = StackPanel::create();
+        let (root, text_box) = TEXT_BOX.beside(&[&beside]);
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, true);
+        TEXT_BOX.put(&text_box, "ab", 1);
+        assert_eq!(press(&root, TB_VK_RETURN, CTRL), (true, 0));
+        TEXT_BOX.assert_is(&text_box, "a\rb", 2, "without");
+
+        accelerator(&beside, TB_VK_RETURN, CTRL, count);
+        TEXT_BOX.put(&text_box, "ab", 1);
+        assert_eq!(press(&root, TB_VK_RETURN, CTRL), (true, 1));
+        // The character that Windows sends for Ctrl+Enter.
+        send(&root, &InputEvent::new(InputKind::Character, TS).with_text("\n").with_modifiers(CTRL));
+        TEXT_BOX.assert_is(&text_box, "ab", 1, "with");
+        // Enter alone is no key of the accelerator.
+        assert_eq!(press(&root, TB_VK_RETURN, 0), (true, 0));
+        TEXT_BOX.assert_is(&text_box, "a\rb", 2, "Enter alone");
+    }
+
+    /// The exception to D-11 (the owner, 2026-12-31): Ctrl with A, C, X, V, Y, Z and Insert stay
+    /// with the box. This is what the box did before plan 14-07.
+    #[test]
+    fn the_letters_stay_with_the_box() {
+        let fresh = |keys: &[u32]| {
+            let beside = StackPanel::create();
+            let (root, text_box) = TEXT_BOX.beside(&[&beside]);
+            for &key in keys {
+                accelerator(&beside, key, CTRL, count);
+            }
+            ts_seed_clipboard("clip");
+            tb_type(&root, "one");
+            (root, text_box)
+        };
+        // Both act.
+        for (key, text, clipboard) in
+            [(TB_VK_C, "one", "ne"), (TB_VK_INSERT, "one", "ne"), (TB_VK_X, "o", "ne"), (TB_VK_V, "oclip", "clip")]
+        {
+            let (root, text_box) = fresh(&[key]);
+            TextBox::select(&text_box, 1, 2).expect("Select");
+            assert_eq!(press(&root, key, CTRL), (false, 1), "Ctrl+{key}");
+            assert_eq!(TextBox::text(&text_box), text, "Ctrl+{key}");
+            assert_eq!(ts_clipboard_text(), clipboard, "Ctrl+{key}");
+        }
+        // Only the box.
+        let (root, text_box) = fresh(&[VK_Y, VK_Z, TB_VK_A]);
+        assert_eq!(press(&root, VK_Z, CTRL), (true, 0));
+        assert_eq!(TextBox::text(&text_box), "");
+        assert_eq!(press(&root, VK_Y, CTRL), (true, 0));
+        assert_eq!(TextBox::text(&text_box), "one");
+        assert_eq!(press(&root, TB_VK_A, CTRL), (true, 0));
+        assert_eq!(TextBox::selected_text(&text_box), "one");
+
+        // An accelerator on the box itself runs in place of Ctrl+A.
+        let (root, text_box) = fresh(&[]);
+        accelerator(&text_box, TB_VK_A, CTRL, count_and_handle);
+        assert_eq!(press(&root, TB_VK_A, CTRL), (true, 1));
+        assert_eq!(TextBox::selected_text(&text_box), "");
+    }
+
+    /// Without Ctrl: the text goes first, except for function keys and Escape.
+    #[test]
+    fn keys_without_ctrl_keep_their_order() {
+        for field in FIELDS {
+            let beside = StackPanel::create();
+            let (root, element) = field.beside(&[&beside]);
+            let keys = [TB_VK_LEFT, TB_VK_HOME, TB_VK_BACK, TB_VK_DELETE, VK_PAGE_DOWN, TB_VK_INSERT, TB_VK_A, 0x31, 0x61];
+            for key in keys.into_iter().chain([TB_VK_F3, VK_ESCAPE]) {
+                accelerator(&beside, key, 0, count);
+            }
+            for text in ["", TEXT] {
+                for key in keys {
+                    field.put(&element, text, 0);
+                    assert_eq!(press(&root, key, 0).1, 0, "{}: key {key}", field.name);
+                }
+            }
+            for key in [TB_VK_F3, VK_ESCAPE] {
+                assert_eq!(press(&root, key, 0).1, 1, "{}: key {key}", field.name);
+            }
+            // With Alt the text input has no priority either.
+            accelerator(&beside, TB_VK_S, VIRTUAL_KEY_MODIFIER_MENU, count);
+            assert_eq!(press(&root, TB_VK_S, VIRTUAL_KEY_MODIFIER_MENU).1, 1, "{}: Alt+S", field.name);
+        }
+    }
+
+    /// T-14-22.
+    #[test]
+    fn a_handler_can_change_the_tree_the_focus_or_the_collection() {
+        for field in FIELDS {
+            for key in KEYS {
+                for handler in [take_owner_out as Handler, take_other_out, focus_other, remove_accelerator] {
+                    let beside = StackPanel::create();
+                    let other = Button::create();
+                    let (root, element) = field.beside(&[&beside, &other]);
+                    let is = |wanted: Handler| std::ptr::fn_addr_eq(handler, wanted);
+                    OTHER.set(Some(if is(take_other_out) { element.clone() } else { other }));
+                    accelerator(&beside, key, CTRL, handler);
+                    field.put(&element, TEXT, 5);
+                    assert_eq!(press(&root, key, CTRL), (true, 1), "{}: Ctrl+{key}", field.name);
+                    field.assert_is(&element, TEXT, 5, "after the handler");
+                    support::drain_posted_work();
+                    if is(take_owner_out) || is(remove_accelerator) {
+                        press(&root, key, CTRL);
+                        assert_eq!(INVOKED.get(), 0, "{}: Ctrl+{key} again", field.name);
+                    }
+                    OTHER.take();
+                }
+            }
+        }
+    }
+}
