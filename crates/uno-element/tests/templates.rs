@@ -770,14 +770,19 @@ fn fill_template_settings(control: &Strong<DependencyObject>) {
 fn settings_bound_border(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     let root = Border::create();
     cx.register_name("Root", &root).expect("register");
-    let binding = uno_binding::Binding::with_path("TemplateSettings.FromHorizontalOffset");
+    bind_to_templated_parent(&root, PROP_FRAMEWORKELEMENT_TAG, "TemplateSettings.FromHorizontalOffset");
+    root
+}
+
+/// `{Binding path, RelativeSource={RelativeSource TemplatedParent}}`.
+fn bind_to_templated_parent(target: &Strong<DependencyObject>, property: u32, path: &str) {
+    let binding = uno_binding::Binding::with_path(path);
     uno_binding::Binding::set_relative_source(
         &binding,
         &uno_binding::RelativeSource::create(uno_binding::RelativeSourceMode::TemplatedParent),
     )
     .expect("RelativeSource");
-    uno_binding::set_binding(&root, PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), &binding);
-    root
+    uno_binding::set_binding(target, PropertyIndex(property), &binding);
 }
 
 #[test]
@@ -821,4 +826,166 @@ fn template_settings_bind_through_templated_parent() {
     // ... and the owning control's internal write notifies the binding.
     ToolTipTemplateSettings::set_from_horizontal_offset(&settings, 30.0).unwrap();
     assert_eq!(part.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), Value::F64(30.0));
+}
+
+// ---- Timelines of a template that are bound to the control (ANIM-03) ----
+
+thread_local! {
+    /// How `bound_timelines_root` builds: the group has a name, the theme animation is in the
+    /// storyboard of a transition.
+    static BOUND_TIMELINES: Cell<(bool, bool)> = const { Cell::new((true, false)) };
+}
+
+/// The state "Moved" has a theme animation, a `DoubleAnimation` and a key frame, each with a value
+/// that is bound to the `Tag` of the control. "Normal" is empty.
+fn bound_timelines_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    use uno_anim::{DiscreteDoubleKeyFrame, DoubleAnimation, DoubleAnimationUsingKeyFrames, Storyboard};
+    use uno_element::{
+        RepositionThemeAnimation, ThemeAnimationBase, VisualState, VisualStateGroup, VisualStateManager,
+        VisualTransition,
+    };
+    use uno_meta::tables::*;
+    use uno_types::Duration;
+
+    let (named, in_transition) = BOUND_TIMELINES.get();
+    let root = Border::create();
+    cx.register_name("Root", &root).expect("register");
+    // `To` starts from here: from Auto (NaN) there is no way to a number.
+    support::set_f64(&root, PROP_FRAMEWORKELEMENT_WIDTH, 5.0);
+
+    let reposition = RepositionThemeAnimation::create();
+    ThemeAnimationBase::make_timeline(&reposition);
+    reposition
+        .set_value(PropertyIndex(PROP_REPOSITIONTHEMEANIMATION_TARGETNAME), Value::Str("Root".into()))
+        .expect("TargetName");
+    bind_to_templated_parent(&reposition, PROP_REPOSITIONTHEMEANIMATION_FROMHORIZONTALOFFSET, "Tag");
+
+    let to = DoubleAnimation::create();
+    to.set_value(PropertyIndex(PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION), Value::Bool(true))
+        .expect("EnableDependentAnimation");
+    to.set_value(
+        PropertyIndex(PROP_TIMELINE_DURATION),
+        Value::Struct(StructValue::Duration(Duration::TimeSpan(0))),
+    )
+    .expect("Duration");
+    Storyboard::set_target_name(&to, "Root").expect("TargetName");
+    Storyboard::set_target_property(&to, "Width").expect("TargetProperty");
+    bind_to_templated_parent(&to, PROP_DOUBLEANIMATION_TO, "Tag");
+
+    let key_frames = DoubleAnimationUsingKeyFrames::create();
+    key_frames
+        .set_value(
+            PropertyIndex(PROP_DOUBLEANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION),
+            Value::Bool(true),
+        )
+        .expect("EnableDependentAnimation");
+    Storyboard::set_target_name(&key_frames, "Root").expect("TargetName");
+    Storyboard::set_target_property(&key_frames, "Height").expect("TargetProperty");
+    let frame = DiscreteDoubleKeyFrame::create();
+    bind_to_templated_parent(&frame, PROP_DOUBLEKEYFRAME_VALUE, "Tag");
+    let frames = DoubleAnimationUsingKeyFrames::key_frames(&key_frames).expect("KeyFrames");
+    uno_anim::key_frame_collection::add(&frames, &frame).expect("frame");
+
+    let group = VisualStateGroup::create_named("States");
+    let moved = VisualState::create_named("Moved");
+    let storyboard = Storyboard::create();
+    if in_transition {
+        let transition = VisualTransition::create_between(None, Some("Moved"));
+        let own = Storyboard::create();
+        Storyboard::add_child(&own, &reposition).expect("child");
+        VisualTransition::set_storyboard(&transition, Some(&own)).expect("Storyboard");
+        VisualStateGroup::add_transition(&group, &transition).expect("transition");
+    } else {
+        Storyboard::add_child(&storyboard, &reposition).expect("child");
+    }
+    Storyboard::add_child(&storyboard, &to).expect("child");
+    Storyboard::add_child(&storyboard, &key_frames).expect("child");
+    VisualState::set_storyboard(&moved, Some(&storyboard)).expect("Storyboard");
+    VisualStateGroup::add_state(&group, &VisualState::create_named("Normal")).expect("Normal");
+    VisualStateGroup::add_state(&group, &moved).expect("Moved");
+    if named {
+        cx.register_name("States", &group).expect("register");
+    }
+    VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
+    root
+}
+
+/// A control with the template, and its template root.
+fn control_with_bound_timelines(tag: f64) -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    let control = ContentControl::create();
+    control.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), Value::F64(tag)).expect("Tag");
+    let template = ControlTemplate::create(TemplateFactory::new(bound_timelines_root));
+    Control::set_template(&control, Some(&template)).expect("Template");
+    Control::apply_template(&control).expect("apply");
+    let root = Control::get_template_child(&control, "Root").expect("Root");
+    (control, root)
+}
+
+/// The way that the hidden transform of `element` moves it.
+fn moved_by(element: &Strong<DependencyObject>) -> Value {
+    let transform = uno_element::theme_layer::transform(element);
+    transform.get_value(PropertyIndex(uno_meta::tables::PROP_COMPOSITETRANSFORM_TRANSLATEX))
+}
+
+#[test]
+fn timelines_of_a_template_have_the_values_of_their_control() {
+    use uno_element::VisualStateManager;
+    let tick_ms = |ms: u64| uno_anim::time_manager::tick(ms * 1_000_000);
+    for (named, in_transition) in [(true, false), (true, true), (false, false), (false, true)] {
+        let what = format!("group with a name: {named}, in a transition: {in_transition}");
+        BOUND_TIMELINES.set((named, in_transition));
+        let first = control_with_bound_timelines(30.0);
+        let second = control_with_bound_timelines(40.0);
+        for (start, tags) in [(0, [30.0, 40.0]), (1000, [70.0, 40.0])] {
+            let controls = [&first, &second].into_iter().zip(tags);
+            for ((control, _), tag) in controls.clone() {
+                assert!(VisualStateManager::go_to_state(control, "Normal", false));
+                control.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), Value::F64(tag)).expect("Tag");
+                assert!(VisualStateManager::go_to_state(control, "Moved", true));
+            }
+            for ((_, root), tag) in controls.clone() {
+                assert_eq!(moved_by(root), Value::F64(tag), "{what}: the offset at the start");
+            }
+            for ms in [0, 250, 266, 282] {
+                tick_ms(start + ms);
+            }
+            for ((_, root), tag) in controls {
+                assert_eq!(moved_by(root), Value::F64(0.0), "{what}: at rest");
+                for property in [PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH] {
+                    let value = root.get_value(PropertyIndex(property));
+                    assert_eq!(value, Value::F64(tag), "{what}: property {property}");
+                }
+            }
+        }
+    }
+}
+
+/// An offset of 1e300 is finite, but not for the generators, which count in `f32`.
+#[test]
+fn an_offset_or_a_length_that_is_not_finite_counts_as_zero() {
+    use uno_anim::Storyboard;
+    use uno_element::{SplitOpenThemeAnimation, ThemeAnimationBase, VisualStateManager};
+    use uno_meta::tables::{
+        PROP_SPLITOPENTHEMEANIMATION_OFFSETFROMCENTER, PROP_SPLITOPENTHEMEANIMATION_OPENEDLENGTH,
+    };
+    BOUND_TIMELINES.set((true, false));
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e300] {
+        let (control, root) = control_with_bound_timelines(value);
+        assert!(VisualStateManager::go_to_state(&control, "Moved", true));
+        assert_eq!(moved_by(&root), Value::F64(0.0), "offset {value}");
+
+        let split = SplitOpenThemeAnimation::create();
+        let set = |property: u32, value: f64| {
+            split.set_value(PropertyIndex(property), Value::F64(value)).expect("a number");
+        };
+        let children = || {
+            let storyboard = ThemeAnimationBase::create_storyboard(&split, &root).expect("generate");
+            Storyboard::children(&storyboard).len()
+        };
+        set(PROP_SPLITOPENTHEMEANIMATION_OPENEDLENGTH, 100.0);
+        set(PROP_SPLITOPENTHEMEANIMATION_OFFSETFROMCENTER, value);
+        assert!(children() > 0, "it opens with a length");
+        set(PROP_SPLITOPENTHEMEANIMATION_OPENEDLENGTH, value);
+        assert_eq!(children(), 0, "length {value}: there is nothing to open");
+    }
 }
