@@ -1387,4 +1387,17 @@ mod tests {
         assert!(is_fling_running(&presenter));
         stop_fling(&presenter);
     }
+
+    #[test]
+    fn set_refuses_a_zoom_that_is_not_finite() {
+        let presenter = ScrollContentPresenter::create();
+        let now = ScrollOptions { disable_animation: true, ..Default::default() };
+        assert!(set(&presenter, None, None, Some(2.0), now));
+        for zoom in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(!set(&presenter, Some(5.0), Some(5.0), Some(zoom), now), "{zoom}");
+            assert_eq!(zoom_factor(&presenter), 2.0, "after {zoom}");
+        }
+        assert!(set(&presenter, None, None, Some(3.0), now), "the next valid call works");
+        assert_eq!(zoom_factor(&presenter), 3.0);
+    }
 }
