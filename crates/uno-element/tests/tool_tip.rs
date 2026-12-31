@@ -3147,4 +3147,41 @@ mod every_close_ends {
             }
         }
     }
+
+    /// The app moves the template to another state, so the `Closed` storyboard stops before its end.
+    #[test]
+    fn a_tool_tip_closes_when_the_app_leaves_the_closed_state() {
+        for (closed, transition) in [(Fade, None), (No, Some((100, No))), (Fade, Some((100, No)))] {
+            let what = format!("{closed:?}, {transition:?}");
+            let tip = open_tip(closed, transition);
+            tip.set_open(false);
+            at(0);
+            at(50);
+            assert!(VisualStateManager::go_to_state(&tip.tooltip, "Opened", false));
+            play_to_the_end();
+            assert!(!tip.has_popup(), "{what}: the popup is closed");
+            assert_eq!(closed_count(), 1, "{what}: Closed comes once");
+            tip.set_open(true);
+            tip.assert_it_opens(&what);
+        }
+    }
+
+    /// The thread ends while something still holds the tooltip: the list of the handlers may be gone
+    /// before the handlers are.
+    #[test]
+    fn a_tool_tip_may_outlive_the_list_of_its_handlers() {
+        thread_local! {
+            static KEPT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+        }
+        let thread = std::thread::spawn(|| {
+            // The last list that a thread uses goes first: that of the handlers comes with the template.
+            KEPT.set(None);
+            let tip = open_tip(Fade, None);
+            // Its open popup and the tooltip would hold each other.
+            tip.set_open(false);
+            play_to_the_end();
+            KEPT.set(Some(tip.tooltip));
+        });
+        thread.join().expect("the thread ends");
+    }
 }
