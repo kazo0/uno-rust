@@ -16,8 +16,9 @@
 //!
 //! - The registry of runtime properties belongs to the thread and `with_compiler_registry` swaps
 //!   it, so the number of a property is looked up by its name each time and never kept.
-//! - Not API: the names have a dot in them. XAML, a `Setter` and a property path read a dot as
-//!   `Owner.Property`, so none of them can write these names.
+//! - Not API: the names hold a character that XML 1.0 does not allow, not even as `&#1;`, so no
+//!   markup can write them. The dot does the same for a path in code: a path reads it as
+//!   `Owner.Property`.
 
 use uno_base::Strong;
 use uno_meta::dynamic_metadata::{self, DYNAMIC_BASE};
@@ -31,9 +32,9 @@ use crate::transform::Transform;
 use crate::ui_element::{ElementRenderState, UIElement};
 
 /// `TransitionTarget.Opacity`. Not usable from XAML, see the module note.
-pub const OPACITY_NAME: &str = "ThemeLayer.Opacity";
+pub const OPACITY_NAME: &str = "ThemeLayer\u{1}.Opacity";
 /// `TransitionTarget.TransformOrigin`. Not usable from XAML, see the module note.
-pub const TRANSFORM_ORIGIN_NAME: &str = "ThemeLayer.TransformOrigin";
+pub const TRANSFORM_ORIGIN_NAME: &str = "ThemeLayer\u{1}.TransformOrigin";
 
 /// What the render state of an element with a layer holds.
 #[derive(Default)]
