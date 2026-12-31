@@ -413,6 +413,26 @@ fn a_list_with_a_stored_small_zoom_reaches_its_last_row() {
     assert_near(list.stands(99), (270.0, ROW), 0.5, "a finger");
 }
 
+/// The range of a list is a count of items also in the call that sets the zoom.
+#[test]
+fn a_zoom_that_is_set_on_a_long_list_leaves_its_offset() {
+    let list = List::new(1000);
+    let root = load(&list.list);
+    let viewer = list.viewer();
+    change_view(&viewer, None, Some(500.0), None);
+    settle(&root);
+    // A press ends what ChangeView asked for, which would bring the list back at the next layout.
+    let hand = Hand::on(&root);
+    hand.down(1, (100.0, 100.0));
+    hand.up(1);
+    change_view(&viewer, None, None, Some(2.0));
+    settle(&root);
+    assert_eq!(list.stands(500), (0.0, ROW), "the zoom alone");
+    change_view(&viewer, None, Some(600.0), Some(0.5));
+    settle(&root);
+    assert_eq!(list.stands(600), (0.0, ROW), "with an offset");
+}
+
 #[test]
 fn a_list_in_place_of_zoomed_content_has_no_zoom() {
     let viewer = viewer(200.0, 300.0, &grid(400.0, 400.0, &[]));

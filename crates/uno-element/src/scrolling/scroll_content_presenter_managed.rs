@@ -356,15 +356,19 @@ fn scrollable_lengths(presenter: &DependencyObject) -> (f64, f64) {
 }
 
 /// The scrollable lengths with the zoom factor that was just set, which the ScrollViewer learns only
-/// at its next layout.
+/// at its next layout. The extent of an item panel counts items.
 fn range_of_set_zoom(presenter: &DependencyObject) -> (f64, f64) {
     let zoom = f64::from(range_zoom(presenter));
-    let (viewport, child) = (scroll_state(presenter, |state| state.viewport), hosted_ui_element_content(presenter));
-    let length = |horizontal: bool, view: f32| {
-        let extent = child.as_ref().map_or(0.0, |child| scroll_viewer::calculate_extent(presenter, child, horizontal));
+    let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
+    let child = hosted_ui_element_content(presenter).filter(|_| scroll_info_provider(presenter).is_none());
+    let length = |horizontal: bool, extent: f32, view: f32| {
+        let extent = match &child {
+            Some(child) => scroll_viewer::calculate_extent(presenter, child, horizontal),
+            None => f64::from(extent),
+        };
         (extent * zoom - f64::from(view)).max(0.0)
     };
-    (length(true, viewport.width), length(false, viewport.height))
+    (length(true, extent.width, viewport.width), length(false, extent.height, viewport.height))
 }
 
 /// The scrollable length of an axis that counts pixels: the one that [`set`] keeps to. The extent of
