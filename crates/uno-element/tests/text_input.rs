@@ -7148,7 +7148,20 @@ mod accelerator_first {
         },
     };
 
-    const FIELDS: [Field; 1] = [TEXT_BOX];
+    const PASSWORD_BOX: Field = Field {
+        name: "PasswordBox",
+        create: pb_create,
+        set_text: |field, text| PasswordBox::set_password(field, text).expect("Password"),
+        text: |field| PasswordBox::password(field),
+        select: |field, start| PasswordBox::select(field, start, 0).expect("Select"),
+        caret: |field| {
+            let (start, length) = PasswordBox::selection(field);
+            assert_eq!(length, 0);
+            start as i32
+        },
+    };
+
+    const FIELDS: [Field; 2] = [TEXT_BOX, PASSWORD_BOX];
 
     impl Field {
         /// A panel with `others` and the control, which has the focus.
@@ -7402,5 +7415,45 @@ mod accelerator_first {
                 }
             }
         }
+    }
+    /// T-14-21: nothing that is typed into a PasswordBox reaches an accelerator of the app.
+    #[test]
+    fn letters_and_digits_of_a_password_run_no_accelerator() {
+        let beside = StackPanel::create();
+        let (root, password_box) = PASSWORD_BOX.beside(&[&beside]);
+        let keys = || (0x30..=0x39).chain(0x41..=0x5A).chain(0x60..=0x69).chain([0x20, 0xBA, 0xBD]);
+        for key in keys() {
+            for modifiers in [0, SHIFT] {
+                accelerator(&beside, key, modifiers, count);
+            }
+        }
+        for key in keys() {
+            for modifiers in [0, SHIFT] {
+                assert_eq!(press(&root, key, modifiers), (false, 0), "key {key} with {modifiers}");
+            }
+        }
+        // The character of the key still arrives.
+        tb_type(&root, "x");
+        PASSWORD_BOX.assert_is(&password_box, "x", 1, "typed");
+    }
+
+    /// The other keys of a PasswordBox stay as they are, also next to an accelerator.
+    #[test]
+    fn the_letters_with_ctrl_stay_with_the_password_box() {
+        let beside = StackPanel::create();
+        let (root, password_box) = PASSWORD_BOX.beside(&[&beside]);
+        for key in [TB_VK_A, TB_VK_C, TB_VK_X, TB_VK_V, TB_VK_INSERT] {
+            accelerator(&beside, key, CTRL, count);
+        }
+        ts_seed_clipboard("clip");
+        PASSWORD_BOX.put(&password_box, "ab", 1);
+        assert_eq!(press(&root, TB_VK_A, CTRL), (true, 0));
+        assert_eq!(PasswordBox::selection(&password_box), (0, 2));
+        for key in [TB_VK_C, TB_VK_X, TB_VK_INSERT] {
+            assert_eq!(press(&root, key, CTRL), (false, 1), "Ctrl+{key}");
+            assert!(PasswordBox::password(&password_box) == "ab" && ts_clipboard_text() == "clip", "Ctrl+{key}");
+        }
+        assert_eq!(press(&root, TB_VK_V, CTRL), (false, 1));
+        PASSWORD_BOX.assert_is(&password_box, "clip", 4, "pasted");
     }
 }

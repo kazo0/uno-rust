@@ -588,3 +588,94 @@ fn a_closed_editable_combo_box_shows_its_value_once() {
     host.pump_frames(4).expect("renders");
     assert_eq!(TextBox::selected_text(&part), "Three", "a new selection selects its text in the hidden box");
 }
+
+/// 14-07: Ctrl with a key of the text box, inside the controls that have one. With an accelerator of
+/// the app neither the text box nor the control around it acts.
+#[test]
+fn an_accelerator_runs_in_place_of_a_control_with_a_text_box() {
+    use std::cell::Cell;
+    use uno_element::selectors::selector;
+    use uno_element::text_editing::{NumberBox, TextBox};
+    use uno_element::{Control, FocusState, FrameworkElement, KeyboardAccelerator, KeyboardAcceleratorCollection};
+    use uno_host::input_event::{InputEvent, InputKind};
+
+    thread_local! {
+        static INVOKED: Cell<u32> = const { Cell::new(0) };
+        static QUERIES: Cell<u32> = const { Cell::new(0) };
+    }
+    extern "C" fn invoked(_: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_element::RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+    }
+    extern "C" fn query(_: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_element::RoutedEventArgs) {
+        QUERIES.set(QUERIES.get() + 1);
+    }
+
+    let page = uno_xaml::XamlReader::load(
+        r#"<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <StackPanel>
+                <StackPanel x:Name="Owner" />
+                <NumberBox x:Name="Number" Value="7" />
+                <AutoSuggestBox x:Name="Suggest" />
+                <ComboBox x:Name="Combo" IsEditable="True" SelectedIndex="1" Width="200">
+                    <ComboBoxItem Content="One" /><ComboBoxItem Content="Two" />
+                </ComboBox>
+            </StackPanel>
+        </Page>"#,
+        None,
+    )
+    .expect("XamlReader.Load");
+    let named = |name: &str| FrameworkElement::find_name(&page, name).expect(name);
+    let mut frame = render(std::slice::from_ref(&page));
+    let host = &mut frame._host;
+    let (number, suggest, combo) = (named("Number"), named("Suggest"), named("Combo"));
+    let submitted = uno_element::EventIndex(uno_meta::tables::EVENT_AUTOSUGGESTBOX_QUERYSUBMITTED);
+    UIElement::add_handler(&suggest, submitted, query, std::ptr::null_mut(), None, false);
+
+    const CTRL: u32 = 1;
+    const UP: u32 = 38;
+    const DOWN: u32 = 40;
+    let keys = [8, 13, 35, 36, 37, UP, 39, DOWN, 46];
+    for (control, part) in [(&number, "InputBox"), (&suggest, "TextBox"), (&combo, "EditableText")] {
+        let text_box = Control::get_template_child(control, part).expect(part);
+        assert!(UIElement::focus(&text_box, FocusState::Keyboard), "{part}");
+        host.pump_frames(4).expect("renders");
+        let mut press = |key: u32| {
+            INVOKED.set(0);
+            let event = InputEvent::new(InputKind::KeyDown, 1).with_key(key, 0, 1).with_modifiers(CTRL);
+            host.input(&event).expect("key");
+            host.pump_frames(2).expect("renders");
+            INVOKED.get()
+        };
+        let put = || {
+            TextBox::set_text(&text_box, "1 23").expect("Text");
+            TextBox::select(&text_box, 4, 0).expect("Select");
+        };
+        put();
+        assert_eq!(press(37), 0, "{part}");
+        assert_eq!(TextBox::selection_start(&text_box), 2, "{part}: without an accelerator the caret moves");
+
+        let collection = UIElement::keyboard_accelerators(&named("Owner"));
+        for key in keys {
+            let accelerator = KeyboardAccelerator::create();
+            KeyboardAccelerator::set_key(&accelerator, key).expect("Key");
+            KeyboardAccelerator::set_modifiers(&accelerator, CTRL).expect("Modifiers");
+            KeyboardAccelerator::add_invoked_handler(&accelerator, invoked, std::ptr::null_mut(), None);
+            KeyboardAcceleratorCollection::add(&collection, &accelerator).expect("add");
+        }
+        put();
+        let state = || (TextBox::selection_start(&text_box), NumberBox::value(&number), QUERIES.get(), selector::selected_index(&combo));
+        let before = state();
+        for key in keys {
+            // Up and Down of an editable ComboBox go to its list before any accelerator, as in WinUI
+            // (`ComboBox::OnTextBoxPreviewKeyDown`).
+            if part == "EditableText" && [UP, DOWN].contains(&key) {
+                continue;
+            }
+            assert_eq!(press(key), 1, "{part}: Ctrl+{key}");
+            assert_eq!(TextBox::text(&text_box), "1 23", "{part}: Ctrl+{key}");
+            assert_eq!(state(), before, "{part}: Ctrl+{key}");
+        }
+        KeyboardAcceleratorCollection::clear(&collection);
+    }
+}
