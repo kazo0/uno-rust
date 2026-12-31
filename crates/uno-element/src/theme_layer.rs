@@ -1,5 +1,5 @@
-//! The theme layer: the hidden opacity and transform of an element that the generated
-//! animations of the framework move, apart from `Opacity` and `RenderTransform` of the app.
+//! The theme layer: the hidden opacity, transform and clip of an element that the generated
+//! animations of the framework move, apart from `Opacity`, `RenderTransform` and `Clip` of the app.
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/TransitionTarget.cpp
@@ -11,8 +11,8 @@
 //! public type). Here the layer is one box in the render state of the element, made when the
 //! first generator needs it: an element that was never animated pays one empty pointer. The
 //! opacity and the origin are two runtime properties on `UIElement`, so a storyboard targets the
-//! element itself and the visual sync hears of a change; the transform is a `CompositeTransform`
-//! that the layer owns (a timeline holds its target weakly).
+//! element itself and the visual sync hears of a change; the two transforms are
+//! `CompositeTransform`s that the layer owns (a timeline holds its target weakly).
 //!
 //! - The registry of runtime properties belongs to the thread and `with_compiler_registry` swaps
 //!   it, so the number of a property is looked up by its name each time and never kept.
@@ -27,12 +27,12 @@ use uno_meta::tables::{
     PROP_COMPOSITETRANSFORM_SCALEX, PROP_COMPOSITETRANSFORM_SCALEY, TYPE_POINT, TYPE_UIELEMENT,
     VALUE_KIND_F64, VALUE_KIND_STRUCT,
 };
-use uno_props::{DependencyObject, StructValue, Value};
-use uno_types::Point;
+use uno_props::{DependencyObject, StructValue, Value, visual_sync};
+use uno_types::{Point, RectF};
 
 use crate::composite_transform::CompositeTransform;
 use crate::transform::Transform;
-use crate::ui_element::{ElementRenderState, UIElement};
+use crate::ui_element::{ElementRenderState, UIElement, transform_rect_bounds};
 
 /// `TransitionTarget.Opacity`. Not usable from XAML, see the module note.
 pub const OPACITY_NAME: &str = "ThemeLayer\u{1}.Opacity";
@@ -99,6 +99,8 @@ pub fn clip_transform(element: &Strong<DependencyObject>) -> Strong<DependencyOb
     with_layer(element, |layer| layer.clip.clone()).flatten().unwrap_or_else(|| {
         let transform = owned_transform(element);
         with_layer_mut(element, |layer| layer.clip = Some(transform.clone()));
+        // The clip at the bounds of the element is new.
+        visual_sync::mark_self(element);
         transform
     })
 }
@@ -106,6 +108,7 @@ pub fn clip_transform(element: &Strong<DependencyObject>) -> Strong<DependencyOb
 /// Sets the origin of the hidden clip transform as a fraction of the render size.
 pub fn set_clip_origin(element: &DependencyObject, origin: (f32, f32)) {
     with_layer_mut(element, |layer| layer.clip_origin = origin);
+    visual_sync::mark_self(element);
 }
 
 /// The origin of the hidden clip transform.
@@ -171,13 +174,34 @@ pub(crate) fn matrix(element: &DependencyObject) -> Option<[f32; 6]> {
         Some(Value::Struct(StructValue::Point(origin))) => origin,
         _ => Point { x: 0.0, y: 0.0 },
     };
+    matrix_about(element, &transform, (origin.x as f32, origin.y as f32))
+}
+
+/// The matrix of `transform` about `origin`, a fraction of the render size. `None` when a value of
+/// it is not finite.
+fn matrix_about(
+    element: &DependencyObject,
+    transform: &DependencyObject,
+    origin: (f32, f32),
+) -> Option<[f32; 6]> {
     let size = UIElement::render_size(element);
-    let matrix = Transform::matrix_with_origin(
-        &transform,
-        origin.x as f32 * size.width,
-        origin.y as f32 * size.height,
-    );
+    let matrix =
+        Transform::matrix_with_origin(transform, origin.0 * size.width, origin.1 * size.height);
     matrix.iter().all(|value| value.is_finite()).then_some(matrix)
+}
+
+/// `CTransitionTarget::ClipToTransitionTarget`: the bounds of the element moved by the hidden clip
+/// transform, in the space of the element. `None` while no generator clipped the element; after
+/// the first one the clip stays, also with the transform at rest (`m_hasClipAnimation`).
+pub(crate) fn clip_rect(element: &DependencyObject) -> Option<RectF> {
+    let (transform, origin) =
+        with_layer(element, |layer| Some((layer.clip.clone()?, layer.clip_origin))).flatten()?;
+    let size = UIElement::render_size(element);
+    let bounds = RectF { x: 0.0, y: 0.0, width: size.width, height: size.height };
+    Some(match matrix_about(element, &transform, origin) {
+        Some(matrix) => transform_rect_bounds(&matrix, bounds),
+        None => bounds,
+    })
 }
 
 /// Whether the hidden transform scales the element: it is pressed (`PointerDownThemeAnimation`).

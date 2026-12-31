@@ -49,10 +49,7 @@
 //!
 //! Boundaries owned by later plans (D-07 split): `PointerDown`/`PointerUp` use a fixed
 //! depression on the `CompositeTransform` of the theme layer instead of WinUI's `PlaneProjection` tilt
-//! and pointer-scrubbed `PointerAnimationUsingKeyFrames` (neither type is in the API model);
-//! `SplitOpen`/`SplitClose` compute their clip transforms and target the clip layer's
-//! `CompositeTransform` (not yet attached to rendering until `TransitionTarget` lands in
-//! plan 04-12).
+//! and pointer-scrubbed `PointerAnimationUsingKeyFrames` (neither type is in the API model).
 
 use uno_anim::{Storyboard, StoryboardError};
 use uno_base::Strong;
@@ -224,7 +221,6 @@ theme_animation_type!(
 fn fade_in_timelines(
     _animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     Ok(pvl_storyboard(
         target,
@@ -250,7 +246,6 @@ theme_animation_type!(
 fn fade_out_timelines(
     _animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     Ok(pvl_storyboard(
         target,
@@ -276,7 +271,6 @@ theme_animation_type!(
 fn pop_in_timelines(
     animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let x = f64_property(animation, PROP_POPINTHEMEANIMATION_FROMHORIZONTALOFFSET);
     let y = f64_property(animation, PROP_POPINTHEMEANIMATION_FROMVERTICALOFFSET);
@@ -304,7 +298,6 @@ theme_animation_type!(
 fn pop_out_timelines(
     _animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     Ok(pvl_storyboard(
         target,
@@ -335,7 +328,6 @@ const POINTER_DOWN_DURATION_MS: i64 = 167;
 fn pointer_down_timelines(
     _animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let storyboard = Storyboard::create();
     let mut helper = ThemeGeneratorHelper::new(
@@ -414,7 +406,6 @@ const POINTER_UP_DURATION_MS: i64 = 200;
 fn pointer_up_timelines(
     _animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let storyboard = Storyboard::create();
     // WinUI only generates PointerUp timelines when the element is tilted (it has a projection
@@ -466,7 +457,6 @@ theme_animation_type!(
 fn reposition_timelines(
     animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let x = f64_property(animation, PROP_REPOSITIONTHEMEANIMATION_FROMHORIZONTALOFFSET);
     let y = f64_property(animation, PROP_REPOSITIONTHEMEANIMATION_FROMVERTICALOFFSET);
@@ -494,7 +484,6 @@ theme_animation_type!(
 fn drag_item_timelines(
     _animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     Ok(pvl_storyboard(
         target,
@@ -520,7 +509,6 @@ theme_animation_type!(
 fn drag_over_timelines(
     animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let offset = f64_property(animation, PROP_DRAGOVERTHEMEANIMATION_TOOFFSET) as f32;
     let direction = enum_property(animation, PROP_DRAGOVERTHEMEANIMATION_DIRECTION);
@@ -562,7 +550,6 @@ const DRILL_IN_TO_OPACITY_DURATION: i64 = 333 + DRILL_IN_TO_BEGIN_TIME;
 fn drill_in_timelines(
     animation: &Strong<DependencyObject>,
     _target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let storyboard = Storyboard::create();
     let entrance = resolve_target_property(
@@ -703,7 +690,6 @@ const DRILL_OUT_TO_OPACITY_DURATION: i64 = 333 + DRILL_OUT_TO_BEGIN_TIME;
 fn drill_out_timelines(
     animation: &Strong<DependencyObject>,
     _target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let storyboard = Storyboard::create();
     let entrance = resolve_target_property(
@@ -837,7 +823,6 @@ theme_animation_type!(
 fn drop_target_item_timelines(
     _animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     Ok(pvl_storyboard(
         target,
@@ -899,7 +884,6 @@ fn split_closed_clip_scale(
 fn split_open_timelines(
     animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let storyboard = Storyboard::create();
     let opened = resolve_target_property(
@@ -987,9 +971,6 @@ fn split_open_timelines(
         Some(EASING_SPLIT),
     );
     background.register_key_frame(opacity, 1.0, 0, 0, Some(EASING_SPLIT));
-    if let Some(transform) = background.clip_transform() {
-        owned.push(transform);
-    }
 
     // Content: translation.
     if let Some(content) = content {
@@ -1071,7 +1052,6 @@ const SPLIT_CLOSE_CLOSED_RATIO: f64 = 0.15;
 fn split_close_timelines(
     animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let storyboard = Storyboard::create();
     let opened = resolve_target_property(
@@ -1174,9 +1154,6 @@ fn split_close_timelines(
         SPLIT_CLOSE_OPACITY_CHANGE_DURATION,
         Some(linear),
     );
-    if let Some(transform) = background.clip_transform() {
-        owned.push(transform);
-    }
 
     // Content: opacity and translation.
     if let Some(content) = content {
@@ -1273,7 +1250,6 @@ theme_animation_type!(
 fn swipe_back_timelines(
     animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let x = f64_property(animation, PROP_SWIPEBACKTHEMEANIMATION_FROMHORIZONTALOFFSET);
     let y = f64_property(animation, PROP_SWIPEBACKTHEMEANIMATION_FROMVERTICALOFFSET);
@@ -1301,7 +1277,6 @@ theme_animation_type!(
 fn swipe_hint_timelines(
     animation: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    _owned: &mut Vec<Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, StoryboardError> {
     let x = f64_property(animation, PROP_SWIPEHINTTHEMEANIMATION_TOHORIZONTALOFFSET) as f32;
     let y = f64_property(animation, PROP_SWIPEHINTTHEMEANIMATION_TOVERTICALOFFSET) as f32;

@@ -329,7 +329,7 @@ pub(crate) struct ElementRenderState {
     /// `(brush property, brush address)` pairs the visual sync registered this element as an
     /// owner of (`brush_paint::sync_brush_owners`).
     pub(crate) registered_brushes: Vec<(u32, usize)>,
-    /// The hidden opacity and transform of the generated animations, once there was one.
+    /// The hidden opacity, transform and clip of the generated animations, once there was one.
     pub(crate) theme_layer: Option<Box<theme_layer::ThemeLayer>>,
 }
 
@@ -1546,7 +1546,7 @@ pub(crate) fn element_local_matrix(element: &DependencyObject) -> [f32; 6] {
 
 /// Inverts a row-vector 3x2 matrix; a singular or non-finite matrix becomes identity (WinUI
 /// `CMatrixTransform` reverse mapping `matTransform.SetToIdentity()`, T-03-42).
-fn invert_or_identity(m: &[f32; 6]) -> [f32; 6] {
+pub(crate) fn invert_or_identity(m: &[f32; 6]) -> [f32; 6] {
     let det = m[0] * m[3] - m[1] * m[2];
     if det == 0.0 || !det.is_finite() {
         return IDENTITY_3X2;
@@ -1684,8 +1684,9 @@ fn render_transform_matrix(element: &DependencyObject) -> [f32; 6] {
 }
 
 /// The element's local 3x2 transform: `RenderTransform` (about its origin), then the transform of
-/// the theme layer (`CUIElement::GetLocalTransformHelper`), then the FlowDirection mirror (`XamlLocalTransformBuilder::ApplyFlowDirection`), then the layout
-/// transform (Viewbox's child scale). The visual's local matrix appends the arrange offset.
+/// the theme layer (`CUIElement::GetLocalTransformHelper`), then the FlowDirection mirror
+/// (`XamlLocalTransformBuilder::ApplyFlowDirection`), then the layout transform (Viewbox's child
+/// scale). The visual's local matrix appends the arrange offset.
 pub(crate) fn element_transform_matrix(element: &DependencyObject) -> [f32; 6] {
     let mut render = render_transform_matrix(element);
     if let Some(layer) = theme_layer::matrix(element) {
@@ -1966,7 +1967,7 @@ fn unidimensional_bring_into_view_distance(
 }
 
 /// Bounds of `rect` mapped through the row-vector matrix `m` (`CGeneralTransform::TransformRect`).
-fn transform_rect_bounds(m: &[f32; 6], rect: RectF) -> RectF {
+pub(crate) fn transform_rect_bounds(m: &[f32; 6], rect: RectF) -> RectF {
     let corners = [
         (rect.x, rect.y),
         (rect.x + rect.width, rect.y),

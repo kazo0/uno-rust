@@ -14,11 +14,10 @@
 //! animation engine.
 //!
 //! Targets: as WinUI animates `UIElement.TransitionTarget`, the timelines animate the theme layer
-//! of the element ([`crate::theme_layer`]): a hidden opacity, a hidden `CompositeTransform` and
-//! its origin. `Opacity`, `RenderTransform` and `RenderTransformOrigin` stay as the app has set
-//! them. The origin storyboard writes the origin with a zero-duration
-//! `ObjectAnimationUsingKeyFrames`, as Uno does. The clip transform is not drawn yet: the
-//! generated timelines own it.
+//! of the element ([`crate::theme_layer`]): a hidden opacity, a hidden `CompositeTransform` with
+//! its origin and a clip transform. `Opacity`, `RenderTransform`, `RenderTransformOrigin` and
+//! `Clip` stay as the app has set them. The origin storyboard writes the origin with
+//! a zero-duration `ObjectAnimationUsingKeyFrames`, as Uno does.
 //!
 //! Storyboard ids and target ids are the `vsanimation.h` values (Windows SDK 10.0.26100,
 //! `um/vsanimation.h`), matching Uno's `ThemeGenerator` constants.
@@ -42,7 +41,6 @@ use uno_meta::tables::{
 use uno_props::{DependencyObject, StructValue, Value};
 use uno_types::{Duration, KeyTime, Point};
 
-use crate::composite_transform::CompositeTransform;
 use crate::theme_layer;
 
 // Storyboard and target ids from vsanimation.h (also Uno ThemeGenerator.h.mux.cs).
@@ -397,10 +395,8 @@ pub struct ThemeGeneratorHelper {
     additional_time: i64,
     begintime: i64,
     animations: Vec<(String, Strong<DependencyObject>)>,
-    clip_transform: Option<Strong<DependencyObject>>,
     origin_values_set: bool,
     clip_origin_values_set: bool,
-    clip_origin: Option<(f32, f32)>,
     initial_opacity: Option<f64>,
 }
 
@@ -425,10 +421,8 @@ impl ThemeGeneratorHelper {
             additional_time: 0,
             begintime: 0,
             animations: Vec::new(),
-            clip_transform: None,
             origin_values_set: false,
             clip_origin_values_set: false,
-            clip_origin: None,
             initial_opacity: None,
         }
     }
@@ -506,12 +500,6 @@ impl ThemeGeneratorHelper {
         self.initial_opacity = Some(initial_opacity);
     }
 
-    /// The clip-layer origin recorded by `SetClipOriginValues` (no target property exists in
-    /// the API model until `TransitionTarget` lands in plan 04-12).
-    pub fn clip_origin(&self) -> Option<(f32, f32)> {
-        self.clip_origin
-    }
-
     /// Points `timeline` at the object and property named by `property_name`.
     fn assign_target(
         &mut self,
@@ -526,7 +514,7 @@ impl ThemeGeneratorHelper {
             "TransformOrigin" => (target.clone(), theme_layer::transform_origin_property(&target)),
             _ => {
                 let transform = if is_clip_property(property_name) {
-                    self.ensure_clip_transform()
+                    theme_layer::clip_transform(&target)
                 } else {
                     theme_layer::transform(&target)
                 };
@@ -539,20 +527,6 @@ impl ThemeGeneratorHelper {
         let _ = Storyboard::set_target(timeline, &object);
         Storyboard::set_target_property_index(timeline, property);
         true
-    }
-
-    /// The clip-layer `CompositeTransform` (owned by the generated timelines; see the module
-    /// note on `TransitionTarget`).
-    fn ensure_clip_transform(&mut self) -> Strong<DependencyObject> {
-        self.clip_transform
-            .get_or_insert_with(CompositeTransform::create)
-            .clone()
-    }
-
-    /// The clip-layer `CompositeTransform`, when this helper created one. The caller keeps it
-    /// alive for the lifetime of the generated storyboard (the timelines hold it weakly).
-    pub fn clip_transform(&self) -> Option<Strong<DependencyObject>> {
-        self.clip_transform.clone()
     }
 
     /// `ThemeGeneratorHelper::RegisterKeyFrame`: one key frame on the property's timeline.
@@ -682,15 +656,16 @@ impl ThemeGeneratorHelper {
         }
     }
 
-    /// `SetClipOriginValues`: only the first origin is kept. The clip-layer origin has no
-    /// target property in the API model yet (see the module note); it is recorded on the
-    /// helper for plan 04-12.
+    /// `SetClipOriginValues`: only the first origin is kept. No generator animates it, so it goes
+    /// on the theme layer at once instead of through a timeline.
     pub fn set_clip_origin_values(&mut self, origin: (f32, f32)) {
         if self.clip_origin_values_set {
             return;
         }
         self.clip_origin_values_set = true;
-        self.clip_origin = Some(origin);
+        if let Some(target) = &self.target {
+            theme_layer::set_clip_origin(target, origin);
+        }
     }
 }
 

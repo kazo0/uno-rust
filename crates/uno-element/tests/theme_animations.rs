@@ -2498,9 +2498,11 @@ fn expected_point(sut: &Strong<DependencyObject>, x: f64, y: f64) -> (f64, f64) 
     )
 }
 
-/// Every theme animation: `(type, how long it runs in ms, where to look for a value in between
-/// of the opacity: (on the second element, at which ms))`.
-const THEME_ANIMATIONS: [(&str, u64, Option<(bool, u64)>); 16] = [
+/// Where to look for a value in between of the opacity: on the second element, at which ms.
+type Fade = Option<(bool, u64)>;
+
+/// Every theme animation: its type, how long it runs in ms, and its fade.
+const THEME_ANIMATIONS: [(&str, u64, Fade); 16] = [
     ("FadeIn", 167, Some((false, 83))),
     ("FadeOut", 167, Some((false, 83))),
     ("PopIn", 167, Some((false, 83))),
@@ -2651,4 +2653,20 @@ fn pointer_up_needs_a_tilt_of_the_layer_and_not_a_transform_of_the_app() {
     assert!(render_transform(&sut).ptr_eq(&of_the_app));
     assert_eq!(f64_property(&of_the_app, PROP_COMPOSITETRANSFORM_SCALEX), 0.5);
     assert_eq!(f64_property(&of_the_app, PROP_COMPOSITETRANSFORM_CENTERX), 0.0);
+}
+
+/// The layer alone does not make a theme animation a child of a Storyboard: that needs a timeline
+/// that makes its children when it begins.
+#[test]
+fn a_storyboard_still_refuses_a_theme_animation() {
+    for (name, ..) in THEME_ANIMATIONS {
+        let animation = activate(&format!("Microsoft.UI.Xaml.Media.Animation.{name}ThemeAnimation"))
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let storyboard = Storyboard::create();
+        assert_eq!(
+            Storyboard::add_child(&storyboard, &animation),
+            Err(StoryboardError::InvalidArgument),
+            "{name}"
+        );
+    }
 }
