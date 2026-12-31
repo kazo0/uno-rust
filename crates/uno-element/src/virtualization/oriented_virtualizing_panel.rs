@@ -992,9 +992,14 @@ pub(crate) fn on_scroll_change(panel: &DependencyObject) {
     let Some(owner) = scroll_owner(panel) else {
         return;
     };
+    // The panel stands at its offset in pixels only after the presenter has arranged it, and a new
+    // offset reaches the panel's measure without the presenter too: by the wheel, a line, a page.
+    UIElement::invalidate_arrange(&owner);
     let Some(scroller) = scroller(&owner) else {
         return;
     };
+    // Its arrange reads the extent and the viewport of the panel.
+    UIElement::invalidate_arrange(&scroller);
     let (horizontal, vertical) =
         st(panel, |state| (state.scroll.computed_x, state.scroll.computed_y)).unwrap_or((0.0, 0.0));
     crate::scrolling::scroll_viewer::publish_provider_offsets(&scroller, horizontal, vertical);
@@ -1205,7 +1210,9 @@ pub(crate) fn limit_pixel_delta(panel: &DependencyObject, delta: f64, horizontal
     if room < PIXEL_ROOM_EPSILON { 0.0 } else { room.min(wanted).copysign(delta) }
 }
 
-/// `TranslateVerticalPixelDeltaToOffset` (`:3092-3251`).
+/// `TranslateVerticalPixelDeltaToOffset` (`:3092-3251`). Two guards that WinUI does not have, here and
+/// in the horizontal twin: a delta that is not finite moves nothing, and the walk upwards ends at
+/// item 0 (`tracking/deviations/13-01-pixel-translation.md`).
 pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject, delta: &mut f64) -> f64 {
     let zoom_factor = f64::from(get_zoom_factor(panel));
     let (current_offset, items_count, visible_start, first_visible_child_index, items_per_line) = st(panel, |state| {
@@ -1219,7 +1226,10 @@ pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject,
     })
     .unwrap_or((0.0, 0, 0, -1, 1));
     let b_horizontal = physical_orientation(panel) == Orientation::Horizontal;
-    let offset = if !is_virtualizing(panel) || b_horizontal || *delta == 0.0 {
+    let offset = if !delta.is_finite() {
+        *delta = 0.0;
+        current_offset
+    } else if !is_virtualizing(panel) || b_horizontal || *delta == 0.0 {
         current_offset + *delta
     } else {
         let realized = get_realized_children(panel);
@@ -1227,12 +1237,8 @@ pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject,
         let mut current_child_index = first_visible_child_index + logical_offset as i32 - visible_start;
         let mut item_logical_offset = fractional(current_offset);
         if *delta < 0.0 && logical_offset >= 0.0 {
-            while *delta < 0.0 {
+            while *delta < 0.0 && logical_offset >= 0.0 {
                 let item_height = realized_item_dimension(panel, &realized, current_child_index, false) * zoom_factor;
-                if item_height <= 0.0 {
-                    *delta = 0.0;
-                    break;
-                }
                 let mut item_offset_top = item_logical_offset * item_height;
                 item_offset_top += *delta;
                 *delta = item_offset_top.min(0.0);
@@ -1247,10 +1253,6 @@ pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject,
         } else {
             while *delta > 0.0 && logical_offset < f64::from(items_count) {
                 let item_height = realized_item_dimension(panel, &realized, current_child_index, false) * zoom_factor;
-                if item_height <= 0.0 {
-                    *delta = 0.0;
-                    break;
-                }
                 let mut item_offset_bottom = (1.0 - item_logical_offset) * item_height;
                 item_offset_bottom -= *delta;
                 *delta = (-item_offset_bottom).max(0.0);
@@ -1282,7 +1284,10 @@ pub(crate) fn translate_horizontal_pixel_delta_to_offset(panel: &DependencyObjec
     })
     .unwrap_or((0.0, 0, 0, -1));
     let b_vertical = physical_orientation(panel) == Orientation::Vertical;
-    let offset = if !is_virtualizing(panel) || b_vertical || *delta == 0.0 {
+    let offset = if !delta.is_finite() {
+        *delta = 0.0;
+        current_offset
+    } else if !is_virtualizing(panel) || b_vertical || *delta == 0.0 {
         current_offset + *delta
     } else {
         let realized = get_realized_children(panel);
@@ -1292,10 +1297,6 @@ pub(crate) fn translate_horizontal_pixel_delta_to_offset(panel: &DependencyObjec
         if *delta < 0.0 && logical_offset >= 0.0 {
             while *delta < 0.0 && logical_offset >= 0.0 {
                 let item_width = realized_item_dimension(panel, &realized, current_child_index, true) * zoom_factor;
-                if item_width <= 0.0 {
-                    *delta = 0.0;
-                    break;
-                }
                 let mut item_offset_left = item_logical_offset * item_width;
                 item_offset_left += *delta;
                 *delta = item_offset_left.min(0.0);
@@ -1310,10 +1311,6 @@ pub(crate) fn translate_horizontal_pixel_delta_to_offset(panel: &DependencyObjec
         } else {
             while *delta > 0.0 && logical_offset < f64::from(items_count) {
                 let item_width = realized_item_dimension(panel, &realized, current_child_index, true) * zoom_factor;
-                if item_width <= 0.0 {
-                    *delta = 0.0;
-                    break;
-                }
                 let mut item_offset_right = (1.0 - item_logical_offset) * item_width;
                 item_offset_right -= *delta;
                 *delta = (-item_offset_right).max(0.0);

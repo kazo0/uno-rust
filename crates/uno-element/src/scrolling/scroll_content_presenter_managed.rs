@@ -1206,8 +1206,12 @@ fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
         return;
     }
     stop_fling(&presenter);
-    if is_inertial && !was_coasting {
-        // This presenter never owned the coast.
+    // This presenter never owned the coast. What it published of the pan before it still needs its
+    // final view, unless a snap is on its way, which ends with one.
+    let is_open = scroll_state(&presenter, |state| {
+        state.managed.animation.is_none() && matches!(state.managed.last_scrolled_event, Some((_, _, true)))
+    });
+    if is_inertial && !was_coasting && !is_open {
         return;
     }
     set(&presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
