@@ -58,7 +58,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
     EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
-    EVENT_UIELEMENT_POINTERRELEASED, PROP_CONTROL_FOREGROUND,
+    EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, PROP_CONTROL_FOREGROUND,
     PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_PASSWORDBOX_CANPASTECLIPBOARDCONTENT,
@@ -440,6 +440,10 @@ fn create_password_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
+        (
+            EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
+            super::on_process_keyboard_accelerators as RoutedEventHandlerFn,
+        ),
     ] {
         add_handler_record(&password_box, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
@@ -891,6 +895,9 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
         return;
     };
     if !is_enabled(&password_box) {
+        return;
+    }
+    if crate::keyboard_accelerator_utility::run_accelerator_before_text_input(&password_box, args) {
         return;
     }
     let key = key_args.key();

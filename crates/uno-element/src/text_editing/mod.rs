@@ -112,6 +112,28 @@ pub(crate) fn takes_edit_key(key: u32, modifiers: u32) -> bool {
     modifiers & VIRTUAL_KEY_MODIFIER_SHIFT == 0 || !matches!(key, 8 | 45 | 46 | 65 | 67 | 88 | 89 | 90)
 }
 
+/// The keys with Ctrl that a text control gives up when an accelerator of the app matches
+/// (D-11 of phase 14): Back, Enter, End, Home, the arrows and Delete. A, C, X, V, Y, Z and Insert
+/// stay with the control; that is the exception that the owner made.
+pub(crate) fn gives_up_key(key: u32, modifiers: u32) -> bool {
+    modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL != 0 && matches!(key, 8 | 13 | 35..=40 | 46)
+}
+
+/// `TextBox.OnPostKeyDown` and `PasswordBox.OnPostKeyDown` (Uno TextBox.cs:690-704,
+/// PasswordBox.cs:575-589): a key that belongs to the text runs no global accelerator.
+extern "C" fn on_process_keyboard_accelerators(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+    use crate::keyboard::{VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_MENU};
+    if let Some(payload) = args.payload_mut::<crate::keyboard_accelerator::ProcessKeyboardAcceleratorEventArgs>()
+        && crate::keyboard_accelerator_utility::text_input_has_priority_for_key(
+            payload.key(),
+            payload.modifiers() & VIRTUAL_KEY_MODIFIER_CONTROL != 0,
+            payload.modifiers() & VIRTUAL_KEY_MODIFIER_MENU != 0,
+        )
+    {
+        payload.set_handled_should_not_impede_text_input(true);
+    }
+}
+
 fn primary_press(args: &PointerRoutedEventArgs) -> bool {
     let buttons = args.current_point().properties;
     // Neither the right button nor the barrel button of a pen moves the caret: they ask for the

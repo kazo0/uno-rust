@@ -113,7 +113,7 @@ use crate::event_manager::{add_handler_record, remove_handler_record};
 use crate::focus_events::FocusState;
 use crate::grid::Grid;
 use crate::keyboard::{CharacterReceivedRoutedEventArgs, KeyRoutedEventArgs};
-use crate::keyboard_accelerator::{KeyboardAccelerator, KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs};
+use crate::keyboard_accelerator::{KeyboardAccelerator, KeyboardAcceleratorCollection};
 use crate::panel::Panel;
 use crate::routed_event::{EventIndex, HandlerToken, RoutedEventHandlerFn};
 use crate::text_block::{
@@ -132,7 +132,6 @@ const PROP_TEXTBOX_TEXT_ID: u32 = PROP_TEXTBOX_TEXT;
 
 /// `Windows.System.VirtualKey` values the editing keys use.
 const VK_BACK: u32 = 8;
-const VK_TAB: u32 = 9;
 const VK_RETURN: u32 = 13;
 const VK_SHIFT: u32 = 16;
 const VK_CONTROL: u32 = 17;
@@ -804,7 +803,7 @@ fn create_text_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
         (
             EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
-            on_process_keyboard_accelerators as RoutedEventHandlerFn,
+            super::on_process_keyboard_accelerators as RoutedEventHandlerFn,
         ),
         (EVENT_FRAMEWORKELEMENT_SIZECHANGED, on_size_changed as RoutedEventHandlerFn),
     ] {
@@ -1625,44 +1624,6 @@ fn has_matching_accelerator(text_box: &Strong<DependencyObject>, key: u32, modif
     })
 }
 
-/// `KeyboardAcceleratorUtility.TextInputHasPriorityForKey`: a key the text box consumes must not
-/// also fire a keyboard accelerator.
-fn text_input_has_priority(key: u32, modifiers: u32) -> bool {
-    let ctrl = modifiers & MODIFIER_CONTROL != 0;
-    let alt = modifiers & MODIFIER_MENU != 0;
-    if alt {
-        return false;
-    }
-    let navigation = matches!(
-        key,
-        VK_BACK | VK_TAB | VK_RETURN | VK_END | VK_HOME | VK_LEFT | VK_UP | VK_RIGHT | VK_DOWN | VK_DELETE
-    );
-    if navigation {
-        return true;
-    }
-    if ctrl {
-        return false;
-    }
-    // Typing keys: A-Z, 0-9, space and the OEM punctuation range.
-    (0x41..=0x5A).contains(&key) || (0x30..=0x39).contains(&key) || key == 0x20 || (0xBA..=0xDF).contains(&key)
-}
-
-extern "C" fn on_process_keyboard_accelerators(
-    _ctx: *mut c_void,
-    sender: &DependencyObject,
-    args: &mut RoutedEventArgs,
-) {
-    let Some(payload) = args.payload::<ProcessKeyboardAcceleratorEventArgs>().copied() else {
-        return;
-    };
-    if text_input_has_priority(payload.key(), payload.modifiers())
-        && let Some(payload) = args.payload_mut::<ProcessKeyboardAcceleratorEventArgs>()
-    {
-        payload.set_handled_should_not_impede_text_input(true);
-    }
-    let _ = sender;
-}
-
 fn move_vertical(text_box: &Strong<DependencyObject>, up: bool, shift: bool) -> bool {
     let Some(snap) = snapshot(text_box) else {
         return false;
@@ -1786,6 +1747,9 @@ extern "C" fn on_key_down(
     let edit_key = super::takes_edit_key(key, modifiers);
     let read_only = is_read_only(&text_box);
     if !is_enabled(&text_box) {
+        return;
+    }
+    if crate::keyboard_accelerator_utility::run_accelerator_before_text_input(&text_box, args) {
         return;
     }
     if edit_key && matches!(key, VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_UP | VK_DOWN) {

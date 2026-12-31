@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-element/src/access_keys/owner.rs, crates/uno-element/tests/access_keys.rs
+upstream: winui@14364e6c src/dxaml/xcp/components/AccessKeys/inc/AccessKeysOwner.h:45-64; winui@14364e6c src/dxaml/xcp/core/core/elements/uielement.cpp:790-803; winui@14364e6c src/dxaml/xcp/components/KeyboardAccelerator/KeyboardAcceleratorUtility.cpp
+reason: While the access keys are shown, WinUI removes an element from the scope when its own Visibility changes, but not when a parent is hidden (uielement.cpp:790-803). The key of a Button in a panel that was hidden meanwhile therefore still reaches the Button, and `AKOwner::Invoke` (AccessKeysOwner.h:57-60) checks only whether the element is in the tree. By that code WinUI clicks a Button that nobody can see; this was read, not measured. The port runs the default action only if all ancestors are visible, which is the rule of keyboard accelerators. `AccessKeyInvoked` is still raised, as in WinUI.
+evidence: crates/uno-element/tests/access_keys.rs an_access_key_does_not_click_a_button_that_nobody_can_press (without the check: "in a hidden control, display mode: true" left 1 right 0).

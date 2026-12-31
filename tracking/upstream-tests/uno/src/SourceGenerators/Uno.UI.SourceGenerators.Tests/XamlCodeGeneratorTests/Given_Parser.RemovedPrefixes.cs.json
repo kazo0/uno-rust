@@ -1,0 +1,28 @@
+{
+  "blob": "55473efba38edf07a437e4fd922f211d97f4fbf4",
+  "path": "src/SourceGenerators/Uno.UI.SourceGenerators.Tests/XamlCodeGeneratorTests/Given_Parser.RemovedPrefixes.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Current_Conditional_Prefixes_Are_Used"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Removed_Prefix_Aliases_Presentation_Namespace"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Removed_Prefix_Declared_In_Nested_Element"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Removed_Prefix_Is_Clr_Namespace_Alias"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Removed_Prefix_Is_Ignorable"
+    }
+  ]
+}

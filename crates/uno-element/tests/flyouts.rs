@@ -1700,3 +1700,43 @@ fn content_dialog_is_not_light_dismissed_and_its_own_accelerators_fire() {
     assert_eq!(take_log(), vec!["dialog accelerator"]);
     ContentDialog::hide(&dialog);
 }
+
+/// 14-07: a text box that has the focus looks for an accelerator itself. In a modal dialog it finds
+/// only one inside the dialog, as ValidateContentDialogPreventsBackgroundAcceleratorInvoke wants.
+#[test]
+fn a_text_box_in_a_content_dialog_runs_only_accelerators_of_the_dialog() {
+    support::install_committed_fonts();
+    let accelerator = |owner: &Strong<DependencyObject>, key, handler| {
+        let accelerator = KeyboardAccelerator::create();
+        KeyboardAccelerator::set_key(&accelerator, key).expect("key");
+        KeyboardAccelerator::set_modifiers(&accelerator, CTRL).expect("modifiers");
+        KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(owner), &accelerator).expect("add");
+        KeyboardAccelerator::add_invoked_handler(&accelerator, handler, std::ptr::null_mut(), None);
+        accelerator
+    };
+    let (root, background_button) = dialog_window();
+    let page = background_button.parent().expect("page");
+    let text_box = TextBox::create();
+    apply_template(&text_box, TypeIndex(uno_meta::tables::TYPE_TEXTBOX), text_box_template_recipe);
+    let dialog = dialog_with(None, Value::Object(text_box.clone()), "OK", "", "");
+    support::append_child(&page, &dialog);
+    for owner in [&background_button, &page] {
+        accelerator(owner, VK_LEFT, fail_on_invoke);
+        accelerator(owner, VK_ENTER, fail_on_invoke);
+    }
+    show(&root, &dialog);
+    assert!(UIElement::focus(&text_box, FocusState::Keyboard));
+    TextBox::set_text(&text_box, "one two").expect("Text");
+    TextBox::select(&text_box, 7, 0).expect("Select");
+    take_log();
+    assert!(send_key_mod(&root, VK_LEFT, CTRL));
+    assert!(send_key_mod(&root, VK_ENTER, CTRL));
+    assert!(take_log().is_empty(), "the modal dialog blocks the accelerators behind it");
+    assert_eq!(TextBox::selection_start(&text_box), 4, "the box has the key");
+
+    accelerator(&dialog_part(&dialog, "PrimaryButton"), VK_LEFT, log_dialog_accelerator);
+    assert!(send_key_mod(&root, VK_LEFT, CTRL));
+    assert_eq!(take_log(), ["dialog accelerator"]);
+    assert_eq!(TextBox::selection_start(&text_box), 4);
+    ContentDialog::hide(&dialog);
+}

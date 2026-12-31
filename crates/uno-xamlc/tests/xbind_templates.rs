@@ -301,7 +301,7 @@ fn invalid(markup: &str, token: &str, reason: &str) {
         class_less_name: None,
         rust_types_file: None,
         out_dir: Default::default(),
-        profile: uno_xaml::namespace::PlatformProfile::SkiaDesktop,
+        profile: Some(uno_xaml::namespace::PlatformProfile::SkiaDesktop),
     };
     let header = include_str!("fixtures/xbind_templates/ContentHost.xaml")
         .split("    <ContentControl")

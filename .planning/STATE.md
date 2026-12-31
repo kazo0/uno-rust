@@ -5,10 +5,10 @@ milestone_name: Every platform
 current_phase: 14
 current_phase_name: Text, Keys and Theme Animations
 status: executing
-stopped_at: Phase 14, plans 14-01, 14-03, 14-04 and 14-05 merged (4 of 10)
+stopped_at: Phase 14, seven of ten plans merged; open are 14-06, 14-08 and 14-09
 last_updated: "2026-12-31T15:08:36.325Z"
 last_activity: 2026-12-31
-last_activity_desc: Plan 14-05 merged into phase-14/planning
+last_activity_desc: Plan 14-02 merged into phase-14/planning
 state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
 progress:
   total_phases: 22

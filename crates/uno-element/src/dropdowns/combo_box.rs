@@ -1685,6 +1685,10 @@ extern "C" fn on_text_box_preview_key_down(_ctx: *mut c_void, sender: &Dependenc
 /// The keys that the TextBox handles itself: Enter still commits, and Backspace searches the
 /// remaining text (WinUI gets a character for it). All other keys bubble to the ComboBox.
 extern "C" fn on_text_box_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    // It ran in place of the key (14-07).
+    if args.handled() && crate::keyboard::accelerator_ran(args) {
+        return;
+    }
     let Some(control) = editable_owner(sender) else { return };
     if with_data(&control, |data| data.preview_key_handled).unwrap_or(false) {
         return;

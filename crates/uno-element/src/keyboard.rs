@@ -109,6 +109,7 @@ pub struct KeyRoutedEventArgs {
     key_status: CorePhysicalKeyStatus,
     modifiers: u32,
     device_id: String,
+    accelerator_ran: bool,
 }
 
 impl KeyRoutedEventArgs {
@@ -127,6 +128,7 @@ impl KeyRoutedEventArgs {
             key_status,
             modifiers,
             device_id,
+            accelerator_ran: false,
         }
     }
 
@@ -140,6 +142,7 @@ impl KeyRoutedEventArgs {
             key_status: key_status_from_input(event, is_key_released),
             modifiers: event.modifiers,
             device_id: String::new(),
+            accelerator_ran: false,
         }
     }
 
@@ -176,6 +179,18 @@ impl KeyRoutedEventArgs {
     /// `KeyRoutedEventArgs.Shift`: the Shift modifier was down.
     pub fn shift(&self) -> bool {
         self.modifiers & VIRTUAL_KEY_MODIFIER_SHIFT != 0
+    }
+}
+
+/// Whether an accelerator ran for this key, on the route up to here or in place of a text control
+/// (14-07). It can have left the key unhandled.
+pub(crate) fn accelerator_ran(args: &RoutedEventArgs) -> bool {
+    args.payload::<KeyRoutedEventArgs>().is_some_and(|key_args| key_args.accelerator_ran)
+}
+
+pub(crate) fn set_accelerator_ran(args: &mut RoutedEventArgs) {
+    if let Some(key_args) = args.payload_mut::<KeyRoutedEventArgs>() {
+        key_args.accelerator_ran = true;
     }
 }
 
@@ -324,7 +339,7 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
                 args.set_handled(true);
                 return;
             }
-            let (handled, should_not_impede) =
+            let (ran, handled, should_not_impede) =
                 crate::keyboard_accelerator_utility::process_keyboard_accelerators(
                     event.key,
                     event.modifiers,
@@ -333,6 +348,9 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
                     None,
                     false,
                 );
+            if ran {
+                set_accelerator_ran(args);
+            }
             if handled {
                 args.set_handled(true);
             }

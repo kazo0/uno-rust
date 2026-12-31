@@ -99,10 +99,11 @@ const EASING_SWIPE_HINT: TimingFunction = TimingFunction {
     cp3: (0.2, 1.0),
 };
 
-/// Reads an `f64` dependency property (0.0 when unset).
+/// Reads an offset or a length: 0.0 when unset, or when it is not finite as the `f32` that the
+/// generators count in.
 pub(crate) fn f64_property(object: &DependencyObject, property: u32) -> f64 {
     match object.get_value(PropertyIndex(property)) {
-        Value::F64(value) => value,
+        Value::F64(value) if (value as f32).is_finite() => value,
         _ => 0.0,
     }
 }
