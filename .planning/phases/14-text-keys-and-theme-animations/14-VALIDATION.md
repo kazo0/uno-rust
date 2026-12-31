@@ -63,8 +63,8 @@ created: "2026-12-30"
 
 | Question | Written for | The one place that changes | Needed before |
 |----------|-------------|----------------------------|---------------|
-| Do the letters (Ctrl with A, C, X, V, Y, Z and Insert) also go to an accelerator of the app? | no | the list of keys in text_editing/mod.rs, 14-07 Task 1 | 14-07 starts |
-| Is the text of a ComboBox pale while its list is open? | 0.5 as in WinUI, if the owner agrees | the end value in `split_open_timelines`; 14-06 Task 1 and 14-08 Task 2 stop without the answer | 14-06 starts |
+| Do the letters (Ctrl with A, C, X, V, Y, Z and Insert) also go to an accelerator of the app? | no | the list of keys in text_editing/mod.rs, 14-07 Task 1 | 14-07 starts. Answered 2026-12-31: no, they stay with the text box |
+| Is the text of a ComboBox pale while its list is open? | 0.5 as in WinUI, if the owner agrees | the end value in `split_open_timelines`; 14-06 Task 1 and 14-08 Task 2 stop without the answer | 14-06 starts. Answered 2026-12-31: yes, 0.5 |
 
 ## Wave 0 Requirements
 

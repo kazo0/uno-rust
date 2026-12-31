@@ -26,9 +26,11 @@ Items: CO-01, CO-02, CO-03, CO-04, CO-05, CO-41, CO-156, CO-158. Requirements: T
 ### Open choices of the research (recommended by the orchestrator, accepted by the owner on 2026-12-30)
 - **D-07:** The browser pictures of TextInput stay, with the slightly short caret, because the difference is inside the limit. If a check turns red, the plan stops for the owner.
 - **D-08:** Parts that WinUI plays and Uno does not (knob of ToggleSwitch, ProgressBar, list of ComboBox) play as in WinUI. The end pictures stay the same.
+  - Answer of the owner, 2026-12-31, about the text of a ComboBox while its list is open: 0.5 as in WinUI.
 - **D-09:** The animations obey the switch that exists. Reading the setting "animation effects" of the system is left to phase 18, with a deviation.
 - **D-10:** The candidate window stays at the start of a composition until phase 17. Its place after each finished edit is fixed here.
 - **D-11:** The text box gives up its own Ctrl action whenever an accelerator of the app matches.
+  - Answer of the owner, 2026-12-31, about the letters: Ctrl with A, C, X, V, Y, Z and Insert stay with the text box when it has the focus. This is an exception to D-11; the other keys follow it.
 
 ### Standing
 - **D-90:** No golden, reference, tolerance, policy or size budget changes. Only the owner may approve one. A plan whose fix changes a picture says so
