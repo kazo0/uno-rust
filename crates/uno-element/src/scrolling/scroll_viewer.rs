@@ -862,14 +862,16 @@ pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_
 }
 
 /// Publishes an `IScrollInfo` provider's computed logical offset into the ScrollViewer's
-/// `HorizontalOffset`/`VerticalOffset` properties (the `OnPresenterScrolled` path).
+/// `HorizontalOffset`/`VerticalOffset` properties (the `OnPresenterScrolled` path). During a gesture
+/// the view is an intermediate one; its end publishes the final one.
 pub(crate) fn publish_provider_offsets(scroll_viewer: &DependencyObject, horizontal: f64, vertical: f64) {
     let current_horizontal = get_f64(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALOFFSET);
     let current_vertical = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET);
     let changed = !scroll_content_presenter_managed::are_close(horizontal, current_horizontal)
         || !scroll_content_presenter_managed::are_close(vertical, current_vertical);
     if changed && let Some(scroll_viewer) = Weak::from_ref(scroll_viewer).upgrade() {
-        on_presenter_scrolled(&scroll_viewer, horizontal, vertical, false);
+        let is_intermediate = scroll_viewer_mux_internal::is_in_manipulation(&scroll_viewer);
+        on_presenter_scrolled(&scroll_viewer, horizontal, vertical, is_intermediate);
     }
 }
 

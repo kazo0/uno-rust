@@ -20,6 +20,9 @@
 //!   scroller) and measured from the target of a running animated scroll; a set that is not a
 //!   wheel frame stops the wheel motion, one that is not touch stops the fling, and a change (or
 //!   any touch or wheel frame) is applied and published.
+//! - `ScrollByPixelDelta` (winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp:6126):
+//!   [`scroll_by_pixels`], the one path of a finger and its release, also for a panel that counts
+//!   its offset in items.
 //! - `Update` (`Managed.cs:491-636`): `DisableAnimation` or touch applies at once; otherwise the
 //!   scroll animates on a quartic ease-out of 1.4 ms per physical pixel within [175, 475] ms
 //!   (Uno's measurement of WinUI 1.8). Uno runs a composition `AnchorPoint` animation; here the
@@ -102,13 +105,15 @@ use crate::direct_manipulation::{
 use crate::input_manager::{register_direct_manipulation_handler, unregister_direct_manipulation_handler};
 use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs};
 use crate::scroll_content_presenter::{
-    can_horizontally_scroll, can_vertically_scroll, scroll_state, scroll_state_mut, validate_input_offset,
+    can_horizontally_scroll, can_vertically_scroll, scroll_info_provider, scroll_state, scroll_state_mut,
+    validate_input_offset,
 };
 use crate::scrolling::scroll_fling_simulation::ScrollFlingSimulation;
 use crate::scrolling::scroll_velocity_tracker::ScrollVelocityTracker;
 use crate::scrolling::{scroll_viewer, scroll_viewer_scroll_chaining, scroll_viewer_snap_points};
 use crate::scrolling::scroll_wheel_simulation::ScrollWheelSimulation;
 use crate::ui_element::UIElement;
+use crate::virtualization::oriented_virtualizing_panel as ovp;
 
 /// `ScrollViewerDefaultMouseWheelDelta` (`ScrollContentPresenter.mux.cs:18`, WinUser.h
 /// `WHEEL_DELTA`).
@@ -298,8 +303,24 @@ pub(crate) fn on_max_zoom_factor_changed(presenter: &DependencyObject, new_value
     }
 }
 
+/// The panel that scrolls by items on this axis, if there is one.
+fn stacking_panel(presenter: &DependencyObject, horizontal: bool) -> Option<Strong<DependencyObject>> {
+    scroll_info_provider(presenter).filter(|panel| ovp::is_horizontal(panel) == horizontal)
+}
+
 /// `Scroller?.ScrollableWidth ?? Math.Max(0, ExtentWidth - ViewportWidth)` and the vertical twin.
-fn max_offsets(presenter: &DependencyObject) -> (f64, f64) {
+/// For touch the stacking axis of an item panel ends at the item count: its scrollable length is
+/// the count less the items in view, which moves with their sizes, and the panel's measure limits
+/// the offset with the right items in view.
+fn max_offsets(presenter: &DependencyObject, is_touch: bool) -> (f64, f64) {
+    let (h, v) = scrollable_lengths(presenter);
+    if is_touch && let Some(panel) = scroll_info_provider(presenter) {
+        return if ovp::is_horizontal(&panel) { (ovp::extent_width(&panel), v) } else { (h, ovp::extent_height(&panel)) };
+    }
+    (h, v)
+}
+
+fn scrollable_lengths(presenter: &DependencyObject) -> (f64, f64) {
     if let Some(scroller) = scroller(presenter) {
         return (
             get_f64(&scroller, PROP_SCROLLVIEWER_SCROLLABLEWIDTH),
@@ -321,8 +342,13 @@ pub(crate) fn offsets(presenter: &DependencyObject) -> (f64, f64) {
 }
 
 /// The managed `HorizontalOffset`/`VerticalOffset` (`TargetHorizontalOffset`/
-/// `TargetVerticalOffset`): the target of a running animated scroll, else the drawn offsets.
+/// `TargetVerticalOffset`): the target of a running animated scroll, else the drawn offsets. An
+/// item panel is never animated, and draws an offset only after its next measure: what was asked
+/// of it last counts.
 pub(crate) fn target_offsets(presenter: &DependencyObject) -> (f64, f64) {
+    if let Some(panel) = scroll_info_provider(presenter) {
+        return ovp::requested_offsets(&panel);
+    }
     scroll_state(presenter, |state| match state.managed.animation {
         Some(animation) => animation.to,
         None => (state.offset_x, state.offset_y),
@@ -376,7 +402,7 @@ pub(crate) fn set(
             (f64::from(extent.height) * zoom - f64::from(viewport.height)).max(0.0),
         )
     } else {
-        max_offsets(presenter)
+        max_offsets(presenter, options.is_touch)
     };
 
     if let Some(requested) = horizontal {
@@ -440,13 +466,43 @@ pub(crate) fn set(
     success
 }
 
+/// `ScrollViewer::ScrollByPixelDelta` (ScrollViewer_Partial.cpp:6126-6320) for both axes: scrolls
+/// by pixels of the presenter, positive towards the end, also when the content counts its offset
+/// in items. Returns the pixels used per axis; the rest is for the next ScrollViewer out. WinUI's
+/// closed DirectManipulation component keeps that account itself.
+pub(crate) fn scroll_by_pixels(presenter: &DependencyObject, dx: f64, dy: f64, options: ScrollOptions) -> (f64, f64) {
+    let (h, used_x) = scroll_axis_by_pixels(presenter, true, dx);
+    let (v, used_y) = scroll_axis_by_pixels(presenter, false, dy);
+    set(presenter, Some(h), Some(v), None, ScrollOptions { is_touch: true, ..options });
+    (used_x, used_y)
+}
 
+/// One axis of [`scroll_by_pixels`]: the new offset in the unit of the axis, and the pixels used.
+/// Changes nothing.
+fn scroll_axis_by_pixels(presenter: &DependencyObject, horizontal: bool, delta: f64) -> (f64, f64) {
+    let axis = |(x, y): (f64, f64)| if horizontal { x } else { y };
+    let delta = if delta.is_finite() { delta } else { 0.0 };
+    if let Some(panel) = stacking_panel(presenter, horizontal) {
+        let can_scroll = if horizontal { can_horizontally_scroll(presenter) } else { can_vertically_scroll(presenter) };
+        let used = if can_scroll { ovp::limit_pixel_delta(&panel, delta, horizontal) } else { 0.0 };
+        let mut rest = used;
+        let offset = if horizontal {
+            ovp::translate_horizontal_pixel_delta_to_offset(&panel, &mut rest)
+        } else {
+            ovp::translate_vertical_pixel_delta_to_offset(&panel, &mut rest)
+        };
+        return (offset, used);
+    }
+    let current = if scroll_info_provider(presenter).is_some() { target_offsets(presenter) } else { offsets(presenter) };
+    let room = scrollable_offsets(presenter);
+    let used = if horizontal { delta.clamp(room.left, room.right) } else { delta.clamp(room.up, room.down) };
+    (axis(current) + used, used)
+}
 
 /// Moves the layout half's offsets, which arranges the content at `-offset`. With an
 /// `IScrollInfo` provider the offsets are logical and are delegated to it instead.
 fn apply_offsets(presenter: &DependencyObject, h: f64, v: f64) {
-    if let Some(provider) = crate::scroll_content_presenter::scroll_info_provider(presenter) {
-        use crate::virtualization::oriented_virtualizing_panel as ovp;
+    if let Some(provider) = scroll_info_provider(presenter) {
         ovp::set_horizontal_offset(&provider, h);
         ovp::set_vertical_offset(&provider, v);
         let ph = ovp::horizontal_offset(&provider);
@@ -474,7 +530,7 @@ fn apply_offsets(presenter: &DependencyObject, h: f64, v: f64) {
 /// `Update(view, h, v, zoom, options)` (`Managed.cs:491-636`).
 fn update(presenter: &DependencyObject, h: f64, v: f64, options: ScrollOptions) {
     // An IScrollInfo provider scrolls synchronously (WinUI calls its Set*Offset directly).
-    let provider = crate::scroll_content_presenter::scroll_info_provider(presenter).is_some();
+    let provider = scroll_info_provider(presenter).is_some();
     if options.disable_animation || options.is_touch || provider {
         // `_isReplacingScrollAnimation`: the animation cut short publishes nothing.
         stop_animation(presenter);
@@ -487,10 +543,10 @@ fn update(presenter: &DependencyObject, h: f64, v: f64, options: ScrollOptions) 
 
 /// `Updated`/`UpdateOffsets` (`Managed.cs:454-489`); always on the UI thread here.
 fn updated(presenter: &DependencyObject, h: f64, v: f64, is_intermediate: bool) {
-    let (h, v) = match crate::scroll_content_presenter::scroll_info_provider(presenter) {
+    let (h, v) = match scroll_info_provider(presenter) {
         Some(provider) => (
-            crate::virtualization::oriented_virtualizing_panel::horizontal_offset(&provider),
-            crate::virtualization::oriented_virtualizing_panel::vertical_offset(&provider),
+            ovp::horizontal_offset(&provider),
+            ovp::vertical_offset(&provider),
         ),
         None => (h, v),
     };
@@ -586,9 +642,8 @@ pub(crate) fn pointer_wheel_scroll(presenter: &DependencyObject, args: &mut Rout
         scroll_viewer::clear_offset_intents(&scroller);
     }
     let delta = f64::from(properties.mouse_wheel_delta);
-    if let Some(provider) = crate::scroll_content_presenter::scroll_info_provider(presenter) {
+    if let Some(provider) = scroll_info_provider(presenter) {
         // The ScrollViewer forwards the wheel to the IScrollInfo provider's MouseWheel methods.
-        use crate::virtualization::oriented_virtualizing_panel as ovp;
         let magnitude = delta.abs() as u32;
         if properties.is_horizontal_mouse_wheel || modifiers == VIRTUAL_KEY_MODIFIER_SHIFT {
             if delta > 0.0 { ovp::mouse_wheel_right(&provider, magnitude) } else { ovp::mouse_wheel_left(&provider, magnitude) }
@@ -651,7 +706,7 @@ pub(crate) fn add_wheel_impulse(presenter: &DependencyObject, horizontal: f64, v
     if horizontal == 0.0 && vertical == 0.0 {
         return true;
     }
-    let (max_h, max_v) = max_offsets(presenter);
+    let (max_h, max_v) = max_offsets(presenter, false);
     // An animated scroll has moved the target already: the wheel takes over from the drawn offset.
     let (drawn_h, drawn_v) = offsets(presenter);
     let (running, from_h, from_v) = scroll_state(presenter, |state| {
@@ -738,7 +793,7 @@ fn on_wheel_motion_frame(ctx: usize, rendering_time_ns: u64) {
     if !is_wheel_motion_running(&presenter) {
         return;
     }
-    let (max_h, max_v) = max_offsets(&presenter);
+    let (max_h, max_v) = max_offsets(&presenter, false);
     let (running, h, v) = scroll_state_mut(&presenter, |state| {
         let running_h = state.managed.wheel_h.tick(rendering_time_ns, 0.0, max_h);
         let running_v = state.managed.wheel_v.tick(rendering_time_ns, 0.0, max_v);
@@ -762,7 +817,7 @@ fn on_wheel_motion_frame(ctx: usize, rendering_time_ns: u64) {
 fn start_fling(presenter: &DependencyObject, velocity_x: f64, velocity_y: f64) {
     stop_fling(presenter);
     stop_wheel_motion(presenter);
-    let (h, v) = offsets(presenter);
+    let (h, v) = target_offsets(presenter);
     let key = track(presenter);
     let token = add_rendering_handler(on_fling_frame, key);
     scroll_state_mut(presenter, |state| {
@@ -811,7 +866,7 @@ fn on_fling_frame(ctx: usize, rendering_time_ns: u64) {
         (state.managed.fling_h, state.managed.fling_v, start)
     });
     let elapsed = rendering_time_ns.saturating_sub(start) as f64 / 1e9;
-    let (max_h, max_v) = max_offsets(&presenter);
+    let (max_h, max_v) = max_offsets(&presenter, true);
     let h = fling_h.position(elapsed).clamp(0.0, max_h);
     let v = fling_v.position(elapsed).clamp(0.0, max_v);
     // Each axis against its own curve, so an axis settled at an edge does not keep it ticking.
@@ -840,7 +895,8 @@ fn on_fling_frame(ctx: usize, rendering_time_ns: u64) {
 // ---- Direct manipulation (IDirectManipulationHandler) ----
 
 /// `ScrollableOffsets` (`Managed.cs:1283-1310`) from `GetScrollableOffsets` (:94-125): `up`
-/// and `left` are never positive, `down` and `right` never negative.
+/// and `left` are never positive, `down` and `right` never negative. On the stacking axis of an item
+/// panel each is one pixel or what is left of it: its callers ask only whether there is room.
 #[derive(Clone, Copy, Debug)]
 struct ScrollableOffsets {
     up: f64,
@@ -870,16 +926,14 @@ impl ScrollableOffsets {
 fn scrollable_offsets(presenter: &DependencyObject) -> ScrollableOffsets {
     let (h, v) = target_offsets(presenter);
     let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
-    let (up, down) = if can_vertically_scroll(presenter) {
-        (-v, (f64::from(extent.height) - f64::from(viewport.height)).max(0.0) - v)
-    } else {
-        (0.0, 0.0)
+    let room = |horizontal: bool, offset: f64, extent: f32, viewport: f32| match stacking_panel(presenter, horizontal) {
+        Some(panel) => (ovp::limit_pixel_delta(&panel, -1.0, horizontal), ovp::limit_pixel_delta(&panel, 1.0, horizontal)),
+        None => (-offset, (f64::from(extent) - f64::from(viewport)).max(0.0) - offset),
     };
-    let (left, right) = if can_horizontally_scroll(presenter) {
-        (-h, (f64::from(extent.width) - f64::from(viewport.width)).max(0.0) - h)
-    } else {
-        (0.0, 0.0)
-    };
+    let (up, down) =
+        if can_vertically_scroll(presenter) { room(false, v, extent.height, viewport.height) } else { (0.0, 0.0) };
+    let (left, right) =
+        if can_horizontally_scroll(presenter) { room(true, h, extent.width, viewport.width) } else { (0.0, 0.0) };
     ScrollableOffsets { up, down, left, right }
 }
 
@@ -989,25 +1043,6 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
     if remainder.is_empty() || args.is_inertial {
         return remainder;
     }
-    let scrollable = scrollable_offsets(&presenter);
-    let mut delta_x = (-remainder.translation.x).clamp(scrollable.left, scrollable.right);
-    let mut delta_y = (-remainder.translation.y).clamp(scrollable.up, scrollable.down);
-
-    // Pinch zoom (`Managed.cs:1002-1028`): the scale scales the zoom factor and keeps the
-    // content point under the pinch centre fixed.
-    let mut new_zoom_factor: Option<f32> = None;
-    if get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_ENABLED && (remainder.scale - 1.0).abs() > 0.0001 {
-        let current = zoom_factor(&presenter);
-        let (min, max) = zoom_bounds(&presenter);
-        let proposed = (current * remainder.scale).clamp(min, max);
-        new_zoom_factor = Some(proposed);
-        let zoom_ratio = f64::from(proposed / current);
-        let center = args.position;
-        let (h0, v0) = target_offsets(&presenter);
-        delta_x += (h0 + center.x) * (zoom_ratio - 1.0);
-        delta_y += (v0 + center.y) * (zoom_ratio - 1.0);
-        remainder.scale = 1.0;
-    }
     scroll_state_mut(&presenter, |state| {
         state.managed.is_in_manipulation = true;
         // Input time, not dispatch time.
@@ -1017,17 +1052,31 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
             args.position.y,
         );
     });
-    remainder.translation.x += delta_x;
-    remainder.translation.y += delta_y;
-
-    let (h, v) = offsets(&presenter);
-    set(
-        &presenter,
-        Some(h + delta_x),
-        Some(v + delta_y),
-        new_zoom_factor,
-        ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() },
-    );
+    let options = ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() };
+    if get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_ENABLED && (remainder.scale - 1.0).abs() > 0.0001 {
+        // Pinch zoom (`Managed.cs:1002-1028`): the scale scales the zoom factor and keeps the
+        // content point under the pinch centre fixed.
+        let scrollable = scrollable_offsets(&presenter);
+        let mut delta_x = (-remainder.translation.x).clamp(scrollable.left, scrollable.right);
+        let mut delta_y = (-remainder.translation.y).clamp(scrollable.up, scrollable.down);
+        let current = zoom_factor(&presenter);
+        let (min, max) = zoom_bounds(&presenter);
+        let proposed = (current * remainder.scale).clamp(min, max);
+        let zoom_ratio = f64::from(proposed / current);
+        let center = args.position;
+        let (h0, v0) = target_offsets(&presenter);
+        delta_x += (h0 + center.x) * (zoom_ratio - 1.0);
+        delta_y += (v0 + center.y) * (zoom_ratio - 1.0);
+        remainder.scale = 1.0;
+        remainder.translation.x += delta_x;
+        remainder.translation.y += delta_y;
+        let (h, v) = offsets(&presenter);
+        set(&presenter, Some(h + delta_x), Some(v + delta_y), Some(proposed), options);
+    } else {
+        let (used_x, used_y) = scroll_by_pixels(&presenter, -remainder.translation.x, -remainder.translation.y, options);
+        remainder.translation.x += used_x;
+        remainder.translation.y += used_y;
+    }
 
     // Scroll chaining: the remainder goes to the next handler out unless this ScrollViewer opts out.
     scroll_viewer_scroll_chaining::absorb_unchained_remainder(&sv, &mut remainder, (true, true));
@@ -1106,27 +1155,36 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
         state.managed.velocity_tracker.velocity(Some(args.timestamp_us as f64 / 1000.0))
     });
     // Only along the axes the gesture moves this content (a railed axis has a zero velocity).
-    let velocity_x =
+    let mut velocity_x =
         if scrollable.horizontally() && linear.x != 0.0 { fitted.map_or(linear.x, |f| f.0) * 1000.0 } else { 0.0 };
-    let velocity_y =
+    let mut velocity_y =
         if scrollable.vertically() && linear.y != 0.0 { fitted.map_or(linear.y, |f| f.1) * 1000.0 } else { 0.0 };
 
     scroll_state_mut(&presenter, |state| state.managed.touch_inertia = true);
 
     // The release's own delta is committed by the recogniser without an update.
-    let delta_x = (-args.delta.translation.x).clamp(scrollable.left, scrollable.right);
-    let delta_y = (-args.delta.translation.y).clamp(scrollable.up, scrollable.down);
-    let (h, v) = offsets(&presenter);
-    set(
+    scroll_by_pixels(
         &presenter,
-        Some(h + delta_x),
-        Some(v + delta_y),
-        None,
-        ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() },
+        -args.delta.translation.x,
+        -args.delta.translation.y,
+        ScrollOptions { disable_animation: true, is_intermediate: true, ..Default::default() },
     );
     // A synchronous ViewChanged handler may have scrolled programmatically, ending the hand-off.
     if !scroll_state(&presenter, |state| state.managed.touch_inertia) {
         return true;
+    }
+    // Plan 13-03 removes this block: until then the frames of a fling would add pixels to an offset
+    // that counts items, so the stacking axis of an item panel ends where the finger let go.
+    if let Some(panel) = scroll_info_provider(&presenter) {
+        *(if ovp::is_horizontal(&panel) { &mut velocity_x } else { &mut velocity_y }) = 0.0;
+        if velocity_x == 0.0 && velocity_y == 0.0 {
+            scroll_state_mut(&presenter, |state| {
+                state.managed.touch_inertia = false;
+                state.managed.is_in_manipulation = false;
+            });
+            set(&presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
+            return true;
+        }
     }
     start_fling(&presenter, velocity_x, velocity_y);
     true
@@ -1148,8 +1206,12 @@ fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
         return;
     }
     stop_fling(&presenter);
-    if is_inertial && !was_coasting {
-        // This presenter never owned the coast.
+    // This presenter never owned the coast. What it published of the pan before it still needs its
+    // final view, unless a snap is on its way, which ends with one.
+    let is_open = scroll_state(&presenter, |state| {
+        state.managed.animation.is_none() && matches!(state.managed.last_scrolled_event, Some((_, _, true)))
+    });
+    if is_inertial && !was_coasting && !is_open {
         return;
     }
     set(&presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
