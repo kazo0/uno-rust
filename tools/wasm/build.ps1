@@ -320,7 +320,9 @@ $DiagnosticExports = @('_uno_diagnostic_build', '_uno_probe_post', '_uno_probe_t
     # 10-05-2 deterministic golden cases (apps/catalog/src/browser.rs `cases`).
     '_uno_case_status', '_uno_case_backend', '_uno_case_width', '_uno_case_height', '_uno_case_ptr', '_uno_case_len',
     # 12.1-05 time of one frame of an animated image (apps/catalog/src/browser.rs `animation`).
-    '_uno_diag_animation_buffer', '_uno_diag_animation_open', '_uno_diag_animation_step')
+    '_uno_diag_animation_buffer', '_uno_diag_animation_open', '_uno_diag_animation_step',
+    # 14-02 the XAML parts of the platform (apps/catalog/src/browser.rs).
+    '_uno_diag_platform')
 
 # A job-local writable copy of the pack's Emscripten cache (SDK files stay untouched).
 function Get-EmCache($Tools) {
