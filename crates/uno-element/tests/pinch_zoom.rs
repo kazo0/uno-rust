@@ -806,6 +806,27 @@ fn the_zoom_stops_at_its_limits_and_the_way_back_works_at_once() {
     }
 }
 
+/// The factor that a point is divided by is never below 0.1, whatever the app sets.
+#[test]
+fn a_pinch_at_the_smallest_zoom_keeps_its_point() {
+    let content = grid(20_000.0, 20_000.0, &[]);
+    let area = viewer(400.0, 400.0, &content);
+    set(&area, PROP_SCROLLVIEWER_MINZOOMFACTOR, Value::F64(0.0));
+    let root = load(&area);
+    change_view(&area, Some(800.0), Some(800.0), Some(0.15));
+    settle(&root);
+    let hand = Hand::on(&root);
+    hand.start_pinch((200.0, 200.0));
+    let held = hold(&area, (200.0, 200.0));
+    for distance in [60.0, 30.0, 60.0] {
+        hand.pinch_to((200.0, 200.0), distance);
+        settle(&root);
+        let zoom = ScrollViewer::zoom_factor(&area);
+        assert!((0.1..0.25).contains(&zoom), "{zoom}");
+        assert_near(stands(&area, &content, held), (200.0, 200.0), 0.1, "the point");
+    }
+}
+
 #[test]
 fn a_pinch_shows_no_empty_space_beside_large_content() {
     let content = grid(1000.0, 1000.0, &[]);
