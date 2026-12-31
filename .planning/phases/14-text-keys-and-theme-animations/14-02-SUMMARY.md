@@ -14,11 +14,11 @@ provides:
 affects: [14-08, 14-09, 15-06, 28]
 
 actuals:
-  tokens: 34371
+  tokens: 34375
   tasks: 3
-  commits: 6
+  commits: 8
   plan_head_before: d60063acbcf1042c706b2a604346650b47b0124f
-  plan_head_after: dde0d03ee913fb05466ed0e3b0f9498c21a7ae6e
+  plan_head_after: 0ae2d247d5a585740b8ebbb73e46a01ea9f77581
 
 tech-stack:
   added: []
@@ -102,6 +102,8 @@ status: complete
 | 3c498ba8 | feat: the compiler writes the variants |
 | 0ed5d5b9 | refactor: compare the variants without a copy of their text |
 | dde0d03e | test: the diagnostic export and the check in the browser |
+| b96643fa | docs: this summary and two deferred items |
+| 0ae2d247 | refactor: the whole path of `PlatformProfile::current()` in coverage.rs; the output is the same |
 
 ## What changed
 
@@ -121,6 +123,7 @@ status: complete
 | The test of the variants fails when the choice in `mod.rs` is swapped | `the_target_of_the_build_picks_the_checked_in_variant`: left `["Parts - wasm", "Wasm wasm -", "Everywhere everywhere -"]`, wanted the desktop parts |
 | The browser check is red when `current()` answers desktop | `FAIL live.diagnostic.raster.platform_parts parts=6` (2: the loader has the desktop part; 4: the compiled page is right, because rustc picks it) |
 | The Release package has no such export | `live.release.raster.no_test_exports` and `live.release.webgl.no_test_exports` pass |
+| No folder of the output has a name from an input file | `a_page_without_a_platform_prefix_has_the_files_of_desktop`, last part: `wasm/Main.xaml` gives `desktop/main.rs` and `wasm/main.rs` |
 | No golden, browser picture or Cargo.lock changed | `git diff --stat 967c93ac -- tests/golden tests/golden-browser tests/golden-browser-linux Cargo.lock` is empty |
 
 ## Red runs
@@ -149,7 +152,9 @@ Four of the five ported tests of Given_Parser.RemovedPrefixes.cs were green from
 | `port-status --check` with the test log and phases 1 to 9 closed | exit 0; namespace.rs 5/5 |
 | xaml-check, stub-gate, core-purity, skia-gate | exit 0 |
 | Browser scenario `catalog --case live` | `CATALOG_OK assertions=345`, raster and WebGL, `platform_parts parts=5` |
-| `build.ps1 -Mode Adapter` | `ADAPTER_SMOKE_OK groups=5`; the script itself fails without `ADAPTER_OK 5` from the module |
+| `build.ps1 -Mode Adapter` | `ADAPTER_SMOKE_OK groups=5` on the console, `ADAPTER_OK 5` in target/wasm/evidence/adapter/adapter.log |
+
+The last refactor of coverage.rs came after the workspace tests and the browser run. All suites of uno-xamlc, `xaml-check` and clippy for uno-xamlc and xtask ran again after it; the compiler is not in the browser package.
 
 apps/hello has no XAML loader, so the size of the loader's change is not in this number.
 
@@ -172,8 +177,9 @@ apps/hello has no XAML loader, so the size of the loader's change is not in this
 - **14-08, 14-09:** nothing to generate again. `git diff` after `cargo xtask xaml-gen` stays empty for the catalog and the theme.
 - **15-06:** `apps/catalog/src/browser.rs` got one block at its end, `tools/wasm/build.ps1` one entry at the end of `$DiagnosticExports`, `tools/wasm/scenarios/catalog.mjs` one check in `liveRun`.
 - **28 and every new job:** `Job.profile` is an `Option`; use `None`. After a merge run `cargo xtask xaml-gen`, do not merge generated files by hand.
+- **After a merge of another branch:** `Job { profile: PlatformProfile::... }` no longer compiles, and `included_prefixes` and `excluded_prefixes` are gone. `cargo check -p uno-xamlc -p xtask --all-targets` shows both.
 - **New hosts:** one value in the enum `PlatformProfile` and one row in `PLATFORMS`. A build script that compiles XAML for one target passes `CARGO_CFG_TARGET_OS` to `for_target_os`.
 
 ## Self-Check: PASSED
 
-The files of this summary exist and the six commits are in the branch.
+The files of this summary exist and the commits are in the branch.
