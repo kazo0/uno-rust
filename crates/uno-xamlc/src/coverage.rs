@@ -17,6 +17,11 @@ pub(crate) fn opted_out(node: &ObjectNode) -> bool {
         .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
 }
 
+/// Whether a prefix of a platform kept something in `doc` or left it out.
+pub(crate) fn platform_prefixes(doc: &XamlDocument, profile: PlatformProfile) -> bool {
+    doc.conditional.iter().any(|(_, prefix, _)| profile.keeps(prefix).is_some())
+}
+
 /// A `Source` given by a markup extension, which is known only when the page runs.
 pub(crate) fn is_computed(source: &str) -> bool {
     source.starts_with('{') && !source.starts_with("{}")
@@ -86,6 +91,8 @@ fn sourced<'a>(node: &'a ObjectNode, found: &mut Vec<(&'a ObjectNode, &'a str, S
 pub(crate) struct Coverage {
     /// The package path of every dictionary in the compile set, in lower case.
     pub dictionaries: BTreeSet<String>,
+    /// Whether a prefix of a platform kept something or left it out.
+    pub platform_prefixes: bool,
     pages: Vec<Value>,
 }
 
@@ -152,6 +159,7 @@ impl Coverage {
                 ));
             }
         }
+        self.platform_prefixes |= platform_prefixes(doc, profile);
         let mut row = json!({
             "file": file, "class": class,
             "mode": if opt_out { "loader-opt-out" } else { "compiled" },
@@ -189,11 +197,14 @@ pub(crate) fn loader_body(job: &Job, file: &str) -> Result<String, CompileError>
                 .to_str()
                 .ok_or_else(|| crate::error(&source, "non-UTF-8 include path"))?
                 .replace('\\', "/");
-            let profile = job.profile;
+            let profile = match job.profile {
+                Some(profile) => format!("{profile:?}"),
+                None => "current()".to_owned(),
+            };
             let uri = format!("ms-appx:///{file}");
             return Ok(format!(
                 r#"        let options = uno_xaml::ParseOptions {{
-            profile: uno_xaml::namespace::PlatformProfile::{profile:?},
+            profile: uno_xaml::namespace::PlatformProfile::{profile},
             drop_unresolved_entries: false,
             ..uno_xaml::ParseOptions::trusted_embedded()
         }};

@@ -48,11 +48,12 @@ fn dependencies(
     }
 }
 
+/// The files, and whether a platform prefix decided something.
 pub fn modules(
     job: &Job,
     profile: PlatformProfile,
     sources: &BTreeMap<String, String>,
-) -> Result<BTreeMap<String, String>, CompileError> {
+) -> Result<(BTreeMap<String, String>, bool), CompileError> {
     let options = front_end::compiler_options(profile);
     let mut files = BTreeMap::new();
     let mut pages = BTreeMap::new();
@@ -291,6 +292,7 @@ pub fn modules(
     }
     files.insert("helpers.rs".into(), helpers.replace("\r\n", "\n"));
     files.insert("mod.rs".into(), index + &register + &uris + "}\n");
-    files.insert("xamlc-coverage.json".into(), coverage.finish());
-    Ok(files)
+    let prefixes = coverage.platform_prefixes;
+    files.insert(crate::COVERAGE.into(), coverage.finish());
+    Ok((files, prefixes))
 }

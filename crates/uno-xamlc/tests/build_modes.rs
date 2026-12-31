@@ -1,5 +1,19 @@
 #[path = "generated/build_modes/mod.rs"]
 mod generated;
+#[path = "generated/platforms/mod.rs"]
+mod platforms;
+// All variants, also those that `platforms` does not pick on this machine.
+#[allow(clippy::duplicate_mod)]
+mod variants {
+    #[path = "../generated/platforms/android/mod.rs"]
+    pub mod android;
+    #[path = "../generated/platforms/desktop/mod.rs"]
+    pub mod desktop;
+    #[path = "../generated/platforms/ios/mod.rs"]
+    pub mod ios;
+    #[path = "../generated/platforms/wasm/mod.rs"]
+    pub mod wasm;
+}
 
 use std::path::Path;
 use uno_base::Strong;
@@ -963,6 +977,11 @@ fn a_page_without_a_platform_prefix_has_the_files_of_desktop() {
         let desktop = compile_parts(PlatformProfile::SkiaDesktop, body).expect("desktop");
         assert!(files == desktop, "{body}");
     }
+    // The folder of a page is not a folder of the output.
+    let sources = [("wasm/Main.xaml".to_owned(), platform_page("<wasm:Border/>"))].into();
+    let files = compile(&platform_job(None), &sources).expect("page in a folder");
+    assert_eq!(variants(&files).0, ["desktop", "wasm"]);
+    assert!(files.contains_key("wasm/main.rs") && !files.contains_key("main.rs"));
 }
 
 #[test]
@@ -1050,7 +1069,8 @@ fn check_and_generate_know_the_folders_of_the_platforms() {
     page(r#"<wasm:TextBlock Text="a"/>"#);
     ends(
         &check(&job).expect("too many"),
-        &["mod.rs: drifted", "android/helpers.rs: extra", "android/main.rs: extra", "android/mod.rs: extra",
+        &["mod.rs: drifted", "desktop/xamlc-coverage.json: drifted", "wasm/xamlc-coverage.json: drifted",
+          "android/helpers.rs: extra", "android/main.rs: extra", "android/mod.rs: extra",
           "android/xamlc-coverage.json: extra", "wasm/hand.rs: extra"],
     );
     generate(&job).expect("fewer");
@@ -1068,4 +1088,94 @@ fn check_and_generate_know_the_folders_of_the_platforms() {
     }
     assert_eq!(std::fs::read_dir(out("wasm")).expect("folder").count(), 1);
     std::fs::remove_dir_all(dir).expect("cleanup");
+}
+
+/// The panel of the page and its children, each with its name, text and tag.
+fn parts(page: &Strong<DependencyObject>) -> Vec<String> {
+    use uno_element::{Panel, UIElementCollection};
+    use uno_meta::metadata_api::property_by_name;
+    let panel = FrameworkElement::find_name(page, "Parts").expect("panel");
+    let children = Panel::children(&panel).expect("children");
+    let children = (0..UIElementCollection::size(&children)).map(|i| match UIElementCollection::get_at(&children, i) {
+        Ok(Value::Object(child)) => child,
+        other => panic!("no child: {other:?}"),
+    });
+    std::iter::once(panel.clone())
+        .chain(children)
+        .map(|element| {
+            ["Name", "Text", "Tag"]
+                .map(|name| match property_by_name(element.type_index(), name).map(|p| element.get_value(p)) {
+                    Some(Value::Str(text)) => text.to_string(),
+                    _ => "-".to_owned(),
+                })
+                .join(" ")
+        })
+        .collect()
+}
+
+/// The checked-in page of each platform is the tree that the loader builds for this platform.
+#[test]
+fn the_compiled_variants_show_what_the_loader_shows() {
+    use uno_meta::metadata_api::TypeIndex;
+    let xaml = include_str!("fixtures/platforms/Platforms.xaml");
+    type Page = fn() -> TypeIndex;
+    let platforms: [(PlatformProfile, Page, [&str; 3]); 4] = [
+        (
+            PlatformProfile::SkiaDesktop,
+            || {
+                variants::desktop::register_all();
+                variants::desktop::platforms::register()
+            },
+            ["Parts - desktop", "Desktop desktop -", "NotWasm not wasm -"],
+        ),
+        (
+            PlatformProfile::WebAssembly,
+            || {
+                variants::wasm::register_all();
+                variants::wasm::platforms::register()
+            },
+            ["Parts - wasm", "Wasm wasm -", ""],
+        ),
+        (
+            PlatformProfile::Android,
+            || {
+                variants::android::register_all();
+                variants::android::platforms::register()
+            },
+            ["Parts - android", "NotWasm not wasm -", ""],
+        ),
+        (
+            PlatformProfile::Ios,
+            || {
+                variants::ios::register_all();
+                variants::ios::platforms::register()
+            },
+            ["Parts - ios", "NotWasm not wasm -", ""],
+        ),
+    ];
+    for (profile, register, expected) in platforms {
+        // The registered types belong to the thread.
+        std::thread::spawn(move || {
+            let compiled = uno_element::activate_type(register()).expect("compiled page");
+            let options = uno_xaml::ParseOptions { profile, ..uno_xaml::ParseOptions::untrusted() };
+            let loaded = XamlReader::load_with_options(xaml, None, &options).expect("loader");
+            let mut expected: Vec<_> = expected.iter().filter(|part| !part.is_empty()).copied().collect();
+            expected.push("Everywhere everywhere -");
+            assert_eq!(parts(&compiled), expected, "compiled for {profile:?}");
+            assert_eq!(parts(&loaded), expected, "loaded for {profile:?}");
+        })
+        .join()
+        .expect("same tree");
+    }
+}
+
+/// The machines that run this test are desktops.
+#[test]
+fn the_target_of_the_build_picks_the_checked_in_variant() {
+    platforms::register_all();
+    let desktop = ["Parts - desktop", "Desktop desktop -", "NotWasm not wasm -", "Everywhere everywhere -"];
+    let page = uno_element::activate_type(platforms::platforms::register()).expect("compiled page");
+    assert_eq!(parts(&page), desktop);
+    let page = uno_element::activate_type(platforms::platforms_opt_out::register()).expect("loader");
+    assert_eq!(parts(&page), ["Parts - -", "Desktop desktop -"]);
 }

@@ -549,6 +549,36 @@ fn cli_distinguishes_drift_and_compiler_errors() {
 }
 
 #[test]
+fn cli_compiles_for_one_platform_or_for_the_target_of_the_build() {
+    let page = r#"<Page NS xmlns:android="http://uno.ui/android" xmlns:ios="http://uno.ui/ios"><StackPanel android:Tag="android" ios:Tag="ios"/></Page>"#;
+    with_job(page, |job| {
+        let run = |options: &[&str]| {
+            let status = std::process::Command::new(env!("CARGO_BIN_EXE_uno-xamlc"))
+                .args(["gen", "--xaml"])
+                .arg(&job.xaml_dir)
+                .arg("--out")
+                .arg(&job.out_dir)
+                .args(options)
+                .output()
+                .expect("run compiler")
+                .status;
+            let read = |name: &str| fs::read_to_string(job.out_dir.join(name)).unwrap_or_default();
+            (status.code(), ["example.rs", "android/example.rs", "desktop/example.rs"].map(read))
+        };
+        for platform in ["android", "ios"] {
+            let (code, [page, ..]) = run(&["--profile", platform]);
+            assert_eq!(code, Some(0), "{platform}");
+            assert!(page.contains(&format!("\"{platform}\"")), "{page}");
+        }
+        let (code, [page, android, desktop]) = run(&[]);
+        assert_eq!(code, Some(0));
+        assert!(page.is_empty());
+        assert!(android.contains("\"android\"") && !desktop.is_empty() && !desktop.contains("\"android\""));
+        assert_eq!(run(&["--profile", "beos"]).0, Some(2));
+    });
+}
+
+#[test]
 fn compile_sets_do_not_leak_types_or_replace_runtime_registrations() {
     let runtime =
         uno_meta::dynamic_metadata::register_type("fixtures.Example", TypeIndex(TYPE_CONTROL))
