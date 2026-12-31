@@ -272,6 +272,12 @@ pub(crate) fn zoom_factor(presenter: &DependencyObject) -> f32 {
     scroll_state(presenter, |state| state.managed.zoom_factor)
 }
 
+/// The factor of the scrollable range: the one that was set, before it is drawn, and 1 for an item
+/// panel, whose range is a count of items.
+pub(crate) fn range_zoom(presenter: &DependencyObject) -> f32 {
+    if scroll_info_provider(presenter).is_some() { 1.0 } else { zoom_factor(presenter) }
+}
+
 /// The presenter's effective `[_minZoomFactor, _maxZoomFactor]`. Always `min <= max`, so callers
 /// can pass the pair to `f32::clamp` (which panics on inverted bounds).
 pub(crate) fn zoom_bounds(presenter: &DependencyObject) -> (f32, f32) {
@@ -334,12 +340,25 @@ fn scrollable_lengths(presenter: &DependencyObject) -> (f64, f64) {
             get_f64(&scroller, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT),
         );
     }
-    scroll_state(presenter, |state| {
-        (
-            (f64::from(state.extent.width) - f64::from(state.viewport.width)).max(0.0),
-            (f64::from(state.extent.height) - f64::from(state.viewport.height)).max(0.0),
-        )
-    })
+    range_of_set_zoom(presenter)
+}
+
+/// The scrollable lengths with the zoom factor that was just set, which the ScrollViewer learns only
+/// at its next layout.
+fn range_of_set_zoom(presenter: &DependencyObject) -> (f64, f64) {
+    let zoom = f64::from(range_zoom(presenter));
+    let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
+    let (width, height) = match hosted_ui_element_content(presenter) {
+        Some(child) if zoom != 1.0 => (
+            scroll_viewer::calculate_extent(presenter, &child, true),
+            scroll_viewer::calculate_extent(presenter, &child, false),
+        ),
+        _ => (f64::from(extent.width), f64::from(extent.height)),
+    };
+    (
+        (width * zoom - f64::from(viewport.width)).max(0.0),
+        (height * zoom - f64::from(viewport.height)).max(0.0),
+    )
 }
 
 /// The scrollable length of an axis that counts pixels: the one that [`set`] keeps to. The extent of
@@ -383,7 +402,7 @@ pub(crate) fn are_close(a: f64, b: f64) -> bool {
 /// `Set(horizontalOffset, verticalOffset, zoomFactor, options)` (`Managed.cs:321-451`). The zoom
 /// factor is applied first: the scrollable range, and therefore the offset clamping, depends
 /// on it (`Managed.cs:342-345`). Returns `success`: every requested offset and the zoom factor
-/// were in range.
+/// were in range. A zoom factor that is not a finite number is refused with all the rest.
 pub(crate) fn set(
     presenter: &DependencyObject,
     horizontal: Option<f64>,
@@ -391,6 +410,9 @@ pub(crate) fn set(
     zoom: Option<f32>,
     options: ScrollOptions,
 ) -> bool {
+    if zoom.is_some_and(|zoom| !zoom.is_finite()) {
+        return false;
+    }
     let mut success = true;
     let mut updated = false;
     let (mut h, mut v) = target_offsets(presenter);
@@ -408,16 +430,8 @@ pub(crate) fn set(
         }
     }
 
-    let (max_h, max_v) = if zoom_updated {
-        let zoom = f64::from(zoom_factor(presenter));
-        let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
-        (
-            (f64::from(extent.width) * zoom - f64::from(viewport.width)).max(0.0),
-            (f64::from(extent.height) * zoom - f64::from(viewport.height)).max(0.0),
-        )
-    } else {
-        max_offsets(presenter, options.is_touch)
-    };
+    let (max_h, max_v) =
+        if zoom_updated { range_of_set_zoom(presenter) } else { max_offsets(presenter, options.is_touch) };
 
     if let Some(requested) = horizontal {
         let target = validate_input_offset(requested, 0.0, max_h);

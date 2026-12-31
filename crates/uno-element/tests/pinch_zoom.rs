@@ -18,7 +18,8 @@ use uno_element::selectors::list_box_item::ListBoxItem;
 use uno_element::{
     Border, ContentControl, Control, ControlTemplate, EventIndex, Flyout, FlyoutBase, Grid, ItemCollection,
     ItemsControl, ItemsPanelTemplate, ItemsPresenter, Popup, RoutedEventArgs, ScrollContentPresenter, StackPanel,
-    TemplateContext, TemplateFactory, UIElement, VirtualizingStackPanel, VisualTreeHelper, top_most_element_at,
+    TemplateContext, TemplateFactory, UIElement, VirtualizingStackPanel, VisualTreeHelper, prepare_frame,
+    top_most_element_at,
     window_input,
 };
 use uno_host::input_event::{
@@ -28,7 +29,7 @@ use uno_host::input_event::{
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     EVENT_SCROLLBAR_SCROLL, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, PROP_SCROLLVIEWER_ZOOMMODE,
     PROP_UIELEMENT_CONTEXTFLYOUT,
@@ -109,7 +110,12 @@ fn settle(root: &support::TestRoot) {
         root.layout().expect("layout");
         root.pump();
     }
-    root.layout().expect("layout");
+    draw(root);
+}
+
+/// A frame, which lays out and gives the visuals what the layout found.
+fn draw(root: &support::TestRoot) {
+    prepare_frame(&root.content_root(), 0).expect("frame");
 }
 
 fn load(content: &Element) -> support::TestRoot {
@@ -181,7 +187,7 @@ impl List {
         ItemsControl::set_items_panel(&list, Some(&ItemsPanelTemplate::create(factory))).expect("ItemsPanel");
         let items = ItemsControl::items(&list);
         for _ in 0..count {
-            let item = ListBoxItem::create();
+            let item = templated(ListBoxItem::create(), |_| border());
             support::set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, ROW);
             ItemCollection::append(&items, Value::Object(item));
         }
@@ -421,7 +427,7 @@ fn a_list_in_place_of_zoomed_content_has_no_zoom() {
         ItemCollection::append(&ItemsControl::items(&control), Value::Object(sized(border(), 200.0, ROW)));
     }
     ContentControl::set_content(&viewer, Value::Object(control.clone())).expect("Content");
-    root.layout().expect("the first layout");
+    draw(&root);
     let row = |index| ItemsControl::container_from_index(&control, index).expect("row");
     assert_near(place(&row(3), (0.0, ROW)), (0.0, 4.0 * ROW), 0.01, "the lower edge of row 3");
     let count = (0..100).filter(|index| ItemsControl::container_from_index(&control, *index).is_some()).count();
@@ -447,6 +453,8 @@ fn content_that_becomes_a_list_loses_its_scale() {
         VirtualizingStackPanel::create()
     }
     ItemsControl::set_items_panel(&control, Some(&ItemsPanelTemplate::create(TemplateFactory::new(panel)))).expect("ItemsPanel");
+    // The presenter does not hear of the new panel by itself.
+    UIElement::invalidate_measure(&Control::get_template_child(&viewer, "ScrollContentPresenter").expect("presenter"));
     settle(&root);
     assert_eq!(UIElement::visual(&control).scale()[0], 1.0);
     let row = ItemsControl::container_from_index(&control, 3).expect("row");
@@ -472,7 +480,7 @@ fn flyouts_open_at_the_button_that_is_drawn() {
         } else {
             FlyoutBase::show_at(&flyout, &button).expect("ShowAt");
         }
-        root.layout().expect("layout");
+        draw(&root);
         assert!(FlyoutBase::is_open(&flyout), "context: {context}");
         let popups = VisualTreeHelper::get_open_popups(&root.content_root());
         let presenter = Popup::child(&popups[0]).expect("presenter");
@@ -485,6 +493,27 @@ fn flyouts_open_at_the_button_that_is_drawn() {
     assert_near(open(false), (340.0, 396.0), 0.51, "above the middle of the button, with 4 px between");
     let (middle, bottom) = open(true);
     assert!((middle - 340.0).abs() < 40.0 && (bottom - 420.0).abs() < 80.0, "at the pointer: {middle}, {bottom}");
+}
+
+/// Content that stretches but fills less than its slot, like an Image that keeps its proportions.
+#[test]
+fn zoomed_content_that_does_not_fill_its_slot_shows_its_last_pixel() {
+    let content = border();
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_MAXHEIGHT, 150.0);
+    let viewer = viewer(300.0, 300.0, &content);
+    let root = load(&viewer);
+    let size = UIElement::render_size(&content);
+    assert_eq!((size.width, size.height), (300.0, 150.0));
+    for (zoom, at, start, end) in [
+        (3.0, 1000.0, (-600.0, -150.0), (300.0, 300.0)),
+        (1.6, 0.0, (0.0, 30.0), (480.0, 270.0)),
+        (0.4, 0.0, (90.0, 120.0), (210.0, 180.0)),
+    ] {
+        change_view(&viewer, Some(at), Some(at), Some(zoom));
+        settle(&root);
+        assert_near(place(&content, (0.0, 0.0)), start, 0.01, "the start");
+        assert_near(place(&content, (300.0, 150.0)), end, 0.01, "the end");
+    }
 }
 
 // ---- fingers ----

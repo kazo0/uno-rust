@@ -1525,13 +1525,18 @@ fn product_up_to(chain: &[Strong<DependencyObject>]) -> [f32; 6] {
     result
 }
 
-/// The element's full local matrix: transform (render * flow * layout) then arrange offset.
+/// The element's full local matrix: transform (render * flow * layout), the zoom of a
+/// ScrollContentPresenter around it, then arrange offset. The visual has the same order
+/// (`ApplyElementCustomTransform`, UIElement.cs:702).
 pub(crate) fn element_local_matrix(element: &DependencyObject) -> [f32; 6] {
     let offset = UIElement::layout_offset(element);
-    mat3x2_mul(
-        &element_transform_matrix(element),
-        &crate::transform::mat3x2_translation(offset.x, offset.y),
-    )
+    let mut matrix = element_transform_matrix(element);
+    let zoom =
+        element.parent().map_or(1.0, |parent| crate::scroll_content_presenter::drawn_zoom_of(&parent, element));
+    if zoom != 1.0 {
+        matrix = mat3x2_mul(&matrix, &[zoom, 0.0, 0.0, zoom, 0.0, 0.0]);
+    }
+    mat3x2_mul(&matrix, &crate::transform::mat3x2_translation(offset.x, offset.y))
 }
 
 /// Inverts a row-vector 3x2 matrix; a singular or non-finite matrix becomes identity (WinUI
