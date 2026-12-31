@@ -11,6 +11,7 @@
 pub mod animation;
 pub mod color_animation;
 pub mod double_animation;
+pub mod dynamic_timeline;
 pub mod easing_functions;
 pub mod key_frame;
 pub mod key_frame_collection;
@@ -29,6 +30,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub use color_animation::{ColorAnimation, ColorAnimationUsingKeyFrames};
 pub use double_animation::{DoubleAnimation, DoubleAnimationUsingKeyFrames};
+pub use dynamic_timeline::DynamicTimeline;
 pub use easing_functions::{
     BackEase, BounceEase, CircleEase, CubicEase, EasingFunctionBase, EasingMode, ElasticEase,
     ExponentialEase, PowerEase, QuadraticEase, QuarticEase, QuinticEase, SineEase,
@@ -47,7 +49,7 @@ pub use key_spline::KeySpline;
 pub use object_animation_using_key_frames::ObjectAnimationUsingKeyFrames;
 pub use point_animation::{PointAnimation, PointAnimationUsingKeyFrames};
 pub use storyboard::{Storyboard, StoryboardError};
-pub use animation::{has_animation_on_property, lookup_target, release_animation_on_property, resolve_property_path};
+pub use animation::{has_animation_on_property, lookup_target, release_animation_on_property, resolve_property_path, resolve_target_object};
 pub use timeline::{ClockState, register_completed_callback, unregister_completed_callback};
 
 /// The abstract `Timeline` base every timeline class chains to.
@@ -74,8 +76,8 @@ pub fn timeline_validate_set(
 }
 
 /// Moves a group's children and a key-frame animation's sorted frames into the release worklist
-/// when it is freed.
-pub(crate) fn drain_timeline(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
+/// when it is freed (the `drain_class_data` of every timeline class).
+pub fn drain_timeline(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
     object.class_data_mut::<timeline::TimelineState, _>(|s| {
         out.append(&mut s.children);
         out.append(&mut s.key_frames);
