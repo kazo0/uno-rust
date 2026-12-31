@@ -1056,7 +1056,9 @@ fn change_view_core(
 
 /// `OnVerticalScrollBarScrolled` / `OnHorizontalScrollBarScrolled` (:1148-1205): WinUI ignores
 /// the bar's SmallChange/LargeChange and scrolls 16 px or the ScrollViewer's size, animated;
-/// a thumb drag or any other event applies the bar's value at once.
+/// a thumb drag or any other event applies the bar's value at once. An `IScrollInfo` provider moves
+/// by its own line and page, as with the keys (`ScrollViewer::HandleVerticalScroll`,
+/// ScrollViewer_Partial.cpp:3104, and `HandleHorizontalScroll`, :3208).
 extern "C" fn on_scroll_bar_scrolled(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let Some(event) = args.payload::<ScrollEventArgs>().copied() else {
         return;
@@ -1067,6 +1069,20 @@ extern "C" fn on_scroll_bar_scrolled(_ctx: *mut c_void, sender: &DependencyObjec
         return;
     };
     let vertical = crate::scrolling::ScrollBar::orientation(sender) == 0;
+    let key = match event.scroll_event_type {
+        ScrollEventType::SmallDecrement => Some(if vertical { VK_UP } else { VK_LEFT }),
+        ScrollEventType::SmallIncrement => Some(if vertical { VK_DOWN } else { VK_RIGHT }),
+        ScrollEventType::LargeDecrement => Some(VK_PAGE_UP),
+        ScrollEventType::LargeIncrement => Some(VK_PAGE_DOWN),
+        _ => None,
+    };
+    if let Some(key) = key
+        && presenter(&scroll_viewer).is_some_and(|p| crate::scroll_content_presenter::scroll_info_provider(&p).is_some())
+    {
+        clear_offset_intents(&scroll_viewer);
+        scroll_in_direction(&scroll_viewer, key, !vertical);
+        return;
+    }
     let size = UIElement::render_size(&scroll_viewer);
     let (offset, page) = if vertical {
         (ScrollViewer::vertical_offset(&scroll_viewer), f64::from(size.height))
@@ -1271,8 +1287,8 @@ fn arrow_key_delta(length: f64) -> f64 {
 
 /// Scrolls one axis as an arrow, page, Home or End key does, and returns whether the offset
 /// changed; `None` when the axis cannot scroll. Shared by [`on_key_down`] and the lists
-/// (`Selector::ElementScrollViewerScrollInDirection`, Selector_Partial.cpp:3556-3664). An
-/// `IScrollInfo` provider moves by its own line and page
+/// (`Selector::ElementScrollViewerScrollInDirection`, Selector_Partial.cpp:3556-3664), and by
+/// [`on_scroll_bar_scrolled`] for an `IScrollInfo` provider, which moves by its own line and page
 /// (OrientedVirtualizingPanel_Partial.cpp:100-220).
 pub(crate) fn scroll_in_direction(scroll_viewer: &DependencyObject, key: u32, horizontal: bool) -> Option<bool> {
     use crate::virtualization::oriented_virtualizing_panel as ovp;
@@ -1290,13 +1306,17 @@ pub(crate) fn scroll_in_direction(scroll_viewer: &DependencyObject, key: u32, ho
         let (x, y) = scroll_content_presenter_managed::target_offsets(&presenter);
         if horizontal { x } else { y }
     };
+    let provider = crate::scroll_content_presenter::scroll_info_provider(&presenter);
+    if provider.is_some() {
+        // The way counts from where the list stands, and one that ends there is no `ChangeView`.
+        scroll_content_presenter_managed::stop_fling_and_publish_final_offsets(&presenter);
+    }
     let old = offset();
     let (length, scrollable) = if horizontal {
         (f64::from(size.width), ScrollViewer::scrollable_width(scroll_viewer))
     } else {
         (f64::from(size.height), ScrollViewer::scrollable_height(scroll_viewer))
     };
-    let provider = crate::scroll_content_presenter::scroll_info_provider(&presenter);
     let back = matches!(key, VK_UP | VK_LEFT | VK_PAGE_UP);
     let sign = if back { -1.0 } else { 1.0 };
     let new = match (key, &provider) {
@@ -1403,10 +1423,15 @@ extern "C" fn run_pending_update(ctx: *mut c_void) {
         let index = pending.iter().position(|(existing, _)| *existing == key)?;
         pending.remove(index).1.upgrade()
     });
-    if let Some(scroll_viewer) = scroll_viewer
-        && with_data(&scroll_viewer, |data| data.has_pending_update).unwrap_or(false)
-    {
-        update(&scroll_viewer, true);
+    if let Some(scroll_viewer) = scroll_viewer {
+        apply_pending_update(&scroll_viewer);
+    }
+}
+
+/// Applies a deferred intermediate update now, for a caller that reads the offsets.
+pub(crate) fn apply_pending_update(scroll_viewer: &Strong<DependencyObject>) {
+    if with_data(scroll_viewer, |data| data.has_pending_update).unwrap_or(false) {
+        update(scroll_viewer, true);
     }
 }
 
