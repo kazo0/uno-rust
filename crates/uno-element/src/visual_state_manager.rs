@@ -595,16 +595,25 @@ fn reevaluate_setters(
 /// `CVisualStateGroup` and `CVisualState::NotifyThemeChangedCore`, VisualState.cpp:90-100): the
 /// states' and transitions' storyboards live in class data here, out of reach of the property
 /// walk, so they are notified explicitly; each storyboard then forwards to its animations and
-/// key frames. Called from the FrameworkElement pre-order theme listener.
+/// key frames. The generated storyboard of a transition is in the collection of the active
+/// storyboards in WinUI (`AddActiveStoryboardImpl`, VisualStateManagerDataSource.cpp:366), so the
+/// walk reaches it too. Called from the FrameworkElement pre-order theme listener.
 pub(crate) fn notify_groups_theme_changed(root: &DependencyObject, theme: uno_props::Theme) {
     for group in VisualStateManager::visual_state_groups(root) {
-        let (states, transitions) =
-            with_data(&group, |data| (data.states.clone(), data.transitions.clone()))
-                .unwrap_or_default();
-        let storyboards = states
+        let (states, transitions, active) = with_data(&group, |data| {
+            (data.states.clone(), data.transitions.clone(), data.active_storyboards.clone())
+        })
+        .unwrap_or_default();
+        let mut storyboards: Vec<_> = states
             .iter()
             .filter_map(|state| VisualState::storyboard(state))
-            .chain(transitions.iter().filter_map(|transition| VisualTransition::storyboard(transition)));
+            .chain(transitions.iter().filter_map(|transition| VisualTransition::storyboard(transition)))
+            .collect();
+        for storyboard in active {
+            if !storyboards.iter().any(|other| other.ptr_eq(&storyboard)) {
+                storyboards.push(storyboard);
+            }
+        }
         for storyboard in storyboards {
             uno_props::theming::notify_theme_changed_force_refresh(&storyboard, theme);
         }

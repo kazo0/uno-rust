@@ -554,6 +554,24 @@ fn a_progress_bar_with_an_error_follows_the_theme() {
     expect_a_fresh_progress_bar_after(90, r#"ShowError="True""#, "DeterminateProgressBarIndicator", true);
 }
 
+/// The theme changes in the transition to `Error`, whose color animation is a generated one.
+#[test]
+fn a_progress_bar_with_an_error_never_loses_its_color() {
+    for (old, new) in [(LIGHT, DARK), (DARK, LIGHT)] {
+        Application::set_requested_theme(old).expect("theme");
+        let mut page = Page::new("", r#"<ProgressBar x:Name="C" Width="200" Value="50" ShowError="True"/>"#, "");
+        page.wait();
+        Application::set_requested_theme(new).expect("theme");
+        for frame in 0..90 {
+            page.host.pump_frames(1).expect("a frame");
+            let indicator =
+                Control::get_template_child(&page.named("C"), "DeterminateProgressBarIndicator").expect("the indicator");
+            let color = color(&indicator, PROP_SHAPE_FILL);
+            assert!(color.r > color.b, "theme {old} to {new}, frame {frame}: {color:?} is not the red of an error");
+        }
+    }
+}
+
 #[test]
 fn a_paused_progress_bar_follows_the_theme() {
     expect_a_fresh_progress_bar(r#"ShowPaused="True""#, "DeterminateProgressBarIndicator", true);
