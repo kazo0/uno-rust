@@ -3166,6 +3166,32 @@ mod every_close_ends {
         }
     }
 
+    /// What would end the close goes with the template.
+    #[test]
+    fn a_tool_tip_that_loses_its_template_while_it_closes_ends_the_close() {
+        for (closed, transition) in [(Fade, None), (No, Some((100, No))), (Fade, Some((100, No)))] {
+            for replace in [false, true] {
+                let what = format!("{closed:?}, {transition:?}, a new template: {replace}");
+                let tip = open_tip(closed, transition);
+                tip.set_open(false);
+                at(0);
+                at(50);
+                let template = Control::template(&tip.tooltip).expect("Template");
+                Control::set_template(&tip.tooltip, None).expect("Template");
+                if replace {
+                    Control::set_template(&tip.tooltip, Some(&template)).expect("Template");
+                }
+                tip.root.layout().expect("layout");
+                play_to_the_end();
+                assert!(!tip.has_popup(), "{what}: the popup is closed");
+                assert_eq!(closed_count(), 1, "{what}: Closed comes once");
+                Control::set_template(&tip.tooltip, Some(&template)).expect("Template");
+                tip.set_open(true);
+                tip.assert_it_opens(&what);
+            }
+        }
+    }
+
     /// The thread ends while something still holds the tooltip: the list of the handlers may be gone
     /// before the handlers are.
     #[test]

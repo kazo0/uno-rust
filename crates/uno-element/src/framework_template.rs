@@ -438,7 +438,10 @@ fn animation_members(element: &DependencyObject) -> Vec<Strong<DependencyObject>
         if let Some(collection) = collection {
             members.extend(uno_anim::key_frame_collection::frames(&collection));
         }
-        timelines.extend(uno_anim::Storyboard::children(&timeline));
+        // What a theme animation makes while it plays is no part of the template.
+        if !uno_anim::DynamicTimeline::is_dynamic_timeline(&timeline) {
+            timelines.extend(uno_anim::Storyboard::children(&timeline));
+        }
         // The namescope walks all members on each call, and a theme has some hundred timelines for
         // each control: one without a binding waits for `set_storyboard_scope`.
         if timeline.expression_count() > 0 {

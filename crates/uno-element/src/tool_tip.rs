@@ -50,7 +50,8 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
-    EVENT_TOOLTIP_CLOSED, EVENT_TOOLTIP_OPENED, PROP_FRAMEWORKELEMENT_DATACONTEXT,
+    EVENT_TOOLTIP_CLOSED, EVENT_TOOLTIP_OPENED, PROP_CONTROL_TEMPLATE,
+    PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_TOOLTIP_HORIZONTALOFFSET, PROP_TOOLTIP_ISOPEN, PROP_TOOLTIP_PLACEMENT,
     PROP_TOOLTIP_PLACEMENTRECT, PROP_TOOLTIP_PLACEMENTTARGET, PROP_TOOLTIP_TEMPLATESETTINGS,
@@ -459,6 +460,8 @@ fn tool_tip_property_changed(object: &DependencyObject, change: &PropertyChange)
                 close_tool_tip(&tooltip);
             }
         }
+        // What would end a close goes with the old template.
+        PROP_CONTROL_TEMPLATE => force_finish_closing(&tooltip),
         // `ToolTip::OnPropertyChanged2` (ToolTip_Partial.cpp:212-234): placement criteria
         // changes re-run placement while open.
         PROP_TOOLTIP_HORIZONTALOFFSET
