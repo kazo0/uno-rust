@@ -6935,7 +6935,7 @@ mod inserted_text {
     }
 
     /// `SelectedText`, `SelectionStart` and `SelectionLength` as an app reads them.
-    fn properties(text_box: &DependencyObject) -> (String, i32, i32) {
+    fn properties(text_box: &DependencyObject) -> Selection {
         let read = |property| text_box.get_value(PropertyIndex(property));
         match (read(PROP_TEXTBOX_SELECTEDTEXT), read(PROP_TEXTBOX_SELECTIONSTART), read(PROP_TEXTBOX_SELECTIONLENGTH)) {
             (TbValue::Str(text), TbValue::I32(start), TbValue::I32(length)) => (text.to_string(), start, length),
@@ -7017,8 +7017,10 @@ mod inserted_text {
         assert_selected(&text_box, "one two", 4, "two");
     }
 
+    type Selection = (String, i32, i32);
+
     thread_local! {
-        static SEEN: RefCell<Vec<(String, (String, i32, i32))>> = const { RefCell::new(Vec::new()) };
+        static SEEN: RefCell<Vec<(String, Selection)>> = const { RefCell::new(Vec::new()) };
     }
 
     #[test]
