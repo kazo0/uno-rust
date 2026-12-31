@@ -42,10 +42,11 @@
 //!   and inertia modes the ScrollViewer allows; `OnUpdated` moves the offsets by the delta it
 //!   can consume, feeds `ScrollVelocityTracker` with input time and passes the remainder on
 //!   (scroll chaining honours `IsHorizontal/VerticalScrollChainingEnabled`); `OnInertiaStarting`
-//!   applies the release delta and launches `ScrollFlingSimulation` with the fitted velocity on
-//!   the axes the presenter scrolls; `OnCompleted` publishes the final offsets.
+//!   applies the release delta, hands out its rest and launches `ScrollFlingSimulation` with the
+//!   fitted velocity on the axes the presenter scrolls; `OnCompleted` publishes the final offsets.
 //! - `StartFling`, `StopFling`, `StopFlingAndPublishFinalOffsets`, `OnFlingFrame`
-//!   (`Managed.cs:640-754`) on `CompositionTarget.Rendering` pump time.
+//!   (`Managed.cs:640-754`) on `CompositionTarget.Rendering` pump time, in steps of pixels
+//!   (deviation `tracking/deviations/13-03-fling-steps.md`).
 //! - `OnUnloaded` (`Managed.cs:215-232`): stops the wheel and the fling publishing their final
 //!   offsets, ends the manipulation and drops a running animated scroll.
 //!
@@ -159,6 +160,10 @@ pub(crate) struct ManagedScrollState {
     /// `_flingH` / `_flingV` / `_flingStartTimestamp` (`None` until the first frame).
     fling_h: ScrollFlingSimulation,
     fling_v: ScrollFlingSimulation,
+    /// How far each simulation, which starts at 0, had come in the last frame: a frame moves the
+    /// content by the difference, because an item panel does not count its offset in pixels.
+    fling_position_h: f64,
+    fling_position_v: f64,
     fling_start_ns: Option<u64>,
     /// `_flingTarget`: the Rendering subscription; `Some` is `_isFlingRunning`.
     fling_token: Option<RenderingToken>,
@@ -183,6 +188,8 @@ impl Default for ManagedScrollState {
             velocity_tracker: ScrollVelocityTracker::default(),
             fling_h: ScrollFlingSimulation::default(),
             fling_v: ScrollFlingSimulation::default(),
+            fling_position_h: 0.0,
+            fling_position_v: 0.0,
             fling_start_ns: None,
             fling_token: None,
             touch_inertia: false,
@@ -327,12 +334,15 @@ fn scrollable_lengths(presenter: &DependencyObject) -> (f64, f64) {
             get_f64(&scroller, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT),
         );
     }
-    scroll_state(presenter, |state| {
-        (
-            (f64::from(state.extent.width) - f64::from(state.viewport.width)).max(0.0),
-            (f64::from(state.extent.height) - f64::from(state.viewport.height)).max(0.0),
-        )
-    })
+    (pixel_length(presenter, true), pixel_length(presenter, false))
+}
+
+/// The scrollable length of an axis that counts pixels, from the presenter's own extent.
+fn pixel_length(presenter: &DependencyObject, horizontal: bool) -> f64 {
+    let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
+    let (extent, viewport) =
+        if horizontal { (extent.width, viewport.width) } else { (extent.height, viewport.height) };
+    (f64::from(extent) - f64::from(viewport)).max(0.0)
 }
 
 /// Where the content is drawn: the layout half's requested offsets, which trail the target
@@ -443,8 +453,11 @@ pub(crate) fn set(
         stop_wheel_motion(presenter);
     }
     if !options.is_touch {
-        stop_fling(presenter);
         // `CompleteTouchInertia`: a programmatic scroll ends the coast.
+        if is_fling_running(presenter) {
+            stop_fling(presenter);
+            clear_gesture(presenter);
+        }
         scroll_state_mut(presenter, |state| state.managed.touch_inertia = false);
     }
 
@@ -480,10 +493,9 @@ pub(crate) fn scroll_by_pixels(presenter: &DependencyObject, dx: f64, dy: f64, o
 /// One axis of [`scroll_by_pixels`]: the new offset in the unit of the axis, and the pixels used.
 /// Changes nothing.
 fn scroll_axis_by_pixels(presenter: &DependencyObject, horizontal: bool, delta: f64) -> (f64, f64) {
-    let axis = |(x, y): (f64, f64)| if horizontal { x } else { y };
     let delta = if delta.is_finite() { delta } else { 0.0 };
+    let can_scroll = if horizontal { can_horizontally_scroll(presenter) } else { can_vertically_scroll(presenter) };
     if let Some(panel) = stacking_panel(presenter, horizontal) {
-        let can_scroll = if horizontal { can_horizontally_scroll(presenter) } else { can_vertically_scroll(presenter) };
         let used = if can_scroll { ovp::limit_pixel_delta(&panel, delta, horizontal) } else { 0.0 };
         let mut rest = used;
         let offset = if horizontal {
@@ -493,10 +505,53 @@ fn scroll_axis_by_pixels(presenter: &DependencyObject, horizontal: bool, delta: 
         };
         return (offset, used);
     }
-    let current = if scroll_info_provider(presenter).is_some() { target_offsets(presenter) } else { offsets(presenter) };
-    let room = scrollable_offsets(presenter);
-    let used = if horizontal { delta.clamp(room.left, room.right) } else { delta.clamp(room.up, room.down) };
-    (axis(current) + used, used)
+    let (x, y) = if scroll_info_provider(presenter).is_some() { target_offsets(presenter) } else { offsets(presenter) };
+    let current = if horizontal { x } else { y };
+    if !can_scroll {
+        return (current, 0.0);
+    }
+    // At an edge the offset is the edge itself, else the used pixels are the delta itself: the
+    // rounding of a sum leaves rests.
+    let offset = current + delta;
+    let edge = offset.min(pixel_length(presenter, horizontal)).max(0.0);
+    (edge, if edge == offset { delta } else { edge - current })
+}
+
+/// The whole item nearest to `offset` on the stacking axis of an item panel with one of the mandatory
+/// kinds of snap points, else `offset`. Such a panel is no provider of snap points, so
+/// `resting_snap_offsets` finds none for it (`AdjustLogicalOffsetWithMandatorySnapPoints`,
+/// ScrollViewer_Partial.cpp:12301).
+fn at_whole_item(presenter: &DependencyObject, horizontal: bool, offset: f64) -> f64 {
+    let is_mandatory = stacking_panel(presenter, horizontal)
+        .and_then(|_| scroller(presenter))
+        .is_some_and(|sv| scroll_viewer_snap_points::mandatory_item_type(&sv, horizontal).is_some());
+    if is_mandatory { offset.round() } else { offset }
+}
+
+/// The next whole item from `offset` in the direction of `velocity`, that of the pointer, and the
+/// nearest one without a velocity. An offset that misses a whole item only by rounding counts as one
+/// (the tolerance of ScrollViewer_Partial.cpp:12347).
+fn next_item(offset: f64, velocity: f64) -> f64 {
+    const TOLERANCE: f64 = 0.00001;
+    if velocity < 0.0 {
+        (offset + TOLERANCE).floor() + 1.0
+    } else if velocity > 0.0 {
+        (offset - TOLERANCE).ceil() - 1.0
+    } else {
+        offset.round()
+    }
+}
+
+/// Ends a gesture where the content stands, or on the item that a mandatory kind asks for.
+fn publish_final_offsets(presenter: &DependencyObject) {
+    let (h, v) = target_offsets(presenter);
+    set(
+        presenter,
+        Some(at_whole_item(presenter, true, h)),
+        Some(at_whole_item(presenter, false, v)),
+        None,
+        ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() },
+    );
 }
 
 /// Moves the layout half's offsets, which arranges the content at `-offset`. With an
@@ -643,7 +698,9 @@ pub(crate) fn pointer_wheel_scroll(presenter: &DependencyObject, args: &mut Rout
     }
     let delta = f64::from(properties.mouse_wheel_delta);
     if let Some(provider) = scroll_info_provider(presenter) {
-        // The ScrollViewer forwards the wheel to the IScrollInfo provider's MouseWheel methods.
+        // The ScrollViewer forwards the wheel to the IScrollInfo provider's MouseWheel methods. They
+        // move the panel past `set`, so the coast ends here.
+        stop_fling_and_publish_final_offsets(presenter);
         let magnitude = delta.abs() as u32;
         if properties.is_horizontal_mouse_wheel || modifiers == VIRTUAL_KEY_MODIFIER_SHIFT {
             if delta > 0.0 { ovp::mouse_wheel_right(&provider, magnitude) } else { ovp::mouse_wheel_left(&provider, magnitude) }
@@ -813,16 +870,26 @@ fn on_wheel_motion_frame(ctx: usize, rendering_time_ns: u64) {
 
 // ---- Touch fling ----
 
-/// `StartFling` (`Managed.cs:640-663`): velocities in logical pixels per second of the pointer.
+/// `StartFling` (`Managed.cs:640-663`): velocities in logical pixels per second of the pointer. A
+/// velocity that is not a finite number starts none, nor does a finger that rested.
 fn start_fling(presenter: &DependencyObject, velocity_x: f64, velocity_y: f64) {
     stop_fling(presenter);
     stop_wheel_motion(presenter);
-    let (h, v) = target_offsets(presenter);
+    if !velocity_x.is_finite() || !velocity_y.is_finite() {
+        return;
+    }
+    let fling_h = ScrollFlingSimulation::create(0.0, -velocity_x);
+    let fling_v = ScrollFlingSimulation::create(0.0, -velocity_y);
+    if fling_h.duration() == 0.0 && fling_v.duration() == 0.0 {
+        return;
+    }
     let key = track(presenter);
     let token = add_rendering_handler(on_fling_frame, key);
     scroll_state_mut(presenter, |state| {
-        state.managed.fling_h = ScrollFlingSimulation::create(h, -velocity_x);
-        state.managed.fling_v = ScrollFlingSimulation::create(v, -velocity_y);
+        state.managed.fling_h = fling_h;
+        state.managed.fling_v = fling_v;
+        state.managed.fling_position_h = 0.0;
+        state.managed.fling_position_v = 0.0;
         state.managed.fling_start_ns = None;
         state.managed.fling_token = Some(token);
     });
@@ -835,12 +902,22 @@ fn stop_fling(presenter: &DependencyObject) {
     }
 }
 
+/// The gesture is over: no finger, and no coast after it. What the recogniser reports later finds
+/// nothing left to do.
+fn clear_gesture(presenter: &DependencyObject) {
+    scroll_state_mut(presenter, |state| {
+        state.managed.touch_inertia = false;
+        state.managed.is_in_manipulation = false;
+    });
+}
+
 /// `StopFlingAndPublishFinalOffsets` (`Managed.cs:685-694`).
-fn stop_fling_and_publish_final_offsets(presenter: &DependencyObject) {
+pub(crate) fn stop_fling_and_publish_final_offsets(presenter: &DependencyObject) {
     if !is_fling_running(presenter) {
         return;
     }
     stop_fling(presenter);
+    clear_gesture(presenter);
     set(presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
 }
 
@@ -849,7 +926,12 @@ pub(crate) fn is_fling_running(presenter: &DependencyObject) -> bool {
     scroll_state(presenter, |state| state.managed.fling_token.is_some())
 }
 
-/// `OnFlingFrame` (`Managed.cs:710-754`), the `CompositionTarget.Rendering` handler.
+/// Less than this of a step in pixels is no movement.
+const FLING_STEP_EPSILON: f64 = 0.5;
+
+/// `OnFlingFrame` (`Managed.cs:710-754`), the `CompositionTarget.Rendering` handler. Uno writes the
+/// positions of the simulations as offsets; here each frame is a step in pixels, as WinUI's
+/// DirectManipulation sends deltas during inertia (`tracking/deviations/13-03-fling-steps.md`).
 fn on_fling_frame(ctx: usize, rendering_time_ns: u64) {
     let Some(presenter) = lookup(ctx) else {
         return;
@@ -857,23 +939,38 @@ fn on_fling_frame(ctx: usize, rendering_time_ns: u64) {
     if !is_fling_running(&presenter) {
         return;
     }
-    let (fling_h, fling_v, start) = scroll_state_mut(&presenter, |state| {
+    let (managed, start) = scroll_state_mut(&presenter, |state| {
         // One interval back, so the first frame advances by the step the drag was producing.
         let start = *state
             .managed
             .fling_start_ns
             .get_or_insert(rendering_time_ns.saturating_sub(FRAME_INTERVAL_NS));
-        (state.managed.fling_h, state.managed.fling_v, start)
+        (state.managed, start)
     });
     let elapsed = rendering_time_ns.saturating_sub(start) as f64 / 1e9;
-    let (max_h, max_v) = max_offsets(&presenter, true);
-    let h = fling_h.position(elapsed).clamp(0.0, max_h);
-    let v = fling_v.position(elapsed).clamp(0.0, max_v);
-    // Each axis against its own curve, so an axis settled at an edge does not keep it ticking.
-    let running = (elapsed < fling_h.duration() && h > 0.0 && h < max_h)
-        || (elapsed < fling_v.duration() && v > 0.0 && v < max_v);
+    // Each axis against its own curve. It ends with its time, or when its content no longer follows.
+    let step = |horizontal: bool, fling: ScrollFlingSimulation, last: f64| {
+        let position = fling.position(elapsed);
+        let wanted = position - last;
+        let (offset, used) = scroll_axis_by_pixels(&presenter, horizontal, wanted);
+        let runs = elapsed < fling.duration()
+            && (wanted.abs() < FLING_STEP_EPSILON || used.abs() >= FLING_STEP_EPSILON);
+        // An axis that ended stands: its curve would go on pushing against the edge.
+        let (fling, position) = if runs { (fling, position) } else { (ScrollFlingSimulation::default(), 0.0) };
+        (offset, runs, fling, position)
+    };
+    let (mut h, runs_h, fling_h, position_h) = step(true, managed.fling_h, managed.fling_position_h);
+    let (mut v, runs_v, fling_v, position_v) = step(false, managed.fling_v, managed.fling_position_v);
+    scroll_state_mut(&presenter, |state| {
+        let managed = &mut state.managed;
+        (managed.fling_h, managed.fling_position_h) = (fling_h, position_h);
+        (managed.fling_v, managed.fling_position_v) = (fling_v, position_v);
+    });
+    let running = runs_h || runs_v;
     if !running {
         stop_fling(&presenter);
+        h = at_whole_item(&presenter, true, h);
+        v = at_whole_item(&presenter, false, v);
     }
     set(
         &presenter,
@@ -885,10 +982,7 @@ fn on_fling_frame(ctx: usize, rendering_time_ns: u64) {
     if !running {
         // `CompleteTouchInertia`: nothing is left to resume. The recogniser's coast cannot be
         // completed through the seam, so its completion (if later) finds nothing to publish.
-        scroll_state_mut(&presenter, |state| {
-            state.managed.touch_inertia = false;
-            state.managed.is_in_manipulation = false;
-        });
+        clear_gesture(&presenter);
     }
 }
 
@@ -925,15 +1019,12 @@ impl ScrollableOffsets {
 
 fn scrollable_offsets(presenter: &DependencyObject) -> ScrollableOffsets {
     let (h, v) = target_offsets(presenter);
-    let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
-    let room = |horizontal: bool, offset: f64, extent: f32, viewport: f32| match stacking_panel(presenter, horizontal) {
+    let room = |horizontal: bool, offset: f64| match stacking_panel(presenter, horizontal) {
         Some(panel) => (ovp::limit_pixel_delta(&panel, -1.0, horizontal), ovp::limit_pixel_delta(&panel, 1.0, horizontal)),
-        None => (-offset, (f64::from(extent) - f64::from(viewport)).max(0.0) - offset),
+        None => (-offset, pixel_length(presenter, horizontal) - offset),
     };
-    let (up, down) =
-        if can_vertically_scroll(presenter) { room(false, v, extent.height, viewport.height) } else { (0.0, 0.0) };
-    let (left, right) =
-        if can_horizontally_scroll(presenter) { room(true, h, extent.width, viewport.width) } else { (0.0, 0.0) };
+    let (up, down) = if can_vertically_scroll(presenter) { room(false, v) } else { (0.0, 0.0) };
+    let (left, right) = if can_horizontally_scroll(presenter) { room(true, h) } else { (0.0, 0.0) };
     ScrollableOffsets { up, down, left, right }
 }
 
@@ -1115,21 +1206,75 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
         return false;
     }
 
-    let should_snap_horizontally = scrollable.horizontally()
-        && scroll_viewer_snap_points::is_single_snap_points_type(
-            scroll_viewer_snap_points::snap_points_type(&sv, true),
-        );
-    let should_snap_vertically = scrollable.vertically()
-        && scroll_viewer_snap_points::is_single_snap_points_type(
-            scroll_viewer_snap_points::snap_points_type(&sv, false),
-        );
-    if should_snap_horizontally || should_snap_vertically {
+    // The stacking axis of an item panel provides no snap points, so its type decides: only
+    // `MandatorySingle` keeps the flick from running.
+    let should_snap = |horizontal: bool, velocity: f64| {
+        if stacking_panel(&presenter, horizontal).is_some() {
+            velocity != 0.0
+                && scroll_viewer_snap_points::mandatory_item_type(&sv, horizontal)
+                    == Some(scroll_viewer_snap_points::SNAP_POINTS_TYPE_MANDATORY_SINGLE)
+        } else {
+            scroll_viewer_snap_points::is_single_snap_points_type(scroll_viewer_snap_points::snap_points_type(
+                &sv, horizontal,
+            ))
+        }
+    };
+    let should_snap_horizontally = scrollable.horizontally() && should_snap(true, linear.x);
+    let should_snap_vertically = scrollable.vertically() && should_snap(false, linear.y);
+
+    // Fitted over the recent gesture; the release time reveals a finger that rested.
+    let fitted = scroll_state(&presenter, |state| {
+        state.managed.velocity_tracker.velocity(Some(args.timestamp_us as f64 / 1000.0))
+    });
+    // Only along the axes the gesture moves this content (a railed axis has a zero velocity).
+    let velocity_x =
+        if scrollable.horizontally() && linear.x != 0.0 { fitted.map_or(linear.x, |f| f.0) * 1000.0 } else { 0.0 };
+    let velocity_y =
+        if scrollable.vertically() && linear.y != 0.0 { fitted.map_or(linear.y, |f| f.1) * 1000.0 } else { 0.0 };
+
+    scroll_state_mut(&presenter, |state| state.managed.touch_inertia = true);
+
+    // The release's own delta is committed by the recogniser without an update. No other handler sees
+    // it once this one claims the coast, so its rest is handed out here.
+    let mut rest = args.delta;
+    let (used_x, used_y) = scroll_by_pixels(
+        &presenter,
+        -rest.translation.x,
+        -rest.translation.y,
+        ScrollOptions { disable_animation: true, is_intermediate: true, ..Default::default() },
+    );
+    rest.translation.x += used_x;
+    rest.translation.y += used_y;
+    scroll_viewer_scroll_chaining::absorb_unchained_remainder(&sv, &mut rest, (true, true));
+    scroll_viewer_scroll_chaining::chain_scroll_from_descendant(
+        &sv,
+        -rest.translation.x,
+        -rest.translation.y,
+        true,
+        false,
+    );
+    let should_snap = should_snap_horizontally || should_snap_vertically;
+    if should_snap {
+        // The snap points are looked up from the offsets of the ScrollViewer.
+        scroll_viewer::apply_pending_update(&sv);
+    }
+    // A synchronous ViewChanged handler may have scrolled programmatically, ending the hand-off.
+    if !scroll_state(&presenter, |state| state.managed.touch_inertia) {
+        return true;
+    }
+
+    if should_snap {
         let (h, v) = target_offsets(&presenter);
-        let projected = |start: f64, velocity: f64| {
-            ScrollFlingSimulation::create(start, -velocity).final_position()
+        let is_item_panel = scroll_info_provider(&presenter).is_some();
+        let projected = |horizontal: bool, start: f64, velocity: f64| {
+            if stacking_panel(&presenter, horizontal).is_some() {
+                next_item(start, velocity)
+            } else {
+                ScrollFlingSimulation::create(start, -velocity).final_position()
+            }
         };
-        let mut horizontal = should_snap_horizontally.then(|| projected(h, linear.x));
-        let mut vertical = should_snap_vertically.then(|| projected(v, linear.y));
+        let mut horizontal = should_snap_horizontally.then(|| projected(true, h, velocity_x));
+        let mut vertical = should_snap_vertically.then(|| projected(false, v, velocity_y));
         scroll_viewer_snap_points::adjust_offsets_for_snap_points(
             &sv,
             &mut horizontal,
@@ -1137,6 +1282,10 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
             None,
             false,
         );
+        if is_item_panel {
+            // Never animated, so nothing is left of the gesture.
+            clear_gesture(&presenter);
+        }
         // Uno completes the gesture first so a parent scroller does not also claim the coast;
         // the port leaves the recogniser's inertia unclaimed by the offsets, and its completion
         // (inertial, not coasting) is ignored by `dm_on_completed`.
@@ -1145,48 +1294,17 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
             horizontal,
             vertical,
             None,
-            ScrollOptions { disable_animation: false, is_intermediate: false, ..Default::default() },
+            // As touch the last items of a panel are in range: `ScrollableHeight` counts items.
+            ScrollOptions { is_touch: is_item_panel, ..Default::default() },
         );
         return true;
     }
 
-    // Fitted over the recent gesture; the release time reveals a finger that rested.
-    let fitted = scroll_state(&presenter, |state| {
-        state.managed.velocity_tracker.velocity(Some(args.timestamp_us as f64 / 1000.0))
-    });
-    // Only along the axes the gesture moves this content (a railed axis has a zero velocity).
-    let mut velocity_x =
-        if scrollable.horizontally() && linear.x != 0.0 { fitted.map_or(linear.x, |f| f.0) * 1000.0 } else { 0.0 };
-    let mut velocity_y =
-        if scrollable.vertically() && linear.y != 0.0 { fitted.map_or(linear.y, |f| f.1) * 1000.0 } else { 0.0 };
-
-    scroll_state_mut(&presenter, |state| state.managed.touch_inertia = true);
-
-    // The release's own delta is committed by the recogniser without an update.
-    scroll_by_pixels(
-        &presenter,
-        -args.delta.translation.x,
-        -args.delta.translation.y,
-        ScrollOptions { disable_animation: true, is_intermediate: true, ..Default::default() },
-    );
-    // A synchronous ViewChanged handler may have scrolled programmatically, ending the hand-off.
-    if !scroll_state(&presenter, |state| state.managed.touch_inertia) {
-        return true;
-    }
-    // Plan 13-03 removes this block: until then the frames of a fling would add pixels to an offset
-    // that counts items, so the stacking axis of an item panel ends where the finger let go.
-    if let Some(panel) = scroll_info_provider(&presenter) {
-        *(if ovp::is_horizontal(&panel) { &mut velocity_x } else { &mut velocity_y }) = 0.0;
-        if velocity_x == 0.0 && velocity_y == 0.0 {
-            scroll_state_mut(&presenter, |state| {
-                state.managed.touch_inertia = false;
-                state.managed.is_in_manipulation = false;
-            });
-            set(&presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
-            return true;
-        }
-    }
     start_fling(&presenter, velocity_x, velocity_y);
+    if !is_fling_running(&presenter) {
+        clear_gesture(&presenter);
+        publish_final_offsets(&presenter);
+    }
     true
 }
 
@@ -1196,9 +1314,11 @@ fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
         return;
     };
     let is_inertial = args.is_some_and(|args| args.is_inertial);
-    let was_coasting = scroll_state_mut(&presenter, |state| {
-        state.managed.is_in_manipulation = false;
-        std::mem::replace(&mut state.managed.touch_inertia, false)
+    let (was_moving, was_coasting) = scroll_state_mut(&presenter, |state| {
+        (
+            std::mem::replace(&mut state.managed.is_in_manipulation, false),
+            std::mem::replace(&mut state.managed.touch_inertia, false),
+        )
     });
     if is_inertial && was_coasting && is_fling_running(&presenter) {
         // The recogniser's coast ended before the fling: the fling owns the offsets and
@@ -1214,7 +1334,12 @@ fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
     if is_inertial && !was_coasting && !is_open {
         return;
     }
-    set(&presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
+    if was_moving {
+        publish_final_offsets(&presenter);
+    } else {
+        // A finger that did not move the content leaves it where it stands.
+        set(&presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
+    }
 }
 
 // ---- Lifetime ----

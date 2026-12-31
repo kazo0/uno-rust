@@ -29,10 +29,11 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
-    PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
+    PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE, PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED,
+    PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
     PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
-    PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
-    PROP_STACKPANEL_ORIENTATION, PROP_VIRTUALIZINGSTACKPANEL_ISVIRTUALIZING,
+    PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
+    PROP_STACKPANEL_ORIENTATION, PROP_UIELEMENT_ISTABSTOP, PROP_VIRTUALIZINGSTACKPANEL_ISVIRTUALIZING,
     PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_LISTBOX,
     TYPE_LISTBOXITEM, TYPE_SCROLLVIEWER,
 };
@@ -851,7 +852,7 @@ fn many_small_moves_add_up_to_the_distance_of_the_finger() {
     assert_moved(before, list.item(105), (0.0, -90.0), "three moves of 20 px without a layout in between");
 }
 
-/// The release carries a last movement of its own; nothing coasts after it until 13-03.
+/// The release carries a last movement of its own, before any frame of the coast.
 #[test]
 fn the_release_moves_a_long_list_by_its_last_part() {
     let list = List::of_strings(1000);
@@ -867,7 +868,7 @@ fn the_release_moves_a_long_list_by_its_last_part() {
     finger.lifts(0.0, -6.0);
     settle(&root);
     assert_moved(before, list.item(5), (0.0, -36.0), "the release");
-    assert!(!ScrollViewer::is_in_manipulation(&list.sv()), "the gesture is over");
+    assert!(ScrollViewer::is_fling_running(&list.sv()), "the coast follows");
 }
 
 #[test]
@@ -1392,6 +1393,30 @@ fn a_flick_moves_a_long_list_as_far_as_pixel_content() {
     }
 }
 
+/// The same across: items of 30 px beside each other, and a single mandatory snap on that axis.
+#[test]
+fn a_flick_moves_a_horizontal_list_by_pixels_too() {
+    let expected = pixel_flick(-20.0);
+    let items = (0..1000).map(|_| Value::Object(sized(Some(30.0), Some(200.0)))).collect();
+    let list = List::new(items, (300.0, 200.0), true);
+    let root = load(&list.list);
+    let sv = list.sv();
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(SCROLL_BAR_AUTO));
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(SCROLL_MODE_ENABLED));
+    settle(&root);
+    flick(&root, (250.0, 100.0), (-20.0, 0.0));
+    Frames::new(&root).coast(&sv);
+    let went = ScrollViewer::horizontal_offset(&sv) * 30.0;
+    assert!((went - expected).abs() <= 1.0, "the list went {went} px, pixel content {expected} px");
+
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE, Value::Enum(MANDATORY_SINGLE));
+    list.scroll_to(&root, 100.0);
+    // Six moves of 20 px are four items: the next one is the fifth.
+    flick(&root, (250.0, 100.0), (-20.0, 0.0));
+    Frames::new(&root).coast(&sv);
+    assert_eq!(ScrollViewer::horizontal_offset(&sv), 105.0);
+}
+
 #[test]
 fn a_flick_that_is_too_strong_ends_at_the_last_offset() {
     let test = Heights::load(vec![30.0; 1000]);
@@ -1547,6 +1572,22 @@ fn the_other_snap_kinds_let_a_flick_of_a_list_run() {
     }
 }
 
+/// WinUI adjusts an offset in items for the alignment Near only (ScrollViewer_Partial.cpp:12329).
+#[test]
+fn a_mandatory_snap_that_is_not_near_leaves_a_list_alone() {
+    for snap_points_type in [MANDATORY, MANDATORY_SINGLE] {
+        for alignment in [1, 2] {
+            let test = Heights::load(vec![30.0; 1000]);
+            snap_vertically(&test.list, snap_points_type);
+            set(&test.list.sv(), PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, Value::Enum(alignment));
+            let what = format!("type {snap_points_type}, alignment {alignment}");
+            let stands = swipe(&test, 2.8, -1.0, false);
+            assert!((stands - 3.4).abs() < 1e-6, "{what}: {stands}");
+            assert!(swipe(&test, 2.8, -1.0, true) > 4.5, "{what}: the flick runs");
+        }
+    }
+}
+
 /// The panel still stands at 2.4 when the finger lifts; 3.4 was asked for.
 #[test]
 fn a_snap_without_a_layout_starts_at_the_requested_offset() {
@@ -1658,25 +1699,50 @@ const PAGE_DOWN: u32 = 34;
 const ARROW_UP: u32 = 38;
 const ARROW_DOWN: u32 = 40;
 
-/// Sends `key` to the ScrollViewer of the list, not to the list, which moves its focus with it.
-fn press(test: &Heights, key: u32) {
-    let sv = test.list.sv();
-    set(&sv, uno_meta::tables::PROP_UIELEMENT_ISTABSTOP, Value::Bool(true));
-    ScrollViewer::set_templated_parent_handles_scrolling(&sv, false);
+/// A list without a selection, whose ScrollViewer takes the keys itself, at `offset`.
+fn list_with_keys(offset: f64) -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+    let (root, sv, _control, panel) = vsp_in_scroll_viewer(1000, 1);
+    set(&sv, PROP_UIELEMENT_ISTABSTOP, Value::Bool(true));
     assert!(UIElement::focus(&sv, uno_element::FocusState::Programmatic), "the ScrollViewer takes the focus");
-    window_input(&test.root.content_root(), &InputEvent::new(InputKind::KeyDown, 0).with_key(key, 0, 1)).expect("key");
+    scroll_viewer_to(&sv, offset);
+    settle(&root);
+    (root, sv, panel)
 }
 
 #[test]
 fn a_key_ends_the_flick_of_a_long_list() {
-    for (what, key, expected) in [
-        ("page down", PAGE_DOWN, 300.0),
-        ("page up", PAGE_UP, -300.0),
-        ("arrow down", ARROW_DOWN, 16.0),
-        ("arrow up", ARROW_UP, -16.0),
-    ] {
-        stop_a_flick(what, |test| press(test, key), Some(expected));
+    for (key, expected) in [(PAGE_DOWN, 300.0), (PAGE_UP, -300.0), (ARROW_DOWN, 16.0), (ARROW_UP, -16.0)] {
+        let (root, sv, panel) = list_with_keys(100.0);
+        flick(&root, (100.0, 250.0), (0.0, -20.0));
+        let mut frames = Frames::new(&root);
+        frames.run(10);
+        assert!(ScrollViewer::is_fling_running(&sv), "the list coasts");
+        let before = panel_vertical_offset(&panel);
+        window_input(&root.content_root(), &InputEvent::new(InputKind::KeyDown, 0).with_key(key, 0, 1)).expect("key");
+        assert!(!ScrollViewer::is_fling_running(&sv), "key {key} ends the flick");
+        frames.run(120);
+        settle(&root);
+        let went = (panel_vertical_offset(&panel) - before) * ITEM_HEIGHT;
+        assert!((went - expected).abs() <= 0.5, "key {key}: went {went} px, expected {expected}");
+        assert!(!uno_element::composition_target::has_rendering_handlers());
     }
+}
+
+/// `ChangeView` returns early for an offset that the property still has: before the next layout.
+#[test]
+fn a_key_that_changes_nothing_ends_the_flick_too() {
+    const END: u32 = 35;
+    let (root, sv, _panel) = list_with_keys(990.0);
+    let mut finger = Finger::pan(&root, (100.0, 50.0), (0.0, 1.0));
+    finger.step_ms = 8.0;
+    for _ in 0..5 {
+        finger.moves(0.0, 20.0);
+    }
+    finger.lifts(0.0, 20.0);
+    assert!(ScrollViewer::is_fling_running(&sv));
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 990.0, "no layout yet");
+    window_input(&root.content_root(), &InputEvent::new(InputKind::KeyDown, 0).with_key(END, 0, 1)).expect("key");
+    assert!(!ScrollViewer::is_fling_running(&sv));
 }
 
 #[test]

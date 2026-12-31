@@ -1290,13 +1290,17 @@ pub(crate) fn scroll_in_direction(scroll_viewer: &DependencyObject, key: u32, ho
         let (x, y) = scroll_content_presenter_managed::target_offsets(&presenter);
         if horizontal { x } else { y }
     };
+    let provider = crate::scroll_content_presenter::scroll_info_provider(&presenter);
+    if provider.is_some() {
+        // The way counts from where the list stands, and one that ends there is no `ChangeView`.
+        scroll_content_presenter_managed::stop_fling_and_publish_final_offsets(&presenter);
+    }
     let old = offset();
     let (length, scrollable) = if horizontal {
         (f64::from(size.width), ScrollViewer::scrollable_width(scroll_viewer))
     } else {
         (f64::from(size.height), ScrollViewer::scrollable_height(scroll_viewer))
     };
-    let provider = crate::scroll_content_presenter::scroll_info_provider(&presenter);
     let back = matches!(key, VK_UP | VK_LEFT | VK_PAGE_UP);
     let sign = if back { -1.0 } else { 1.0 };
     let new = match (key, &provider) {
@@ -1403,10 +1407,15 @@ extern "C" fn run_pending_update(ctx: *mut c_void) {
         let index = pending.iter().position(|(existing, _)| *existing == key)?;
         pending.remove(index).1.upgrade()
     });
-    if let Some(scroll_viewer) = scroll_viewer
-        && with_data(&scroll_viewer, |data| data.has_pending_update).unwrap_or(false)
-    {
-        update(&scroll_viewer, true);
+    if let Some(scroll_viewer) = scroll_viewer {
+        apply_pending_update(&scroll_viewer);
+    }
+}
+
+/// Applies a deferred intermediate update now, for a caller that reads the offsets.
+pub(crate) fn apply_pending_update(scroll_viewer: &Strong<DependencyObject>) {
+    if with_data(scroll_viewer, |data| data.has_pending_update).unwrap_or(false) {
+        update(scroll_viewer, true);
     }
 }
 

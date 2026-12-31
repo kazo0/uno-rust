@@ -422,6 +422,21 @@ pub(crate) fn snap_points_type(scroll_viewer: &DependencyObject, horizontal: boo
     }
 }
 
+/// The snap type of an axis that counts items, if it asks for whole items: only the mandatory kinds
+/// with the alignment Near do (`AdjustLogicalOffsetWithMandatorySnapPoints`,
+/// ScrollViewer_Partial.cpp:12320-12337).
+pub(crate) fn mandatory_item_type(scroll_viewer: &DependencyObject, horizontal: bool) -> Option<i64> {
+    let alignment = if horizontal {
+        PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSALIGNMENT
+    } else {
+        PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT
+    };
+    let snap_type = snap_points_type(scroll_viewer, horizontal);
+    (matches!(snap_type, SNAP_POINTS_TYPE_MANDATORY | SNAP_POINTS_TYPE_MANDATORY_SINGLE)
+        && get_enum(scroll_viewer, alignment) == SNAP_ALIGNMENT_NEAR)
+        .then_some(snap_type)
+}
+
 /// Whether either axis has snap points configured (other than `None`).
 pub(crate) fn has_any_snap_points(scroll_viewer: &DependencyObject) -> bool {
     snap_points_type(scroll_viewer, true) != SNAP_POINTS_TYPE_NONE
