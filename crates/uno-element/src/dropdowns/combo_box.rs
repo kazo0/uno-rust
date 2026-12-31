@@ -1166,44 +1166,51 @@ pub(crate) fn on_list_placed(popup: &Strong<DependencyObject>) {
     if !is_combo_box(&control) || !is_drop_down_open(&control) {
         return;
     }
-    let owns = |data: &ComboBoxData| data.popup.as_ref().is_some_and(|own| own.ptr_eq(popup));
-    let (Some(true), Some(list), Some(settings)) =
-        (with_data(&control, owns), popup::popup_child(popup), template_settings(&control))
+    let state = with_data(&control, |data| {
+        (data.popup.as_ref().is_some_and(|own| own.ptr_eq(popup)), data.list_placed)
+    });
+    let (Some((true, placed)), Some(list), Some(settings)) =
+        (state, popup::popup_child(popup), template_settings(&control))
     else {
         return;
     };
     // `TransformComboBoxToVisual`: the box is the Background part, without the header.
     let closed = Control::get_template_child(&control, "Background").unwrap_or_else(|| control.clone());
-    let (closed_size, height) = (UIElement::render_size(&closed), f64::from(UIElement::render_size(&list).height));
+    let closed_size = UIElement::render_size(&closed);
+    let (width, closed_height) = (f64::from(closed_size.width), f64::from(closed_size.height));
+    let height = f64::from(UIElement::render_size(&list).height);
     let to_list = UIElement::transform_to_visual(&closed, Some(&list));
-    let (middle_x, middle_y) = (f64::from(closed_size.width) / 2.0, f64::from(closed_size.height) / 2.0);
-    let offset = to_list.m12 * middle_x + to_list.m22 * middle_y + to_list.offset_y - height / 2.0;
-    if height <= 0.0 || closed_size.height <= 0.0 || !offset.is_finite() {
+    let middle = to_list.m12 * width / 2.0 + to_list.m22 * closed_height / 2.0 + to_list.offset_y;
+    let offset = middle - height / 2.0;
+    if height <= 0.0 || closed_height <= 0.0 || !offset.is_finite() {
         return;
     }
-    let mut changed = false;
-    for (property, value) in [
-        (PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, Value::F64(height)),
-        (PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT, Value::F64(closed_size.height.into())),
-        (PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, Value::F64(offset)),
-        (
-            PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION,
-            Value::Enum(if offset > 0.0 { DIRECTION_BOTTOM } else { DIRECTION_TOP }),
-        ),
-    ] {
-        let property = PropertyIndex(property);
-        if settings.get_value(property) != value {
-            changed = true;
-            let _ = settings.set_value_internal(property, value);
-        }
+    let set = |property: u32, value: Value| {
+        let _ = settings.set_value_internal(PropertyIndex(property), value);
+    };
+    // A page that moves with its open list changes nothing, apart from the rounding.
+    let is_same = |property: u32, value: f64| {
+        matches!(settings.get_value(PropertyIndex(property)), Value::F64(old) if (old - value).abs() < 0.01)
+    };
+    if placed
+        && is_same(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, height)
+        && is_same(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, offset)
+    {
+        return;
     }
-    if with_data_mut(&control, |data| std::mem::replace(&mut data.list_placed, true)) == Some(false) {
-        VisualStateManager::go_to_state(&control, "Opened", true);
-    } else if changed {
+    let direction = if offset > 0.0 { DIRECTION_BOTTOM } else { DIRECTION_TOP };
+    set(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, Value::F64(height));
+    set(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT, Value::F64(closed_height));
+    set(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, Value::F64(offset));
+    set(PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION, Value::Enum(direction));
+    if placed {
         // The clip that the animation leaves fits the list of before. In WinUI the list covers the
         // box and the clip has room to spare. Here the list is beside the box, so a list that gets
         // shorter would lose its end.
         theme_layer::remove_clip(&list);
+    } else {
+        with_data_mut(&control, |data| data.list_placed = true);
+        VisualStateManager::go_to_state(&control, "Opened", true);
     }
 }
 

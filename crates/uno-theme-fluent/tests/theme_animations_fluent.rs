@@ -19,12 +19,13 @@ use uno_element::selectors::selector;
 use uno_element::tabs::{TabView, TabViewItem};
 use uno_element::{
     Canvas, ContentControl, Control, EventIndex, ItemCollection, ItemsControl, Panel, Popup, RoutedEventArgs,
-    UIElement, UIElementCollection, VisualStateManager, theme_layer,
+    UIElement, UIElementCollection, VisualStateGroup, VisualStateManager, theme_layer,
 };
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    EVENT_COMBOBOX_DROPDOWNCLOSED, PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_COMBOBOX_ISDROPDOWNOPEN,
+    EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED,
+    EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGING, PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_COMBOBOX_ISDROPDOWNOPEN,
     PROP_COMBOBOX_TEMPLATESETTINGS, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT,
     PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT,
     PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION,
@@ -81,6 +82,7 @@ with_both_themes!(
     an_open_list_that_changes_its_length_stays_whole,
     without_animations_a_combo_box_opens_and_closes_at_once,
     a_combo_box_that_closes_or_leaves_before_its_list_was_placed,
+    a_handler_may_close_the_list_while_the_layout_opens_it,
     a_tab_fades_while_it_is_dragged,
 );
 
@@ -440,6 +442,12 @@ fn odd_sizes_and_values_stay_finite(theme: &Element) {
         // No range at all.
         RangeBase::set_maximum(&bar, 0.0).expect("Maximum");
         check(&mut host, &bar, &["DeterminateProgressBarIndicator"], "no range");
+        let combo = sized(ComboBox::create());
+        let mut host = show(theme, &combo);
+        for open in [true, false, true] {
+            ComboBox::set_is_drop_down_open(&combo, open).expect("IsDropDownOpen");
+            check(&mut host, &combo, &["PopupBorder", "ContentPresenter"], &format!("size {size:?}, open {open}"));
+        }
     }
 
     for offset in [f64::NAN, f64::INFINITY, 1e300] {
@@ -630,6 +638,7 @@ fn a_click_beside_the_open_part_of_the_list_misses(theme: &Element) {
 thread_local! {
     static CLOSED: Cell<u32> = const { Cell::new(0) };
     static OPEN_AGAIN: Cell<bool> = const { Cell::new(false) };
+    static CLOSE_IN_HANDLER: Cell<bool> = const { Cell::new(false) };
 }
 
 extern "C" fn on_closed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
@@ -767,6 +776,41 @@ fn a_combo_box_that_closes_or_leaves_before_its_list_was_placed(theme: &Element)
     page.host.set_content(Canvas::create()).expect("another page");
     page.host.pump_frames(FRAMES as u32).expect("frames");
     assert!(!page.is_open(), "the ComboBox left the tree");
+}
+
+/// The layout enters the state, so a handler of the state runs in there.
+fn a_handler_may_close_the_list_while_the_layout_opens_it(theme: &Element) {
+    let mut page = Combo::new(theme, 20.0, 4);
+    count_closed(&page.combo);
+    let template = Control::template_root(&page.combo).expect("the template");
+    let group = VisualStateManager::visual_state_groups(&template)
+        .into_iter()
+        .find(|group| VisualStateGroup::name(group).as_deref() == Some("DropDownStates"))
+        .expect("DropDownStates");
+    for event in [EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGING, EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED] {
+        extern "C" fn close(ctx: *mut c_void, _group: &DependencyObject, _args: &mut RoutedEventArgs) {
+            if CLOSE_IN_HANDLER.take() {
+                // SAFETY: the ComboBox is alive as long as the group in its template.
+                let combo = unsafe { &*ctx.cast::<DependencyObject>() };
+                set(combo, PROP_COMBOBOX_ISDROPDOWNOPEN, Value::Bool(false));
+            }
+        }
+        let combo = std::ptr::from_ref::<DependencyObject>(&page.combo).cast_mut().cast();
+        add_handler_record(&group, EventIndex(event), close, combo, None, false);
+
+        CLOSED.set(0);
+        CLOSE_IN_HANDLER.set(true);
+        page.set_open(true);
+        page.host.pump_frames(FRAMES as u32).expect("frames");
+        assert!(!CLOSE_IN_HANDLER.get(), "event {event} was raised");
+        assert!(!page.is_open(), "event {event}");
+        assert_eq!(CLOSED.get(), 1, "event {event}");
+        assert_eq!(opacity(&page.presenter), 1.0, "event {event}");
+
+        page.open("after a handler closed it");
+        page.set_open(false);
+        page.host.pump_frames(1).expect("a frame");
+    }
 }
 
 // ---- a real drag of a tab ----
