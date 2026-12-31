@@ -7,11 +7,13 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use uno_base::Strong;
+use uno_element::scrolling::ScrollViewer;
 use uno_element::{
-    Border, EventIndex, Grid, ManipulationCompletedRoutedEventArgs, ManipulationDelta,
+    Border, ContentControl, Control, ControlTemplate, EventIndex, Grid, ManipulationCompletedRoutedEventArgs, ManipulationDelta,
     ManipulationDeltaRoutedEventArgs, ManipulationInertiaStartingRoutedEventArgs,
     ManipulationStartedRoutedEventArgs, ManipulationStartingRoutedEventArgs, ManipulationVelocities,
-    Panel, Pointer, RoutedEventArgs, UIElement, UIElementCollection, window_input,
+    Panel, Pointer, Rectangle, RoutedEventArgs, ScrollContentPresenter, TemplateContext,
+    TemplateFactory, UIElement, UIElementCollection, window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
@@ -27,7 +29,8 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_MANIPULATIONSTARTING, EVENT_UIELEMENT_POINTEREXITED, PROP_BORDER_BACKGROUND,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_UIELEMENT_MANIPULATIONMODE,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED,
+    PROP_SCROLLVIEWER_ZOOMMODE, PROP_SHAPE_FILL, PROP_UIELEMENT_MANIPULATIONMODE,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_types::{SizeF, Thickness};
@@ -968,4 +971,211 @@ fn when_manipulable_element_released_and_removed_then_collected() {
         weak.upgrade().is_none(),
         "the element is no longer in the visual tree and nothing retains it"
     );
+}
+
+// ---- A ScrollViewer around the element (13-04) ----
+
+fn viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    let presenter = ScrollContentPresenter::create();
+    cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+    Border::set_child(&root, Some(&presenter)).expect("child");
+    root
+}
+
+/// A ScrollViewer of this size that scrolls `content` vertically.
+fn viewer(size: f64, content: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let viewer = ScrollViewer::create();
+    let template = ControlTemplate::create_for_target(viewer.type_index(), TemplateFactory::new(viewer_template));
+    Control::set_template(&viewer, Some(&template)).expect("Template");
+    ContentControl::set_content(&viewer, Value::Object(content.clone())).expect("Content");
+    top_left(&viewer, size, size);
+    // The style does this; the property itself is Enabled.
+    support::set_enum(&viewer, PROP_SCROLLVIEWER_ZOOMMODE, 0);
+    viewer.set_value(PropertyIndex(PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED), Value::Bool(false)).expect("inertia");
+    viewer
+}
+
+fn top_left(element: &DependencyObject, width: f64, height: f64) {
+    support::set_f64(element, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(element, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    support::set_enum(element, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(element, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+}
+
+fn load(content: &Strong<DependencyObject>) -> support::TestRoot {
+    let root = support::TestRoot::new(SizeF { width: 300.0, height: 300.0 }, 1.0);
+    root.set_content(content);
+    root.layout().expect("layout");
+    root.pump();
+    root
+}
+
+fn offset(root: &support::TestRoot, viewer: &DependencyObject) -> f64 {
+    root.pump();
+    root.layout().expect("layout");
+    ScrollViewer::vertical_offset(viewer)
+}
+
+/// Uno `When_PinchOnScaleGrid_InsideScrollViewer_Then_ManipulationDoesNotCompletePrematurely`.
+#[test]
+fn when_pinch_on_scale_grid_inside_scroll_viewer_then_manipulation_does_not_complete_prematurely() {
+    reset();
+    // The content is larger than the viewport, and the fingers are on a child of the Scale Grid.
+    let rectangle = Rectangle::create();
+    top_left(&rectangle, 300.0, 300.0);
+    let red = SolidColorBrush::from_string("#FFFF0000").expect("brush");
+    rectangle.set_value(PropertyIndex(PROP_SHAPE_FILL), Value::Object(red)).expect("Fill");
+    let grid = Grid::create();
+    support::set_f64(&grid, PROP_FRAMEWORKELEMENT_WIDTH, 600.0);
+    support::set_f64(&grid, PROP_FRAMEWORKELEMENT_HEIGHT, 600.0);
+    set_panel_background(&grid);
+    set_mode(&grid, MODE_SCALE);
+    support::append_child(&grid, &rectangle);
+    attach_manipulation(&grid);
+    let root = load(&viewer(300.0, &grid));
+
+    let (x, y) = (150.0, 150.0);
+    let now = Cell::new(1000);
+    let at = |id: u32, kind: InputKind, (x, y): (f64, f64)| {
+        now.set(now.get() + 8);
+        send(&root, &touch(id, kind, x, y, now.get() * MS));
+        root.pump_at(now.get() * MS);
+    };
+    // `Finger.MoveTo(position, steps: 5)`.
+    let move_to = |id: u32, from: (f64, f64), to: (f64, f64)| {
+        for step in 1..=5 {
+            let part = f64::from(step) / 5.0;
+            at(id, InputKind::PointerMove, (from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part));
+        }
+    };
+    let deltas = || events().iter().filter(|event| matches!(event, Event::Delta { .. })).count();
+
+    let (mut finger1, mut finger2) = ((x - 20.0, y), (x + 20.0, y));
+    at(101, InputKind::PointerDown, finger1);
+    at(102, InputKind::PointerDown, finger2);
+    // The fingers spread, and drift down: the threshold of a vertical pan is crossed on the way.
+    const STAGE_COUNT: u32 = 60;
+    let mut stages_with_deltas = 0;
+    for stage in 1..=STAGE_COUNT {
+        let before = deltas();
+        let stage = f64::from(stage);
+        let spread = stage * 25.0;
+        let to = (x - 20.0 - spread - stage * 3.0, y + stage * 2.0);
+        move_to(101, finger1, to);
+        finger1 = to;
+        let to = (x + 20.0 + spread, y + stage);
+        move_to(102, finger2, to);
+        finger2 = to;
+        if deltas() > before {
+            stages_with_deltas += 1;
+        }
+    }
+    let completed_during_gesture = events().iter().any(|event| matches!(event, Event::Completed { .. }));
+    at(102, InputKind::PointerUp, finger2);
+    at(101, InputKind::PointerUp, finger1);
+
+    let max_scale_deviation = events()
+        .iter()
+        .filter_map(|event| match event {
+            Event::Delta { delta, .. } => Some((delta.scale - 1.0).abs()),
+            _ => None,
+        })
+        .fold(0.0, f32::max);
+    assert!(deltas() > 0, "ManipulationDelta fires at least at the start of the pinch");
+    assert!(max_scale_deviation > 0.1, "a widening pinch reports a scale: {max_scale_deviation}");
+    assert!(!completed_during_gesture, "ManipulationCompleted while both fingers are still pressed");
+    assert_eq!(stages_with_deltas, STAGE_COUNT, "ManipulationDelta fires in every stage");
+}
+
+/// A 100x100 Grid with `mode` (`None`: its own default) and a 50x50 child, at the top left of a
+/// ScrollViewer that scrolls vertically.
+fn keeper_in_viewer(mode: Option<i64>) -> (support::TestRoot, Strong<DependencyObject>) {
+    let keeper = Grid::create();
+    top_left(&keeper, 100.0, 100.0);
+    set_panel_background(&keeper);
+    if let Some(mode) = mode {
+        set_mode(&keeper, mode);
+    }
+    support::append_child(&keeper, &border_at(0.0, 0.0, 50.0, 50.0));
+    let page = Grid::create();
+    top_left(&page, 200.0, 1000.0);
+    set_panel_background(&page);
+    support::append_child(&page, &keeper);
+    let viewer = viewer(200.0, &page);
+    (load(&viewer), viewer)
+}
+
+/// The start distance and then `by` px upwards, 8 ms apart.
+fn pan_up(root: &support::TestRoot, id: u32, (x, y): (f64, f64), by: f64, ms: u64) {
+    send(root, &touch(id, InputKind::PointerDown, x, y, ms * MS));
+    send(root, &touch(id, InputKind::PointerMove, x, y - 10.0, (ms + 8) * MS));
+    send(root, &touch(id, InputKind::PointerMove, x, y - 10.0 - by, (ms + 16) * MS));
+}
+
+/// WinUI's `SystemManipulationModes` (InputServices.cpp:4920-4977): an element whose
+/// ManipulationMode has no System bit hands no finger to an area above it.
+#[test]
+fn an_element_without_system_mode_keeps_its_finger() {
+    const CHILD: (f64, f64) = (25.0, 45.0);
+    const KEEPER: (f64, f64) = (75.0, 90.0);
+    const PAGE: (f64, f64) = (150.0, 150.0);
+
+    for (mode, pans) in [
+        (Some(MODE_NONE), false),
+        (Some(MODE_SCALE), false),
+        (Some(MODE_TRANSLATE_X), false),
+        (Some(MODE_TRANSLATE_Y), false),
+        (Some(MODE_ALL), false),
+        (Some(MODE_SYSTEM | MODE_TRANSLATE_X), true),
+        (Some(MODE_SYSTEM), true),
+        (None, true),
+    ] {
+        for place in [CHILD, KEEPER] {
+            let (root, viewer) = keeper_in_viewer(mode);
+            pan_up(&root, 1, place, 30.0, 1000);
+            let expected = if pans { 30.0 } else { 0.0 };
+            assert_eq!(offset(&root, &viewer), expected, "mode {mode:?}, finger at {place:?}");
+            send(&root, &touch(1, InputKind::PointerUp, place.0, place.1 - 40.0, 1024 * MS));
+
+            // A finger that pans already goes on; the one on the element does not join it.
+            let (root, viewer) = keeper_in_viewer(mode);
+            pan_up(&root, 1, PAGE, 30.0, 1000);
+            pan_up(&root, 2, (place.0, place.1 - 30.0), 0.0, 1100);
+            let before = offset(&root, &viewer);
+            send(&root, &touch(1, InputKind::PointerMove, PAGE.0, PAGE.1 - 60.0, 1200 * MS));
+            let expected = if pans { 10.0 } else { 20.0 };
+            assert_eq!(offset(&root, &viewer) - before, expected, "mode {mode:?}, finger at {place:?} and one on the page");
+            send(&root, &touch(2, InputKind::PointerMove, place.0, place.1 - 80.0, 1208 * MS));
+            assert_eq!(offset(&root, &viewer) - before, expected + if pans { 20.0 } else { 0.0 }, "mode {mode:?}");
+        }
+    }
+
+    // Without a mode of its own, both fingers on it are the area's.
+    let (root, viewer) = keeper_in_viewer(None);
+    send(&root, &touch(1, InputKind::PointerDown, KEEPER.0, KEEPER.1, 1000 * MS));
+    send(&root, &touch(2, InputKind::PointerDown, CHILD.0, CHILD.1, 1008 * MS));
+    send(&root, &touch(1, InputKind::PointerMove, KEEPER.0, KEEPER.1 - 10.0, 1016 * MS));
+    send(&root, &touch(1, InputKind::PointerMove, KEEPER.0, KEEPER.1 - 30.0, 1024 * MS));
+    send(&root, &touch(2, InputKind::PointerMove, CHILD.0, CHILD.1 - 20.0, 1032 * MS));
+    assert_eq!(offset(&root, &viewer), 20.0, "20 px each are one pan of 20 px");
+
+    // The mode of the area's own element counts for the areas above it only.
+    let page = Grid::create();
+    top_left(&page, 200.0, 1000.0);
+    set_panel_background(&page);
+    let inner = self::viewer(200.0, &page);
+    set_mode(&inner, MODE_NONE);
+    let outer_page = Grid::create();
+    top_left(&outer_page, 200.0, 1000.0);
+    support::append_child(&outer_page, &inner);
+    let outer = self::viewer(200.0, &outer_page);
+    let root = load(&outer);
+    pan_up(&root, 1, PAGE, 30.0, 1000);
+    assert_eq!((offset(&root, &inner), offset(&root, &outer)), (30.0, 0.0));
+    // The way back is longer than the inner area can use.
+    send(&root, &touch(1, InputKind::PointerMove, PAGE.0, PAGE.1 + 50.0, 1100 * MS));
+    send(&root, &touch(1, InputKind::PointerUp, PAGE.0, PAGE.1 + 50.0, 1500 * MS));
+    pan_up(&root, 1, PAGE, 900.0, 2000);
+    assert_eq!((offset(&root, &inner), offset(&root, &outer)), (800.0, 0.0), "no rest goes to the outer one");
 }
