@@ -2665,8 +2665,8 @@ fn pointer_up_needs_a_tilt_of_the_layer_and_not_a_transform_of_the_app() {
     let of_the_app = set_translate(&sut, 7.0);
     support::set_f64(&of_the_app, PROP_COMPOSITETRANSFORM_SCALEX, 0.5);
     let up = PointerUpThemeAnimation::create();
+    Storyboard::set_target(&up, &sut).expect("target");
     let timelines = |up| {
-        Storyboard::set_target(up, &sut).expect("target");
         let storyboard = DynamicTimeline::generate(up, false).expect("generate");
         Storyboard::children(&storyboard).len()
     };
@@ -2705,8 +2705,8 @@ fn a_storyboard_takes_every_theme_animation_and_no_element() {
     }
 }
 
-/// T-14-19: what a theme animation made goes with it, whether it is stopped or thrown away while it
-/// plays, holds its end or was never begun.
+/// T-14-19: what a theme animation made goes with it, whether it never began, is stopped while it
+/// plays or at its end, or is thrown away while it plays.
 #[test]
 fn a_theme_animation_leaves_no_object_behind() {
     for (name, duration, _) in THEME_ANIMATIONS {
@@ -2739,8 +2739,12 @@ fn a_theme_animation_leaves_no_object_behind() {
                 Storyboard::stop(&storyboard).expect("stop");
             }
             drop((animation, storyboard));
-            // One that still plays goes when it is over.
             scene.frame(1000 + duration + 100);
+            if !stop {
+                // It holds its end on the parts until these go too.
+                scene.host(&border());
+                drop((sut, second, third));
+            }
             scene.frame(1000 + duration + 200);
             let left = objects.iter().filter(|object| object.upgrade().is_some()).count();
             assert_eq!(left, 0, "{what}: objects left");

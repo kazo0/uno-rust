@@ -740,6 +740,30 @@ fn list_background(combo: &Element) -> Color {
     }
 }
 
+/// The end of `SplitOpenThemeAnimation` (SplitOpenThemeAnimation_Partial.h): the text of the box is
+/// at a half while its list is open, and whole again in the first frame after the close.
+#[test]
+fn the_text_of_a_combo_box_is_at_half_while_its_list_is_open() {
+    let combo = combo_box("choose");
+    set_letters(&combo);
+    let mut host = show(&combo);
+    let opacity = || {
+        ["ContentPresenter", "PopupBorder"].map(|part| {
+            let part = Control::get_template_child(&combo, part).expect("a part");
+            UIElement::visual(&part).opacity()
+        })
+    };
+    assert_eq!(opacity()[0], 1.0, "never opened");
+    for round in 0..3 {
+        open_list(&mut host, &combo);
+        host.pump_frames(20).expect("frames");
+        assert_eq!(opacity(), [0.5, 1.0], "round {round}: open");
+        ComboBox::set_is_drop_down_open(&combo, false).expect("IsDropDownOpen");
+        host.pump_frames(1).expect("one frame");
+        assert_eq!(opacity()[0], 1.0, "round {round}: closed");
+    }
+}
+
 #[test]
 fn when_combo_box_theme_changes_at_runtime_dropdown_updates() {
     let combo = combo_box("");
