@@ -411,6 +411,19 @@ impl Storyboard {
         (with_state(storyboard, |s| s.current_time) * TICKS_PER_SECOND).round() as i64
     }
 
+    /// `Storyboard.IsEssential`, which is internal in WinUI: the VisualStateManager plays it also
+    /// when animations are off, because a control uses its length as a timer.
+    pub fn is_essential(storyboard: &DependencyObject) -> bool {
+        timeline::is_timeline(storyboard) && with_state(storyboard, |s| s.storyboard.is_essential)
+    }
+
+    /// Sets [`Storyboard::is_essential`].
+    pub fn set_essential(storyboard: &DependencyObject, essential: bool) {
+        if timeline::is_timeline(storyboard) {
+            with_state(storyboard, |s| s.storyboard.is_essential = essential);
+        }
+    }
+
     /// Whether the storyboard is paused (`CStoryboard::IsPaused`).
     pub fn is_paused(storyboard: &DependencyObject) -> bool {
         if !timeline::is_timeline(storyboard) {

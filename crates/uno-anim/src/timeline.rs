@@ -141,6 +141,8 @@ pub(crate) struct StoryboardState {
     pub last_parent_time: f64,
     pub time_delta: f64,
     pub pending_seek_time: f64,
+    /// `m_fIsEssential`.
+    pub is_essential: bool,
 }
 
 impl Default for StoryboardState {
@@ -154,6 +156,7 @@ impl Default for StoryboardState {
             last_parent_time: f64::MAX,
             time_delta: f64::MAX,
             pending_seek_time: f64::MAX,
+            is_essential: false,
         }
     }
 }

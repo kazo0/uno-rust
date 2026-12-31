@@ -43,6 +43,10 @@
 //! transitions, without a `VisualTransition` and with animations on; else it is at its end at
 //! once. In the storyboard of a `VisualTransition` it plays.
 //!
+//! An essential storyboard (`Storyboard::is_essential`) counts as one with animations on. The
+//! property is internal in WinUI, so the API model does not have it. Only ScrollViewer and
+//! SemanticZoom set it, and SemanticZoom is not ported.
+//!
 //! State triggers (`CVisualStateManager2::InitializeStateTriggers` + `VariantMap`) are set up
 //! when a control enters the live tree (after its built-in style) and when its template is
 //! applied while live. Each group selects the first qualified state by precedence (a
@@ -382,7 +386,9 @@ fn change_visual_state(
     // when nothing else moves the control there. With a transition, that one plays them.
     let animations = animations_enabled();
     if let Some(storyboard) = &destination_storyboard {
-        let plays = use_transitions && transition.is_none() && animations;
+        let plays = use_transitions
+            && transition.is_none()
+            && (animations || Storyboard::is_essential(storyboard));
         prepare_theme_animations(storyboard, root, !plays);
     }
     if let Some(storyboard) = &transition_storyboard {
@@ -825,17 +831,15 @@ pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Str
 }
 
 /// `AttemptStartStoryboard` for the storyboard of a transition or a generated one: without
-/// animations it goes on to its end (VisualStateManagerActuator.cpp:606-613), if it has one.
-///
-/// WinUI plays a storyboard with `IsEssential` anyway. That property is internal, only ScrollViewer
-/// and SemanticZoom set it, and the API model does not have it.
+/// animations it goes on to its end (VisualStateManagerActuator.cpp:606-613), if it has one and
+/// is not essential.
 fn start_transition_storyboard(
     storyboard: &Strong<DependencyObject>,
     root: &Strong<DependencyObject>,
     animations: bool,
 ) {
     start_storyboard(storyboard, root);
-    if !animations {
+    if !animations && !Storyboard::is_essential(storyboard) {
         let _ = Storyboard::complete(storyboard, false);
     }
 }

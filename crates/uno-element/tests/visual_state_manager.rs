@@ -1371,6 +1371,40 @@ fn a_timed_transition_takes_no_time_when_animations_are_off() {
     ScrollBar::set_animations_enabled(true);
 }
 
+/// A control uses such a storyboard as a timer, as ScrollViewer does for its bars.
+#[test]
+fn an_essential_storyboard_plays_when_animations_are_off() {
+    let group = group_with_storyboard(&[fade_out("root")]);
+    let faded = VisualStateGroup::states(&group)[1].clone();
+    let storyboard = VisualState::storyboard(&faded).expect("Storyboard");
+    let hold = VisualTransition::create_between(Some("Faded"), Some("Normal"));
+    let opacity = storyboard_of(&[double_animation_to("root", "Opacity", 0.0, 200)]);
+    VisualTransition::set_storyboard(&hold, Some(&opacity)).expect("Storyboard");
+    VisualStateGroup::add_transition(&group, &hold).expect("transition");
+    for storyboard in [&storyboard, &opacity] {
+        assert!(!Storyboard::is_essential(storyboard));
+        Storyboard::set_essential(storyboard, true);
+    }
+    let control = control_with_group(&group);
+    let root = root_of(&control);
+    listen(&group);
+    ScrollBar::set_animations_enabled(false);
+    assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+    tick_ms(0);
+    tick_ms(100);
+    assert!(is_between(layer_opacity(&root)));
+    take_events();
+    assert!(VisualStateManager::go_to_state(&control, "Normal", true));
+    tick_ms(1000);
+    tick_ms(1100);
+    assert!((f64_of(&root, PROP_UIELEMENT_OPACITY) - 0.5).abs() < 0.01);
+    assert_eq!(take_events(), ["Changing Faded->Normal"]);
+    tick_ms(1200);
+    tick_ms(1216);
+    assert_eq!(take_events(), ["Changed Faded->Normal"]);
+    ScrollBar::set_animations_enabled(true);
+}
+
 thread_local! {
     /// How often [`counted`] was asked: to play, for the end state only.
     static ASKED: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
