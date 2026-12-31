@@ -19,7 +19,7 @@ use uno_base::Strong;
 use uno_element::{
     Border, ContentControl, Control, ControlTemplate, TemplateContext, TemplateFactory,
     AdaptiveTrigger, Rectangle, StateTrigger, VisualState, VisualStateGroup, VisualStateManager,
-    VisualTransition, ThemeAnimationBase, activate, theme_layer,
+    VisualTransition, activate, theme_layer,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
 use uno_anim::{
@@ -1184,7 +1184,7 @@ fn the_first_transition_generates_towards_the_storyboard_of_the_state() {
 
 // ---- Theme animations in states -------------------------------------------------------------
 
-/// A theme animation as a timeline that makes its own children, with its target names.
+/// A theme animation with its target names.
 fn theme_animation(name: &str, target_names: &[(&str, &str)]) -> Strong<DependencyObject> {
     let animation = activate(&format!("Microsoft.UI.Xaml.Media.Animation.{name}ThemeAnimation"))
         .expect("activate");
@@ -1192,7 +1192,6 @@ fn theme_animation(name: &str, target_names: &[(&str, &str)]) -> Strong<Dependen
         let property = property_by_name(animation.type_index(), property).expect("a target name");
         animation.set_value(property, Value::Str((*target).into())).expect("set the target name");
     }
-    ThemeAnimationBase::make_timeline(&animation);
     animation
 }
 

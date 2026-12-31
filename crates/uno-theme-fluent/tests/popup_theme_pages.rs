@@ -18,18 +18,19 @@
 
 mod support;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::Arc;
 
 use uno_base::Strong;
 use uno_element::dropdowns::combo_box::ComboBox;
 use uno_element::navigation::Frame;
+use uno_element::scrolling::ScrollBar;
 use uno_element::text_editing::TextBox;
-use uno_element::tool_tip_service::get_tool_tip;
+use uno_element::tool_tip_service::{get_tool_tip, set_tool_tip};
 use uno_element::{
     Border, Button, ContentControl, Control, Flyout, FlyoutBase, FocusState, FrameworkElement,
-    ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutItem, Page, Popup, StackPanel, TextBlock,
+    ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutItem, Page, Popup, RoutedEventArgs, StackPanel, TextBlock,
     ToolTip, UIElement, VisualStateManager, VisualTreeHelper,
 };
 use uno_host_headless::HeadlessHost;
@@ -39,11 +40,11 @@ use uno_meta::tables::{
     PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_FOREGROUND, PROP_FLYOUT_CONTENT,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_MENUFLYOUTITEM_TEXT, PROP_TEXTBLOCK_FOREGROUND,
-    PROP_TEXTBLOCK_TEXT, PROP_USERCONTROL_CONTENT, PROP_XAMLCOMPOSITIONBRUSHBASE_FALLBACKCOLOR,
+    PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_VISIBILITY, PROP_USERCONTROL_CONTENT, PROP_XAMLCOMPOSITIONBRUSHBASE_FALLBACKCOLOR,
     TYPE_ACRYLICBRUSH, TYPE_TEXTBLOCK,
 };
 use uno_props::{DependencyObject, PropertyChange, SolidColorBrush, StructValue, Value};
-use uno_styling::Application;
+use uno_styling::{Application, ResourceDictionary};
 use uno_styling::application::{APPLICATION_THEME_DARK, APPLICATION_THEME_LIGHT};
 use uno_styling::framework_theming::{
     FixedSystemSettings, install_system_settings, notify_system_settings_changed,
@@ -616,6 +617,81 @@ fn when_tool_tip_label_uses_owner_subtree_theme_light_under_dark_app() {
         Some(GREEN),
         "Red: resolved against the application theme"
     );
+}
+
+thread_local! {
+    static TOOL_TIPS_CLOSED: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn count_closed(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    TOOL_TIPS_CLOSED.set(TOOL_TIPS_CLOSED.get() + 1);
+}
+
+/// `FadeInThemeAnimation` and `FadeOutThemeAnimation` of ToolTip_themeresources.xaml:59-70, 167 ms
+/// each, with `theme` (ToolTip_Partial.cpp:425-513).
+fn check_that_a_tool_tip_fades(theme: &Element) {
+    let mut host = HeadlessHost::new(800.0, 600.0, 1.0).expect("headless host");
+    ResourceDictionary::merge(&Application::resources(), theme).expect("XamlControlsResources");
+    let owner = sized(Border::create(), 100.0);
+    let tool_tip = ToolTip::create();
+    ContentControl::set_content(&tool_tip, Value::Str("tip".into())).expect("Content");
+    set_tool_tip(&owner, Value::Object(tool_tip.clone())).expect("ToolTip");
+    ToolTip::add_closed_handler(&tool_tip, count_closed, std::ptr::null_mut(), None);
+    host.set_content(owner).expect("content");
+    host.run_until_idle().expect("the page settles");
+
+    let set_open = |open| ToolTip::set_is_open(&tool_tip, open).expect("IsOpen");
+    let popups = |host: &HeadlessHost| VisualTreeHelper::get_open_popups(host.content_root()).len();
+    let opacity = || {
+        let root = Control::get_template_child(&tool_tip, "LayoutRoot").expect("LayoutRoot");
+        let of_the_app = root.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY));
+        assert_eq!(of_the_app, Value::F64(1.0), "Opacity stays");
+        UIElement::visual(&root).opacity()
+    };
+    let is_between = |value: f32| value > 0.05 && value < 0.95;
+
+    for round in 0..3u32 {
+        // The last tooltip is hidden before it closes: it still has to end (T-14-17).
+        let is_seen = round < 2;
+        set_open(true);
+        host.pump_frames(5).expect("80 ms");
+        assert!(is_between(opacity()), "round {round}, opening: {}", opacity());
+        host.pump_frames(10).expect("250 ms");
+        assert_eq!((opacity(), popups(&host)), (1.0, 1), "round {round}: open");
+        if !is_seen {
+            set(&tool_tip, PROP_UIELEMENT_VISIBILITY, Value::Enum(1));
+        }
+
+        set_open(false);
+        host.pump_frames(6).expect("100 ms");
+        assert_eq!((popups(&host), TOOL_TIPS_CLOSED.get()), (1, round), "round {round}: it fades");
+        assert!(!is_seen || is_between(opacity()), "round {round}, closing: {}", opacity());
+        host.pump_frames(9).expect("250 ms");
+        assert_eq!((popups(&host), TOOL_TIPS_CLOSED.get()), (0, round + 1), "round {round}: closed");
+        host.pump_frames(20).expect("more time");
+        assert_eq!(TOOL_TIPS_CLOSED.get(), round + 1, "round {round}: Closed comes once");
+    }
+
+    // Animations off (D-09): both are at their end at once.
+    set(&tool_tip, PROP_UIELEMENT_VISIBILITY, Value::Enum(0));
+    ScrollBar::set_animations_enabled(false);
+    set_open(true);
+    host.pump_frames(1).expect("one frame");
+    assert_eq!((opacity(), popups(&host)), (1.0, 1), "animations off: open");
+    set_open(false);
+    assert_eq!((popups(&host), TOOL_TIPS_CLOSED.get()), (0, 4), "animations off: closed");
+    ScrollBar::set_animations_enabled(true);
+}
+
+#[test]
+fn a_tool_tip_fades_in_and_out() {
+    check_that_a_tool_tip_fades(&uno_theme_fluent::install().expect("Fluent theme install"));
+}
+
+#[cfg(feature = "compiled")]
+#[test]
+fn a_tool_tip_of_the_compiled_theme_fades_in_and_out() {
+    check_that_a_tool_tip_fades(&uno_theme_fluent::install_compiled(uno_theme_fluent::compiled::ALL));
 }
 
 // ---- the ComboBox's list ----
