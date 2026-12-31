@@ -1983,7 +1983,8 @@ fn a_chained_delta_leaves_a_list_at_its_end_for_the_outer_area() {
     test.check("back", || assert!(chain(&test, -50.0, false).abs() < 0.01), (20.0, 30.0));
 }
 
-/// Pixel content of 50 px of room, in an item of a list of 100 px of room, in an area of 500 px.
+/// Pixel content of 50 px of room, in an item of a list of 100 px of room, in an area of 500 px. The
+/// first item is 100 px high, so the offset of the list stays below 1.
 #[test]
 fn three_scroll_viewers_share_a_chained_delta_without_a_rest() {
     let mut heights = vec![30.0; 10];
@@ -2005,14 +2006,14 @@ fn three_scroll_viewers_share_a_chained_delta_without_a_rest() {
         let items = std::iter::once(first).chain((1..11).map(|_| sized(None, Some(30.0))));
         let list = List::new(items.map(Value::Object).collect(), (200.0, 300.0), false);
         let test = Heights::nest(list, heights.clone());
-        let before = test.places();
+        let outer = ScrollViewer::vertical_offset(&test.outer());
         let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, delta, true, false);
         settle(&test.root);
-        let after = test.places();
+        // From the offsets: the layout puts everything on whole pixels.
         let parts = [
             ScrollViewer::vertical_offset(&inner),
-            before.1 - after.1,
-            before.0 - after.0,
+            ScrollViewer::vertical_offset(&test.list.sv()) * 100.0,
+            ScrollViewer::vertical_offset(&test.outer()) - outer,
             result.remaining_vertical_delta,
         ];
         for (part, expected) in parts.iter().zip(expected) {

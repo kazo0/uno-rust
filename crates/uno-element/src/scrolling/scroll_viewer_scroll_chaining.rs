@@ -119,20 +119,15 @@ pub(crate) fn chain_scroll_from_descendant(
                 remaining.translation.y = 0.0;
             }
         } else if scrolls_horizontally || scrolls_vertically {
-            let (initial_h, initial_v) = scroll_content_presenter_managed::target_offsets(&presenter);
             // `ChangeView` would arm an offset intent that the post-layout recompute keeps
             // re-applying against the drag; go through the presenter as touch instead.
             scroll_viewer::clear_offset_intents(&scroll_viewer);
-            scroll_content_presenter_managed::set(
+            let (consumed_h, consumed_v) = scroll_content_presenter_managed::scroll_by_pixels(
                 &presenter,
-                scrolls_horizontally.then_some(initial_h + remaining.translation.x),
-                scrolls_vertically.then_some(initial_v + remaining.translation.y),
-                None,
-                ScrollOptions { disable_animation: true, is_intermediate, is_touch: true, ..Default::default() },
+                if scrolls_horizontally { remaining.translation.x } else { 0.0 },
+                if scrolls_vertically { remaining.translation.y } else { 0.0 },
+                ScrollOptions { disable_animation: true, is_intermediate, ..Default::default() },
             );
-            // The presenter commits its clamped offsets synchronously; read the residual back.
-            let (h, v) = scroll_content_presenter_managed::target_offsets(&presenter);
-            let (consumed_h, consumed_v) = (h - initial_h, v - initial_v);
             remaining.translation.x -= consumed_h;
             remaining.translation.y -= consumed_v;
             did_scroll |= consumed_h.abs() >= SCROLL_CHAINING_RESIDUAL_EPSILON

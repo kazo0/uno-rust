@@ -953,3 +953,21 @@ fn when_gesture_is_intermediate_then_final_view_changed_is_not_intermediate() {
     let log = VIEW_CHANGED.with(|log| log.borrow().clone());
     assert!(log.contains(&false), "Completing the gesture must raise a non-intermediate ViewChanged: {log:?}");
 }
+
+/// Not upstream: as under a finger, the delta counts from what is drawn, not from the target of the
+/// animation that it ends.
+#[test]
+fn a_chained_delta_during_an_animated_change_view_counts_from_the_drawn_offset() {
+    let (root, outer, inner, origin) = build_nested();
+    let _ = ScrollViewer::change_view(&inner, None, Some(ScrollViewer::scrollable_height(&inner)), None).expect("finite");
+    let mut now = 0;
+    frames(&root, &mut now, 5);
+    let drawn = ScrollViewer::vertical_offset(&inner);
+    assert!(drawn > 0.0 && drawn < ScrollViewer::scrollable_height(&inner) - 10.0, "on its way: {drawn}");
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, 5.0, true, false);
+    frames(&root, &mut now, 60);
+    // An animated offset is reported rounded.
+    assert!((ScrollViewer::vertical_offset(&inner) - drawn - 5.0).abs() <= 0.5, "{}", ScrollViewer::vertical_offset(&inner));
+    assert!(close(result.remaining_vertical_delta, 0.0));
+    assert!(close(ScrollViewer::vertical_offset(&outer), 0.0));
+}
