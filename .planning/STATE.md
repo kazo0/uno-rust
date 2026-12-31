@@ -7,7 +7,7 @@ current_phase_name: Animated Images One Frame at a Time
 status: executing
 stopped_at: the owner's checks are recorded, the last verification is open
 last_updated: "2026-12-31T15:02:26.000Z"
-last_activity: 2026-12-30
+last_activity: 2026-12-31
 last_activity_desc: the owner's checks are recorded, the last verification is open
 state_head: 14d19783173b1ceefc494aad77c9bc2f25dc9312
 progress:
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 Phase: 12.1 (Animated Images One Frame at a Time) — EXECUTING
 Plan: 6 of 6
 Status: Executing Phase 12.1
-Last activity: 2026-12-30 — the owner's checks are recorded, the last verification is open
+Last activity: 2026-12-31 — the owner's checks are recorded, the last verification is open
 
 Progress: [█░░░░░░░░░] 5% (1 of 22 phases)
 
@@ -234,10 +234,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-29
-Stopped at: Phase 12 complete, ready to plan Phase 12.1
+Last session: 2026-12-31
+Stopped at: Phase 12.1 verified; phases 13, 14 and 28 are planned on their branches
 Resume file: None
 
 ## Operator Next Steps
 
-- Plan phase 12.1 with `/gsd-plan-phase 12.1`
+- Execute phase 14 with `/gsd-execute-phase 14`, then 13 and 28
