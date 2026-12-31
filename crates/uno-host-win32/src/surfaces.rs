@@ -13,7 +13,7 @@ use glutin::context::{
     ContextAttributesBuilder, NotCurrentContext, NotCurrentGlContext as _,
     PossiblyCurrentContext, PossiblyCurrentGlContext as _, Robustness,
 };
-use glutin::display::{Display, DisplayApiPreference, GetGlDisplay as _, GlDisplay as _};
+use glutin::display::{Display, DisplayApiPreference, DisplayFeatures, GetGlDisplay as _, GlDisplay as _};
 use glutin::surface::{
     GlSurface as _, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface,
 };
@@ -209,6 +209,8 @@ pub fn create_gl_parts(
         unsafe { display.create_context(&config, &attrs) }
     })
     .map_err(|e| format!("GL context: {e}"))?;
+    // Without WGL_ARB_create_context glutin makes a plain context and says nothing.
+    let robust = robust && display.supported_features().contains(DisplayFeatures::CONTEXT_ROBUSTNESS);
     let size = window.inner_size();
     let surface_attrs = SurfaceAttributesBuilder::<WindowSurface>::new().build(
         raw_window_handle,
