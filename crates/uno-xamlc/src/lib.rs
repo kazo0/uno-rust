@@ -123,8 +123,6 @@ pub fn compile(
     if sources.is_empty() {
         return Err(error(&job.xaml_dir, "no XAML files"));
     }
-    // The dynamic registry is thread-local and append-only. Give each job a fresh
-    // registry so successive checks can compile different definitions of the same name.
     for_each_platform(job, |job, profile| emit::modules(job, profile, sources))
 }
 
@@ -137,6 +135,8 @@ fn for_each_platform(
     job: &Job,
     compile: impl Fn(&Job, PlatformProfile) -> Result<(Files, bool), CompileError>,
 ) -> Result<Files, CompileError> {
+    // The dynamic registry is thread-local and append-only. Give each compile a fresh
+    // registry so successive ones can have different definitions of the same name.
     let compile = |job: &Job, profile| {
         uno_meta::dynamic_metadata::with_compiler_registry(|| compile(job, profile))
     };
@@ -150,16 +150,16 @@ fn for_each_platform(
         Ok(compile(&job, profile)?.0)
     };
     let desktop = variant(PlatformProfile::SkiaDesktop)?;
-    let code = |files: &Files| -> Vec<_> {
-        // The coverage report always names the platform.
-        files.iter().filter(|(name, _)| *name != COVERAGE).map(|(_, text)| text.clone()).collect()
-    };
+    // The coverage report always names the platform.
+    fn code(files: &Files) -> impl Iterator<Item = (&String, &String)> {
+        files.iter().filter(|(name, _)| *name != COVERAGE)
+    }
     let mut variants = Vec::new();
     let mut choice = String::new();
     let mut targets = Vec::new();
     for (target, folder, profile) in PLATFORMS {
         let own = variant(*profile)?;
-        if code(&own) != code(&desktop) {
+        if !code(&own).eq(code(&desktop)) {
             choice.push_str(&format!(
                 "#[cfg_attr(target_os = {target:?}, path = \"{folder}/mod.rs\")]\n"
             ));
