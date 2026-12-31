@@ -77,8 +77,8 @@ ANIM-03 is not ticked: Storyboards still refuse theme animations, plan 14-05 cha
 
 - `ElementRenderState` has one more field, `Option<Box<ThemeLayer>>`: one pointer for an element without a layer. The first generator makes the box.
 - Opacity: `element_opacity` multiplies the opacity of the element with the hidden one.
-- Transform: `element_transform_matrix` is RenderTransform, then the layer, then the mirror for right to left, then the layout transform.
-- Clip: `layout_clip` cuts the clip of the arrange with the render size moved by the hidden clip transform about its origin. Drawing and hit test both read `layout_clip`.
+- Transform: `element_transform_matrix` is RenderTransform, then the layer, then the mirror for right to left, then the layout transform. `when_transform_composes_after_render_transform` (with a rotation) and `when_right_to_left_transform_applies_before_flip` hold the order.
+- Clip: `layout_clip` cuts the clip of the arrange with the render size moved by the hidden clip transform about its origin. Its only callers are `VisualState::of` and the hit test; no measure or arrange code reads it.
 - The way for the opacity is that of the runtime properties. The fallback object of the plan was not needed.
 
 ## Size
@@ -100,11 +100,11 @@ The limit of this plan is +20 KB. `max_bytes` is 7,119,974 and did not change; 1
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `port-status --check` with the log, phases 1 to 9 closed | exit 0 |
 | `stub-gate`, `core-purity`, `skia-gate` | exit 0 |
-| `image-diff --all` | 84 of 84 pass; all 84 candidates are byte for byte those that the main checkout had rendered before this plan |
+| `image-diff --all` | exit 0: 83 pictures rendered in this run pass, and s01-scene passes, whose candidate is a committed file. `UNO_ORACLE_STARTED` was not set, so the tool did not check the age of the candidates; none is older than the workspace run. All rendered candidates are byte for byte those that the main checkout had from 2026-12-30, before this plan |
 | golden, golden-browser, golden-browser-linux, Cargo.lock, size-budget.toml against 967c93ac | no difference |
 | crates/uno-meta, crates/uno-anim against the base | no difference |
 
-After the workspace run only the wrapping of one doc comment in `ui_element.rs` changed. Clippy, the uno-capi tests, the test files named by the three tasks, the pictures and the size ran after that. No browser check was run: the plan asks for none.
+Two edits fall outside the workspace run for certain or perhaps, and neither changes behaviour: the wrapping of one doc comment in `ui_element.rs` came after the compile, and the type alias `Fade` in `tests/theme_animations.rs` came while the run compiled its first dependencies. Clippy, the uno-capi tests, the test files named by the three tasks, the pictures and the size ran on the final code. No browser check was run: the plan asks for none.
 
 ## Red runs
 
@@ -179,7 +179,7 @@ None.
 
 ## Doubtful
 
-- **C interface:** `uno_property_by_name` with the exact name including U+0001 finds a hidden property after a generator registered it. The same holds for other code that passes a raw string to `property_by_name`, such as `TextMemberPath` of AutoSuggestBox. `TypeRef::properties()` lists them too. No test covers this.
+- **C interface, a decision for the owner:** T-14-09 is mitigated for XAML and property paths only. From reading the code, `uno_property_by_name` with the exact name including U+0001 finds a hidden property after a generator registered it. The same holds for other code that passes a raw string to `property_by_name`, such as `TextMemberPath` of AutoSuggestBox. `TypeRef::properties()` lists them too. No test covers this. A block belongs in uno-capi or uno-meta, which this plan does not change.
 - **Rotated panel:** the ancestor clip of a panel is mapped into the panel as a bounding box. A panel turned by 45 degrees shows a little more than its slot while a split animation clips it (`ponytail:` comment in framework_element.rs).
 - **Speed:** an element without a layer pays one look at its render state for opacity, matrix and clip each. This was not measured.
 
