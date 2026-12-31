@@ -109,10 +109,10 @@ BASE is `ad80ca4d47ec5f3cdf4b37ceed3e5550ced373b8`.
 | Size of apps/hello | 6,964,736 bytes at BASE, 6,965,760 after: 1,024 more; limit of this plan 5,000, `max_bytes` 7,119,974 |
 | `cargo test --workspace --no-fail-fast` | 6199 passed, 0 failed, 1 ignored (the doc example of control_template.rs) |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| `port-status --check` with the test log and phases 1 to 9 closed | exit 0 |
+| `port-status --check` with the test log and phases 1 to 9 closed | exit 0; host_driver.rs has 4 of 18 ported, 4 of 4 pass |
 | stub-gate, core-purity, skia-gate | exit 0 |
 | `image-diff --all` | 83 pictures of this run and the committed `s01-scene`, 0 failed |
-| Catalog pictures against a run with the headless host and the key tips of BASE | 65 of 65 byte for byte the same |
+| Catalog pictures against a run with the headless host and the key tips of BASE | 65 of 65 byte for byte the same; the other 18 pictures were compared by `image-diff` only |
 | `git diff --stat BASE` over uno-host-win32, uno-host-wasm, uno-dispatch, uno-host | empty |
 | `git diff --stat BASE` over the three golden folders, Cargo.lock, size-budget.toml | empty |
 | Existing tests edited | none; the diff has only new test files |
@@ -131,7 +131,7 @@ The browser scenario was not run: the plan has no browser check, and the browser
 - The queue then goes with the item in it, and `work_queued` stays true on this thread.
 - The next host gets no Loaded in a pump, only in a frame, so its animations start one step later.
 
-The driver keeps the planned order. The host lets its queue go first, as at BASE, which is also what 15-04 asks for ("leave its drop as it is").
+The driver keeps the planned order. The host lets its queue go before its root, as at BASE, which is also what 15-04 asks for ("leave its drop as it is"). One thing is not as at BASE: the drawing factory and the target now go before the tree, not after it. All tests pass with that.
 
 **4. The inventory was written by a script.** `cargo xtask port-status --capture` stops with exit code 3 on a header that has nothing to do with this plan: crates/uno-element/src/scrolling/scroll_viewer.rs:7 names two line ranges in one `Port of:` line. The 18 names were compared with the upstream file; `port-status --check` accepts the result.
 
@@ -163,6 +163,7 @@ The driver keeps the planned order. The host lets its queue go first, as at BASE
 
 **15-10, 15-11**
 
+- 15-10 puts the root before the queue in `TestRoot`. That is the order that leaves `work_queued` set (deviation 3), so a second `TestRoot` on the same thread gets its Loaded events late. Pump the queue once after the root is gone, or expect such tests to change.
 - `LayoutError::Cycle` can leave a clean tree, and the next frame then succeeds. A test for a layout that fails for good has to make it dirty again in each round, as `a_layout_that_fails_pauses` does.
 
 **When pictures matter:** compare the candidates byte for byte with those of BASE. `image-diff` alone would have hidden deviation 3.
