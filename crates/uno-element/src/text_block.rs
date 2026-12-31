@@ -1111,8 +1111,9 @@ fn is_in_disabled_subtree(element: &DependencyObject) -> bool {
     disabled(element)
 }
 
-/// The laid-out lines as UTF-16 `(start, end)` pairs (end includes the line break), or empty
-/// before the first layout. Used by `TextBox` for caret/selection geometry and line navigation.
+/// The laid-out lines as UTF-16 `(start, end)` pairs (end includes the line break), with the empty
+/// line of an empty text or behind a last line break. Empty before the first layout. Used by
+/// `TextBox` for caret/selection geometry and line navigation.
 pub(crate) fn text_block_layout_lines(block: &DependencyObject) -> Vec<(u32, u32)> {
     block
         .class_data::<TextBlockData, _>(|data| {
@@ -1123,6 +1124,7 @@ pub(crate) fn text_block_layout_lines(block: &DependencyObject) -> Vec<(u32, u32
                         .lines()
                         .into_iter()
                         .map(|line| (line.start as u32, line.end as u32))
+                        .chain(layout.ending_line().map(|end| (end as u32, end as u32)))
                         .collect()
                 })
                 .unwrap_or_default()
@@ -1131,7 +1133,7 @@ pub(crate) fn text_block_layout_lines(block: &DependencyObject) -> Vec<(u32, u32
 }
 
 /// The caret position at UTF-16 `offset` in block-local coordinates: `(x, y, line height)`.
-/// `None` before the block has laid out.
+/// `None` only before the block has laid out.
 pub(crate) fn text_block_caret_position(
     block: &DependencyObject,
     offset: u32,
@@ -1139,33 +1141,8 @@ pub(crate) fn text_block_caret_position(
     let (left, top, _, _) = padding(block);
     block
         .class_data::<TextBlockData, _>(|data| {
-            let layout = data.layout.as_ref()?;
-            let lines = layout.lines();
-            if lines.is_empty() {
-                return None;
-            }
-            let bounds = layout.line_bounds();
-            let line_index = lines
-                .iter()
-                .enumerate()
-                .rev()
-                .find(|(_, line)| line.start as u32 <= offset)
-                .map_or(0, |(index, _)| index);
-            let line = &lines[line_index];
-            let line_bound = bounds.get(line_index).copied();
-            let line_height = line_bound.map_or(line.height, |rect| rect.height);
-            let line_x = line_bound.map_or(0.0, |rect| rect.x);
-            let line_y = line_bound.map_or(0.0, |rect| rect.y);
-            let offset = offset.min(line.end as u32) as usize;
-            if let Some(rect) = layout.range_bounds(offset, offset + 1).into_iter().next() {
-                return Some((rect.x + left, rect.y + top, rect.height));
-            }
-            if offset > 0
-                && let Some(rect) = layout.range_bounds(offset - 1, offset).last()
-            {
-                return Some((rect.x + rect.width + left, rect.y + top, rect.height));
-            }
-            Some((line_x + left, line_y + top, line_height))
+            let caret = data.layout.as_ref()?.caret_rect(offset as usize)?;
+            Some((caret.x + left, caret.y + top, caret.height))
         })
         .flatten()
 }

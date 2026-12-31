@@ -152,6 +152,9 @@ struct Layout {
     lines: Vec<Line>,
     line_visuals: Vec<LineVisual>,
     line_tops: Vec<f32>,
+    /// The height of the empty line at the end: of an empty text, or behind a last line break
+    /// (`UnicodeText._endingNewLineLineHeight`). `None` when the text does not end in one.
+    ending_line_height: Option<f32>,
     run_breaks: Vec<RunBreak>,
     text_len: usize,
     terminal_baseline: f32,
@@ -162,6 +165,13 @@ struct Layout {
     alignment_includes_trailing_whitespace: bool,
     text_trimming: TextTrimming,
     default_foreground: Color,
+}
+
+impl Layout {
+    /// The bottom of the last line that holds text.
+    fn lines_bottom(&self) -> f32 {
+        self.line_tops.last().zip(self.lines.last()).map_or(0.0, |(top, line)| top + line.line_height)
+    }
 }
 
 /// Key of the shaped-run cache: `(text, font face, size, direction, script, features, language)`.
@@ -393,7 +403,12 @@ impl UnicodeText {
         let crlf = |line: &Line| hard_line_break_length_ending_at(&text, line.end);
         let rtl = layout.rtl;
         let last = layout.lines.len() - 1;
-        let content_bottom = layout.line_tops[last] + layout.lines[last].line_height;
+        let lines_bottom = layout.lines_bottom();
+        let content_bottom = lines_bottom + layout.ending_line_height.unwrap_or(0.0);
+        if point.y >= lines_bottom && point.y < content_bottom {
+            // The empty line behind a last line break has one caret stop, the end of the text.
+            return layout.text_len;
+        }
         if point.y >= content_bottom {
             let line = &layout.lines[last];
             let offset = self.alignment_offset_for_line(layout, Some(last));
@@ -401,7 +416,10 @@ impl UnicodeText {
                 // Bottom-left (bottom-right in RTL) corner: WinUI goes to the beginning.
                 return 0;
             }
-            return layout.text_len - crlf(line);
+            return match layout.ending_line_height {
+                Some(_) => layout.text_len,
+                None => layout.text_len - crlf(line),
+            };
         }
         let line_index = if point.y < 0.0 {
             0
@@ -445,6 +463,43 @@ impl UnicodeText {
         } else {
             index
         }
+    }
+
+    /// The caret before UTF-16 `index` in layout coordinates, 0 wide and as tall as its line
+    /// (`UnicodeText.GetRectForIndex`, UnicodeText.cs:2243-2272). The end of an empty text, and the
+    /// end behind a last line break, is on an empty line of its own. On text that runs from right to
+    /// left the caret stands at the right edge of its character, where Uno draws it
+    /// (UnicodeText.cs:1770-1785). `None` before the first layout, and without fonts.
+    pub fn caret_rect(&self, index: usize) -> Option<uno_gfx::RectF> {
+        let layout = self.layout.as_ref()?;
+        let caret = |x, y, height| Some(uno_gfx::RectF { x, y, width: 0.0, height });
+        if index >= layout.text_len
+            && let Some(height) = layout.ending_line_height
+        {
+            return caret(self.alignment_offset_for_line(layout, None), layout.lines_bottom(), height);
+        }
+        let line_index = layout.lines.iter().rposition(|line| line.start <= index)?;
+        let line = &layout.lines[line_index];
+        let visual = &layout.line_visuals[line_index];
+        let cluster = |position: usize| &layout.clusters[visual.clusters[position]];
+        let positions = 0..visual.clusters.len();
+        let holder = positions.clone().find(|&position| (cluster(position).start..cluster(position).end).contains(&index));
+        // Behind the last character of the line: the far edge of its cluster.
+        let x = match holder.or_else(|| positions.max_by_key(|&position| cluster(position).end)) {
+            Some(position) if cluster(position).rtl == holder.is_some() => visual.prefix_widths[position],
+            Some(position) => position.checked_sub(1).map_or(0.0, |previous| visual.prefix_widths[previous]),
+            None => 0.0,
+        };
+        caret(
+            self.alignment_offset_for_line(layout, Some(line_index)) + x,
+            layout.line_tops[line_index],
+            line.line_height,
+        )
+    }
+
+    /// The text length when the last layout ends in an empty line (see [`UnicodeText::caret_rect`]).
+    pub fn ending_line(&self) -> Option<usize> {
+        self.layout.as_ref().and_then(|layout| layout.ending_line_height.map(|_| layout.text_len))
     }
 
     /// `ITextView::TextRangeToTextBounds` over the layout: one box per line that `[start, end)`
@@ -798,6 +853,7 @@ impl UnicodeText {
                 lines: Vec::new(),
                 line_visuals: Vec::new(),
                 line_tops: Vec::new(),
+                ending_line_height: Some(natural_height),
                 run_breaks,
                 text_len: 0,
                 terminal_baseline: natural_baseline,
@@ -1332,6 +1388,7 @@ impl UnicodeText {
             lines,
             line_visuals,
             line_tops,
+            ending_line_height: has_ending_paragraph_line.then_some(terminal_natural_height),
             run_breaks,
             text_len: text.len(),
             terminal_baseline: terminal_natural_baseline,

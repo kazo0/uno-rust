@@ -59,6 +59,8 @@ pub(crate) struct RootInputState {
     pub(crate) key_state: crate::key_state::KeyboardStateTracker,
     /// The root's open IME composition state (plan 05-14).
     pub(crate) composition: crate::text_input::CompositionState,
+    /// The IME state last sent to the host for this root.
+    pub(crate) ime_state: crate::text_input::ImeState,
     /// The root's managed direct manipulations (plan 07-13, Uno `InputManager.PointerManager`).
     pub(crate) direct_manipulations: crate::direct_manipulation::DirectManipulationCollection,
     /// The last pointer update/down/up message, replayed as an update after a scroll moved
