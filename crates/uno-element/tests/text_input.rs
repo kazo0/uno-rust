@@ -1448,6 +1448,9 @@ fn when_text_with_line_endings_enters_then_it_is_normalized_as_before() {
     for accepts_return in [true, false] {
         for line_ending in ["\r", "\n", "\r\n"] {
             let inserted = format!("x{line_ending}y");
+            // Without AcceptsReturn Uno also cuts the text behind the inserted line; the port keeps
+            // it, as RichEdit does (tracking/deviations/14-04-inserted-text.md).
+            let entered = if accepts_return { "ax\ryb" } else { "axb" };
             // Paste.
             {
                 let (_root, text_box) = tb_tree();
@@ -1458,7 +1461,7 @@ fn when_text_with_line_endings_enters_then_it_is_normalized_as_before() {
                 package.set_text(&inserted);
                 Clipboard::set_content(&package);
                 TextBox::paste_from_clipboard(&text_box);
-                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+                assert_eq!(TextBox::text(&text_box), entered);
             }
             // Programmatic Text set.
             {
@@ -1474,7 +1477,7 @@ fn when_text_with_line_endings_enters_then_it_is_normalized_as_before() {
                 let _ = TextBox::set_text(&text_box, "ab");
                 TextBox::select(&text_box, 1, 0).expect("Select");
                 TextBox::set_selected_text(&text_box, &inserted).expect("SelectedText");
-                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+                assert_eq!(TextBox::text(&text_box), entered);
             }
             // CharacterReceived: control characters (line endings) do not enter.
             {
@@ -1504,7 +1507,7 @@ fn when_text_with_line_endings_enters_then_it_is_normalized_as_before() {
                     ),
                 );
                 send(&root, &composition(InputKind::CompositionCommit, &inserted, 0, 0));
-                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+                assert_eq!(TextBox::text(&text_box), entered);
             }
         }
     }
@@ -6772,5 +6775,266 @@ mod frame_caret {
         frame(&root);
         assert_is(sent(), client_rect(&sut));
         uno_host::services::uninstall();
+    }
+}
+
+// ---- line breaks and MaxLength of inserted text (14-04, CO-03 and CO-04) ----
+
+mod inserted_text {
+    use super::*;
+    use uno_element::text_editing::MAX_PASTE_UTF16;
+    use uno_element::text_editing::text_box::TextBoxBeforeTextChangingEventArgs;
+    use uno_meta::tables::{
+        EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_TEXTCHANGED, PROP_TEXTBOX_ACCEPTSRETURN, PROP_TEXTBOX_MAXLENGTH,
+        PROP_TEXTBOX_SELECTEDTEXT, PROP_TEXTBOX_SELECTIONLENGTH, PROP_TEXTBOX_SELECTIONSTART,
+    };
+
+    type Element = Strong<DependencyObject>;
+
+    /// A focused TextBox with `text` and the selection `(start, length)`.
+    fn focused(accepts_return: bool, text: &str, (start, length): (i32, i32)) -> (support::TestRoot, Element) {
+        let (root, text_box) = tb_tree();
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, accepts_return);
+        TextBox::set_text(&text_box, text).expect("Text");
+        tb_focus(&text_box);
+        TextBox::select(&text_box, start, length).expect("Select");
+        (root, text_box)
+    }
+
+    fn set_max_length(text_box: &Element, max: i32) {
+        text_box.set_value(PropertyIndex(PROP_TEXTBOX_MAXLENGTH), TbValue::I32(max)).expect("MaxLength");
+    }
+
+    /// The text and the start and length of the selection. The display shows the same text.
+    #[track_caller]
+    fn state(text_box: &Element) -> (String, i32, i32) {
+        let text = TextBox::text(text_box);
+        assert_eq!(TextBox::editor_text(text_box).as_deref(), Some(text.as_str()), "the display");
+        (text, TextBox::selection_start(text_box), TextBox::selection_length(text_box))
+    }
+
+    #[track_caller]
+    fn assert_state(text_box: &Element, text: &str, start: i32, length: i32) {
+        assert_eq!(state(text_box), (text.to_owned(), start, length));
+    }
+
+    fn paste(text_box: &Element, text: &str) {
+        ts_seed_clipboard(text);
+        TextBox::paste_from_clipboard(text_box);
+    }
+
+    #[test]
+    fn the_caret_stands_behind_pasted_lines() {
+        for lines in ["a\r\nb\r\nc", "a\nb\nc", "a\rb\rc"] {
+            let (root, text_box) = focused(true, "tail", (0, 0));
+            paste(&text_box, lines);
+            assert_state(&text_box, "a\rb\rctail", 5, 0);
+            tb_type(&root, "x");
+            assert_state(&text_box, "a\rb\rcxtail", 6, 0);
+
+            let (_root, text_box) = focused(true, "one two", (0, 3));
+            paste(&text_box, lines);
+            assert_state(&text_box, "a\rb\rc two", 5, 0);
+        }
+    }
+
+    #[test]
+    fn undo_and_redo_keep_the_place_of_pasted_lines() {
+        let (_root, text_box) = focused(true, "one tail", (0, 4));
+        paste(&text_box, "a\r\nb\r\nc");
+        TextBox::undo(&text_box);
+        assert_state(&text_box, "one tail", 0, 4);
+        TextBox::redo(&text_box);
+        assert_state(&text_box, "a\rb\rctail", 5, 0);
+    }
+
+    /// Windows' RichEdit control does the same (tracking/deviations/14-04-inserted-text.md).
+    #[test]
+    fn pasted_lines_keep_the_text_behind_the_caret_of_a_single_line_box() {
+        for (lines, text, caret) in [("a\nb", "atail", 1), ("a\r\nb", "atail", 1), ("\nb", "tail", 0)] {
+            let (_root, text_box) = focused(false, "tail", (0, 0));
+            paste(&text_box, lines);
+            assert_state(&text_box, text, caret, 0);
+        }
+        let password_box = pb_create();
+        let _root = tb_tree_with(&[&password_box]);
+        PasswordBox::set_password(&password_box, "tail").expect("Password");
+        ts_seed_clipboard("a\nb");
+        PasswordBox::paste_from_clipboard(&password_box);
+        assert_eq!(PasswordBox::password(&password_box), "atail");
+    }
+
+    #[test]
+    fn max_length_counts_the_characters_that_stay() {
+        let (_root, text_box) = focused(true, "tail", (0, 0));
+        set_max_length(&text_box, 8);
+        paste(&text_box, "a\r\nb\r\nc");
+        assert_state(&text_box, "a\rb\rtail", 4, 0);
+
+        // An emoji does not fit into the one place that is left.
+        let (_root, text_box) = focused(true, "tail", (0, 0));
+        set_max_length(&text_box, 7);
+        paste(&text_box, "a\r\n\u{1F600}b");
+        assert_state(&text_box, "a\rtail", 2, 0);
+    }
+
+    /// Uno cuts the text when `AcceptsReturn` goes off (TextBoxCore.cs:856-868), so no paste meets
+    /// a second line in such a box.
+    #[test]
+    fn a_box_that_no_longer_accepts_return_keeps_its_first_line() {
+        let (root, text_box) = focused(true, "one\rtwo", (0, 0));
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, false);
+        assert_state(&text_box, "one", 0, 0);
+        paste(&text_box, "a\nb");
+        assert_state(&text_box, "aone", 1, 0);
+        tb_type(&root, "x");
+        assert_state(&text_box, "axone", 2, 0);
+    }
+
+    #[test]
+    fn text_in_the_box_is_not_normalized_again() {
+        let mut model = TextEditModel::new();
+        model.set_text("one\rtwo", true, 0);
+        assert!(model.insert_str("a\nb", false, 0));
+        assert_eq!((model.text(), model.selection_start()), ("aone\rtwo", 1));
+    }
+
+    #[test]
+    fn a_very_long_paste_is_cut_at_a_whole_character_and_line_break() {
+        let cap = MAX_PASTE_UTF16;
+        // The cut falls behind a line break, between CR and LF, and inside an emoji.
+        for (first, repeated, inserted) in [
+            ("", "\r\n", cap / 2),
+            ("a", "\r\n", cap / 2),
+            ("a", "\u{1F600}", cap - 1),
+        ] {
+            let mut model = TextEditModel::new();
+            model.set_text("tail", true, 0);
+            let text = first.to_owned() + &repeated.repeat(600_000);
+            assert!(text.encode_utf16().count() >= 1_200_000);
+            assert!(model.insert_str(&text, true, 0));
+            assert_eq!(model.selection_start() as usize, inserted, "{first:?} {repeated:?}");
+            assert_eq!(model.len_utf16() as usize, inserted + 4);
+            assert!(model.text().ends_with("tail") && !model.text().contains(['\n', '\u{FFFD}']));
+        }
+    }
+
+    /// Uno Given_TextBox.skia.cs:10081.
+    #[test]
+    fn when_max_line_paste() {
+        let (_root, text_box) = focused(false, "0123456789", (4, 2));
+        set_max_length(&text_box, 10);
+        paste(&text_box, "abcdefgh");
+        assert_state(&text_box, "0123ab6789", 6, 0);
+    }
+
+    // ---- SelectedText (CO-04) ----
+
+    fn set_selected_text(text_box: &Element, text: &str) {
+        TextBox::set_selected_text(text_box, text).expect("SelectedText");
+    }
+
+    /// `SelectedText`, `SelectionStart` and `SelectionLength` as an app reads them.
+    fn properties(text_box: &DependencyObject) -> Selection {
+        let read = |property| text_box.get_value(PropertyIndex(property));
+        match (read(PROP_TEXTBOX_SELECTEDTEXT), read(PROP_TEXTBOX_SELECTIONSTART), read(PROP_TEXTBOX_SELECTIONLENGTH)) {
+            (TbValue::Str(text), TbValue::I32(start), TbValue::I32(length)) => (text.to_string(), start, length),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[track_caller]
+    fn assert_selected(text_box: &Element, text: &str, start: i32, selected: &str) {
+        assert_state(text_box, text, start, selected.encode_utf16().count() as i32);
+        assert_eq!(TextBox::selected_text(text_box), selected);
+        assert_eq!(properties(text_box), (selected.to_owned(), start, selected.encode_utf16().count() as i32));
+    }
+
+    #[test]
+    fn selected_text_leaves_the_new_text_selected() {
+        let (root, text_box) = focused(false, "one two", (4, 3));
+        set_selected_text(&text_box, "three");
+        assert_selected(&text_box, "one three", 4, "three");
+        TextBox::undo(&text_box);
+        assert_selected(&text_box, "one two", 4, "two");
+        TextBox::redo(&text_box);
+        assert_selected(&text_box, "one three", 4, "three");
+        tb_type(&root, "x");
+        assert_selected(&text_box, "one x", 5, "");
+
+        TextBox::select(&text_box, 0, 3).expect("Select");
+        set_selected_text(&text_box, "");
+        assert_selected(&text_box, " x", 0, "");
+    }
+
+    #[test]
+    fn selected_text_selects_what_is_in_the_box() {
+        let (_root, text_box) = focused(true, "one two", (0, 3));
+        set_selected_text(&text_box, "a\r\nb\n");
+        assert_selected(&text_box, "a\rb\r two", 0, "a\rb\r");
+
+        let (_root, text_box) = focused(false, "one two", (0, 3));
+        set_selected_text(&text_box, "a\nb");
+        assert_selected(&text_box, "a two", 0, "a");
+
+        let (_root, text_box) = focused(false, "one two", (4, 3));
+        set_max_length(&text_box, 7);
+        set_selected_text(&text_box, "12\u{1F600}");
+        assert_selected(&text_box, "one 12", 4, "12");
+
+        // A MaxLength that was set later cuts the text in front of the selection.
+        let (_root, text_box) = focused(false, "one two", (5, 1));
+        set_max_length(&text_box, 3);
+        set_selected_text(&text_box, "x");
+        assert_selected(&text_box, "one", 3, "");
+    }
+
+    /// The property shows the selection of the box, also when nothing or the same text went in.
+    #[test]
+    fn selected_text_that_changes_nothing_reads_the_selection() {
+        let (_root, text_box) = focused(false, "one two", (4, 3));
+        set_selected_text(&text_box, "two");
+        assert_selected(&text_box, "one two", 4, "two");
+        assert!(!TextBox::can_undo(&text_box), "the same text makes no step");
+        set_selected_text(&text_box, "two\nthree");
+        assert_selected(&text_box, "one two", 4, "two");
+        assert!(!TextBox::can_undo(&text_box), "the same text makes no step");
+
+        TextBox::select(&text_box, 3, 0).expect("Select");
+        set_selected_text(&text_box, "\n");
+        assert_selected(&text_box, "one two", 3, "");
+        set_max_length(&text_box, 7);
+        set_selected_text(&text_box, "x");
+        assert_selected(&text_box, "one two", 3, "");
+
+        extern "C" fn refuse(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+            args.payload_mut::<TextBoxBeforeTextChangingEventArgs>().expect("payload").set_cancel(true);
+        }
+        let event = EventIndex(EVENT_TEXTBOX_BEFORETEXTCHANGING);
+        TextBox::select(&text_box, 4, 3).expect("Select");
+        UIElement::add_handler(&text_box, event, refuse, std::ptr::null_mut(), None, false);
+        set_selected_text(&text_box, "x");
+        assert_selected(&text_box, "one two", 4, "two");
+    }
+
+    type Selection = (String, i32, i32);
+
+    thread_local! {
+        static SEEN: RefCell<Vec<(String, Selection)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    #[test]
+    fn handlers_see_the_selection_of_selected_text() {
+        extern "C" fn see(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+            SEEN.with(|seen| seen.borrow_mut().push((TextBox::text(sender), properties(sender))));
+        }
+        let (_root, text_box) = focused(false, "one two", (4, 3));
+        for event in [EVENT_TEXTBOX_TEXTCHANGED, EVENT_TEXTBOX_SELECTIONCHANGED] {
+            UIElement::add_handler(&text_box, EventIndex(event), see, std::ptr::null_mut(), None, false);
+        }
+        SEEN.take();
+        set_selected_text(&text_box, "three");
+        let expected = ("one three".to_owned(), ("three".to_owned(), 4, 5));
+        assert_eq!(SEEN.take(), [expected.clone(), expected]);
     }
 }
