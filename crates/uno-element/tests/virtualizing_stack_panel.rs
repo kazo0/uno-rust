@@ -29,6 +29,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
+    PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED,
     PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
     PROP_STACKPANEL_ORIENTATION, PROP_VIRTUALIZINGSTACKPANEL_ISVIRTUALIZING,
     PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_LISTBOX,
@@ -1167,6 +1168,8 @@ fn the_cross_axis_of_a_vertical_list_moves_in_pixels() {
     let root = load(&list.list);
     set(&list.sv(), PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(SCROLL_BAR_AUTO));
     set(&list.sv(), PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(SCROLL_MODE_ENABLED));
+    // No rails: the finger may leave the axis it started on.
+    set(&list.sv(), PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, Value::Bool(false));
     settle(&root);
     assert_eq!(ScrollViewer::scrollable_width(&list.sv()), 300.0, "the ScrollViewer knows the wider content");
     let mut finger = Finger::pan(&root, (150.0, 100.0), (-1.0, 0.0));
@@ -1268,4 +1271,31 @@ fn the_scrollable_length_follows_the_items_in_view_during_a_pan() {
     let length = OrientedVirtualizingPanel::extent_height(panel) - OrientedVirtualizingPanel::viewport_height(panel);
     assert!(length > 90.0, "fewer items in view: {length}");
     assert_eq!(ScrollViewer::scrollable_height(&sv), length);
+}
+
+/// The list used its last pixels, so the outer area takes the flick; the list still ends its gesture.
+#[test]
+fn a_list_at_its_end_reports_a_final_view_when_the_outer_area_takes_the_flick() {
+    let test = Heights::nested(vec![30.0; 1000]);
+    test.list.scroll_to(&test.root, 989.0);
+    let mut finger = test.pan(-1.0);
+    finger.step_ms = 8.0;
+    UIElement::add_handler(&test.list.sv(), ScrollViewer::VIEW_CHANGED, record_view_changed, std::ptr::null_mut(), None, false);
+    for _ in 0..4 {
+        finger.moves(0.0, -20.0);
+        settle(&test.root);
+    }
+    let log = VIEW_CHANGED.with(std::cell::RefCell::take);
+    assert!(!log.is_empty() && log.iter().all(|intermediate| *intermediate), "during the pan: {log:?}");
+    let outer = test.places().0;
+    finger.lifts(0.0, -20.0);
+    // Two seconds of frames: the outer area coasts and ends the gesture.
+    for frame in 1..=120 {
+        uno_element::prepare_frame(&test.root.content_root(), frame * 16_666_667).expect("frame");
+        test.root.pump_at(frame * 16_666_667);
+        test.root.layout().expect("layout");
+    }
+    assert!(test.places().0 < outer - 100.0, "the outer area took the flick");
+    assert_eq!(VIEW_CHANGED.with(std::cell::RefCell::take), [false], "after the release");
+    assert!(!ScrollViewer::is_in_manipulation(&test.list.sv()));
 }
