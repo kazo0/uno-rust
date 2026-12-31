@@ -519,6 +519,9 @@ pub fn remove_window(hwnd: HWND) {
     WINDOW_STATES.with(|states| {
         states.borrow_mut().remove(&(hwnd as isize));
     });
+    PLACEMENTS.with(|placements| {
+        placements.borrow_mut().remove(&(hwnd as isize));
+    });
 }
 
 /// Whether a composition is open on the UI thread; key-press `Character` events are suppressed
@@ -576,13 +579,19 @@ thread_local! {
     static PLACEMENTS: RefCell<HashMap<isize, ImePlacement>> = RefCell::new(HashMap::new());
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often [`apply_state`] associated a context.
+    static ASSOCIATED: Cell<u32> = const { Cell::new(0) };
+}
+
 /// The last IME state applied to `hwnd` (see [`apply_state`]).
 pub fn placement_of(hwnd: HWND) -> Option<ImePlacement> {
     PLACEMENTS.with(|placements| placements.borrow().get(&(hwnd as isize)).copied())
 }
 
 /// Applies the core's requested IME state to `hwnd` (ABI-05, D-05): enables or disables the IME
-/// context, and when enabled places the composition and candidate windows at the caret
+/// context when that changes, and when enabled places the composition and candidate windows at the caret
 /// rectangle in DIPs scaled by `scale` (`Win32ImeCaretManager.cs`). A password input scope keeps
 /// the IME disabled (T-05-38).
 ///
@@ -597,15 +606,21 @@ pub unsafe fn apply_state(
 ) {
     let enabled = enabled && !is_password_scope(input_scope);
     let position = enabled.then(|| candidate_position(caret_dips, scale));
-    PLACEMENTS.with(|placements| {
+    let previous = PLACEMENTS.with(|placements| {
         placements.borrow_mut().insert(
             hwnd as isize,
             ImePlacement { enabled, position },
-        );
+        )
     });
-    // SAFETY: hwnd is a live window handle on this thread (a null handle is rejected harmlessly).
-    unsafe {
-        ImmAssociateContextEx(hwnd, ptr::null_mut(), associate_flags(enabled));
+    // The core sends a new place with the frames, and a second "on" could end a composition. An "off"
+    // always goes through: a password must not depend on the record of an old window with this handle.
+    if !enabled || previous.is_none_or(|previous| !previous.enabled) {
+        #[cfg(test)]
+        ASSOCIATED.set(ASSOCIATED.get() + 1);
+        // SAFETY: hwnd is a live window handle on this thread (a null handle is rejected harmlessly).
+        unsafe {
+            ImmAssociateContextEx(hwnd, ptr::null_mut(), associate_flags(enabled));
+        }
     }
     if !enabled {
         return;
@@ -1025,6 +1040,27 @@ mod tests {
         }
         assert_eq!(associate_flags(false), 0);
         assert_eq!(associate_flags(true), IACE_DEFAULT);
+    }
+
+    /// The core sends the caret with the frames. Another call of `ImmAssociateContextEx` while the IME
+    /// is on could end a composition.
+    #[test]
+    fn a_moved_caret_does_not_associate_the_context_again() {
+        let hwnd: HWND = ptr::null_mut();
+        // SAFETY: a null HWND is rejected harmlessly by the IMM32 calls.
+        let calls = |enabled: bool, x: f64| unsafe {
+            let before = ASSOCIATED.get();
+            apply_state(hwnd, enabled, (x, 50.0, 1.0, 20.0), 0, 1.0);
+            ASSOCIATED.get() - before
+        };
+        assert_eq!([calls(true, 10.0), calls(true, 20.0), calls(true, 30.0)], [1, 0, 0]);
+        assert_eq!(placement_of(hwnd).and_then(|placement| placement.position), Some((30, 50, 20)));
+        assert_eq!([calls(false, 0.0), calls(true, 30.0)], [1, 1], "off and on restarts the IME");
+        // A new window can get the handle of a dead one, whose last state was "off".
+        assert_eq!(calls(false, 0.0), 1);
+        remove_window(hwnd);
+        assert_eq!(placement_of(hwnd), None);
+        assert_eq!(calls(false, 0.0), 1, "the IME of a new window is on");
     }
 
     #[test]

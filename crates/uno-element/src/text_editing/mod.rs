@@ -58,13 +58,17 @@ pub use text_command_bar_flyout::TextCommandBarFlyout;
 use std::ffi::c_void;
 
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_BORDER_BACKGROUND, PROP_CONTROL_FOREGROUND, PROP_SOLIDCOLORBRUSH_COLOR, TYPE_SOLIDCOLORBRUSH};
+use uno_meta::tables::{
+    PROP_BORDER_BACKGROUND, PROP_CONTROL_FOREGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MARGIN,
+    PROP_SOLIDCOLORBRUSH_COLOR, PROP_UIELEMENT_VISIBILITY, TYPE_SOLIDCOLORBRUSH,
+};
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
-use uno_types::{Color, Point, PointF, RectF};
+use uno_types::{Color, Point, PointF, RectF, Thickness};
 
 use uno_appmodel::clipboard::Clipboard;
 use uno_appmodel::data_package::DataPackage;
 use uno_base::{Strong, Weak};
+use crate::text_input::notify_caret_changed;
 use crate::{FocusState, PointerDeviceType, PointerRoutedEventArgs, RoutedEventArgs, TappedRoutedEventArgs, UIElement};
 
 /// TextBoxCore.OnPointerPressedPartial. The display's transform already includes
@@ -135,6 +139,10 @@ trait PointerEditor {
         f: impl FnOnce(&TextEditModel, &mut Option<PointerDrag>) -> R,
     ) -> R;
     fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool;
+    /// The element that draws the caret.
+    fn caret(owner: &DependencyObject) -> Option<Strong<DependencyObject>>;
+    /// Sets whether the next frame scrolls to the caret, and returns what was set.
+    fn follow(owner: &DependencyObject, follow: bool) -> bool;
     fn pointer_focused(_owner: &Strong<DependencyObject>) {}
 }
 
@@ -269,14 +277,15 @@ fn follow_pointer(owner: &DependencyObject, display: &Strong<DependencyObject>, 
         return;
     }
     let Some(viewport) = ScrollViewer::presenter(&viewer) else { return };
-    let Some((x, y, height)) = crate::text_block::text_block_caret_position(display, moving) else { return };
+    let Some((x, y, height)) = caret_position(display, moving) else { return };
     let m = UIElement::transform_to_visual(display, Some(&viewport));
     let left = m.m11 * f64::from(x) + m.m21 * f64::from(y) + m.offset_x;
     let top = m.m12 * f64::from(x) + m.m22 * f64::from(y) + m.offset_y;
     let width = f64::from(ScrollContentPresenter::viewport_width(&viewport));
     let viewport_height = f64::from(ScrollContentPresenter::viewport_height(&viewport));
     let dx = left.min(0.0) + (left + 2.0 - width).ceil().max(0.0);
-    let dy = top.min(0.0) + (top + f64::from(height) - viewport_height).max(0.0);
+    // Uno rounds only x up. Layout puts the scrolled text on whole pixels, so a fraction would cut the caret.
+    let dy = top.min(0.0) + (top + f64::from(height) - viewport_height).ceil().max(0.0);
     if dx != 0.0 || dy != 0.0 {
         let _ = ScrollViewer::change_view_with_animation(
             &viewer,
@@ -288,9 +297,70 @@ fn follow_pointer(owner: &DependencyObject, display: &Strong<DependencyObject>, 
     }
 }
 
+/// The caret before `index` in `display`: x, y and height. Behind the widest line it stands on the last
+/// pixel of the block and not next to it, so it needs no room of its own and is never cut off.
+fn caret_position(display: &DependencyObject, index: u32) -> Option<(f32, f32, f32)> {
+    let (x, y, height) = crate::text_block::text_block_caret_position(display, index)?;
+    Some((x.min(UIElement::render_size(display).width - 1.0).max(0.0), y, height))
+}
+
+/// After a change of the text or the selection: the next frame places the caret, scrolls to it and
+/// tells the host. A selection leaves the view alone, because its start does not say which end moves.
+fn caret_moved<E: PointerEditor>(owner: &Strong<DependencyObject>) {
+    E::follow(owner, E::input(owner, |model, _| model.selection_length() == 0));
+    notify_caret_changed(owner);
+}
+
+/// Shows or hides the caret element. [`update_caret`] places it.
+fn show_caret<E: PointerEditor>(owner: &Strong<DependencyObject>, blink_on: bool) {
+    let Some(caret) = E::caret(owner) else { return };
+    let show = blink_on && can_select(owner);
+    if show {
+        refresh_caret_brush(owner, &caret);
+    }
+    let _ = caret.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(i64::from(!show)));
+}
+
+/// The part of `text_input::update_caret` that belongs to a TextBox and a PasswordBox: scrolls to the
+/// caret if the text or the selection changed (`UpdateScrolling`, TextBoxCore.Input.cs:824-827), and
+/// puts the caret element at its place in the layout of this frame.
+pub(crate) fn update_caret(owner: &Strong<DependencyObject>) {
+    fn update<E: PointerEditor>(owner: &Strong<DependencyObject>) {
+        let index = E::input(owner, |model, _| model.selection_start());
+        let Some(display) = E::display(owner) else { return };
+        if E::follow(owner, false) {
+            follow_pointer(owner, &display, index);
+        }
+        // Without a layout, that is without fonts, the caret stays where it is.
+        let Some((caret, (x, y, height))) = E::caret(owner).zip(caret_position(&display, index)) else { return };
+        let (x, y, height) = (f64::from(x), f64::from(y), f64::from(height));
+        let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(height));
+        // The right and bottom margins take the size back: the caret must not widen what it stands on.
+        let margin = Thickness { left: x, top: y, right: -(x + 1.0), bottom: -(y + height) };
+        let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN), Value::Struct(StructValue::Thickness(margin)));
+    }
+    for_editor(owner, update::<TextBox>, update::<PasswordBox>);
+}
+
+/// Calls the function for the type of `owner`; `None` when it is neither a TextBox nor a PasswordBox.
+fn for_editor<R>(
+    owner: &Strong<DependencyObject>,
+    text_box: fn(&Strong<DependencyObject>) -> R,
+    password_box: fn(&Strong<DependencyObject>) -> R,
+) -> Option<R> {
+    let is = |ty| uno_meta::metadata_api::is_assignable_from(TypeIndex(ty), owner.type_index());
+    if is(uno_meta::tables::TYPE_TEXTBOX) {
+        Some(text_box(owner))
+    } else if is(uno_meta::tables::TYPE_PASSWORDBOX) {
+        Some(password_box(owner))
+    } else {
+        None
+    }
+}
+
 /// The caret before `index` in the text of `editor`, relative to `to`.
 fn caret_rect(editor: &Strong<DependencyObject>, index: u32, to: Option<&Strong<DependencyObject>>) -> Option<RectF> {
-    let (x, y, height) = crate::text_block::text_block_caret_position(editor, index)?;
+    let (x, y, height) = caret_position(editor, index)?;
     let matrix = UIElement::transform_to_visual(editor, to);
     Some(RectF {
         x: (matrix.m11 * f64::from(x) + matrix.m21 * f64::from(y) + matrix.offset_x) as f32,
@@ -314,14 +384,7 @@ pub(crate) fn context_menu_show_position(owner: &Strong<DependencyObject>) -> Op
         let caret = caret_rect(&E::display(owner)?, index, Some(owner))?;
         Some(PointF { x: caret.x, y: caret.y + caret.height })
     }
-    let is = |ty| uno_meta::metadata_api::is_assignable_from(TypeIndex(ty), owner.type_index());
-    if is(uno_meta::tables::TYPE_TEXTBOX) {
-        position::<TextBox>(owner)
-    } else if is(uno_meta::tables::TYPE_PASSWORDBOX) {
-        position::<PasswordBox>(owner)
-    } else {
-        None
-    }
+    for_editor(owner, position::<TextBox>, position::<PasswordBox>).flatten()
 }
 
 /// Uno TextBoxCore.Input.cs GetOpaqueCaretBrush. The Border keeps the opaque copy

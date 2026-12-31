@@ -185,6 +185,8 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     if phased_ran {
         layout_pass(root.state())?;
     }
+    // The caret of the focused text box, on the screen and for the IME, needs the final layout.
+    crate::text_input::update_caret(root.state())?;
     // KeyTip popups are created and positioned after layout (plan 05-23).
     let key_tips_changed = crate::key_tip_manager::update_key_tips(root);
     // The focus-visual overlay is rebuilt from the focused element after layout (plan 05-15)

@@ -13,7 +13,7 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::{
     CharacterReceivedRoutedEventArgs, ContentControl, EventIndex, FocusManager, FocusState, Grid,
-    INPUT_SCOPE_PASSWORD, RoutedEventArgs, TextInputClient, UIElement, notify_caret_changed,
+    INPUT_SCOPE_PASSWORD, RoutedEventArgs, TextInputClient, UIElement, notify_caret_changed, prepare_frame,
     register_client, unregister_client, window_input,
 };
 use uno_host::input_event::{CompositionClause, InputEvent, InputKind};
@@ -586,12 +586,10 @@ fn password_input_scope_sends_ime_disabled() {
         height: 16.0,
     });
     notify_caret_changed(&control);
-    let calls = take_ime_calls();
-    assert_eq!(calls.len(), 1);
-    assert!(!calls[0].enabled, "a password client never enables the IME");
+    prepare_frame(&root.content_root(), 0).expect("frame");
+    assert!(take_ime_calls().iter().all(|call| !call.enabled), "a password client never enables the IME");
     unregister_client(&control);
     uno_host::services::uninstall();
-    let _ = root;
 }
 
 #[test]
@@ -606,6 +604,7 @@ fn notify_caret_changed_sends_ime_state_only_for_focused_client() {
         height: 18.0,
     });
     notify_caret_changed(&control);
+    prepare_frame(&root.content_root(), 0).expect("frame");
     assert_eq!(
         take_ime_calls(),
         vec![ImeCall {
@@ -625,6 +624,7 @@ fn notify_caret_changed_sends_ime_state_only_for_focused_client() {
     support::append_child(&grid, &other);
     register_client(&other, recording_client());
     notify_caret_changed(&other);
+    prepare_frame(&root.content_root(), 0).expect("frame");
     assert!(
         take_ime_calls().is_empty(),
         "a caret change on a non-focused element sends no IME state"
@@ -4878,6 +4878,15 @@ mod editor_pointer {
         field
     }
 
+    /// A PasswordBox 150 wide whose text scrolls.
+    pub(super) fn load_password() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+        let field = password_field();
+        PasswordBox::set_password(&field, "").unwrap();
+        let root = tb_tree_with(&[&field]);
+        let viewer = Control::get_template_child(&field, "ContentElement").unwrap();
+        (root, field, viewer)
+    }
+
     #[test]
     fn pointer_at_line_edge_keeps_home_and_end_in_editor() {
         for password in [false, true] {
@@ -6231,5 +6240,537 @@ mod edit_keys {
             character(&root, "ą", CTRL | ALT);
             assert_eq!(TextBox::text(&text_box), "1ą23", "{name}");
         }
+    }
+}
+
+// =============================================================================================
+// 14-01: the caret for the input method, and the drawn one, after the layout of a frame
+// =============================================================================================
+
+/// The step of `prepare_frame` (`text_input::update_caret`). Every test compares what the host got
+/// after ONE frame with no dispatcher pass between the edit and the frame.
+mod frame_caret {
+    use super::*;
+    use uno_meta::tables::{
+        EVENT_FRAMEWORKELEMENT_SIZECHANGED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
+    };
+
+    const TB_VK_DOWN: u32 = 40;
+
+    fn frame(root: &support::TestRoot) {
+        prepare_frame(&root.content_root(), 0).expect("frame");
+    }
+
+    /// The only call since the last look.
+    fn sent() -> ImeCall {
+        let calls = take_ime_calls();
+        assert_eq!(calls.len(), 1, "one call for the frame: {calls:?}");
+        calls[0]
+    }
+
+    /// The state that the host has after a frame. A place that did not change is not sent again, for
+    /// example the one of a caret at the edge of a view that scrolls under it.
+    fn update(host: &mut ImeCall) -> ImeCall {
+        *host = take_ime_calls().last().copied().unwrap_or(*host);
+        *host
+    }
+
+    fn client_rect(element: &DependencyObject) -> RectF {
+        let client = uno_element::client_of(element).expect("client");
+        (client.caret_rect)(client.ctx)
+    }
+
+    fn assert_is(call: ImeCall, rect: RectF) {
+        assert!(call.enabled && call.window == 7, "{call:?}");
+        assert_eq!(
+            (call.caret_x, call.caret_y, call.caret_width, call.caret_height),
+            (rect.x.into(), rect.y.into(), rect.width.into(), rect.height.into())
+        );
+    }
+
+    /// Whether the call lies inside the arranged `element`.
+    fn inside(call: ImeCall, element: &Strong<DependencyObject>) -> bool {
+        let origin = UIElement::transform_to_visual(element, None);
+        let size = UIElement::render_size(element);
+        // Layout rounding moves a scrolled text by up to half a pixel.
+        let (x, y) = (call.caret_x - origin.offset_x, call.caret_y - origin.offset_y);
+        x >= -0.5
+            && y >= -0.5
+            && x + call.caret_width <= f64::from(size.width) + 0.5
+            && y + call.caret_height <= f64::from(size.height) + 0.5
+    }
+
+    /// A focused empty TextBox 40 below the top of the window, after its first frame.
+    fn focused_box() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+        install_recording_services();
+        let spacer = Grid::create();
+        support::set_f64(&spacer, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+        let text_box = tb_create();
+        let root = tb_tree_with(&[&spacer, &text_box]);
+        root.content_root().set_host_window(7);
+        tb_focus(&text_box);
+        frame(&root);
+        (root, text_box, spacer)
+    }
+
+    #[test]
+    fn an_empty_box_has_a_caret() {
+        let (_root, text_box, _) = focused_box();
+        let call = *take_ime_calls().last().expect("focus turns the IME on");
+        assert!(call.caret_height > 10.0 && inside(call, &text_box), "{call:?}");
+        assert_is(call, client_rect(&text_box));
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn the_first_letter_sends_the_place_behind_it() {
+        let (root, text_box, _) = focused_box();
+        let empty = client_rect(&text_box);
+        let _ = take_ime_calls();
+        tb_type(&root, "a");
+        frame(&root);
+        let call = *take_ime_calls().last().expect("the caret moved");
+        assert_is(call, client_rect(&text_box));
+        assert!(call.caret_x > f64::from(empty.x) + 4.0, "behind the letter: {call:?}, empty {empty:?}");
+        assert!(inside(call, &text_box), "{call:?}");
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn a_frame_sends_a_changed_place_once() {
+        let (root, text_box, _) = focused_box();
+        frame(&root);
+        let _ = take_ime_calls();
+        frame(&root);
+        assert_eq!(take_ime_calls(), [], "nothing changed");
+        tb_type(&root, "a");
+        tb_type(&root, "b");
+        assert_eq!(take_ime_calls(), [], "an edit alone sends nothing");
+        frame(&root);
+        assert_is(sent(), client_rect(&text_box));
+        // The step asks for no frame of its own: the page is at rest.
+        frame(&root);
+        let status = uno_element::frame_status(&root.content_root(), 0);
+        assert_eq!((status.again, take_ime_calls().len()), (false, 0));
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn a_moved_or_scrolled_box_sends_its_new_place() {
+        let (root, text_box, spacer) = focused_box();
+        let before = client_rect(&text_box);
+        let _ = take_ime_calls();
+        support::set_f64(&spacer, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+        frame(&root);
+        let call = sent();
+        assert_eq!(call.caret_y, f64::from(before.y) + 20.0);
+        assert_is(call, client_rect(&text_box));
+
+        // An outer ScrollViewer scrolls.
+        let page = StackPanel::create();
+        let text_box = tb_create();
+        let tall = Grid::create();
+        support::set_f64(&tall, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+        support::append_child(&page, &text_box);
+        support::append_child(&page, &tall);
+        let viewer = ts_scroll_viewer(&page, 200.0, 100.0);
+        let root = tb_tree_with(&[&viewer]);
+        root.content_root().set_host_window(7);
+        tb_focus(&text_box);
+        frame(&root);
+        let before = client_rect(&text_box);
+        let _ = take_ime_calls();
+        ScrollViewer::change_view_with_animation(&viewer, None, Some(8.0), None, true).expect("scroll");
+        frame(&root);
+        assert_eq!(sent().caret_y, f64::from(before.y) - 8.0);
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn the_arrow_keys_send_the_new_place() {
+        let (root, text_box, _) = focused_box();
+        tb_type(&root, "abc");
+        frame(&root);
+        let end = take_ime_calls().last().expect("typed").caret_x;
+        tb_key(&root, TB_VK_LEFT, 0);
+        frame(&root);
+        let left = sent();
+        assert!(left.caret_x < end);
+        assert_is(left, client_rect(&text_box));
+        tb_key(&root, TB_VK_HOME, 0);
+        frame(&root);
+        assert!(sent().caret_x < left.caret_x);
+        uno_host::services::uninstall();
+    }
+
+    /// D-10: the caret of the core stays at the start of the composition while it goes on.
+    #[test]
+    fn a_composition_keeps_the_place_where_it_began() {
+        let (root, text_box, _) = focused_box();
+        tb_type(&root, "ab");
+        frame(&root);
+        let start = *take_ime_calls().last().expect("typed");
+        send(&root, &InputEvent::new(InputKind::CompositionStart, TS));
+        for text in ["k", "ka", "kana"] {
+            send(&root, &composition(InputKind::CompositionUpdate, text, text.len() as u32, 0));
+            frame(&root);
+            assert_eq!(TextBox::editor_text(&text_box), Some(format!("ab{text}")));
+            assert_eq!(take_ime_calls(), [], "the place did not move with {text}");
+        }
+        assert_is(start, client_rect(&text_box));
+        send(&root, &composition(InputKind::CompositionCommit, "kana", 0, 0));
+        frame(&root);
+        assert!(sent().caret_x > start.caret_x + 10.0, "behind the committed text");
+        uno_host::services::uninstall();
+    }
+
+    /// Windows turns the place into pixels when it gets it, so another scale is another state.
+    #[test]
+    fn another_scale_sends_the_same_place_again() {
+        let (root, text_box, _) = focused_box();
+        frame(&root);
+        let _ = take_ime_calls();
+        root.content_root().set_rasterization_scale(1.5);
+        frame(&root);
+        assert_is(sent(), client_rect(&text_box));
+        uno_host::services::uninstall();
+    }
+
+    /// A box 150 wide and 48 high whose text scrolls.
+    fn narrow_box() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, ImeCall) {
+        install_recording_services();
+        let (root, field, viewer) = editor_pointer::load("", false);
+        root.content_root().set_host_window(7);
+        tb_focus(&field);
+        frame(&root);
+        let host = *take_ime_calls().last().expect("focus turns the IME on");
+        (root, field, viewer, host)
+    }
+
+    #[test]
+    fn the_caret_stays_in_view_while_a_person_types() {
+        let (root, field, viewer, mut host) = narrow_box();
+        for n in 0..60 {
+            tb_type(&root, ["m", "i", "w"][n % 3]);
+            frame(&root);
+            let call = update(&mut host);
+            assert_is(call, client_rect(&field));
+            assert!(inside(call, &viewer), "letter {n}: {call:?}");
+        }
+        assert!(ScrollViewer::horizontal_offset(&viewer) > 0.0);
+        // The caret is still in view after it blinked off and on.
+        for now in [530_000_000, 1_060_000_000] {
+            root.pump_at(now);
+            frame(&root);
+        }
+        assert!(TextBox::caret_visible(&field));
+        assert_eq!(take_ime_calls(), [], "a blink moves nothing");
+        tb_key(&root, TB_VK_HOME, 0);
+        frame(&root);
+        assert_eq!(ScrollViewer::horizontal_offset(&viewer), 0.0);
+        assert!(inside(sent(), &viewer));
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn the_caret_stays_in_view_while_a_person_types_lines() {
+        let (root, field, viewer, mut host) = narrow_box();
+        for n in 0..10 {
+            tb_type(&root, "a");
+            frame(&root);
+            let letter = update(&mut host);
+            tb_key(&root, TB_VK_RETURN, 0);
+            frame(&root);
+            let line = update(&mut host);
+            assert_is(line, client_rect(&field));
+            assert!(inside(letter, &viewer) && inside(line, &viewer), "line {n}: {letter:?} {line:?}");
+            assert!(line.caret_x < letter.caret_x, "a new line begins at its left edge");
+        }
+        assert!(ScrollViewer::vertical_offset(&viewer) > 0.0);
+        tb_key(&root, TB_VK_HOME, VIRTUAL_KEY_MODIFIER_CONTROL);
+        frame(&root);
+        assert_eq!(ScrollViewer::vertical_offset(&viewer), 0.0);
+        uno_host::services::uninstall();
+    }
+
+    /// The caret of a right-aligned text stands at the edge of the box. It must not push the edge
+    /// away, frame after frame.
+    #[test]
+    fn a_right_aligned_caret_stays_inside_and_at_rest() {
+        let (root, field, viewer, mut host) = narrow_box();
+        support::set_enum(&field, uno_meta::tables::PROP_TEXTBOX_TEXTALIGNMENT, 2);
+        for text in ["", "a"] {
+            if !text.is_empty() {
+                tb_type(&root, text);
+            }
+            frame(&root);
+            let call = update(&mut host);
+            assert!(inside(call, &viewer) && call.caret_x > 140.0, "{text:?}: {call:?}");
+            for _ in 0..3 {
+                frame(&root);
+            }
+            assert_eq!(take_ime_calls(), [], "{text:?}");
+            assert_eq!(ScrollViewer::horizontal_offset(&viewer), 0.0);
+        }
+        // A narrower box takes the caret with it.
+        support::set_f64(&viewer, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+        frame(&root);
+        frame(&root);
+        let call = update(&mut host);
+        assert!(inside(call, &viewer), "{call:?}");
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn a_view_that_a_person_scrolled_stays() {
+        let (root, field, viewer, _) = narrow_box();
+        TextBox::set_text(&field, &"line\r".repeat(12)).expect("Text");
+        TextBox::select(&field, 60, 0).expect("Select");
+        frame(&root);
+        let end = *take_ime_calls().last().expect("the caret moved");
+        assert!(inside(end, &viewer), "{end:?}");
+        let offset = ScrollViewer::vertical_offset(&viewer);
+        assert!(offset > 100.0);
+        let wheel = InputEvent::new(InputKind::PointerWheel, TS)
+            .with_pointer(1, TsDevice::Mouse, 20.0, 20.0)
+            .with_wheel_delta(120);
+        send(&root, &wheel);
+        for step in 1..60 {
+            root.pump_at(step * 16_000_000);
+            prepare_frame(&root.content_root(), step * 16_000_000).expect("frame");
+        }
+        let scrolled = ScrollViewer::vertical_offset(&viewer);
+        assert!(scrolled < offset - 5.0, "{offset} -> {scrolled}");
+        let call = *take_ime_calls().last().expect("the caret moved with the view");
+        assert_is(call, client_rect(&field));
+        assert!((call.caret_y - (end.caret_y + offset - scrolled)).abs() < 1.0, "{end:?} {call:?}");
+        uno_host::services::uninstall();
+    }
+
+    /// The pointer keeps its own end of the selection in view (`PointerEditor::follow`).
+    #[test]
+    fn a_drag_past_the_edge_does_not_jump_back() {
+        let (root, field, viewer, _) = narrow_box();
+        TextBox::set_text(&field, &"abcdef ".repeat(12)).expect("Text");
+        frame(&root);
+        let y = f64::from(client_rect(&field).y) + 8.0;
+        send(&root, &ts_mouse(InputKind::PointerDown, 10.0, y, TS));
+        frame(&root);
+        for step in 1..4 {
+            send(&root, &ts_mouse(InputKind::PointerMove, 400.0, y, TS + step * TS_MS));
+            frame(&root);
+            assert!(ScrollViewer::horizontal_offset(&viewer) > 100.0, "step {step}");
+        }
+        send(&root, &ts_mouse(InputKind::PointerUp, 400.0, y, TS + 9 * TS_MS));
+        frame(&root);
+        assert!(ScrollViewer::horizontal_offset(&viewer) > 100.0);
+        uno_host::services::uninstall();
+    }
+
+    /// The arrow keys and the pointer reach the empty line behind a last line break.
+    #[test]
+    fn the_empty_last_line_is_a_line() {
+        let (root, field, ..) = narrow_box();
+        tb_type(&root, "ab");
+        tb_key(&root, TB_VK_RETURN, 0);
+        frame(&root);
+        let caret = || TextBox::selection_start(&field);
+        assert_eq!(caret(), 3);
+        let last = client_rect(&field);
+        tb_key(&root, TB_VK_UP, 0);
+        assert_eq!(caret(), 0);
+        frame(&root);
+        tb_key(&root, TB_VK_DOWN, 0);
+        assert_eq!(caret(), 3);
+        TextBox::select(&field, 0, 0).expect("Select");
+        frame(&root);
+        ts_click(&root, 60.0, f64::from(last.y + last.height / 2.0), TS);
+        assert_eq!(caret(), 3);
+        uno_host::services::uninstall();
+    }
+
+    thread_local! {
+        static NEXT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    }
+
+    /// The layout for the caret runs handlers of the app. One of them moves the focus: the host
+    /// gets the place of the element that has the focus then.
+    #[test]
+    fn a_handler_of_the_caret_layout_can_move_the_focus() {
+        extern "C" fn focus_next(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+            if let Some(next) = NEXT.take() {
+                assert!(UIElement::focus(&next, FocusState::Programmatic));
+            }
+        }
+        install_recording_services();
+        let (first, second) = (tb_create(), tb_create());
+        let root = tb_tree_with(&[&first, &second]);
+        root.content_root().set_host_window(7);
+        tb_focus(&first);
+        frame(&root);
+        UIElement::add_handler(
+            &caret_of(&first),
+            EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+            focus_next,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        NEXT.set(Some(second.clone()));
+        let _ = take_ime_calls();
+        let before = uno_text::text_scale_factor();
+        uno_text::set_text_scale_factor(1.5);
+        frame(&root);
+        uno_text::set_text_scale_factor(before);
+        assert!(NEXT.take().is_none(), "the caret grew in the layout of the step");
+        assert_is(*take_ime_calls().last().expect("focus"), client_rect(&second));
+        uno_host::services::uninstall();
+    }
+
+    /// The caret element: the second child of the panel in `ContentElement`.
+    fn caret_of(field: &DependencyObject) -> Strong<DependencyObject> {
+        part_of(field, 1)
+    }
+
+    fn part_of(field: &DependencyObject, index: u32) -> Strong<DependencyObject> {
+        let content = Control::get_template_child(field, "ContentElement").expect("ContentElement");
+        let content_property = if content.type_index() == TypeIndex(uno_meta::tables::TYPE_SCROLLVIEWER) {
+            uno_meta::tables::PROP_CONTENTCONTROL_CONTENT
+        } else {
+            uno_meta::tables::PROP_CONTENTPRESENTER_CONTENT
+        };
+        let TbValue::Object(panel) = content.get_value(PropertyIndex(content_property)) else {
+            panic!("no text view");
+        };
+        match UIElementCollection::get_at(&Panel::children(&panel).expect("children"), index) {
+            Ok(TbValue::Object(part)) => part,
+            other => panic!("no part {index}: {other:?}"),
+        }
+    }
+    /// The TextBlock that shows the text: the first child of the panel in `ContentElement`.
+    fn display_of(field: &DependencyObject) -> Strong<DependencyObject> {
+        part_of(field, 0)
+    }
+
+    /// Restores the text scale of the thread when a test ends.
+    struct ScaleGuard(f32);
+
+    impl Drop for ScaleGuard {
+        fn drop(&mut self) {
+            uno_text::set_text_scale_factor(self.0);
+        }
+    }
+
+    fn top(element: &Strong<DependencyObject>) -> f64 {
+        UIElement::transform_to_visual(element, None).offset_y
+    }
+
+    /// D-02. The expected height is the hundredth part of a TextBlock with a hundred lines, so that the
+    /// rounding of its size does not matter.
+    #[test]
+    fn the_caret_is_as_tall_as_the_text_at_each_text_scale() {
+        install_recording_services();
+        let _guard = ScaleGuard(uno_text::text_scale_factor());
+        let (text_box, password_box, twin) = (tb_create(), pb_create(), TextBlock::create());
+        // The default font of the tests has no U+25CF: its line would have the height of another font.
+        PasswordBox::set_password_char(&password_box, "*").expect("PasswordChar");
+        TextBlock::set_text(&twin, TbValue::Str("a\n".repeat(99).into())).expect("Text");
+        let root = tb_tree_with(&[&text_box, &password_box, &twin]);
+        for scale in [1.0, 1.5, 2.25] {
+            uno_text::set_text_scale_factor(scale);
+            for field in [&text_box, &password_box] {
+                tb_focus(field);
+                frame(&root);
+                for text in ["", "a"] {
+                    if !text.is_empty() {
+                        tb_type(&root, text);
+                        frame(&root);
+                    }
+                    let caret = caret_of(field);
+                    let line = f64::from(UIElement::render_size(&twin).height) / 100.0;
+                    let TbValue::F64(height) = caret.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT)) else {
+                        panic!("no height");
+                    };
+                    let what = format!("{:?} with {text:?} at {scale}", field.type_index());
+                    assert!((height - line).abs() < 0.02, "{what}: {height} for a line of {line}");
+                    assert_eq!(top(&caret), top(&display_of(field)), "{what}: on the line of the text");
+                }
+                tb_key(&root, TB_VK_BACK, 0);
+            }
+        }
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn enter_takes_the_caret_to_the_next_line_in_one_frame() {
+        let (root, text_box, _) = focused_box();
+        tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, true);
+        tb_type(&root, "a");
+        frame(&root);
+        let (caret, first) = (caret_of(&text_box), top(&caret_of(&text_box)));
+        let line = f64::from(UIElement::render_size(&caret).height);
+        tb_key(&root, TB_VK_RETURN, 0);
+        frame(&root);
+        assert!((top(&caret) - first - line).abs() < 0.01, "{first} -> {}, a line is {line}", top(&caret));
+        uno_host::services::uninstall();
+    }
+
+    /// T-05-33: the host hears neither "on" nor where the caret of a password is.
+    #[test]
+    fn a_password_box_only_ever_sends_off() {
+        install_recording_services();
+        let _guard = ScaleGuard(uno_text::text_scale_factor());
+        let (root, field, viewer) = editor_pointer::load_password();
+        root.content_root().set_host_window(7);
+        tb_focus(&field);
+        frame(&root);
+        for n in 0..60 {
+            tb_type(&root, "m");
+            frame(&root);
+            let (caret, view) = (UIElement::transform_to_visual(&caret_of(&field), Some(&viewer)).offset_x, 150.0);
+            assert!((0.0..=view - 1.0).contains(&caret), "letter {n}: the caret is at {caret}");
+        }
+        assert!(ScrollViewer::horizontal_offset(&viewer) > 0.0);
+        tb_key(&root, TB_VK_HOME, 0);
+        frame(&root);
+        assert_eq!(ScrollViewer::horizontal_offset(&viewer), 0.0);
+        uno_text::set_text_scale_factor(2.25);
+        frame(&root);
+        root.content_root().set_rasterization_scale(1.5);
+        frame(&root);
+        let calls = take_ime_calls();
+        assert!(!calls.is_empty(), "the focus turned the IME off");
+        for call in calls {
+            assert!(!call.enabled, "{call:?}");
+            assert_eq!((call.caret_x, call.caret_y, call.caret_width, call.caret_height), (0.0, 0.0, 0.0, 0.0));
+        }
+        uno_host::services::uninstall();
+    }
+
+    /// Uno Given_TextBox.skia.cs:10847. The port gives a host the rectangle of the caret and not the
+    /// text and the selection: that contract belongs to phase 17 (D-06). The text is
+    /// right-aligned here, so that each of the three changes moves the caret.
+    #[test]
+    fn when_ime_text_selection_and_layout_changes_update_session() {
+        install_recording_services();
+        let sut = tb_create();
+        support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+        support::set_enum(&sut, uno_meta::tables::PROP_TEXTBOX_TEXTALIGNMENT, 2);
+        let root = tb_tree_with(&[&sut]);
+        root.content_root().set_host_window(7);
+        tb_focus(&sut);
+        frame(&root);
+        let _ = take_ime_calls();
+
+        TextBox::set_text(&sut, "abcd").expect("Text");
+        frame(&root);
+        assert_is(sent(), client_rect(&sut));
+        TextBox::select(&sut, 1, 2).expect("Select");
+        frame(&root);
+        assert_is(sent(), client_rect(&sut));
+        support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 220.0);
+        frame(&root);
+        assert_is(sent(), client_rect(&sut));
+        uno_host::services::uninstall();
     }
 }

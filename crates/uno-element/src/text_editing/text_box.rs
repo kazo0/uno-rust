@@ -79,7 +79,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED,
     EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
     PROP_CONTROL_FONTSIZE, PROP_CONTROL_FOREGROUND, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_TEXTBLOCK_TEXTALIGNMENT, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTBOX_ACCEPTSRETURN,
     PROP_TEXTBOX_CANPASTECLIPBOARDCONTENT, PROP_TEXTBOX_CANREDO, PROP_TEXTBOX_CANUNDO,
@@ -95,9 +95,8 @@ use uno_meta::tables::{
 use uno_props::events::raise_direct_event;
 use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, SolidColorBrush,
-    StructValue, Value,
+    Value,
 };
-use uno_types::Thickness;
 
 use super::text_box_automation_peer;
 use super::text_event_args::{
@@ -440,6 +439,8 @@ struct TextBoxData {
     model: TextEditModel,
     history: History,
     drag: Option<super::PointerDrag>,
+    /// The text or the selection changed: the next frame scrolls to the caret.
+    follow_caret: bool,
     pointer_focus_range: Option<(u32, u32)>,
     pending_high: Option<u16>,
     is_pointer_over: bool,
@@ -466,6 +467,7 @@ impl Default for TextBoxData {
             model: TextEditModel::new(),
             history: History::default(),
             drag: None,
+            follow_caret: false,
             pointer_focus_range: None,
             pending_high: None,
             is_pointer_over: false,
@@ -683,7 +685,7 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
             sync_selection_dps(&text_box);
             sync_ui(&text_box);
             update_visual_state(&text_box);
-            notify_caret_changed(&text_box);
+            super::caret_moved::<TextBox>(&text_box);
         }
         PROP_TEXTBOX_SELECTIONSTART => {
             let start = i32_property(&text_box, PROP_TEXTBOX_SELECTIONSTART);
@@ -1004,7 +1006,7 @@ fn apply_model_op(
     }
     sync_selection_dps(text_box);
     sync_ui(text_box);
-    notify_caret_changed(text_box);
+    super::caret_moved::<TextBox>(text_box);
     true
 }
 
@@ -1083,7 +1085,7 @@ fn after_selection_change(text_box: &Strong<DependencyObject>) {
     sync_selection_dps(text_box);
     raise_selection_changed(text_box);
     sync_ui(text_box);
-    notify_caret_changed(text_box);
+    super::caret_moved::<TextBox>(text_box);
 }
 
 /// Sets the selection through `SelectionChanging` (cancel refuses the move); returns whether it
@@ -1151,7 +1153,6 @@ struct UiSnapshot {
     start: u32,
     length: u32,
     editor: Option<Strong<DependencyObject>>,
-    caret: Option<Strong<DependencyObject>>,
     placeholder: Option<Strong<DependencyObject>>,
     highlighter: Option<Strong<DependencyObject>>,
     caret_visible: bool,
@@ -1165,7 +1166,6 @@ fn snapshot(text_box: &DependencyObject) -> Option<UiSnapshot> {
         start: data.model.selection_start(),
         length: data.model.selection_length(),
         editor: data.editor.as_ref().and_then(Weak::upgrade),
-        caret: data.caret.as_ref().and_then(Weak::upgrade),
         placeholder: data.placeholder.as_ref().and_then(Weak::upgrade),
         highlighter: data.highlighter.as_ref().and_then(Weak::upgrade),
         caret_visible: data.caret_visible,
@@ -1186,8 +1186,6 @@ fn sync_ui(text_box: &Strong<DependencyObject>) {
     let Some(snap) = snapshot(text_box) else {
         return;
     };
-    let focused = UIElement::focus_state(text_box) != FOCUS_UNFOCUSED;
-    let enabled = is_enabled(text_box);
     let alignment = match text_box.get_value(PropertyIndex(PROP_TEXTBOX_TEXTALIGNMENT)) {
         Value::Enum(value) => value,
         _ => 0,
@@ -1233,31 +1231,7 @@ fn sync_ui(text_box: &Strong<DependencyObject>) {
         );
     }
 
-    if let Some(caret) = &snap.caret {
-        let show = focused && enabled && snap.caret_visible;
-        if show {
-            super::refresh_caret_brush(text_box, caret);
-            let (x, y, height) = snap
-                .editor
-                .as_ref()
-                .and_then(|editor| text_block::text_block_caret_position(editor, snap.start))
-                .unwrap_or((0.0, 0.0, 16.0));
-            let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(f64::from(height)));
-            let _ = caret.set_value(
-                PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN),
-                Value::Struct(StructValue::Thickness(Thickness {
-                    left: f64::from(x),
-                    top: f64::from(y),
-                    right: 0.0,
-                    bottom: 0.0,
-                })),
-            );
-        }
-        let _ = caret.set_value(
-            PropertyIndex(PROP_UIELEMENT_VISIBILITY),
-            Value::Enum(if show { VISIBLE } else { COLLAPSED }),
-        );
-    }
+    super::show_caret::<TextBox>(text_box, snap.caret_visible);
 }
 
 fn update_visual_state(text_box: &Strong<DependencyObject>) {
@@ -1337,7 +1311,6 @@ fn text_box_on_apply_template(text_box: &Strong<DependencyObject>) {
         let _ = TextHighlighter::set_background(&highlighter, Some(&selection_brush(text_box)));
 
         let caret = Border::create();
-        super::refresh_caret_brush(text_box, &caret);
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(1.0));
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(16.0));
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT), Value::Enum(0));
@@ -1597,6 +1570,14 @@ impl super::PointerEditor for TextBox {
         }
     }
 
+    fn caret(owner: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        data(owner, |d| d.caret.as_ref().and_then(Weak::upgrade))
+    }
+
+    fn follow(owner: &DependencyObject, follow: bool) -> bool {
+        with_data(owner, |d| std::mem::replace(&mut d.follow_caret, follow)).unwrap_or(false)
+    }
+
     fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool {
         // A press ends the run of typing, also where the caret already is.
         end_typing(owner);
@@ -1740,17 +1721,13 @@ fn move_vertical(text_box: &Strong<DependencyObject>, up: bool, shift: bool) -> 
     } else {
         if edge_line + 1 < lines.len() { edge_line + 1 } else { edge_line }
     };
-    let (caret_x, _, _) = text_block::text_block_caret_position(editor, end)
-        .or_else(|| text_block::text_block_caret_position(editor, start))
-        .unwrap_or((0.0, 0.0, 16.0));
-    let (_, line_y, line_height) = text_block::text_block_caret_position(
-        editor,
-        lines[target_line].0,
-    )
-    .unwrap_or((0.0, 0.0, 16.0));
+    let caret_at = |offset| text_block::text_block_caret_position(editor, offset);
+    let Some(((caret_x, _, _), (_, line_y, line_height))) = caret_at(end).zip(caret_at(lines[target_line].0)) else {
+        return single_line_fallback();
+    };
     let target = text_block::text_block_index_at(editor, caret_x, line_y + line_height * 0.5)
         .unwrap_or(lines[target_line].0);
-    let target = if target > 0
+    let target = if target > lines[target_line].0
         && target == lines[target_line].1
         && matches!(text_units_char(text_box, target - 1), Some('\r' | ' '))
     {

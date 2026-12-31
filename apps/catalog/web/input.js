@@ -22,7 +22,7 @@
 // to its own older clipboard; a cut first checks that the event can be written. Untrusted
 // events are ignored. Counts are kept; payloads are never logged.
 //
-// Loaded after surface.js and pump.js; wraps start and teardown.
+// Loaded after surface.js and pump.js; wraps start, frame and teardown.
 (function (host) {
   'use strict';
   var K = {
@@ -318,6 +318,7 @@
   input.listen = listen;
   input.after = after;
 
+  var frame = host.frame;
   var start = host.start;
   host.start = function () {
     if (host.started) return;
@@ -345,6 +346,11 @@
     listen(sink, 'cut', onCut);
     listen(sink, 'paste', onPaste);
     rest();
+    // The core reports the caret after the layout of a frame, so a frame moves the textarea too.
+    host.frame = function (now) {
+      frame(now);
+      placeIme();
+    };
     start();
     // The keyboard works before the first click: the textarea takes the keys, and a page that
     // already has focus gets no window focus event, so the core is activated here.
@@ -357,6 +363,7 @@
     input.listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
     input.listeners = [];
     captured.clear();
+    host.frame = frame;
     teardown();
   };
 })(unoHost);

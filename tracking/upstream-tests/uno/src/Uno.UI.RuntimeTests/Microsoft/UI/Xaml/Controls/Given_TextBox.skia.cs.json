@@ -414,7 +414,7 @@
     },
     {
       "name": "When_IME_Text_Selection_And_Layout_Changes_Update_Session",
-      "disposition": "n/a:asserts the ImeSessionUpdate calls of Uno's ImeSessionCoordinator; the port sends the hosts an IME state (on/off, caret rectangle, input scope), not the text, selection or options of the box"
+      "disposition": "ported"
     },
     {
       "name": "When_KeyDown_Bubbles_Out",
