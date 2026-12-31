@@ -1,0 +1,46 @@
+# Phase 14: Text, Keys and Theme Animations - Context
+
+**Gathered:** 2026-12-30
+**Status:** Ready for research
+**Source:** The approved roadmap of v2.0. No separate discussion was held; research names the open choices, and the owner decides them before planning.
+
+<domain>
+## Phase Boundary
+
+The open rests of text editing, accelerators, theme animations and XAML prefixes are closed, and an input method gets the right caret.
+Items: CO-01, CO-02, CO-03, CO-04, CO-05, CO-41, CO-156, CO-158. Requirements: TREE-15, CTRL-02, TREE-06, ANIM-03, XAML-03. The success criteria are in `.planning/ROADMAP.md`, phase 14.
+</domain>
+
+<decisions>
+## Implementation Decisions
+
+### From the roadmap
+- **D-01:** The input method gets the caret after the current edit. The frame status that phase 12 added is there now, so CO-01 has nothing to wait for.
+- **D-02:** The caret is as tall as the text at every text scale.
+- **D-03:** An accelerator of the app on Ctrl with a caret key comes before the text box, as in WinUI, and an access key clicks a Button.
+- **D-04:** Theme animations run in a Storyboard, so the Fluent parts that use them fade.
+- **D-05:** A XAML prefix of a platform is decided by the platform the app runs on, with the loader and with the compiler. The rule must also serve the
+  hosts to come (Linux, macOS, Android, iOS).
+- **D-06:** Phase 17 builds one text contract for all systems. This phase fixes the caret for Windows and the browser and builds no such contract.
+
+### Standing
+- **D-90:** No golden, reference, tolerance, policy or size budget changes. Only the owner may approve one. A plan whose fix changes a picture says so
+  before the work starts and stops for the owner.
+- **D-91:** No new crate. A plan that needs one stops and asks.
+- **D-92:** WinUI's C++ is the reference for behaviour, Uno's C# the guide for edge cases. Upstream tests come with the code. Each deviation is written
+  down in `tracking/deviations/`.
+- **D-93:** A check by a person is done only by the owner, with date, device and commit.
+- **D-94:** Fix the cause where all callers pass, not the one path that the item names. A bug gets a test that is red before the fix.
+
+### the agent's Discretion
+- How the work is cut into plans, and the inner shape of the code.
+</decisions>
+
+<canonical_refs>
+## Canonical References
+
+- `.planning/ROADMAP.md` - phase 14, success criteria, conditions for every phase
+- `.planning/REQUIREMENTS.md` - the requirements of the phase
+- `.planning/research/v1.0-CARRYOVER.md` - the items, with file and line at the close of v1.0 (lines may have moved)
+- `.planning/research/SUMMARY.md` - what the phase delivers in detail, and why
+</canonical_refs>
