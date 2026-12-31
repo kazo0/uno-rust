@@ -6,19 +6,32 @@
 //! `popup_theme_pages.rs`. `GridViewItem_themeresources.xaml` has no theme animation, and the
 //! ones of a list item stand in the keyed style `ListViewItemExpanded`, not in the default one.
 
+use std::cell::Cell;
+use std::ffi::c_void;
+
 use uno_base::Strong;
 use uno_element::buttons::ToggleSwitch;
+use uno_element::dropdowns::combo_box::ComboBox;
 use uno_element::range::ProgressBar;
 use uno_element::scrolling::{RangeBase, ScrollBar};
 use uno_element::selectors::list_view_item::ListViewItem;
-use uno_element::tabs::TabView;
-use uno_element::{ContentControl, Control, UIElement, VisualStateManager, theme_layer};
+use uno_element::selectors::selector;
+use uno_element::tabs::{TabView, TabViewItem};
+use uno_element::{
+    Canvas, ContentControl, Control, EventIndex, ItemCollection, ItemsControl, Panel, Popup, RoutedEventArgs,
+    UIElement, UIElementCollection, VisualStateManager, theme_layer,
+};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
+    EVENT_COMBOBOX_DROPDOWNCLOSED, PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_COMBOBOX_ISDROPDOWNOPEN,
+    PROP_COMBOBOX_TEMPLATESETTINGS, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT,
+    PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT,
+    PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_STYLE, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_TOGGLESWITCH_ISON, PROP_UIELEMENT_RENDERTRANSFORM,
 };
+use uno_props::events::add_handler_record;
 use uno_props::{DependencyObject, Value};
 use uno_styling::{Application, ResourceDictionary, ResourceKey};
 use uno_xaml::XamlReader;
@@ -61,6 +74,14 @@ with_both_themes!(
     the_drag_states_of_a_tab_move,
     without_animations_everything_is_at_its_end_at_once,
     odd_sizes_and_values_stay_finite,
+    the_list_of_a_combo_box_grows_out_of_the_box,
+    a_click_beside_the_open_part_of_the_list_misses,
+    a_combo_box_closes_at_once,
+    a_combo_box_that_opens_again_at_once_shows_its_list,
+    an_open_list_that_changes_its_length_stays_whole,
+    without_animations_a_combo_box_opens_and_closes_at_once,
+    a_combo_box_that_closes_or_leaves_before_its_list_was_placed,
+    a_tab_fades_while_it_is_dragged,
 );
 
 // ---- helpers ----
@@ -433,4 +454,338 @@ fn odd_sizes_and_values_stay_finite(theme: &Element) {
             }
         }
     }
+}
+
+// ---- ComboBox ----
+
+const ESCAPE: u32 = 27;
+
+/// A ComboBox at (50, `top`) of a page of 400 x 300, with the parts that the animations move.
+struct Combo {
+    host: HeadlessHost,
+    combo: Element,
+    border: Element,
+    presenter: Element,
+}
+
+impl Combo {
+    fn new(theme: &Element, top: f64, items: usize) -> Self {
+        let canvas = Canvas::create();
+        let combo = ComboBox::create();
+        set(&combo, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(200.0));
+        set(&combo, PROP_CANVAS_LEFT, Value::F64(50.0));
+        set(&combo, PROP_CANVAS_TOP, Value::F64(top));
+        let children = Panel::children(&canvas).expect("Children");
+        UIElementCollection::append(&children, Value::Object(combo.clone())).expect("the page");
+        let mut this = Combo {
+            host: show(theme, &canvas),
+            border: part(&combo, "PopupBorder"),
+            presenter: part(&combo, "ContentPresenter"),
+            combo,
+        };
+        this.add_items(items);
+        this.host.pump_frames(2).expect("frames");
+        this
+    }
+
+    fn add_items(&self, count: usize) {
+        for index in 0..count {
+            ItemCollection::append(&ItemsControl::items(&self.combo), Value::Str(format!("Item {index}").into()));
+        }
+    }
+
+    fn set_open(&self, open: bool) {
+        ComboBox::set_is_drop_down_open(&self.combo, open).expect("IsDropDownOpen");
+    }
+
+    fn is_open(&self) -> bool {
+        Popup::is_open(&part(&self.combo, "Popup"))
+    }
+
+    fn list_height(&self) -> f32 {
+        UIElement::render_size(&self.border).height
+    }
+
+    /// The top and the bottom of what is seen of the list.
+    fn seen(&self) -> (f32, f32) {
+        let visual = UIElement::visual(&self.border);
+        assert_eq!(visual.opacity(), 1.0, "the list itself does not fade in");
+        let height = visual.size()[1];
+        visual.layout_clip().map_or((0.0, height), |clip| {
+            (clip.rect.y.max(0.0), (clip.rect.y + clip.rect.height).min(height))
+        })
+    }
+
+    fn is_whole(&self) -> bool {
+        self.list_height() > 0.0 && self.seen() == (0.0, self.list_height())
+    }
+
+    /// A point of the list in the window, `y` below its top.
+    fn point(&self, y: f32) -> (f64, f64) {
+        let to_window = UIElement::transform_to_visual(&self.border, None);
+        (to_window.offset_x + 60.0, to_window.offset_y + f64::from(y))
+    }
+
+    /// `DropDownOpenedHeight`, `DropDownClosedHeight`, `DropDownOffset`, `SelectedItemDirection`.
+    fn settings(&self) -> (f64, f64, f64, i64) {
+        let Value::Object(settings) = self.combo.get_value(PropertyIndex(PROP_COMBOBOX_TEMPLATESETTINGS)) else {
+            panic!("no TemplateSettings");
+        };
+        let number = |property| match settings.get_value(PropertyIndex(property)) {
+            Value::F64(value) => value,
+            other => panic!("{other:?}"),
+        };
+        let direction = PropertyIndex(PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION);
+        let Value::Enum(direction) = settings.get_value(direction) else { panic!("no direction") };
+        (
+            number(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT),
+            number(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT),
+            number(PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET),
+            direction,
+        )
+    }
+
+    /// The settings by the formula of ComboBox_Partial.cpp:5494-5505, from where the parts are.
+    fn expected_settings(&self) -> (f64, f64, f64, i64) {
+        let place = |element: &Element| {
+            let top = UIElement::transform_to_visual(element, None).offset_y;
+            (top, f64::from(UIElement::render_size(element).height))
+        };
+        let ((box_top, box_height), (list_top, height)) =
+            (place(&part(&self.combo, "Background")), place(&self.border));
+        let offset = (box_top + box_height / 2.0) - list_top - height / 2.0;
+        (height, box_height, offset, if offset > 0.0 { DIRECTION_BOTTOM } else { DIRECTION_TOP })
+    }
+
+    /// Opens the list and gives what is seen of it and the opacity of the text in the box, for
+    /// each frame. The list grows from the side of the box to its whole height.
+    fn open(&mut self, what: &str) -> Vec<(f32, f32, f32)> {
+        self.set_open(true);
+        let mut film = Vec::new();
+        let mut settings = Vec::new();
+        for _ in 0..FRAMES {
+            self.host.pump_frames(1).expect("a frame");
+            let ((top, bottom), text) = (self.seen(), opacity(&self.presenter));
+            film.push((top, bottom, text));
+            settings.push(self.settings());
+        }
+        let height = self.list_height();
+        let is_below = self.settings().2 < 0.0;
+        let first = film[0];
+        assert!(first.1 - first.0 < height * 0.7, "{what}: the list is whole in the first frame: {film:?}, {:?}", settings[0]);
+        assert_eq!(settings, [self.expected_settings(); FRAMES], "{what}");
+        for (frame, pair) in film.windows(2).enumerate() {
+            assert!(pair[1].0 <= pair[0].0 && pair[1].1 >= pair[0].1, "{what}: frame {frame} goes back: {film:?}");
+        }
+        for (top, bottom, _) in &film {
+            assert!(if is_below { *top == 0.0 } else { *bottom == height }, "{what}: from the box: {film:?}");
+        }
+        assert!(film[3].2 > 0.51 && film[3].2 < 0.99, "{what}: the text fades: {film:?}");
+        assert_eq!(film[FRAMES - 1], (0.0, height, 0.5), "{what}: {film:?}");
+        assert!(self.is_whole());
+        film
+    }
+}
+
+const DIRECTION_TOP: i64 = 1;
+const DIRECTION_BOTTOM: i64 = 3;
+
+fn the_list_of_a_combo_box_grows_out_of_the_box(theme: &Element) {
+    for (top, below) in [(20.0, true), (250.0, false)] {
+        let mut page = Combo::new(theme, top, 4);
+        let first = page.open("the first time");
+        assert_eq!(page.settings().2 < 0.0, below, "{:?}", page.settings());
+        page.set_open(false);
+        page.host.pump_frames(1).expect("a frame");
+        assert_eq!(opacity(&page.presenter), 1.0);
+        assert_eq!(page.open("the second time"), first);
+        page.set_open(false);
+        page.host.pump_frames(1).expect("a frame");
+
+        page.add_items(1);
+        set(&page.combo, PROP_CANVAS_TOP, Value::F64(270.0 - top));
+        page.host.pump_frames(1).expect("a frame");
+        page.open("from another place, with another length");
+        assert_eq!(page.settings().2 > 0.0, below, "{:?}", page.settings());
+    }
+}
+
+/// A click on the part of the list that is not there yet is a click outside of the list.
+fn a_click_beside_the_open_part_of_the_list_misses(theme: &Element) {
+    let mut page = Combo::new(theme, 20.0, 4);
+    page.set_open(true);
+    page.host.pump_frames(1).expect("a frame");
+    let (x, y) = page.point(page.list_height() - 12.0);
+    page.host.mouse().tap(&mut page.host, x, y).expect("tap");
+    assert!(!page.is_open(), "the click is outside");
+    assert_eq!(selector::selected_index(&page.combo), -1, "nothing chosen");
+
+    page.set_open(true);
+    page.host.pump_frames(30).expect("frames");
+    page.host.mouse().tap(&mut page.host, x, y).expect("tap");
+    assert!(!page.is_open());
+    assert_eq!(selector::selected_index(&page.combo), 3, "the same place in the open list");
+}
+
+thread_local! {
+    static CLOSED: Cell<u32> = const { Cell::new(0) };
+    static OPEN_AGAIN: Cell<bool> = const { Cell::new(false) };
+}
+
+extern "C" fn on_closed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    CLOSED.set(CLOSED.get() + 1);
+    if OPEN_AGAIN.take() {
+        set(sender, PROP_COMBOBOX_ISDROPDOWNOPEN, Value::Bool(true));
+    }
+}
+
+fn count_closed(combo: &Element) {
+    CLOSED.set(0);
+    add_handler_record(combo, EventIndex(EVENT_COMBOBOX_DROPDOWNCLOSED), on_closed, std::ptr::null_mut(), None, false);
+}
+
+/// The list is gone in the frame of the close, whichever way it closes
+/// (`tracking/deviations/14-08-combo-box-close.md`: WinUI waits for one frame more).
+fn a_combo_box_closes_at_once(theme: &Element) {
+    let mut page = Combo::new(theme, 20.0, 4);
+    count_closed(&page.combo);
+    type Close = fn(&mut Combo);
+    let ways: [(&str, Close, i32); 4] = [
+        ("IsDropDownOpen", |page| page.set_open(false), -1),
+        ("Escape", |page| {
+            page.host.keyboard().press_key(&mut page.host, ESCAPE).expect("Escape");
+        }, -1),
+        ("a click outside", |page| {
+            page.host.mouse().tap(&mut page.host, 390.0, 290.0).expect("tap");
+        }, -1),
+        ("a choice", |page| {
+            let (x, y) = page.point(page.list_height() - 12.0);
+            page.host.mouse().tap(&mut page.host, x, y).expect("tap");
+        }, 3),
+    ];
+    for (index, (what, close, selected)) in ways.into_iter().enumerate() {
+        for frames in [30, 5] {
+            page.set_open(true);
+            page.host.pump_frames(frames).expect("frames");
+            assert!(page.is_open(), "{what}");
+            CLOSED.set(0);
+            if frames == 5 && index == 3 {
+                // Half open, the last item is not there yet.
+                page.set_open(false);
+            } else {
+                close(&mut page);
+            }
+            assert!(!page.is_open(), "{what}: closed in the call");
+            page.host.pump_frames(1).expect("a frame");
+            assert_eq!(opacity(&page.presenter), 1.0, "{what}");
+            page.host.pump_frames(30).expect("frames");
+            assert_eq!(CLOSED.get(), 1, "{what}: DropDownClosed");
+            assert_eq!(opacity(&page.presenter), 1.0, "{what}");
+            assert_eq!(selector::selected_index(&page.combo), selected, "{what}");
+        }
+    }
+}
+
+/// `SplitCloseThemeAnimation` ends with a hidden list, so the list has to come back from there.
+fn a_combo_box_that_opens_again_at_once_shows_its_list(theme: &Element) {
+    let mut page = Combo::new(theme, 20.0, 4);
+    count_closed(&page.combo);
+    for frames in [30, 5, 0] {
+        for in_handler in [true, false] {
+            let what = format!("closed after {frames} frames, in the handler: {in_handler}");
+            page.set_open(true);
+            page.host.pump_frames(frames).expect("frames");
+            OPEN_AGAIN.set(in_handler);
+            page.set_open(false);
+            if !in_handler {
+                page.set_open(true);
+            }
+            assert!(page.is_open(), "{what}");
+            page.host.pump_frames(24).expect("frames");
+            assert!(page.is_whole(), "{what}: {:?}", page.seen());
+            assert_eq!(opacity(&page.presenter), 0.5, "{what}");
+            page.set_open(false);
+            page.host.pump_frames(1).expect("a frame");
+        }
+    }
+}
+
+/// The end of the animation keeps a clip, and the offset in it is the one of the opening.
+fn an_open_list_that_changes_its_length_stays_whole(theme: &Element) {
+    for top in [20.0, 250.0] {
+        for (before, after) in [(4, 1), (1, 4)] {
+            for frames in [30, 4] {
+                let mut page = Combo::new(theme, top, before);
+                page.set_open(true);
+                page.host.pump_frames(frames).expect("frames");
+                let height = page.list_height();
+                if after > before {
+                    page.add_items(after - before);
+                } else {
+                    let items = ItemsControl::items(&page.combo);
+                    for _ in after..before {
+                        ItemCollection::remove_at_end(&items).expect("an item");
+                    }
+                }
+                page.host.pump_frames(24).expect("frames");
+                let what = format!("at {top}, {before} to {after} items after {frames} frames");
+                assert_ne!(page.list_height(), height, "{what}");
+                assert!(page.is_whole(), "{what}: {:?} of {}", page.seen(), page.list_height());
+                assert_eq!(page.settings(), page.expected_settings(), "{what}");
+            }
+        }
+    }
+}
+
+fn without_animations_a_combo_box_opens_and_closes_at_once(theme: &Element) {
+    ScrollBar::set_animations_enabled(false);
+    for top in [20.0, 250.0] {
+        let mut page = Combo::new(theme, top, 4);
+        for _ in 0..2 {
+            page.set_open(true);
+            page.host.pump_frames(1).expect("the first frame");
+            assert!(page.is_whole(), "{:?} of {}", page.seen(), page.list_height());
+            assert_eq!(opacity(&page.presenter), 0.5);
+            page.set_open(false);
+            page.host.pump_frames(1).expect("a frame");
+            assert_eq!(opacity(&page.presenter), 1.0);
+        }
+    }
+    ScrollBar::set_animations_enabled(true);
+}
+
+/// A list that was never placed gets no animation and leaves nothing behind.
+fn a_combo_box_that_closes_or_leaves_before_its_list_was_placed(theme: &Element) {
+    let mut page = Combo::new(theme, 20.0, 4);
+    page.set_open(true);
+    page.set_open(false);
+    page.host.pump_frames(FRAMES as u32).expect("frames");
+    assert!(!page.is_open());
+    assert_eq!(opacity(&page.presenter), 1.0);
+
+    page.set_open(true);
+    page.host.set_content(Canvas::create()).expect("another page");
+    page.host.pump_frames(FRAMES as u32).expect("frames");
+    assert!(!page.is_open(), "the ComboBox left the tree");
+}
+
+// ---- a real drag of a tab ----
+
+fn a_tab_fades_while_it_is_dragged(theme: &Element) {
+    let (mut host, tab_view) = tab_view(theme);
+    let tab = TabView::container_from_index(&tab_view, 1).expect("a tab");
+    let root = part(&tab, "LayoutRoot");
+    let to_window = UIElement::transform_to_visual(&root, None);
+    let (x, y) = (to_window.offset_x + 20.0, to_window.offset_y + 12.0);
+    let mut mouse = host.mouse();
+    mouse.press(&mut host, x, y).expect("press");
+    for step in 1..=4 {
+        mouse.move_to(&mut host, x + 4.0 * f64::from(step), y).expect("move");
+    }
+    assert!(TabViewItem::is_being_dragged(&tab), "the drag started");
+    assert_moves("dragged", &film(&mut host, || opacity(&root)), 1.0, 0.52);
+    mouse.release(&mut host).expect("release");
+    assert!(!TabViewItem::is_being_dragged(&tab), "the drag is over");
+    let film = film(&mut host, || opacity(&root));
+    assert_moves("dropped", &film, 0.8, 1.0);
 }
