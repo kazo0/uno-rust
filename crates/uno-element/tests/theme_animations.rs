@@ -28,12 +28,12 @@ use uno_element::simple_transitions::{
     TRIGGER_LAYOUT, TRIGGER_LOAD, TRIGGER_UNLOAD, VECTOR3_COMPONENT_X, VECTOR3_COMPONENT_Y,
 };
 use uno_element::{
-    Border, BrushTransition, CompositeTransform, ContentPresenter, ContentThemeTransition,
+    Border, BrushTransition, Canvas, CompositeTransform, ContentPresenter, ContentThemeTransition,
     DragItemThemeAnimation, DragOverThemeAnimation, DrillInThemeAnimation,
     DrillOutThemeAnimation, DropTargetItemThemeAnimation, EdgeUIThemeTransition,
     FadeInThemeAnimation, FadeOutThemeAnimation, Grid, NavigationTransitionInfo,
     PaneThemeTransition, PointerDownThemeAnimation, PointerUpThemeAnimation,
-    PopInThemeAnimation, PopOutThemeAnimation, PopupThemeTransition,
+    PopInThemeAnimation, PopOutThemeAnimation, PopupThemeTransition, RectangleGeometry,
     RepositionThemeAnimation, ScalarTransition, SplitCloseThemeAnimation,
     SplitOpenThemeAnimation, StackPanel, SwipeBackThemeAnimation, SwipeHintThemeAnimation,
     ThemeAnimationBase, Transition, TransitionCollection, TranslateTransform, UIElement,
@@ -1102,13 +1102,13 @@ fn when_origin_set_twice_only_first_is_kept() {
     helper.set_2d_transform_origin_values((0.5, 0.5));
     helper.set_2d_transform_origin_values((1.0, 1.0));
     helper.set_clip_origin_values((0.25, 0.75));
+    helper.set_clip_origin_values((1.0, 1.0));
 
-    // Adapted: the clip-layer origin has no target property in the API model yet
-    // (TransitionTarget lands in plan 04-12), so it is recorded on the helper instead of
-    // producing a second timeline.
+    // Adapted: nothing animates the origin of the clip, so the helper writes it on the theme
+    // layer at once instead of producing a second timeline.
     let children = Storyboard::children(&storyboard);
     assert_eq!(children.len(), 1);
-    assert_eq!(helper.clip_origin(), Some((0.25, 0.75)));
+    assert_eq!(theme_layer::clip_origin(&border), (0.25, 0.75));
     assert_origin(&children[0], &border, (0.5, 0.5));
 }
 
@@ -2192,6 +2192,180 @@ fn when_transition_target_removed_restores_element() {
     }
     assert_eq!(pixels(&scene, 32, &[(75, 50), (125, 50)]), [RED, WHITE]);
     assert_near(visual_opacity(&sut), 1.0);
+}
+
+/// What a click at `(x, y)` of the page hits.
+fn hit(scene: &Scene, x: f64, y: f64) -> Strong<DependencyObject> {
+    uno_element::top_most_element_at(&scene.root.content_root(), Point { x, y }).expect("a hit")
+}
+
+const BLUE: Color = Color { a: 255, r: 0, g: 0, b: 255 };
+
+#[test]
+fn when_clip_transform_clips_sticky_and_hit_test() {
+    let (scene, border) = layer_setup();
+    let page = border.parent().expect("the page");
+    // A canvas does not clip, so its child outside its bounds shows whether the clip is there.
+    let overflow = Border::create();
+    support::set_f64(&overflow, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+    support::set_f64(&overflow, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    support::set_f64(&overflow, PROP_CANVAS_LEFT, 120.0);
+    support::set_f64(&overflow, PROP_CANVAS_TOP, 25.0);
+    set_object(&overflow, PROP_BORDER_BACKGROUND, &solid_brush(BLUE));
+    let sut = Canvas::create();
+    support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&sut, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    support::set_enum(&sut, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&sut, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    set_object(&sut, PROP_PANEL_BACKGROUND, &solid_brush(RED));
+    support::append_child(&sut, &overflow);
+    support::append_child(&page, &sut);
+
+    // A layer alone does not clip.
+    theme_layer::transform(&sut);
+    set_layer_opacity(&sut, 1.0);
+    assert_eq!(pixels(&scene, 16, &[(145, 50)]), [BLUE]);
+    assert!(hit(&scene, 145.0, 50.0).ptr_eq(&overflow));
+
+    support::set_visibility(&border, false);
+    let clip = theme_layer::clip_transform(&sut);
+    support::set_f64(&clip, PROP_COMPOSITETRANSFORM_TRANSLATEX, -50.0);
+    assert_eq!(pixels(&scene, 32, &[(25, 50), (75, 50), (145, 50)]), [RED, WHITE, WHITE]);
+    assert!(hit(&scene, 25.0, 50.0).ptr_eq(&sut));
+    assert!(hit(&scene, 75.0, 50.0).ptr_eq(&page));
+    assert!(hit(&scene, 145.0, 50.0).ptr_eq(&page));
+
+    // At rest the clip stays, at the bounds of the element.
+    support::set_f64(&clip, PROP_COMPOSITETRANSFORM_TRANSLATEX, 0.0);
+    assert_eq!(pixels(&scene, 48, &[(25, 50), (75, 50), (145, 50)]), [RED, RED, WHITE]);
+    assert!(hit(&scene, 75.0, 50.0).ptr_eq(&sut));
+    assert!(hit(&scene, 145.0, 50.0).ptr_eq(&page));
+
+    // So it does for a value that f32 cannot hold.
+    clip.set_animated_value(PropertyIndex(PROP_COMPOSITETRANSFORM_TRANSLATEX), Value::F64(1e300))
+        .expect("a finite f64");
+    assert_eq!(pixels(&scene, 64, &[(25, 50), (75, 50), (145, 50)]), [RED, RED, WHITE]);
+}
+
+#[test]
+fn when_clip_transform_about_clip_transform_origin() {
+    let (scene, sut) = layer_setup();
+    let clip = theme_layer::clip_transform(&sut);
+    support::set_f64(&clip, PROP_COMPOSITETRANSFORM_SCALEX, 0.5);
+    assert_eq!(pixels(&scene, 16, &[(25, 50), (75, 50)]), [RED, WHITE]);
+    // The origin alone moves the clip too.
+    theme_layer::set_clip_origin(&sut, (1.0, 0.0));
+    assert_eq!(pixels(&scene, 32, &[(25, 50), (75, 50)]), [WHITE, RED]);
+}
+
+#[test]
+fn when_clip_transform_intersects_explicit_clip() {
+    let (scene, sut) = layer_setup();
+    let explicit = RectangleGeometry::create();
+    explicit
+        .set_value(
+            PropertyIndex(PROP_RECTANGLEGEOMETRY_RECT),
+            Value::Struct(StructValue::Rect(uno_types::Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 40.0,
+            })),
+        )
+        .expect("Rect");
+    set_object(&sut, PROP_UIELEMENT_CLIP, &explicit);
+    let clip = theme_layer::clip_transform(&sut);
+    support::set_f64(&clip, PROP_COMPOSITETRANSFORM_TRANSLATEX, -50.0);
+    assert_eq!(
+        pixels(&scene, 16, &[(25, 20), (75, 20), (25, 70)]),
+        [RED, WHITE, WHITE]
+    );
+}
+
+/// An element that is larger than its slot has a clip of the layout too: in its own space, and for
+/// a panel in the space of its parent. Drawing and hit test see what both leave (T-14-11).
+#[test]
+fn the_clip_of_the_layer_is_cut_with_the_clip_of_the_layout() {
+    for is_panel in [false, true] {
+        let (scene, first) = layer_setup();
+        let page = first.parent().expect("the page");
+        support::set_visibility(&first, false);
+        // 100 px high in a slot of 60, moved 10 px to the right by the app.
+        let (sut, background) = if is_panel {
+            (Grid::create(), PROP_PANEL_BACKGROUND)
+        } else {
+            (Border::create(), PROP_BORDER_BACKGROUND)
+        };
+        support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+        support::set_f64(&sut, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+        support::set_enum(&sut, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+        support::set_enum(&sut, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+        set_object(&sut, background, &solid_brush(RED));
+        set_translate(&sut, 10.0);
+        let slot = Border::create();
+        support::set_f64(&slot, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+        support::set_f64(&slot, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+        support::set_enum(&slot, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+        set_object(&slot, PROP_BORDER_CHILD, &sut);
+        support::append_child(&page, &slot);
+
+        // Only the clip of the layout, and a layer without a clip leaves it alone.
+        assert_eq!(pixels(&scene, 16, &[(50, 50), (50, 70)]), [RED, WHITE], "panel: {is_panel}");
+        let before = UIElement::visual(&sut).layout_clip().expect("a clip of the layout");
+        assert_eq!(before.is_ancestor_clip, is_panel);
+        set_layer_opacity(&sut, 1.0);
+        theme_layer::transform(&sut);
+        scene.frame(32);
+        assert_eq!(UIElement::visual(&sut).layout_clip(), Some(before));
+
+        // The lower half of the element: 50 to 100, of which the layout leaves 50 to 60.
+        let clip = theme_layer::clip_transform(&sut);
+        support::set_f64(&clip, PROP_COMPOSITETRANSFORM_TRANSLATEY, 50.0);
+        let points = [(50, 25), (50, 55), (50, 70), (105, 55), (115, 55)];
+        assert_eq!(
+            pixels(&scene, 48, &points),
+            [WHITE, RED, WHITE, RED, WHITE],
+            "panel: {is_panel}"
+        );
+        for ((x, y), is_red) in points.into_iter().zip([false, true, false, true, false]) {
+            let hit = hit(&scene, f64::from(x), f64::from(y));
+            assert_eq!(hit.ptr_eq(&sut), is_red, "panel: {is_panel}, a click at ({x}, {y})");
+        }
+    }
+}
+
+#[test]
+fn split_open_uncovers_the_element_from_its_middle() {
+    let (scene, sut) = layer_setup();
+    let page = sut.parent().expect("the page");
+    support::set_f64(&sut, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    scene.frame(0);
+    let animation = SplitOpenThemeAnimation::create();
+    set_object(&animation, PROP_SPLITOPENTHEMEANIMATION_OPENEDTARGET, &sut);
+    support::set_f64(&animation, PROP_SPLITOPENTHEMEANIMATION_OPENEDLENGTH, 200.0);
+    ThemeAnimationBase::begin(&animation, &sut).expect("begin");
+
+    // At the start half of the height: 50 to 150.
+    let points = [(50, 45), (50, 55), (50, 145), (50, 155)];
+    assert_eq!(pixels(&scene, 16, &points), [WHITE, RED, RED, WHITE]);
+    for ((x, y), is_red) in points.into_iter().zip([false, true, true, false]) {
+        let hit = hit(&scene, f64::from(x), f64::from(y));
+        assert!(hit.ptr_eq(if is_red { &sut } else { &page }), "a click at ({x}, {y})");
+    }
+
+    // On the way more, about the same middle.
+    let clip = |time| {
+        scene.frame(time);
+        UIElement::visual(&sut).layout_clip().expect("the clip of the layer").rect
+    };
+    let half_way = clip(24);
+    assert!(half_way.height > 100.0 && half_way.height < 200.0, "{half_way:?}");
+    assert!((half_way.y + half_way.height / 2.0 - 100.0).abs() < 0.01, "{half_way:?}");
+
+    let all = [(50, 1), (50, 45), (50, 155), (50, 198)];
+    assert_eq!(pixels(&scene, 16 + 250, &all), [RED; 4]);
+    assert!(hit(&scene, 50.0, 1.0).ptr_eq(&sut));
+    assert!(hit(&scene, 50.0, 198.0).ptr_eq(&sut));
 }
 
 /// A transform that leaves the range of the numbers draws the element at rest (T-14-08).

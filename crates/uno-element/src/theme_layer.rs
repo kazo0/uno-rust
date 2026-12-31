@@ -44,6 +44,10 @@ pub const TRANSFORM_ORIGIN_NAME: &str = "ThemeLayer\u{1}.TransformOrigin";
 pub(crate) struct ThemeLayer {
     /// `TransitionTarget.CompositeTransform`, made when a generator moves or scales.
     transform: Option<Strong<DependencyObject>>,
+    /// `TransitionTarget.ClipTransform`, made when a generator clips.
+    clip: Option<Strong<DependencyObject>>,
+    /// `TransitionTarget.ClipTransformOrigin`, a fraction of the render size.
+    clip_origin: (f32, f32),
 }
 
 fn find(name: &str) -> Option<PropertyIndex> {
@@ -62,9 +66,7 @@ fn ensure_property(
     value_kind: i32,
     value_type: u32,
 ) -> Option<PropertyIndex> {
-    element.with_render_state::<ElementRenderState, _>(|state| {
-        state.theme_layer.get_or_insert_default();
-    });
+    with_layer_mut(element, |_| ());
     find(name).or_else(|| {
         let owner = TypeIndex(TYPE_UIELEMENT);
         dynamic_metadata::register_property(owner, name, value_kind, value_type, 0).ok()
@@ -85,15 +87,43 @@ pub fn transform_origin_property(element: &DependencyObject) -> Option<PropertyI
 
 /// The hidden `CompositeTransform` of `element`, made on the first call.
 pub fn transform(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
-    if let Some(transform) = existing_transform(element) {
-        return transform;
-    }
+    existing_transform(element).unwrap_or_else(|| {
+        let transform = owned_transform(element);
+        with_layer_mut(element, |layer| layer.transform = Some(transform.clone()));
+        transform
+    })
+}
+
+/// The hidden clip transform of `element`, made on the first call.
+pub fn clip_transform(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    with_layer(element, |layer| layer.clip.clone()).flatten().unwrap_or_else(|| {
+        let transform = owned_transform(element);
+        with_layer_mut(element, |layer| layer.clip = Some(transform.clone()));
+        transform
+    })
+}
+
+/// Sets the origin of the hidden clip transform as a fraction of the render size.
+pub fn set_clip_origin(element: &DependencyObject, origin: (f32, f32)) {
+    with_layer_mut(element, |layer| layer.clip_origin = origin);
+}
+
+/// The origin of the hidden clip transform.
+pub fn clip_origin(element: &DependencyObject) -> (f32, f32) {
+    with_layer(element, |layer| layer.clip_origin).unwrap_or_default()
+}
+
+/// A `CompositeTransform` that tells `element` of every change, as `RenderTransform` does.
+fn owned_transform(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
     let transform = CompositeTransform::create();
     crate::transform::register_transform_owner(&transform, element.downgrade());
-    element.with_render_state::<ElementRenderState, _>(|state| {
-        state.theme_layer.get_or_insert_default().transform = Some(transform.clone());
-    });
     transform
+}
+
+fn with_layer_mut<R>(element: &DependencyObject, f: impl FnOnce(&mut ThemeLayer) -> R) -> R {
+    element.with_render_state::<ElementRenderState, _>(|state| {
+        f(state.theme_layer.get_or_insert_default())
+    })
 }
 
 fn with_layer<R>(element: &DependencyObject, f: impl FnOnce(&ThemeLayer) -> R) -> Option<R> {
