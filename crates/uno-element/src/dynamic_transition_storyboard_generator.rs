@@ -21,11 +21,14 @@
 //! `GeneratedEasingFunction` only when it would run independently; a dependent one gets a zero
 //! duration (it snaps). The storyboard itself lasts `GeneratedDuration`.
 //!
-//! Theme-animation (`DynamicTimeline`) expansion (`GenerateThemeAnimationTransitions`) is not
-//! ported: theme animations here are not dynamic timelines nested in a state storyboard
-//! (plan 04-09 generates their storyboards when they begin).
+//! Theme animations (dynamic timelines) of the new state come first
+//! (`GenerateThemeAnimationTransitions`): each plays in the generated storyboard, unless the
+//! transition storyboard has one of the same type on the same property. Their timelines take part
+//! in the lists but get no "to" or "from" animation, so the ones of the current state are at rest
+//! as soon as that state is left. `ApplyTransformOrginWorkaround` is left out: it is for the
+//! origin of a `TransitionTarget`, which only theme animations animate, and those never get there.
 
-use uno_anim::{ColorAnimation, DoubleAnimation, PointAnimation, Storyboard};
+use uno_anim::{ColorAnimation, DoubleAnimation, DynamicTimeline, PointAnimation, Storyboard};
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
@@ -33,7 +36,7 @@ use uno_meta::tables::{
     PROP_COLORKEYFRAME_VALUE, PROP_DOUBLEANIMATION_EASINGFUNCTION, PROP_DOUBLEANIMATION_FROM,
     PROP_DOUBLEANIMATION_TO, PROP_DOUBLEKEYFRAME_VALUE, PROP_POINTANIMATION_EASINGFUNCTION,
     PROP_POINTANIMATION_FROM, PROP_POINTANIMATION_TO, PROP_POINTKEYFRAME_VALUE,
-    PROP_TIMELINE_DURATION, TYPE_COLORANIMATION, TYPE_STORYBOARD, TYPE_COLORANIMATIONUSINGKEYFRAMES,
+    PROP_TIMELINE_DURATION, TYPE_COLORANIMATION, TYPE_COLORANIMATIONUSINGKEYFRAMES, TYPE_STORYBOARD,
     TYPE_DOUBLEANIMATION, TYPE_DOUBLEANIMATIONUSINGKEYFRAMES, TYPE_POINTANIMATION,
     TYPE_POINTANIMATIONUSINGKEYFRAMES,
 };
@@ -118,6 +121,8 @@ struct Node {
     target: Strong<DependencyObject>,
     property: PropertyIndex,
     source: Source,
+    /// The dynamic timeline that made the timeline.
+    dynamic: Option<Strong<DependencyObject>>,
 }
 
 impl Node {
@@ -133,11 +138,15 @@ fn remove_matching(list: &mut Vec<Node>, node: &Node) {
 /// `TimelineLookupList::Initialize(storyboard)`: every animation under the storyboards.
 fn timeline_nodes<'a>(storyboards: impl IntoIterator<Item = &'a Strong<DependencyObject>>) -> Vec<Node> {
     let mut nodes = Vec::new();
-    let mut stack: Vec<Strong<DependencyObject>> = storyboards.into_iter().cloned().collect();
+    let mut stack: Vec<(Strong<DependencyObject>, Option<Strong<DependencyObject>>)> =
+        storyboards.into_iter().map(|storyboard| (storyboard.clone(), None)).collect();
     stack.reverse();
-    while let Some(timeline) = stack.pop() {
-        if is_assignable_from(TypeIndex(TYPE_STORYBOARD), timeline.type_index()) {
-            stack.extend(Storyboard::children(&timeline).into_iter().rev());
+    while let Some((timeline, dynamic)) = stack.pop() {
+        let is_dynamic = DynamicTimeline::is_dynamic_timeline(&timeline);
+        if is_dynamic || is_assignable_from(TypeIndex(TYPE_STORYBOARD), timeline.type_index()) {
+            let dynamic = if is_dynamic { Some(timeline.clone()) } else { dynamic };
+            let children = Storyboard::children(&timeline).into_iter().rev();
+            stack.extend(children.map(|child| (child, dynamic.clone())));
             continue;
         }
         if let Some((target, property)) = uno_anim::lookup_target(&timeline) {
@@ -145,6 +154,7 @@ fn timeline_nodes<'a>(storyboards: impl IntoIterator<Item = &'a Strong<Dependenc
                 target,
                 property,
                 source: Source::Timeline(timeline),
+                dynamic,
             });
         }
     }
@@ -159,6 +169,7 @@ fn setter_nodes(setters: &[ResolvedSetter]) -> Vec<Node> {
                 target: setter.target.upgrade()?,
                 property: setter.property,
                 source: Source::Setter(setter.value.clone()),
+                dynamic: None,
             })
         })
         .collect()
@@ -222,6 +233,28 @@ fn generate_animation(node: &Node, to_new_state: bool) -> Option<Strong<Dependen
     Some(animation)
 }
 
+/// `GenerateThemeAnimationTransitions`, with `HasMatchingDynamicTimeline`: plays every theme
+/// animation of the new state in `storyboard`, each once although it has several nodes.
+fn add_theme_animations(new_state: &[Node], transition: &[Node], storyboard: &Strong<DependencyObject>) {
+    let mut last_seen: Option<&Strong<DependencyObject>> = None;
+    for node in new_state {
+        let Some(dynamic) = &node.dynamic else {
+            continue;
+        };
+        let in_transition = |other: &Node| {
+            node.matches(other)
+                && other.dynamic.as_ref().is_some_and(|d| d.type_index() == dynamic.type_index())
+        };
+        if last_seen.is_some_and(|seen| seen.ptr_eq(dynamic)) || transition.iter().any(in_transition) {
+            continue;
+        }
+        last_seen = Some(dynamic);
+        if let Ok(played) = DynamicTimeline::generate(dynamic, false) {
+            let _ = Storyboard::add_child(storyboard, &played);
+        }
+    }
+}
+
 /// `DynamicTransitionStoryboardGenerator::GenerateDynamicTransitionAnimations`.
 pub(crate) fn generate(
     transition: &DependencyObject,
@@ -243,6 +276,7 @@ pub(crate) fn generate(
         PropertyIndex(PROP_TIMELINE_DURATION),
         Value::Struct(StructValue::Duration(duration)),
     );
+    add_theme_animations(&new_state_animations, &transition_animations, &storyboard);
 
     for node in &current_setters {
         remove_matching(&mut current_animations, node);
@@ -260,6 +294,9 @@ pub(crate) fn generate(
 
     let easing = VisualTransition::generated_easing_function(transition);
     let add = |node: &Node, to_new_state: bool| {
+        if node.dynamic.is_some() {
+            return;
+        }
         let Some(animation) = generate_animation(node, to_new_state) else {
             return;
         };

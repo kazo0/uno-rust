@@ -438,7 +438,7 @@
     },
     {
       "name": "When_MaxLine_Paste",
-      "disposition": "n/a:caret/selection paint and caret-drag visual details are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Move_Caret_While_Pointer_Held",
