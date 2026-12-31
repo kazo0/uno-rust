@@ -19,11 +19,11 @@ provides:
 affects: [14-08, 14-09]
 
 actuals:
-  tokens: 22459
+  tokens: 23494
   tasks: 3
-  commits: 4
+  commits: 6
   plan_head_before: 2c261bd19751ed21df4052528a471e0dba9233f8
-  plan_head_after: e2cc8f0e8683f2a54fa9a68795a4e0f12578dd94
+  plan_head_after: e545848f896d44aa9d356909779c5ea1977a9c5e
 
 tech-stack:
   added: []
@@ -37,6 +37,8 @@ key-files:
     - crates/uno-element/src/theme_animation_base.rs
     - crates/uno-element/src/theme_animations.rs
     - crates/uno-element/src/lib.rs
+    - crates/uno-element/src/visual_state_manager.rs
+    - crates/uno-anim/src/animation.rs
     - crates/uno-xamlc/src/emit/resources.rs
     - crates/uno-theme-fluent/src/compiled/helpers.rs
     - crates/uno-element/tests/theme_animations.rs
@@ -65,7 +67,7 @@ patterns-established: []
 requirements: [ANIM-03]
 requirements-completed: []
 
-duration: about 100min
+duration: about 155min, with the checks run twice
 completed: 2026-12-31
 status: complete
 ---
@@ -84,6 +86,9 @@ ANIM-03 is not ticked; the orchestrator does that.
 | 1fabcdb6 | feat: the switch in uno-element, the guard of the compiler and the generated file, in one commit |
 | b2fd4522 | test: three tests wait for a transition that has a length now |
 | e2cc8f0e | test: contracts, two deviations, the tracker, one more ported test |
+| e545848f | fix: a transition keeps its color when the theme changes |
+
+The count has the first version of this summary in it.
 
 ## How it works
 
@@ -97,18 +102,20 @@ A split animation needs its names now. It no longer falls back to the target of 
 |-------|-------|------------|
 | Start of the phase | 6,950,912 | |
 | Before the first change | 6,964,736 | |
-| After the plan | 6,964,736 | +0 |
+| After the switch (1fabcdb6) | 6,964,736 | +0 |
+| After the plan | 6,965,760 | +1,024 |
 
-The limit of this plan is +15 KB. The phase is at +13,824 bytes of its 90 KB. `max_bytes` is 7,119,974 and did not change; 155,238 bytes are free.
+The limit of this plan is +15 KB. The phase is at +14,848 bytes of its 90 KB. `max_bytes` is 7,119,974 and did not change; 154,214 bytes are free.
 
 ## Checks
 
-All ran on e2cc8f0e, the last commit with code.
+All ran on e545848f, the last commit with code.
 
 | Check | Result |
 |-------|--------|
-| `cargo test --workspace --no-fail-fast` | 6163 passed, 0 failed, 1 ignored. It has the theme with the loader, the catalog and uno-capi (71) in it |
-| `cargo test -p uno-theme-fluent --features compiled` | 501 passed |
+| `cargo test --workspace --no-fail-fast` | 6164 passed, 0 failed, 1 ignored. It has the theme with the loader, the catalog and uno-capi (71) in it |
+| `cargo test -p uno-theme-fluent --features compiled` | 502 passed |
+| `cargo test -p catalog --features compiled` | 110 passed, with the 5 tests of compiled_popups |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `port-status --check` with the log, phases 1 to 9 closed | exit 0 |
 | `stub-gate`, `core-purity`, `skia-gate`, `xaml-check`, `template-contract --check` | exit 0 |
@@ -143,11 +150,20 @@ What they expect did not change.
 | `goldens_catalog.rs` `progress_states_do_not_change_subsequent_captures` | looks at the page after 29 frames | 60 frames more |
 | `template_contract.rs` `toggle_switch_tap_and_drag_drive_the_fluent_states` | none after the tap and after the drag | 20 frames (0.33 s) each |
 
-The reason is the same in all three. The transition into the state holds a `RepositionThemeAnimation`. Its storyboard was dropped before and counted as one without a length, so the state came at once. Now it takes 200 ms, and WinUI sets `CurrentState` only when a transition is over.
+The reason is the same in all three. The transition into the state holds a `RepositionThemeAnimation`. Its storyboard had no length before, so the state came at once. Now it takes 200 ms, and WinUI sets `CurrentState` only when a transition is over.
 
 The ProgressBar takes longer: its transition has no `GeneratedDuration`, and WinUI gives the color animation that it generates the default length of one second (`DynamicTransitionStoryboardGenerator.cpp:31-41`, `NULL_DURATION_DEFAULT`). The port does the same.
 
-The files that the plan calls likely (`popup_lifecycle.rs`, `compiled_popups.rs`, `flyout_pages.rs`) needed nothing.
+The files that the plan calls likely (`popup_lifecycle.rs`, `compiled_popups.rs`, `flyout_pages.rs`) needed nothing. `compiled_popups.rs` runs only with the feature `compiled`; that run is in the table of checks.
+
+## A fault that was found and fixed
+
+**[Rule 1 - Bug] A ProgressBar with an error lost its red when the theme changed during its transition.** It showed the normal accent color for the rest of the second.
+
+- **Cause 1:** the theme walk went through the storyboards of the states and transitions, but not through the generated one that runs. In WinUI that one is in the collection of the active storyboards, which belongs to the tree (`VisualStateManagerDataSource.cpp:366-376`), so the walk reaches it. `notify_groups_theme_changed` does the same now.
+- **Cause 2:** an animation that goes on with the brush of the new theme took the new base color as its start, so the color jumped. It keeps its start now. WinUI does not replace the animated brush at all.
+- **Test:** `a_progress_bar_with_an_error_never_loses_its_color`. Red before: "theme 0 to 1, frame 0: Color { a: 255, r: 118, g: 185, b: 237 } is not the red of an error". Red with the first cause fixed only: "theme 1 to 0, frame 0: Color { a: 254, r: 131, g: 121, b: 160 }".
+- **Commit:** e545848f
 
 ## Red runs
 
@@ -169,7 +185,7 @@ The files that the plan calls likely (`popup_lifecycle.rs`, `compiled_popups.rs`
 
 ## What was looked for
 
-- **A transition that cannot begin never ends.** A temporary message at every failed begin of a storyboard, over all tests of the theme (both backends) and of the catalog, gave none. The compiled theme reports no timeline that it could not add. So no real template meets this in the tests, and the VisualStateManager was not changed.
+- **A transition that cannot begin never ends.** A temporary message at every failed begin of a storyboard, over all tests of the theme (both backends) and of the catalog, gave none. The compiled theme reports no timeline that it could not add. So no real template meets this in the tests, and nothing was changed for it.
 - **A list or tooltip without its shadow** (14-03). The open list was drawn with and without its split animation: only the text of the box differs. The clip of the list stays at its bounds, and nothing that is drawn today is cut by it.
 
 ## Threats
@@ -184,6 +200,7 @@ The files that the plan calls likely (`popup_lifecycle.rs`, `compiled_popups.rs`
 ## Deviations from Plan
 
 - **More files than the plan lists:** `tests/templates.rs` and `tests/visual_state_manager.rs` used functions that are gone; `brush_animations.rs` and `goldens_catalog.rs` needed more time; `08-09-combo-box-deviations.md` had the same wrong reason as the contract of the ComboBox.
+- **A fix in the VisualStateManager and in uno-anim**, see "A fault that was found and fixed".
 - **The trial with the guard** says nothing any more; another one took its place, see above.
 - **`When_Not_Theme_Generated_Begin_Is_Dispatched` is ported.** The value of a key frame that is bound right after the begin counts. It passed at once. `When_Retargeted_Old_Registration_Is_Removed` stays out: WinUI and the port refuse a new target until the storyboard is stopped (Timeline.cpp:1116), Uno does not.
 
@@ -193,7 +210,7 @@ None.
 
 ## Doubtful
 
-- **A theme change in the first second of a ProgressBar with an error** shows the normal color until the transition is over, about half a second in the trace of the test. By its code WinUI does the same: it applies the setters again only for a state that is reached (VisualStateManagerActuator.cpp:366-377). It was not compared with a running WinUI app.
+- **One thing moves when a page is loaded**, against the plan's "nothing fades when a page is loaded": the bar of a determinate ProgressBar slides in from the left for 200 ms. A bar of 200 units starts about 47 units to the left. WinUI goes through the same two states with transitions when the bar gets its size (`controls/dev/ProgressBar/ProgressBar.cpp:109-165`), so this follows its code; it was not compared with a running WinUI app. The pictures are taken after it, but the one-second color animation of the bar with an error still runs then; its red is one level off, inside the tolerance.
 - **No fade was looked at in a window or in a browser.** The tests read the opacity of the visual frame by frame; the browser check covers build and surface.
 - Everything ran on Windows x64 only.
 
@@ -207,10 +224,10 @@ None.
 **14-09, what the owner should see**
 - A tooltip, for example on the menu button at the top left of the catalog: it fades in and out in 167 ms, on Windows and in the browser.
 - A ComboBox: its own text is at 50 % while the list is open. The list does not move yet.
-- A ToggleSwitch that is dragged and let go, and a ProgressBar whose value changes: the knob and the bar slide to their place in 200 ms.
+- A ToggleSwitch that is dragged and let go, and the bars on the page RangeProgress each time the page is opened: the knob and the bars slide to their place in 200 ms.
 - With animations off nothing fades. No host reads the setting of the system yet (phase 18).
 
 ## Self-Check: PASSED
 
-- The four commits exist on the branch.
+- The commits exist on the branch.
 - Every test that this summary names exists.
