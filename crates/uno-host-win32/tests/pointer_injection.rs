@@ -32,11 +32,11 @@ use windows_sys::Win32::UI::Input::Pointer::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GA_ROOT, GetAncestor,
-    HWND_TOPMOST, MSG, PEN_MASK_PRESSURE, PEN_MASK_ROTATION, PEN_MASK_TILT_X, PEN_MASK_TILT_Y,
-    PM_REMOVE, PT_PEN, PT_TOUCH, PeekMessageW, RegisterClassW, SW_SHOW, SWP_SHOWWINDOW,
-    SetForegroundWindow, SetWindowPos, ShowWindow, TOUCH_MASK_CONTACTAREA, TOUCH_MASK_PRESSURE,
-    TranslateMessage, UnregisterClassW, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
-    WindowFromPoint,
+    GetForegroundWindow, HWND_TOPMOST, MSG, PEN_MASK_PRESSURE, PEN_MASK_ROTATION, PEN_MASK_TILT_X,
+    PEN_MASK_TILT_Y, PM_REMOVE, PT_PEN, PT_TOUCH, PeekMessageW, RegisterClassW, SWP_NOACTIVATE,
+    SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, SetWindowPos, ShowWindow, TOUCH_MASK_CONTACTAREA,
+    TOUCH_MASK_PRESSURE, TranslateMessage, UnregisterClassW, WNDCLASSW, WS_EX_NOACTIVATE,
+    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WindowFromPoint,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -105,7 +105,9 @@ impl TestWindow {
         // SAFETY: class_name and title are NUL-terminated wide strings.
         let hwnd = unsafe {
             CreateWindowExW(
-                0,
+                // The person at the PC keeps the focus: injected input goes to the window on top,
+                // active or not.
+                WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                 class_name.as_ptr(),
                 title.as_ptr(),
                 WS_OVERLAPPEDWINDOW | WS_VISIBLE,
@@ -124,7 +126,7 @@ impl TestWindow {
         }
         // SAFETY: hwnd is a live window created on this thread.
         unsafe {
-            ShowWindow(hwnd, SW_SHOW);
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             SetWindowPos(
                 hwnd,
                 HWND_TOPMOST,
@@ -132,9 +134,8 @@ impl TestWindow {
                 100,
                 400,
                 300,
-                SWP_SHOWWINDOW,
+                SWP_SHOWWINDOW | SWP_NOACTIVATE,
             );
-            SetForegroundWindow(hwnd);
         }
         Ok(TestWindow {
             hwnd,
@@ -154,9 +155,8 @@ impl TestWindow {
                 100,
                 400,
                 300,
-                SWP_SHOWWINDOW,
+                SWP_SHOWWINDOW | SWP_NOACTIVATE,
             );
-            SetForegroundWindow(self.hwnd);
         }
     }
 
@@ -456,6 +456,9 @@ fn synthetic_touch_and_pen_streams_arrive_as_input_events() {
     }
     let pen_events = take_events();
     assert_stream(&pen_events, PointerDeviceKind::Pen, true);
+    // SAFETY: takes nothing and returns a handle.
+    let foreground = unsafe { GetForegroundWindow() };
+    assert_ne!(foreground, window.hwnd, "the window took the focus");
 
     // SAFETY: the hook was installed on this thread's live window.
     unsafe { wndproc_hook::remove(window.hwnd) };
