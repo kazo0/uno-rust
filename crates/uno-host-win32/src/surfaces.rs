@@ -11,7 +11,7 @@ use std::rc::Rc;
 use glutin::config::{Config, ConfigTemplateBuilder, GlConfig as _};
 use glutin::context::{
     ContextAttributesBuilder, NotCurrentContext, NotCurrentGlContext as _,
-    PossiblyCurrentContext, PossiblyCurrentGlContext as _,
+    PossiblyCurrentContext, PossiblyCurrentGlContext as _, Robustness,
 };
 use glutin::display::{Display, DisplayApiPreference, GetGlDisplay as _, GlDisplay as _};
 use glutin::surface::{
@@ -164,6 +164,8 @@ impl RenderTarget for RasterTarget {
 pub struct GlWindowParts {
     display: Display,
     context: NotCurrentContext,
+    /// The context tells about a reset (see [`robust_or_plain`]).
+    robust: bool,
     surface: Surface<WindowSurface>,
 }
 
@@ -201,10 +203,12 @@ pub fn create_gl_parts(
         }
     };
     let display = config.display();
-    let context_attrs = ContextAttributesBuilder::new().build(Some(raw_window_handle));
-    // SAFETY: the raw handle is the live window the display was created for.
-    let context = unsafe { display.create_context(&config, &context_attrs) }
-        .map_err(|e| format!("GL context: {e}"))?;
+    let (context, robust) = robust_or_plain(|robustness| {
+        let attrs = ContextAttributesBuilder::new().with_robustness(robustness).build(Some(raw_window_handle));
+        // SAFETY: the raw handle is the live window the display was created for.
+        unsafe { display.create_context(&config, &attrs) }
+    })
+    .map_err(|e| format!("GL context: {e}"))?;
     let size = window.inner_size();
     let surface_attrs = SurfaceAttributesBuilder::<WindowSurface>::new().build(
         raw_window_handle,
@@ -235,6 +239,7 @@ pub fn create_gl_parts(
     let parts = GlWindowParts {
         display,
         context,
+        robust,
         surface,
     };
     Ok((parts, config))
@@ -245,6 +250,36 @@ pub fn create_gl_parts(
 /// above its RGBA8 max (G-03-1).
 fn pick_config<C>(configs: impl Iterator<Item = C>, samples: impl Fn(&C) -> u8) -> Option<C> {
     configs.min_by_key(samples)
+}
+
+/// A context that tells about a reset of the graphics driver (`true`), or the plain one where the
+/// driver refuses that. A plain context always answers "no reset" (D-05).
+fn robust_or_plain<C, E: std::fmt::Display>(
+    create: impl Fn(Robustness) -> Result<C, E>,
+) -> Result<(C, bool), E> {
+    match create(Robustness::RobustLoseContextOnReset) {
+        Ok(context) => Ok((context, true)),
+        Err(error) => {
+            eprintln!("no robust GL context ({error}); a reset of the graphics driver stays unseen");
+            create(Robustness::NotRobust).map(|context| (context, false))
+        }
+    }
+}
+
+type ResetStatus = unsafe extern "system" fn() -> u32;
+
+/// One function, `GLenum (void)`, under the names of GL 4.5 and of the three robustness extensions.
+const RESET_STATUS_NAMES: [&CStr; 4] = [
+    c"glGetGraphicsResetStatus",
+    c"glGetGraphicsResetStatusARB",
+    c"glGetGraphicsResetStatusKHR",
+    c"glGetGraphicsResetStatusEXT",
+];
+
+/// The address of the first name that `lookup` finds. For a name that it does not know,
+/// `wglGetProcAddress` answers null and with some drivers 1, 2, 3 or -1, which glutin hands on.
+fn first_address(names: &[&CStr], lookup: impl Fn(&CStr) -> *const c_void) -> Option<*const c_void> {
+    names.iter().map(|name| lookup(name)).find(|address| !(-1..=3).contains(&(*address as isize)))
 }
 
 /// Reads `GL_VERSION` from the current GL context.
@@ -298,6 +333,8 @@ pub struct GlSurface {
     samples: i32,
     stencil_bits: i32,
     pacer: Option<RenderPacer>,
+    /// Of `context`, and good for this one only. `None`: nobody to ask.
+    reset_status: Option<ResetStatus>,
 }
 
 impl GlSurface {
@@ -305,6 +342,7 @@ impl GlSurface {
         let GlWindowParts {
             display,
             context,
+            robust,
             surface,
         } = parts;
         let context = context
@@ -325,6 +363,14 @@ impl GlSurface {
         };
         let display = Box::new(display);
         let (framebuffer, samples, stencil_bits) = query_gl_state(&display);
+        let address = if robust {
+            first_address(&RESET_STATUS_NAMES, |name| display.get_proc_address(name))
+        } else {
+            None
+        };
+        // SAFETY: the address belongs to one of the four names, which all have this signature in
+        // the GL registry, and was looked up with the context current.
+        let reset_status = address.map(|it| unsafe { std::mem::transmute::<*const c_void, ResetStatus>(it) });
         let factory = SkiaDrawingFactory::load_default().map_err(|e| e.to_string())?;
         let gl = factory
             .create_gl_target(gl_proc, display.as_ref() as *const Display as *mut c_void)
@@ -340,6 +386,7 @@ impl GlSurface {
             samples,
             stencil_bits,
             pacer,
+            reset_status,
         })
     }
 }
@@ -383,6 +430,16 @@ impl RenderTarget for GlSurface {
         if let Some(pacer) = &mut self.pacer {
             pacer.wait_for_next_frame();
         }
+    }
+
+    fn reset_status(&mut self) -> u32 {
+        // SAFETY: loaded for `context`, which is current on this thread as long as the target lives.
+        let status = self.reset_status.map_or(0, |ask| unsafe { ask() });
+        if status != 0 {
+            // The context is dead: Skia must not call into it when the target is dropped.
+            self.gl.abandon();
+        }
+        status
     }
 
     fn encode_png(&self) -> Result<Vec<u8>, String> {
@@ -432,5 +489,40 @@ mod tests {
     fn pick_config_takes_the_first_of_equals() {
         let configs = [("a", 4), ("b", 2), ("c", 2)];
         assert_eq!(pick_config(configs.into_iter(), |config| config.1), Some(("b", 2)));
+    }
+
+    /// A driver that knows the names of `known`, and answers `unknown` for all others.
+    fn found(known: &[(&CStr, usize)], unknown: isize) -> Option<usize> {
+        let lookup = |name: &CStr| {
+            known.iter().find(|it| it.0 == name).map_or(unknown as *const c_void, |it| it.1 as *const c_void)
+        };
+        first_address(&RESET_STATUS_NAMES, lookup).map(|address| address as usize)
+    }
+
+    #[test]
+    fn no_name_of_the_reset_question_is_no_answer() {
+        for unknown in [0, 1, 2, 3, -1] {
+            assert_eq!(found(&[], unknown), None, "{unknown}");
+        }
+    }
+
+    #[test]
+    fn the_first_name_that_is_found_is_used() {
+        let [_, arb, khr, ext] = RESET_STATUS_NAMES;
+        for unknown in [0, 1, 2, 3, -1] {
+            assert_eq!(found(&[(khr, 0x3000), (arb, 0x2000)], unknown), Some(0x2000), "{unknown}");
+            assert_eq!(found(&[(ext, 0x4000)], unknown), Some(0x4000), "{unknown}");
+        }
+    }
+
+    #[test]
+    fn a_driver_that_refuses_a_robust_context_gives_a_plain_one() {
+        let refuses = |robustness| match robustness {
+            Robustness::NotRobust => Ok("plain"),
+            _ => Err("not supported"),
+        };
+        assert_eq!(robust_or_plain(refuses), Ok(("plain", false)));
+        assert_eq!(robust_or_plain(|it| Ok::<_, String>(it)), Ok((Robustness::RobustLoseContextOnReset, true)));
+        assert_eq!(robust_or_plain(|_| Err::<(), _>("no context")), Err("no context"));
     }
 }

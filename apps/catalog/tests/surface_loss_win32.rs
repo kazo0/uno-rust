@@ -118,7 +118,12 @@ mod window {
         check: || Ok(()),
     };
 
+    /// GL_INNOCENT_CONTEXT_RESET.
+    const RESET: u32 = 0x8254;
+
     const LOST: &str = "GL surface lost (frame 4 refused (injected)); making it again";
+    const LOST_BY_RESET: &str =
+        "GL surface lost (the graphics driver reports a reset, status 0x8254); making it again";
     const SOFTWARE: &str =
         "GL context unavailable (surface refused (injected)); falling back to the software context";
 
@@ -142,6 +147,15 @@ mod window {
             gl_target: Some(lost_then_again),
             attempts: &[1, 2],
             stderr: &[LOST],
+            check: check_frame_numbers,
+            ..SCENARIO
+        },
+        // The present is good, and only the driver knows about the loss.
+        Scenario {
+            name: "reset_reported",
+            gl_target: Some(reset_reported),
+            attempts: &[1, 2],
+            stderr: &[LOST_BY_RESET],
             check: check_frame_numbers,
             ..SCENARIO
         },
@@ -216,11 +230,19 @@ mod window {
         if attempt == 1 { lost_then_again(attempt, real) } else { creation_fails(attempt, real) }
     }
 
-    /// The first target does not touch the window, so a page in the window comes from the second.
     fn lost_then_again(attempt: u32, _real: Target) -> Target {
+        fail_then_window(attempt, 0)
+    }
+
+    fn reset_reported(attempt: u32, _real: Target) -> Target {
+        fail_then_window(attempt, RESET)
+    }
+
+    /// The first target does not touch the window, so a page in the window comes from the second.
+    fn fail_then_window(attempt: u32, reset: u32) -> Target {
         ATTEMPTS.lock().unwrap().push(attempt);
         if attempt == 1 {
-            Ok(Box::new(FailAt { inner: Box::new(RasterTarget::new()?), frame: 0, at: LOST_AT }))
+            Ok(Box::new(FailAt { inner: Box::new(RasterTarget::new()?), frame: 0, at: LOST_AT, reset }))
         } else {
             Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: false }))
         }
@@ -268,7 +290,7 @@ mod window {
     fn driver_again(attempt: u32, real: Target) -> Target {
         ATTEMPTS.lock().unwrap().push(attempt);
         match real {
-            Ok(inner) if attempt == 1 => Ok(Box::new(FailAt { inner, frame: 0, at: DRIVER_LOST_AT })),
+            Ok(inner) if attempt == 1 => Ok(Box::new(FailAt { inner, frame: 0, at: DRIVER_LOST_AT, reset: 0 })),
             Ok(target) => Ok(target),
             Err(error) if attempt == 1 => {
                 eprintln!("There is no GPU here ({error}). This run proves nothing.");
@@ -288,11 +310,13 @@ mod window {
         }
     }
 
-    /// Hands everything to `inner`; the present number `at` fails.
+    /// Hands everything to `inner`. The present number `at` fails, or with a `reset` other than 0 it
+    /// is good and the driver answers `reset` from then on.
     struct FailAt {
         inner: Box<dyn RenderTarget>,
         frame: u32,
         at: u32,
+        reset: u32,
     }
 
     impl RenderTarget for FailAt {
@@ -304,13 +328,16 @@ mod window {
         }
         fn present(&mut self) -> Result<(), String> {
             self.frame += 1;
-            if self.frame == self.at {
+            if self.frame == self.at && self.reset == 0 {
                 return Err(format!("frame {} refused (injected)", self.at));
             }
             self.inner.present()
         }
         fn after_present(&mut self) {
             self.inner.after_present();
+        }
+        fn reset_status(&mut self) -> u32 {
+            if self.reset != 0 && self.frame >= self.at { self.reset } else { self.inner.reset_status() }
         }
         fn encode_png(&self) -> Result<Vec<u8>, String> {
             self.inner.encode_png()
