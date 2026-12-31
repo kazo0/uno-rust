@@ -69,6 +69,7 @@ pub mod grid;
 pub mod group_style;
 pub mod group_style_selector;
 pub mod hit_test;
+pub mod host_driver;
 pub mod icons;
 pub mod image;
 pub mod image_brush;

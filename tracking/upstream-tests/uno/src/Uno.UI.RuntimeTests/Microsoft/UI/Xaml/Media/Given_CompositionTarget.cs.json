@@ -1,0 +1,80 @@
+{
+  "blob": "10c93e82452254afec9e8f42c9b44716a33406cf",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_CompositionTarget.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Animation_Starts_After_Idle_Then_It_Starts_From_Now"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Content_Changes_While_Minimized_Then_Restore_Presents_It"
+    },
+    {
+      "disposition": "n/a:paces a Linux frame buffer that cannot wait for the display; the port has no such host, and a host paces its own frames",
+      "name": "When_FrameBuffer_Renders_Continuously_Then_Frames_Are_Paced"
+    },
+    {
+      "disposition": "n/a:the port has no frame drivers (`CompositionTarget.FrameStarting`, internal to Uno); the host gives one time for each frame, and animations and Rendering both get it",
+      "name": "When_Frame_Driver_And_Rendering_Then_Same_Frame_Time"
+    },
+    {
+      "disposition": "n/a:the port has no frame drivers (`CompositionTarget.FrameStarting`, internal to Uno); for an animation after a pause see when_animation_starts_after_idle_then_it_starts_from_now",
+      "name": "When_Frame_Driver_Starts_After_A_Pause_Then_First_Step_Is_One_Frame"
+    },
+    {
+      "disposition": "n/a:the port has no frame drivers (`CompositionTarget.FrameStarting`, internal to Uno); for Rendering handlers that are exchanged see subscription_changes_during_rendering_apply_next_frame",
+      "name": "When_Frame_Driver_Swapped_Between_Frames_Then_Ticked_Once_Per_Frame"
+    },
+    {
+      "disposition": "n/a:the port has no frame drivers (`CompositionTarget.FrameStarting`, internal to Uno); for a Rendering handler that writes nothing see rendering_subscriber_keeps_frames_flowing",
+      "name": "When_Frame_Driver_Writes_Nothing_Then_Still_Ticked_Every_Frame"
+    },
+    {
+      "disposition": "n/a:the port has no frame drivers (`CompositionTarget.FrameStarting`, internal to Uno); nothing is ticked in a pump of the dispatcher",
+      "name": "When_Frame_Driver_Writes_Then_Ticked_Once_Per_Frame"
+    },
+    {
+      "disposition": "n/a:checks the sequence numbers of Uno's recorded and presented frames (FramePresentedInfo); a snapshot of the port has no number, the host numbers its jobs",
+      "name": "When_Frames_Presented_Then_Sequences_Advance"
+    },
+    {
+      "disposition": "awaiting:phase16:needs a second window on the thread",
+      "name": "When_Main_Window_Minimized_Then_Other_Window_Still_Ticks"
+    },
+    {
+      "disposition": "n/a:RenderingEventArgs.FrameData is an addition of Uno; a Rendering handler of the port gets the rendering time and no event data",
+      "name": "When_Rendering_Carries_FrameData"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Rendering_Handler_Writes_Then_Recorded_In_Same_Tick"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Rendering_Then_Layout_Of_The_Tick_Is_Current"
+    },
+    {
+      "disposition": "n/a:FeatureConfiguration.Rendering.SkipVisualTreePainting is a diagnostic switch of Uno that WinUI does not have",
+      "name": "When_SkipVisualTreePainting"
+    },
+    {
+      "disposition": "n/a:checks which of Uno's backends won for UNO_WEBGPU; the port draws with Skia only",
+      "name": "When_WebGpu_Requested_Then_It_Renders"
+    },
+    {
+      "disposition": "n/a:the port has no frame drivers (`CompositionTarget.FrameStarting`, internal to Uno); so none is left to drop when the window closes",
+      "name": "When_Window_Closed_Then_Frame_Drivers_Dropped"
+    },
+    {
+      "disposition": "awaiting:15-04:HostDriver::end takes the content out of the root and clears the time manager",
+      "name": "When_Window_Closed_Then_Its_Animations_Stop"
+    },
+    {
+      "disposition": "n/a:the port has no frame drivers (`CompositionTarget.FrameStarting`, internal to Uno); so none can be added after the window closed",
+      "name": "When_Window_Closed_Then_Later_Frame_Driver_Not_Counted"
+    }
+  ]
+}
