@@ -69,7 +69,7 @@ created: "2026-12-30"
 - [ ] `crates/uno-gfx-skia/tests/dashes.rs`, with a time limit for the red run (28-02)
 - [ ] `crates/uno-element/tests/listener_doors.rs`, red before the listeners change their door (28-03)
 - [ ] `crates/uno-element/tests/layout_limits.rs`, with a limit of calls for the cases that hang today (28-05)
-- [ ] The owner's answer to D-06 in 28-CONTEXT.md, with the words "250 ancestors", before wave 3 (28-07, Task 1)
+- [x] The owner's answer to D-06 in 28-CONTEXT.md, with the words "250 ancestors", before wave 3 (28-07, Task 1)
 - [ ] The count of open accessors in debug builds (28-04)
 - [ ] Every test that forces a stop begins with `runaway_`; no test has it today
 

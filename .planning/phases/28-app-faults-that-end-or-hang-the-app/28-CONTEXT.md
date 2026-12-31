@@ -24,6 +24,7 @@ Items: CO-16, CO-30, CO-47, CO-48, CO-52, CO-55, CO-84, CO-85. Requirement: OBJM
 ### Open choices of the research (recommended by the orchestrator, accepted by the owner on 2026-12-30)
 - **D-05:** One shared guard stops endless pairs of handlers. ToolTip, SplitView and NavigationView keep raising their events in the call; order and timing stay.
 - **D-06:** `Loaded` handlers that add elements for ever: a limit of rounds, one report, then one round for each pass. Each element still gets its `Loaded`. The memory of such an app still grows slowly.
+  - Answer of the owner, 2026-12-31: yes, an element with more than 250 ancestors gets no `Loaded` after the limit of rounds, as an exception to D-06. It gets it when it is moved higher up.
 - **D-07:** A change of `ItemTemplate`, `ItemsSource` or `Layout` during the layout of an ItemsRepeater is applied right after the pass.
 - **D-08:** The owner checks the phase with a small example program with one button for each fault, not with a catalog page.
 - **D-09:** The four runtime effects that do not compile stay as they are. Only the sizes of the inputs and the error message are fixed.
