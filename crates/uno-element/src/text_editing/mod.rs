@@ -680,9 +680,9 @@ impl TextEditModel {
     }
 
     /// Replaces the selection with `value` (UTF-8 text), normalized, capped and truncated to
-    /// `max_length` (0 = unlimited). The line-ending rule applies to the whole resulting text
-    /// (Uno's `CoerceText`), so a single-line box stops at the first line ending. Returns
-    /// whether the model changed.
+    /// `max_length` (0 = unlimited). The line-ending rule applies to `value` only, so in a
+    /// single-line box `value` ends at its first line ending and the text behind the caret stays,
+    /// as in RichEdit. Returns whether the model changed.
     pub fn insert_str(&mut self, value: &str, accepts_return: bool, max_length: i32) -> bool {
         let units = to_units(value);
         self.replace_selection(&units, Some(accepts_return), max_length)
@@ -730,6 +730,9 @@ impl TextEditModel {
         self.replace_selection(&[b'\r' as u16], None, max_length)
     }
 
+    /// All inserted text passes here. The caret stands behind what went in, so the new text gets
+    /// its final form before it is counted: a cut to [`MAX_PASTE_UTF16`], the line endings
+    /// (`None` keeps them), then a cut to the places that `max_length` leaves.
     fn replace_selection(
         &mut self,
         new_units: &[u16],
@@ -739,32 +742,29 @@ impl TextEditModel {
         let mut units = to_units(&self.text);
         let (start, end) = self.selection_range();
         let (start, end) = (start as usize, (end as usize).min(units.len()));
-        let base_len = units.len() - (end - start);
-        let available = if max_length > 0 {
-            (max_length as usize).saturating_sub(base_len)
-        } else {
-            usize::MAX
-        };
-        let mut take = new_units.len().min(MAX_PASTE_UTF16).min(available);
-        // Never split a surrogate pair at the truncation boundary.
-        if take > 0
-            && take < new_units.len()
-            && (0xD800..=0xDBFF).contains(&new_units[take - 1])
-        {
+        let mut take = whole_units(new_units, MAX_PASTE_UTF16);
+        if new_units[..take].ends_with(&[b'\r' as u16]) && new_units.get(take) == Some(&(b'\n' as u16)) {
             take -= 1;
         }
-        let inserted = &new_units[..take];
-        units.splice(start..end, inserted.iter().copied());
-        let mut text = from_units(&units);
+        let mut inserted = new_units[..take].to_vec();
         if let Some(accepts_return) = line_ending_mode {
-            text = normalize_line_endings(&text, accepts_return);
+            inserted = to_units(&normalize_line_endings(&from_units(&inserted), accepts_return));
         }
         if max_length > 0 {
+            let base_len = units.len() - (end - start);
+            let available = (max_length as usize).saturating_sub(base_len);
+            inserted.truncate(whole_units(&inserted, available));
+        }
+        let caret = (start + inserted.len()) as u32;
+        units.splice(start..end, inserted);
+        let mut text = from_units(&units);
+        if max_length > 0 {
+            // The text around it may be longer than a MaxLength that was set later.
             text = truncate_to_units(&text, max_length as usize);
         }
         let changed = text != self.text;
         self.text = text;
-        self.selection_start = utf16_floor(&self.text, (start + take) as u32);
+        self.selection_start = utf16_floor(&self.text, caret);
         self.selection_length = 0;
         changed
     }
@@ -1122,11 +1122,18 @@ fn truncate_to_units(text: &str, max_units: usize) -> String {
     if units.len() <= max_units {
         return text.to_owned();
     }
-    let mut take = max_units;
-    if take > 0 && (0xD800..=0xDBFF).contains(&units[take - 1]) {
-        take -= 1;
+    from_units(&units[..whole_units(&units, max_units)])
+}
+
+/// How many of `units` fit into `max_units` without splitting a surrogate pair.
+fn whole_units(units: &[u16], max_units: usize) -> usize {
+    if units.len() <= max_units {
+        return units.len();
     }
-    from_units(&units[..take])
+    match max_units.checked_sub(1) {
+        Some(last) if (0xD800..=0xDBFF).contains(&units[last]) => last,
+        _ => max_units,
+    }
 }
 
 /// Every class vtable owned by the text-editing family, sorted by `TypeIndex` for binary

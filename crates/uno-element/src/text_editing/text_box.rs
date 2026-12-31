@@ -733,6 +733,14 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
                 super::end_drag::<TextBox>(&text_box, None);
                 with_data(&text_box, |data| data.is_pointer_over = false);
             }
+            // `TextBoxCore.OnAcceptsReturnChanged` (TextBoxCore.cs:856-868): the text ends at its
+            // first line. A BeforeTextChanging handler may refuse that, as any write of Text.
+            if property == PROP_TEXTBOX_ACCEPTSRETURN
+                && !accepts_return(&text_box)
+                && let Some((line, _)) = TextBox::text(&text_box).split_once('\r')
+            {
+                let _ = TextBox::set_text(&text_box, line);
+            }
             sync_ui(&text_box);
             update_visual_state(&text_box);
         }
