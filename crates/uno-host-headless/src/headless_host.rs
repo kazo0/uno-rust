@@ -408,6 +408,10 @@ pub struct HeadlessHost {
     target: Option<Box<dyn SoftwareRenderTarget>>,
     size_px: (u32, u32),
     clock_ns: u64,
+    /// Dropped after `driver`, so a dropped host lets its queue go before its content root and runs
+    /// no code of the app, as before the driver. With the root first, leaving the tree posts the
+    /// Loaded work item to a queue that dies with it, and "is scheduled" stays set on this thread.
+    _root: Rc<ContentRoot>,
 }
 
 impl HeadlessHost {
@@ -454,6 +458,7 @@ impl HeadlessHost {
             (f64::from(height_dip) * f64::from(scale)).round().max(1.0) as u32,
         );
         Ok(HeadlessHost {
+            _root: Rc::clone(root),
             driver,
             factory,
             target: None,

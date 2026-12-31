@@ -270,3 +270,16 @@ fn run_due_draws_only_what_is_due() {
     assert_eq!(host.run_due(start + 300 * MS).expect("nothing due"), AT_REST);
     assert_eq!(host.driver().frames(), frames + 1);
 }
+
+/// The catalog draws its pictures with many hosts on one thread. A host that was dropped must not
+/// leave the thread as if the Loaded events of the next one were scheduled already: the next page
+/// would then load one step later, and its animations would show another time.
+#[test]
+fn a_dropped_host_leaves_the_next_one_its_loaded_events() {
+    for round in 1..=2 {
+        let mut host = settled(&page());
+        host.set_content(StackPanel::create()).expect("content");
+        assert_eq!(host.driver().queue().next_wake(), Some(0), "host {round}: Loaded is posted");
+        host.run_until_idle().expect("idle");
+    }
+}
