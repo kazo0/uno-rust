@@ -163,7 +163,7 @@ Plans:
   3. A Button does not click when the finger or the mouse is let go outside it.
   4. Two fingers zoom a ScrollViewer around the point between them, and the ported upstream tests for scrolling and zoom pass.
   5. A person does check 2 (touch) and tries points 1 to 4 on a Windows touch screen or, if there is none, on a phone in the browser build.
-**Plans**: 3/10 plans executed in 6 waves
+**Plans**: 4/10 plans executed in 6 waves
 
 **Wave 1**
 - [x] 13-01-PLAN.md — A finger moves lists of items in pixels, tracer
@@ -175,7 +175,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2)*
 - [ ] 13-05-PLAN.md — One swipe turns one page
-- [ ] 13-06-PLAN.md — Pinch zoom and hit testing in zoomed content
+- [x] 13-06-PLAN.md — Pinch zoom and hit testing in zoomed content
 
 **Wave 4** *(blocked on Wave 3)*
 - [ ] 13-07-PLAN.md — The order of the scroll events
@@ -490,7 +490,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 |-------|-----------|----------------|--------|-----------|
 | 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 10/10 | Complete    | 2026-12-30 |
 | 12.1. Animated Images One Frame at a Time | v2.0 | 6/6 | Complete    | 2026-12-31 |
-| 13. Touch and Scrolling | v2.0 | 3/10 | In Progress | - |
+| 13. Touch and Scrolling | v2.0 | 4/10 | In Progress | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |
 | 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
