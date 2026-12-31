@@ -8,6 +8,7 @@
 mod support;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::c_void;
 
 use uno_base::Strong;
@@ -15,12 +16,12 @@ use uno_element::{
     Border, DirectManipulationHandlerFns, DmCompletedArgs, DmContact, DmDeltaArgs, DmHandlerId,
     DmInertiaStartingArgs, EventIndex, Grid, ManipulationDelta, ManipulationModes,
     PointerDeviceType, PointerRoutedEventArgs, RoutedEventArgs, UIElement,
-    MANIPULATION_MODE_TRANSLATE_INERTIA, MANIPULATION_MODE_TRANSLATE_X,
+    MANIPULATION_MODE_SCALE, MANIPULATION_MODE_TRANSLATE_INERTIA, MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y,
     register_direct_manipulation_handler, unregister_direct_manipulation_handler, window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
-    UNO_INPUT_FLAG_PRIMARY,
+    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
 };
 use uno_host::services::{
     HOST_SERVICES_ABI_VERSION, HOST_SERVICES_V1_SIZE, HostServices, install,
@@ -648,4 +649,140 @@ fn cancel_direct_manipulations_cancels_registered_manipulation() {
         )),
         "the cancelled manipulation completes on release"
     );
+}
+
+// ---- Two fingers (13-04) ----
+
+/// The fingers on one window. Each event comes 8 ms after the one before it.
+struct Hand<'a> {
+    root: &'a support::TestRoot,
+    now_ms: Cell<u64>,
+    places: RefCell<HashMap<u32, (f64, f64)>>,
+}
+
+impl Hand<'_> {
+    fn on(root: &support::TestRoot) -> Hand<'_> {
+        Hand { root, now_ms: Cell::new(1000), places: RefCell::default() }
+    }
+
+    fn send(&self, kind: InputKind, id: u32) {
+        self.wait(8);
+        let (x, y) = self.places.borrow()[&id];
+        let mut event = touch(id, kind, x, y, self.now_ms.get() * MS);
+        if event.flags & UNO_INPUT_FLAG_IN_CONTACT != 0 {
+            event.flags |= UNO_INPUT_FLAG_LEFT_BUTTON;
+        }
+        send(self.root, &event);
+    }
+
+    /// Lets time pass without an event, so that no finger is fast when it lifts.
+    fn wait(&self, ms: u64) {
+        self.now_ms.set(self.now_ms.get() + ms);
+    }
+
+    fn down(&self, id: u32, (x, y): (f64, f64)) {
+        self.places.borrow_mut().insert(id, (x, y));
+        self.send(InputKind::PointerDown, id);
+    }
+
+    fn by(&self, id: u32, dx: f64, dy: f64) {
+        let (x, y) = self.places.borrow()[&id];
+        self.places.borrow_mut().insert(id, (x + dx, y + dy));
+        self.send(InputKind::PointerMove, id);
+    }
+
+    fn up(&self, id: u32) {
+        self.send(InputKind::PointerUp, id);
+    }
+
+    fn cancel(&self, id: u32) {
+        self.send(InputKind::PointerCancel, id);
+    }
+}
+
+fn starts() -> usize {
+    events().iter().filter(|event| matches!(event, Event::Starting { .. })).count()
+}
+
+fn completions() -> usize {
+    events().iter().filter(|event| matches!(event, Event::Completed { .. })).count()
+}
+
+/// How far the deltas went together, and by which factor.
+fn total() -> (f64, f64, f64) {
+    deltas().iter().fold((0.0, 0.0, 1.0), |(x, y, scale), delta| {
+        (x + delta.translation.x, y + delta.translation.y, scale * f64::from(delta.scale))
+    })
+}
+
+#[track_caller]
+fn assert_total(expected: (f64, f64, f64), what: &str) {
+    let (x, y, scale) = total();
+    assert!(
+        (x - expected.0).abs() < 0.01 && (y - expected.1).abs() < 0.01 && (scale - expected.2).abs() < 0.01,
+        "{what}: moved and scaled by {:?}, expected {expected:?}",
+        (x, y, scale)
+    );
+}
+
+/// The border of `dm_root` with a handler that claims `modes`.
+fn claimed_root(modes: ManipulationModes) -> (support::TestRoot, Strong<DependencyObject>) {
+    reset();
+    STARTING_MODE.with(|mode| mode.set(modes));
+    let (root, border) = dm_root();
+    register_direct_manipulation_handler(&border, handler_fns(), 7);
+    (root, border)
+}
+
+const PAN_AND_ZOOM: ManipulationModes = MANIPULATION_MODE_TRANSLATE_X | MANIPULATION_MODE_SCALE;
+
+#[test]
+fn two_fingers_are_one_manipulation() {
+    let (root, _border) = claimed_root(PAN_AND_ZOOM);
+    let hand = Hand::on(&root);
+    hand.down(1, (160.0, 100.0));
+    hand.down(2, (60.0, 100.0));
+    hand.by(1, 10.0, 0.0);
+    assert!(deltas().is_empty(), "the start distance is not made up for");
+    hand.by(1, 55.0, 0.0);
+    hand.by(2, -55.0, 0.0);
+    assert_total((0.0, 0.0, 2.0), "from 110 px apart to 220 px");
+    assert_eq!(starts(), 1, "the second finger is not offered to the handler that has the first");
+
+    hand.by(1, 40.0, 0.0);
+    hand.by(2, 40.0, 0.0);
+    assert_total((40.0, 0.0, 2.0), "both fingers 40 px the same way");
+}
+
+#[test]
+fn a_slow_pinch_starts_by_the_distance_between_the_fingers() {
+    let (root, border) = claimed_root(PAN_AND_ZOOM);
+    attach_routed(&border);
+    let hand = Hand::on(&root);
+    let is_lost = || ROUTED_LOG.with(|log| log.borrow().iter().filter(|name| **name == "Canceled").count());
+    hand.down(1, (120.0, 100.0));
+    hand.down(2, (80.0, 100.0));
+    for _ in 0..4 {
+        hand.by(1, 1.0, 0.0);
+        hand.by(2, -1.0, 0.0);
+    }
+    assert_eq!(is_lost(), 0, "4 px each are 8 px of distance");
+    hand.by(1, 1.0, 0.0);
+    hand.by(2, -1.0, 0.0);
+    assert_eq!(is_lost(), 2, "5 px each are 10 px of distance: both pointers are cancelled");
+    assert!(deltas().is_empty(), "the start distance is not made up for");
+    hand.by(1, 1.0, 0.0);
+    assert_total((0.5, 0.0, 51.0 / 50.0), "one step of one finger");
+
+    // Without zoom, across the axis of the pan.
+    let (root, border) = claimed_root(MANIPULATION_MODE_TRANSLATE_Y);
+    attach_routed(&border);
+    let hand = Hand::on(&root);
+    hand.down(1, (120.0, 100.0));
+    hand.down(2, (80.0, 100.0));
+    for _ in 0..30 {
+        hand.by(1, 1.0, 0.0);
+        hand.by(2, -1.0, 0.0);
+    }
+    assert_eq!((is_lost(), deltas().len()), (0, 0), "nothing starts");
 }
