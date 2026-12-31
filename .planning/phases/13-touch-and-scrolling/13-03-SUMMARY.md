@@ -15,11 +15,11 @@ provides:
 affects: [13-05, 13-06, 13-07]
 
 actuals:
-  tokens: 22855
+  tokens: 23531
   tasks: 3
-  commits: 7
+  commits: 10
   plan_head_before: 4432dfb76cbfa029732c221c8d3d5b0d0adfb116
-  plan_head_after: d453336b926f8c53b097447c4ef50929af31320f
+  plan_head_after: 21404f285dadc8faa9b622b769a27db1688c495e
 
 tech-stack:
   added: []
@@ -29,6 +29,7 @@ tech-stack:
 key-files:
   created:
     - tracking/deviations/13-03-fling-steps.md
+    - .planning/phases/13-touch-and-scrolling/deferred-items.md
     - tracking/upstream-tests/uno/src/Uno.UI.UnitTests/Windows_UI_Input/Given_ScrollVelocityTracker.cs.json
   modified:
     - crates/uno-element/src/scrolling/scroll_content_presenter_managed.rs
@@ -39,6 +40,7 @@ key-files:
     - crates/uno-element/tests/virtualizing_stack_panel.rs
     - crates/uno-element/tests/scroll_viewer.rs
     - crates/uno-element/tests/scroll_viewer_anchoring.rs
+    - crates/uno-element/tests/scroll_viewer_snap_zoom.rs
 
 key-decisions:
   - "The frames of a coast are not chained outwards, because an upstream test forbids it; the last movement of the release is, once"
@@ -87,7 +89,7 @@ coverage:
     human_judgment: true
     rationale: "All fingers here are made by tests; no real touch screen was used"
 
-duration: 80min
+duration: 130min
 completed: 2026-12-31
 status: complete
 ---
@@ -107,10 +109,13 @@ status: complete
 | `63a51ec9` | Task 2, green |
 | `049a294f` | Task 3, red |
 | `d453336b` | Task 3, green |
+| `f0e99eb9` | First version of this summary |
+| `edb40e55` | Fix: the end of zoomed content, with its test |
+| `21404f28` | One more point in the deviation record, and `deferred-items.md` |
 
 ## One reading of the plan
 
-The plan says that what a list cannot use "of a finger or a flick" reaches the outer ScrollViewer exactly once. The ported upstream test `when_touch_scroll_down_with_inertia_then_do_not_chain_inertia` asserts that the outer one does not move at all during the coast of the inner one. That test was not changed. So:
+**The truth "what an inner list cannot use of a finger or a flick reaches the outer ScrollViewer" is met for the finger and for its release, but not for the coast. The owner may want to decide on this.** The plan says that what a list cannot use "of a finger or a flick" reaches the outer ScrollViewer exactly once. The ported upstream test `when_touch_scroll_down_with_inertia_then_do_not_chain_inertia` asserts that the outer one does not move at all during the coast of the inner one. That test was not changed. So:
 
 - The last movement, the one that comes with the release, goes outwards once with the part that the list cannot use. It was lost before.
 - The frames of the coast go nowhere else. A list that coasts to its last pixel stops there, and the next finger moves the outer area.
@@ -176,16 +181,23 @@ The tests for both ends, the thumb and pixel content were green before the chang
 
 The opt-out test and the test with the turning finger were green before the change.
 
+**After the review of the finished plan**, `a_finger_a_flick_and_a_chained_delta_reach_the_end_of_zoomed_content`:
+
+- with the source of `d453336b`: `finger at zoom 2: 800 of 1800`, `flick at zoom 2: 800 of 1800`, `chained at zoom 2: 800 of 1800, rest 1450`, `chained at zoom 0.5: 300 of 300, rest 0`
+- with the source of the base commit: only the finger and the flick at zoom 2
+
+`a_key_ends_the_flick_of_a_long_list` was changed between its red and its green commit. In a ListBox an arrow key moves the focus, which scrolled the list by itself. The test now uses a plain ItemsControl, whose ScrollViewer takes the keys.
+
 Three guards were taken out one at a time, and a test failed for each: the stop at the wheel, the end of the gesture at a programmatic scroll, and the stop at a key. For the key no test failed at first, so `a_key_that_changes_nothing_ends_the_flick_too` was added.
 
 ## Checks
 
-All on `d453336b`.
+All on `21404f28`.
 
 | Check | Result |
 | --- | --- |
 | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
-| `cargo test --workspace --no-fail-fast` | exit 0; 325 results, 6116 passed, 0 failed, 1 ignored (as before) |
+| `cargo test --workspace --no-fail-fast` | exit 0; 325 results, 6117 passed, 0 failed, 1 ignored (as before) |
 | `cargo test -p uno-theme-fluent --features compiled` | 496 passed, 0 failed |
 | `port-status --check` with the test log and phases 1 to 9 closed | exit 0 |
 | `cargo xtask image-diff --all` | 83 pictures, 0 failed |
@@ -193,7 +205,7 @@ All on `d453336b`.
 | `cargo xtask size` | 6,951,424 bytes before and after; limit 7,119,974 |
 | `cargo check -p uno-element --target wasm32-unknown-emscripten` | exit 0 |
 
-The size is the same number although the two files differ: the code section grew by 352 bytes, which fit into the padding of the section. Both were built and compared.
+The size is the same number although the files differ. A build of the base source and one of `d453336b` were compared: the code section grew by 352 bytes, which fit into the padding of the section.
 
 ## Deviations from Plan
 
@@ -207,13 +219,15 @@ The size is the same number although the two files differ: the code section grew
 
 **5. A chained delta during an animated ChangeView counts from the drawn offset.** This comes with `scroll_by_pixels`, which plan 13-01 made so for the finger. Before, the content jumped to the target of the animation. Commit `d453336b`.
 
-**6. One more file:** `scroll_viewer_snap_points.rs` has the new `mandatory_item_type`.
+**6. [Rule 1 - Bug] Zoomed content ended at its length without the zoom.** `scroll_by_pixels` took its limit from the extent of the presenter, which does not know the zoom factor. The finger had this fault before; Task 3 brought it to the chained delta, where a new test found it. The limit is now the length that `set` keeps to, as in Uno's `GetScrollableOffsets`. Commit `edb40e55`.
+
+**7. More files than planned:** `scroll_viewer_snap_points.rs` has the new `mandatory_item_type`, and `tests/scroll_viewer_snap_zoom.rs` the test of point 6.
 
 The knowing differences to Uno and WinUI are in `tracking/deviations/13-03-fling-steps.md`.
 
 ## Found, not fixed
 
-A list whose ScrollViewer gets a new template after it was loaded does not scroll any more: its offset and its `ScrollableHeight` stay 0. A test with only a ChangeView shows it with the source of the base commit `4432dfb7` too, so it is not from this plan. The cause was not looked for.
+A list whose ScrollViewer gets a new template after it was loaded does not scroll any more: its offset and its `ScrollableHeight` stay 0. A test with only a ChangeView shows it with the source of the base commit `4432dfb7` too, so it is not from this plan. The cause was not looked for. It is in `deferred-items.md`.
 
 ## Notes for the other plans
 
@@ -224,7 +238,7 @@ A list whose ScrollViewer gets a new template after it was loaded does not scrol
   - The rule for regular intervals was not touched.
 - **13-06:**
   - The pinch branch of `dm_on_delta` still has the old calculation, and it is the last one that adds pixels to an offset.
-  - `scroll_axis_by_pixels` counts from the drawn offset for pixel content, and `pixel_length` is the scrollable length from the presenter's own extent.
+  - `scroll_axis_by_pixels` counts from the drawn offset for pixel content, and `pixel_length` is the scrollable length with the zoom factor. A finger on zoomed content now reaches the true end.
 - **13-07:**
   - `clear_gesture` is the place where a gesture ends; each stop of a coast goes through it.
   - The end of a coast or a snap of an item panel can give a final view with the old computed offset, and a second one after the measure.
@@ -239,4 +253,4 @@ A list whose ScrollViewer gets a new template after it was loaded does not scrol
 
 ## Self-Check: PASSED
 
-The seven commits are in the branch, the files are there, no stub is left in them, and every command of the three tasks passed on `d453336b`.
+The commits are in the branch, the files are there, no stub is left in them, and every command of the three tasks passed on `21404f28`; the tests that the plan names were read out of the log of the whole run.
