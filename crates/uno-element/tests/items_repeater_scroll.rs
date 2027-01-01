@@ -1388,6 +1388,52 @@ fn when_item_template_changes_from_custom_element_factory_then_its_elements_go_b
     }
 }
 
+/// WinUI throws when the template changes during the layout. Uno takes the new one, and so does the
+/// port: right after the pass.
+#[test]
+fn when_item_template_set_to_custom_element_factory_during_layout_then_it_realizes_the_next_items() {
+    thread_local! {
+        static FACTORY: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    }
+    // ElementPrepared is raised from the measure pass, while the layout is in progress.
+    extern "C" fn on_element_prepared(
+        _: *mut std::ffi::c_void,
+        sender: &DependencyObject,
+        _: &mut uno_element::RoutedEventArgs,
+    ) {
+        if let Some(factory) = FACTORY.take() {
+            ItemsRepeater::set_item_template(sender, Some(&factory)).expect("ItemTemplate");
+        }
+    }
+    let (factory, log) = recording_factory();
+    FACTORY.set(Some(factory.clone()));
+    let repeater = ItemsRepeater::create();
+    let items = strings_collection(&["Item_0", "Item_1", "Item_2"]);
+    ItemsRepeater::set_items_source(&repeater, Value::Object(items)).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&bound_border_template(40.0))).expect("ItemTemplate");
+    UIElement::add_handler(
+        &repeater,
+        uno_element::EventIndex(uno_meta::tables::EVENT_ITEMSREPEATER_ELEMENTPREPARED),
+        on_element_prepared,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 300.0 }, 1.0);
+    root.set_content(&repeater);
+    idle(&root);
+
+    assert!(ItemsRepeater::item_template(&repeater).is_some_and(|template| template.ptr_eq(&factory)));
+    for item in ["Item_1", "Item_2"] {
+        let gets = &log.borrow().gets;
+        assert!(gets.iter().any(|(value, _)| value == item), "GetElement called for {item}: {gets:?}");
+    }
+
+    ItemsRepeater::set_items_source(&repeater, Value::Object(strings_collection(&["Other"]))).expect("ItemsSource");
+    idle(&root);
+    assert_eq!(text_of(&ItemsRepeater::try_get_element(&repeater, 0).expect("realized")), "Other");
+}
+
 fn non_virtual_measure(
     _layout: &DependencyObject,
     context: &Strong<DependencyObject>,

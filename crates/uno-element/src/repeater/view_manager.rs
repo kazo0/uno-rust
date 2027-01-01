@@ -83,7 +83,7 @@ use crate::focus_manager::FocusManager;
 use crate::routed_event::EventIndex;
 use crate::framework_template::{TemplateContext, TemplateFactory};
 use crate::repeater::items_repeater::{
-    self, ItemsRepeater, clear_element_impl, item_template_shim, on_element_clearing,
+    self, clear_element_impl, item_template_shim, on_element_clearing,
     on_element_index_changed, on_element_prepared, with_repeater_data,
 };
 use crate::repeater::items_source_view::{
@@ -366,19 +366,15 @@ fn element_from_factory(
     repeater: &Strong<DependencyObject>,
     data: &Value,
 ) -> Option<Strong<DependencyObject>> {
-    let mut shim = item_template_shim(repeater);
-    if shim.is_none() {
-        if let Value::Object(element) = data
-            && is_ui_element(element)
-        {
-            return Some(element.clone());
-        }
-        // No ItemTemplate was provided: use a default one.
-        let template = DataTemplate::create(TemplateFactory::new(default_item_template_recipe));
-        let _ = ItemsRepeater::set_item_template(repeater, Some(&template));
-        shim = item_template_shim(repeater);
+    if item_template_shim(repeater).is_none()
+        && let Value::Object(element) = data
+        && is_ui_element(element)
+    {
+        return Some(element.clone());
     }
-    shim?.get_element(data, repeater).ok().flatten()
+    // No ItemTemplate was provided: use a default one.
+    let default = || DataTemplate::create(TemplateFactory::new(default_item_template_recipe));
+    items_repeater::ensure_item_template(repeater, default)?.get_element(data, repeater).ok().flatten()
 }
 
 /// `GetElementFromElementFactory` (ViewManager.cpp:715-880).

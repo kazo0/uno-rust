@@ -49,13 +49,17 @@
 //!   is queued and replayed, in order, as soon as the layout pass or the current change ends,
 //!   and measure is invalidated (ADR 0003, T-07-40).
 //! - **Re-entrancy.** WinUI throws `E_FAIL` when `MeasureOverride`/`ArrangeOverride` re-enters
-//!   while a layout is in progress (`:76-79`, `:162-165`) and when `Layout` changes during
-//!   layout. The port has no exception channel: a re-entrant measure returns the previous
-//!   desired size, a re-entrant arrange returns `finalSize`, and a `Layout` change during
-//!   layout is ignored. A layout that calls `InvalidateMeasure` from inside `MeasureOverride`
+//!   while a layout is in progress (`:76-79`, `:162-165`). The port has no exception channel: a
+//!   re-entrant measure returns the previous desired size and a re-entrant arrange returns
+//!   `finalSize`. A layout that calls `InvalidateMeasure` from inside `MeasureOverride`
 //!   (e.g. the StackLayout cycle shortcut, `:92-100`) has its invalidation deferred to
 //!   `ArrangeOverride`, because `UIElement::InvalidateMeasure` is a no-op while the element is
 //!   on the measure stack; the layout loop then measures again (T-07-11).
+//! - **Properties during layout.** WinUI throws when `Layout`, `ItemsSource` or a second
+//!   `ItemTemplate` is set while the layout runs. The port applies them right after the pass, in the
+//!   order of writing. A change in every pass is stopped after [`MAX_CHANGE_ROUNDS`]; from then on
+//!   one later pass of the dispatcher applies what waits, so the window draws in between
+//!   (tracking/deviations/28-04-repeater-changes-wait-for-the-pass.md).
 //! - **Realisation window.** The visible and realization windows come from
 //!   `ViewportManagerWithPlatformFeatures` (`viewport_manager_with_platform_features.rs`): the
 //!   repeater's effective viewport, plus the cache buffer once a scroller exists (07-30).
@@ -83,6 +87,7 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
+use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED,
@@ -92,6 +97,7 @@ use uno_meta::tables::{
     PROP_ITEMSREPEATER_LAYOUT, PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_ITEMSREPEATER,
 };
 use uno_props::events::{EventIndex, RoutedEventArgs, has_handler, raise_direct_event};
+use uno_props::handler_nesting::{Raised, loop_stopped};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 use uno_types::{PointF, RectF, SizeF};
 
@@ -202,8 +208,20 @@ pub(crate) struct ItemsRepeaterData {
     changing_layout: bool,
     /// `flush_deferred_changes` runs.
     flushing: bool,
-    /// The properties that changed while `is_changing`, with their value before.
+    /// The properties that changed while `is_busy`, with the value that the repeater still works with.
     pub(crate) deferred_properties: Vec<(PropertyIndex, Value)>,
+    /// Passes in a row that end with such a change; see [`MAX_CHANGE_ROUNDS`].
+    change_rounds: u8,
+    /// The pass since the last arrange had such a change.
+    changed_in_pass: bool,
+    /// There were too many of them, so `deferred_properties` wait for a work item of the dispatcher.
+    properties_held: bool,
+    /// That work item waits.
+    flush_posted: bool,
+    /// The measure ended with such a change, so the layout knows nothing of it before the next one.
+    layout_is_unmeasured: bool,
+    /// The port sets the template of [`ensure_item_template`].
+    setting_default_template: bool,
     /// Collection changes raised during layout or during another change, replayed in order.
     pub(crate) deferred_changes: VecDeque<(Strong<DependencyObject>, NotifyCollectionChangedArgs)>,
     /// The reused `ElementPrepared` / `ElementClearing` / `ElementIndexChanged` args.
@@ -295,6 +313,12 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         changing_layout: false,
         flushing: false,
         deferred_properties: Vec::new(),
+        change_rounds: 0,
+        changed_in_pass: false,
+        properties_held: false,
+        flush_posted: false,
+        layout_is_unmeasured: false,
+        setting_default_template: false,
         deferred_changes: VecDeque::new(),
         element_prepared_args: None,
         element_clearing_args: None,
@@ -507,17 +531,27 @@ fn items_repeater_property_changed(object: &DependencyObject, change: &PropertyC
     };
     match change.property.0 {
         PROP_ITEMSREPEATER_LAYOUT | PROP_ITEMSREPEATER_ITEMSSOURCE | PROP_ITEMSREPEATER_ITEMTEMPLATE => {
-            // App code that runs while the elements are cleared may come here. The layout is still
-            // busy with them, so the change follows, see `flush_deferred_changes`.
-            let deferred = with_repeater_data(&repeater, |data| {
-                let is_changing = data.is_changing();
+            if with_repeater_data(&repeater, |data| std::mem::take(&mut data.setting_default_template))
+                .unwrap_or(false)
+            {
+                return;
+            }
+            // App code that runs while the layout works may come here. The layout is still busy with
+            // the elements, so the change follows, see `flush_deferred_changes`. What waits already
+            // comes first.
+            let waits = with_repeater_data(&repeater, |data| {
+                let is_busy = data.is_busy();
                 let deferred = &mut data.deferred_properties;
-                if is_changing && deferred.iter().all(|entry| entry.0 != change.property) {
+                let waits = is_busy || !deferred.is_empty();
+                if waits && deferred.iter().all(|entry| entry.0 != change.property) {
                     deferred.push((change.property, change.old_value.clone()));
                 }
-                is_changing
+                data.properties_held &= is_busy;
+                waits
             });
-            if !deferred.unwrap_or(false) {
+            if waits.unwrap_or(false) {
+                flush_deferred_changes(&repeater);
+            } else {
                 on_items_property_changed(&repeater, change.property, &change.old_value, &change.new_value);
             }
         }
@@ -570,11 +604,6 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
         std::mem::replace(&mut data.was_layout_changed_called, true)
     })
     .unwrap_or(true);
-    if with_repeater_data(repeater, |data| data.is_layout_in_progress).unwrap_or(false) {
-        // WinUI throws E_FAIL ("Layout cannot be changed during layout."); the port ignores the
-        // change while the layout pass runs.
-        return;
-    }
     // The elements are cleared below, and app code runs then. The new layout would find the state of
     // the old one, which still holds its elements.
     with_repeater_data(repeater, |data| data.changing_layout = true);
@@ -643,11 +672,9 @@ fn on_item_template_changed(
     old_value: &Value,
     new_value: &Value,
 ) {
-    if with_repeater_data(repeater, |data| data.is_layout_in_progress).unwrap_or(false)
-        && !matches!(old_value, Value::Null)
-    {
-        // WinUI throws E_FAIL ("ItemTemplate cannot be changed during layout.").
-        return;
+    if matches!(old_value, Value::Null) {
+        // `ensure_item_template` may have set one since. The elements from before did not come from it.
+        drop(with_repeater_data(repeater, |data| data.item_template_shim.take()));
     }
     ensure_default_layout_state(repeater);
     // Re-evaluate the realised elements with a reset before the template changes, so the
@@ -666,7 +693,14 @@ fn on_item_template_changed(
         with_repeater_data(repeater, |data| data.processing_change = None);
     }
 
-    let shim = match new_value {
+    let shim = shim_of(new_value);
+    drop(with_repeater_data(repeater, |data| std::mem::replace(&mut data.item_template_shim, shim)));
+    UIElement::invalidate_measure(repeater);
+    flush_deferred_changes(repeater);
+}
+
+fn shim_of(template: &Value) -> Option<ItemTemplateShim> {
+    match template {
         Value::Object(template) if DataTemplate::is_data_template(template) => Some(
             ItemTemplateShim::Wrapper(ItemTemplateWrapper::from_template(template.clone())),
         ),
@@ -677,10 +711,7 @@ fn on_item_template_changed(
             Some(ItemTemplateShim::Factory(factory.clone()))
         }
         _ => None,
-    };
-    with_repeater_data(repeater, |data| data.item_template_shim = shim);
-    UIElement::invalidate_measure(repeater);
-    flush_deferred_changes(repeater);
+    }
 }
 
 /// `ItemTemplateShim()`.
@@ -688,28 +719,61 @@ pub(crate) fn item_template_shim(repeater: &DependencyObject) -> Option<ItemTemp
     with_repeater_data(repeater, |data| data.item_template_shim.clone()).flatten()
 }
 
+/// The factory for an item that is no element (ViewManager.cpp:745-755): without a template the
+/// repeater gets `default`. The layout asks for the element, so this cannot wait for its end.
+pub(crate) fn ensure_item_template(
+    repeater: &Strong<DependencyObject>,
+    default: impl FnOnce() -> Strong<DependencyObject>,
+) -> Option<ItemTemplateShim> {
+    let property = PropertyIndex(PROP_ITEMSREPEATER_ITEMTEMPLATE);
+    if let Some(shim) = item_template_shim(repeater) {
+        return Some(shim);
+    }
+    if !is_layout_busy(repeater) {
+        let _ = ItemsRepeater::set_item_template(repeater, Some(&default()));
+        return item_template_shim(repeater);
+    }
+    // A handler may have set the first template in this pass; then that one counts already.
+    let shim = match shim_of(&repeater.get_value(property)) {
+        Some(shim) => shim,
+        None => {
+            let template = default();
+            with_repeater_data(repeater, |data| data.setting_default_template = true);
+            let _ = ItemsRepeater::set_item_template(repeater, Some(&template));
+            let has_elements = !view_manager::realized_elements(repeater).is_empty();
+            with_repeater_data(repeater, |data| {
+                data.setting_default_template = false;
+                // The items before this one are elements themselves. WinUI clears them here, in the
+                // middle of the pass; after it they get the template too.
+                if has_elements && data.deferred_properties.iter().all(|entry| entry.0 != property) {
+                    data.deferred_properties.push((property, Value::Null));
+                }
+            });
+            shim_of(&Value::Object(template))?
+        }
+    };
+    with_repeater_data(repeater, |data| data.item_template_shim = Some(shim.clone()));
+    Some(shim)
+}
+
 /// `OnPropertyChanged(ItemsSource)` -> `OnDataSourcePropertyChanged` (ItemsRepeater.cpp:
 /// 383-392, 529-588).
 fn on_items_source_changed(repeater: &Strong<DependencyObject>, new_value: &Value) {
-    if with_repeater_data(repeater, |data| data.is_layout_in_progress).unwrap_or(false) {
-        // WinUI throws E_FAIL ("Cannot set ItemsSourceView during layout.").
-        return;
-    }
     ensure_default_layout_state(repeater);
     let new_view = match new_value {
         Value::Object(object) if is_items_source_view(object) => Some(object.clone()),
         Value::Null => None,
         other => InspectingDataSource::create(other),
     };
-    let old_subscription = with_repeater_data(repeater, |data| {
-        let old = data.items_source_view.clone().zip(data.items_source_view_changed.take());
-        data.items_source_view = new_view.clone();
-        old
-    })
-    .flatten();
-    if let Some((old_view, token)) = old_subscription {
-        ItemsSourceView::remove_collection_changed(&old_view, token);
+    let old = with_repeater_data(repeater, |data| {
+        let old_view = std::mem::replace(&mut data.items_source_view, new_view.clone());
+        // The changes that wait are those of the old source, and everything is cleared below.
+        (old_view.zip(data.items_source_view_changed.take()), std::mem::take(&mut data.deferred_changes))
+    });
+    if let Some((Some((old_view, token)), _)) = &old {
+        ItemsSourceView::remove_collection_changed(old_view, *token);
     }
+    drop(old);
     if let Some(view) = &new_view {
         let link = with_repeater_data(repeater, |data| data.link).unwrap_or(0);
         let token = ItemsSourceView::add_collection_changed(
@@ -769,16 +833,81 @@ extern "C" fn on_items_source_view_changed(
     flush_deferred_changes(&repeater);
 }
 
+/// How many passes in a row may end with another `ItemTemplate`, `ItemsSource` or `Layout`. Each one
+/// costs two rounds of the layout manager, which gives up after 250.
+const MAX_CHANGE_ROUNDS: u8 = 30;
+
+const ENDLESS_CHANGES: Raised = Raised::Text(
+    "The ItemTemplate, ItemsSource or Layout of an ItemsRepeater changes in every layout pass, so each change waits for the next frame.",
+);
+
+/// The end of a measure or of an arrange: applies what changed in it. Returns whether the repeater
+/// needs another measure.
+fn apply_changes_of_pass(repeater: &Strong<DependencyObject>) -> bool {
+    let (properties, collection, stopped) = with_repeater_data(repeater, |data| {
+        let properties = !data.deferred_properties.is_empty();
+        let mut stopped = false;
+        if properties {
+            data.changed_in_pass = true;
+            if data.change_rounds >= MAX_CHANGE_ROUNDS {
+                stopped = data.change_rounds == MAX_CHANGE_ROUNDS;
+                data.properties_held = true;
+            }
+            data.change_rounds = (data.change_rounds + 1).min(MAX_CHANGE_ROUNDS + 1);
+        }
+        (properties && !data.properties_held, !data.deferred_changes.is_empty(), stopped)
+    })
+    .unwrap_or_default();
+    if properties || collection {
+        flush_deferred_changes(repeater);
+    }
+    post_held_changes(repeater);
+    if stopped {
+        loop_stopped(Some(repeater), ENDLESS_CHANGES);
+    }
+    properties || collection
+}
+
+/// Asks the dispatcher to apply the changes that are held. Without one the next measure does it.
+fn post_held_changes(repeater: &DependencyObject) {
+    let link = with_repeater_data(repeater, |data| {
+        (data.properties_held && !data.flush_posted).then_some(data.link)
+    })
+    .flatten();
+    if let Some(link) = link
+        && let Some(queue) = DispatcherQueue::get_for_current_thread()
+        && queue.try_enqueue(DispatcherQueuePriority::Normal, apply_held_changes, link_ctx(link))
+    {
+        with_repeater_data(repeater, |data| data.flush_posted = true);
+    }
+}
+
+extern "C" fn apply_held_changes(ctx: *mut c_void) {
+    let Some(repeater) = repeater_for(ctx) else {
+        return;
+    };
+    with_repeater_data(&repeater, |data| {
+        data.flush_posted = false;
+        data.properties_held = false;
+    });
+    flush_deferred_changes(&repeater);
+}
+
 /// Replays the deferred property changes, then the collection changes, in order, unless a layout
 /// pass or another change is in progress. Each change ends with a call of this; the loop of the first
-/// call takes what is left.
+/// call takes what is left. Properties that are held stay.
 fn flush_deferred_changes(repeater: &Strong<DependencyObject>) {
     if with_repeater_data(repeater, |data| std::mem::replace(&mut data.flushing, true)).unwrap_or(true) {
         return;
     }
     loop {
         let property = with_repeater_data(repeater, |data| {
-            (!data.is_busy() && !data.deferred_properties.is_empty()).then(|| data.deferred_properties.remove(0))
+            if data.is_busy() || data.properties_held || data.deferred_properties.is_empty() {
+                return None;
+            }
+            // The elements are cleared, so the StackLayout must not give up before it made new ones.
+            data.stack_layout_measure_counter = 0;
+            Some(data.deferred_properties.remove(0))
         })
         .flatten();
         if let Some((property, old_value)) = property {
@@ -995,6 +1124,13 @@ fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF
         // the previous desired size instead.
         return with_repeater_data(element, |data| data.last_desired).unwrap_or_default();
     }
+    let held = with_repeater_data(element, |data| {
+        data.layout_is_unmeasured = false;
+        !data.flush_posted && std::mem::take(&mut data.properties_held)
+    });
+    if held.unwrap_or(false) {
+        flush_deferred_changes(&repeater);
+    }
     let layout = effective_layout(element);
     if let Some(layout) = &layout
         && StackLayout::is_stack_layout(layout)
@@ -1039,11 +1175,12 @@ fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF
     viewport_manager::set_layout_extent(&repeater, extent);
     // Changes deferred during the pass run now; this element is still on the measure stack,
     // so the re-measure they need is requested from ArrangeOverride.
-    let deferred = with_repeater_data(element, |data| !data.deferred_changes.is_empty())
-        .unwrap_or(false);
-    if deferred {
-        flush_deferred_changes(&repeater);
-        with_repeater_data(element, |data| data.pending_invalidate_measure = true);
+    let has_properties = with_repeater_data(element, |data| !data.deferred_properties.is_empty());
+    if apply_changes_of_pass(&repeater) {
+        with_repeater_data(element, |data| {
+            data.pending_invalidate_measure = true;
+            data.layout_is_unmeasured = has_properties.unwrap_or(false) && !data.properties_held;
+        });
     }
     desired
 }
@@ -1063,7 +1200,8 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
     with_repeater_data(element, |data| data.is_layout_in_progress = true);
 
     let mut arrange_size = size;
-    if let Some(layout) = effective_layout(element) {
+    let is_measured = with_repeater_data(element, |data| !data.layout_is_unmeasured).unwrap_or(true);
+    if is_measured && let Some(layout) = effective_layout(element) {
         let context = get_layout_context(&repeater);
         arrange_size = Layout::arrange(&layout, &context, size);
     }
@@ -1081,11 +1219,12 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
         pending
     })
     .unwrap_or(false);
-    let deferred = with_repeater_data(element, |data| !data.deferred_changes.is_empty())
-        .unwrap_or(false);
-    if deferred {
-        flush_deferred_changes(&repeater);
-    }
+    let deferred = apply_changes_of_pass(&repeater);
+    with_repeater_data(element, |data| {
+        if !std::mem::take(&mut data.changed_in_pass) && data.deferred_properties.is_empty() {
+            data.change_rounds = 0;
+        }
+    });
     if pending || deferred {
         UIElement::invalidate_measure(element);
     }
