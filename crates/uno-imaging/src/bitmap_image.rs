@@ -593,6 +593,12 @@ fn open_uri(source: &Strong<DependencyObject>, token: u64, version: u64, uri: &s
     }
 }
 
+/// Takes the loads without a result out of the cache. They hold no source, so this runs no code of
+/// the app.
+pub(crate) fn drop_unfinished_loads() {
+    CACHE.with(|cache| cache.borrow_mut().retain(|(_, load)| load.borrow().result.is_some()));
+}
+
 /// The stored entry for `key`, most recently used now; a failed load is a miss (and dropped), so
 /// a retry loads again.
 fn cache_lookup(key: &CacheKey) -> Option<Rc<RefCell<CacheLoad>>> {

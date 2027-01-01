@@ -33,6 +33,17 @@ pub const COMMITTED_FONTS: [&str; 7] = [
     "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
 ];
 
+thread_local! {
+    static DEFINITIONS: std::cell::RefCell<Vec<Strong<DependencyObject>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The scope of a template that `dictionary` defines. The scope does not hold the dictionary, so the
+/// test does, in place of the page or the application of an app.
+pub fn scope_of(dictionary: Strong<DependencyObject>) -> uno_styling::ResourceScope {
+    DEFINITIONS.with_borrow_mut(|held| held.push(dictionary.clone()));
+    uno_styling::ResourceScope::from_dictionary(dictionary)
+}
+
 /// The repository root (the workspace root, where `tests/` and `spikes/` live).
 pub fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")

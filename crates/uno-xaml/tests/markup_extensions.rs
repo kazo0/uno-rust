@@ -120,7 +120,7 @@ fn tracer_static_resource_applies_one_shot_value() {
     let border = Border::create();
     let dictionary = themed_dictionary();
     let mut ctx = MarkupContext::new(border.clone(), background());
-    ctx.resource_scope = Some(ResourceScope::from_dictionary(dictionary));
+    ctx.resource_scope = Some(ResourceScope::from_dictionary(dictionary.clone()));
     apply_markup_extension(&parse("{StaticResource AccentBrush}"), &mut ctx).expect("resolves");
     assert_eq!(color_of(&border.get_value(PropertyIndex(PROP_BORDER_BACKGROUND))), LIGHT);
 
@@ -138,7 +138,8 @@ fn tracer_theme_resource_stays_live_across_theme_changes() {
     set_theme(Theme::Light);
     let border = Border::create();
     let mut ctx = MarkupContext::new(border.clone(), background());
-    ctx.resource_scope = Some(ResourceScope::from_dictionary(themed_dictionary()));
+    let dictionary = themed_dictionary();
+    ctx.resource_scope = Some(ResourceScope::from_dictionary(dictionary.clone()));
     apply_markup_extension(&parse("{ThemeResource AccentBrush}"), &mut ctx).expect("resolves");
     register_theme_root(&border);
     set_theme(Theme::Light);
@@ -196,7 +197,7 @@ fn column_width_from(markup: &str) -> Value {
     ResourceDictionary::insert(&dictionary, "AutoSuggestBoxRightButtonMargin".into(), Value::F64(4.0));
     let width = PropertyIndex(uno_meta::tables::PROP_COLUMNDEFINITION_WIDTH);
     let mut ctx = MarkupContext::new(column.clone(), Some(width));
-    ctx.resource_scope = Some(ResourceScope::from_dictionary(dictionary));
+    ctx.resource_scope = Some(ResourceScope::from_dictionary(dictionary.clone()));
     apply_markup_extension(&parse(markup), &mut ctx).expect("resolves");
     column.get_value(width)
 }
@@ -301,7 +302,7 @@ fn binding_nested_static_resources_supply_source_and_converter() {
         Value::Object(ValueConverterObject::wrap(Rc::new(Upper))),
     );
     let mut ctx = MarkupContext::new(border.clone(), Some(tag()));
-    ctx.resource_scope = Some(ResourceScope::from_dictionary(dictionary));
+    ctx.resource_scope = Some(ResourceScope::from_dictionary(dictionary.clone()));
     source
         .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME), str_value("source"))
         .expect("Name");

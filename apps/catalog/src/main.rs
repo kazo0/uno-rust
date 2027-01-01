@@ -159,7 +159,7 @@ mod window {
         };
         let page = crate::first_page(options).to_string();
         let chosen = options.settings;
-        run_with_input(
+        let result = run_with_input(
             move || {
                 let host = ElementHost::new(&element_options)?;
                 host.set_content(shell::startup()?)?;
@@ -172,7 +172,9 @@ mod window {
             frame,
             Some(input),
             config,
-        )
+        );
+        shell::shutdown();
+        result
     }
 }
 

@@ -144,6 +144,18 @@ pub fn display_scale() -> f64 {
     DISPLAY_SCALE.with(|value| value.get())
 }
 
+/// Ends the image requests of an app that ends, and the loads of the bitmap cache that have no
+/// result: the next app would wait for their answer, so it asks again. A late answer finds no
+/// request. What [`request_asset`] asked for stays. It holds no image, and the cache of the fonts,
+/// which lives on, knows its request by the number.
+pub fn drop_image_requests() {
+    crate::bitmap_image::drop_unfinished_loads();
+    let requests: Vec<(u64, PendingAsset)> = PENDING.with(|pending| {
+        pending.borrow_mut().extract_if(|_, asset| matches!(asset, PendingAsset::Image(_))).collect()
+    });
+    drop(requests); // after the borrow, because an image can release handlers of the app
+}
+
 pub(crate) fn next_request_id() -> u64 {
     NEXT_REQUEST_ID.with(|next| {
         let id = next.get();

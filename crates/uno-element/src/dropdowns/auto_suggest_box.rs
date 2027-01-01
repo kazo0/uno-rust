@@ -52,7 +52,7 @@ use uno_meta::tables::{
     PROP_AUTOSUGGESTBOX_TEXT, PROP_AUTOSUGGESTBOX_TEXTMEMBERPATH,
     PROP_AUTOSUGGESTBOX_UPDATETEXTONSELECT, PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_ISLIGHTDISMISSENABLED, PROP_POPUP_PLACEMENTTARGET,
+    PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS, PROP_TEXTBOX_HEADER, PROP_TEXTBOX_PLACEHOLDERTEXT,
     TYPE_AUTOSUGGESTBOX, TYPE_LISTVIEW, TYPE_POPUP,
     TYPE_TEXTBOX,
@@ -61,6 +61,7 @@ use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
 use crate::automation::FrameworkElementAutomationPeer;
+use crate::host_driver::drop_dead;
 use crate::icons::symbol_icon::SymbolIcon;
 use crate::control::Control;
 use crate::dropdowns::auto_suggest_box_automation_peer;
@@ -177,6 +178,11 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
 }
 
+/// Drops the parts of controls that are gone, and says whether there was one.
+pub(crate) fn drop_dead_data() -> bool {
+    AUTO_SUGGEST_BOXES.with(|list| drop_dead(list, |(control, _)| control))
+}
+
 fn register_data(control: &Strong<DependencyObject>) {
     AUTO_SUGGEST_BOXES.with(|list| {
         list.borrow_mut().push((control.downgrade(), AutoSuggestBoxData::default()));
@@ -184,9 +190,9 @@ fn register_data(control: &Strong<DependencyObject>) {
 }
 
 fn with_data<R>(control: &DependencyObject, f: impl FnOnce(&AutoSuggestBoxData) -> R) -> Option<R> {
+    drop_dead_data();
     AUTO_SUGGEST_BOXES.with(|list| {
-        let mut list = list.borrow_mut();
-        list.retain(|(weak, _)| weak.upgrade().is_some());
+        let list = list.borrow();
         let (_, data) = list
             .iter()
             .find(|(weak, _)| weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, control)))?;
@@ -198,9 +204,9 @@ fn with_data_mut<R>(
     control: &DependencyObject,
     f: impl FnOnce(&mut AutoSuggestBoxData) -> R,
 ) -> Option<R> {
+    drop_dead_data();
     AUTO_SUGGEST_BOXES.with(|list| {
         let mut list = list.borrow_mut();
-        list.retain(|(weak, _)| weak.upgrade().is_some());
         let (_, data) = list
             .iter_mut()
             .find(|(weak, _)| weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, control)))?;
@@ -329,10 +335,7 @@ fn on_apply_template(control: &Strong<DependencyObject>) {
         .and_then(|text_box| Control::get_template_child(text_box, "QueryButton"));
 
     if let Some(popup) = &popup_part {
-        let _ = popup.set_value(
-            PropertyIndex(PROP_POPUP_PLACEMENTTARGET),
-            Value::Object(control.clone()),
-        );
+        popup::set_owner(popup, control);
         let _ = popup.set_value(
             PropertyIndex(PROP_POPUP_DESIREDPLACEMENT),
             Value::Enum(SUGGESTIONS_PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT),
@@ -682,10 +685,6 @@ fn on_is_suggestion_list_open_changed(control: &Strong<DependencyObject>, open: 
         return;
     };
     if open {
-        let _ = popup_part.set_value(
-            PropertyIndex(PROP_POPUP_PLACEMENTTARGET),
-            Value::Object(control.clone()),
-        );
         let _ = popup_part.set_value(
             PropertyIndex(PROP_POPUP_DESIREDPLACEMENT),
             Value::Enum(SUGGESTIONS_PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT),

@@ -71,7 +71,12 @@ struct State {
     next_id: u64,
     timer: Option<DispatcherQueueTimer>,
     timer_due_at: u64,
-    check_queued: bool,
+    /// The id of the dispatcher queue that the timer was started on, 0 for none. The timer of a queue
+    /// that is gone says that it runs, and never ticks.
+    timer_queue: u64,
+    /// The id of the dispatcher queue that holds the check, 0 for none. The check is lost with its
+    /// queue, so it counts only while that is the queue of today.
+    check_queue: u64,
 }
 
 thread_local! {
@@ -84,7 +89,8 @@ thread_local! {
             next_id: 1,
             timer: None,
             timer_due_at: 0,
-            check_queued: false,
+            timer_queue: 0,
+            check_queue: 0,
         })
     };
     static MAX_UNDISPLAYED_IMAGE_BYTES: Cell<u64> = const { Cell::new(DEFAULT_MAX_UNDISPLAYED_IMAGE_BYTES) };
@@ -264,10 +270,27 @@ fn run(release: ReleaseAction) {
     }
 }
 
+/// Runs each release that waits now, for an app that ends. One that starts during this waits for
+/// the next app.
+pub fn release_waiting() {
+    let end = STATE.with(|state| state.borrow().next_id);
+    let next = || {
+        STATE.with(|state| {
+            let state = state.borrow();
+            state.after_pass.keys().chain(state.waits.keys()).copied().find(|&id| id < end)
+        })
+    };
+    while let Some(id) = next() {
+        if let Some(entry) = take(id) {
+            run(entry.release);
+        }
+    }
+}
+
 /// Uno `ReleaseDue`.
 fn release_due(at_layout_pass_end: bool) {
     if !at_layout_pass_end {
-        STATE.with(|state| state.borrow_mut().check_queued = false);
+        STATE.with(|state| state.borrow_mut().check_queue = 0);
     }
     let mut waits_for_next_pass = false;
 
@@ -344,12 +367,13 @@ fn start_timer() {
     let Some(due) = due else {
         return;
     };
+    let queue = DispatcherQueue::get_for_current_thread().map_or(0, |queue| queue.id());
     let running = STATE.with(|state| {
         let state = state.borrow();
         state
             .timer
             .as_ref()
-            .is_some_and(|timer| timer.is_running() && state.timer_due_at <= due)
+            .is_some_and(|timer| timer.is_running() && state.timer_queue == queue && state.timer_due_at <= due)
     });
     if running {
         return;
@@ -363,6 +387,7 @@ fn start_timer() {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
         state.timer_due_at = due;
+        state.timer_queue = queue;
         if let Some(timer) = &state.timer {
             let ticks = i64::try_from((due - now).div_ceil(NS_PER_TICK).max(1)).unwrap_or(i64::MAX);
             let _ = timer.set_interval(ticks);
@@ -386,16 +411,14 @@ extern "C" fn on_timer_tick(_ctx: *mut c_void) {
 }
 
 fn request_check() {
-    let queued = STATE.with(|state| std::mem::replace(&mut state.borrow_mut().check_queued, true));
-    if queued {
+    // No dispatcher to run the check: the data waits until one exists.
+    let Some(queue) = DispatcherQueue::get_for_current_thread() else {
         return;
-    }
-    let posted = DispatcherQueue::get_for_current_thread().is_some_and(|queue| {
-        queue.try_enqueue(DispatcherQueuePriority::Normal, run_check, std::ptr::null_mut())
-    });
-    if !posted {
-        // No dispatcher to run the check: the data waits until one exists.
-        STATE.with(|state| state.borrow_mut().check_queued = false);
+    };
+    if STATE.with(|state| state.borrow().check_queue) != queue.id()
+        && queue.try_enqueue(DispatcherQueuePriority::Normal, run_check, std::ptr::null_mut())
+    {
+        STATE.with(|state| state.borrow_mut().check_queue = queue.id());
     }
 }
 

@@ -64,6 +64,7 @@ use crate::event_manager::raise_routed_event;
 use crate::focus_events::{FocusNavigationDirection, FocusState, GettingFocusEventArgs};
 use crate::focus_manager::{focus_state_of, focused_element_for, has_focused_element_in};
 use crate::focus_properties;
+use crate::host_driver::drop_dead;
 use crate::item_collection::ItemCollection;
 use crate::items_control::{ITEMS_CONTROL_VTABLE, ItemsControl, ItemsControlOverrides};
 use crate::routed_event::EventIndex;
@@ -195,14 +196,19 @@ thread_local! {
     static NEXT_LINK: Cell<u64> = const { Cell::new(1) };
 }
 
+/// Drops the selected values of controls that are gone, and says whether there was one.
+pub(crate) fn drop_dead_selectors() -> bool {
+    SELECTORS.with(|list| drop_dead(list, |entry| &entry.weak))
+}
+
 fn link_ctx(id: u64) -> *mut c_void {
     std::ptr::without_provenance_mut::<c_void>(id as usize)
 }
 
 fn with_state<R>(control: &DependencyObject, f: impl FnOnce(&mut SelectorState) -> R) -> Option<R> {
+    drop_dead_selectors();
     SELECTORS.with(|list| {
         let mut list = list.borrow_mut();
-        list.retain(|entry| entry.weak.upgrade().is_some());
         list.iter_mut()
             .find(|entry| entry.weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, control)))
             .map(f)

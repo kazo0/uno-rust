@@ -17,20 +17,24 @@ use uno_composition::FrameSnapshot;
 use uno_composition::frame_snapshot::replay;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority, DispatcherTimer};
 use uno_element::host_driver::{DriverError, FrameOutcome, HostDriver, Next};
+use uno_element::automation::FrameworkElementAutomationPeer;
 use uno_element::dialogs::content_dialog::ContentDialog;
+use uno_element::dropdowns::{auto_suggest_box::AutoSuggestBox, combo_box::ComboBox};
 use uno_element::repeater::{
     DataTemplateComponent, ElementFactory, ElementFactoryError, ElementFactoryOverrides, ItemsRepeater,
-    PHASE_REACHED_END, StackLayout, set_data_template_component,
+    PHASE_REACHED_END, RecyclePool, StackLayout, set_data_template_component,
 };
+use uno_element::selectors::{collection_view_source::CollectionViewSource, list_view::ListView, selector::Selector};
 use uno_element::simple_transitions::{BrushTransition, ScalarTransition, has_active_brush_transitions};
-use uno_element::text_editing::TextBox;
+use uno_element::text_editing::{CommandBarFlyout, TextBox};
 use uno_element::window::install_window_factory;
 use uno_element::xaml_root::{XamlRoot, XamlRootChangedEventArgs};
 use uno_element::{
-    Border, Button, Canvas, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex, Flyout, FlyoutBase,
-    FocusManager, FocusState, FrameworkElement, Grid, Image, ItemCollection, LayoutError, Popup, RoutedEventArgs,
-    StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, VisualTreeHelper, Window, access_key_manager,
-    composition_target, update_layout,
+    Border, Button, Canvas, ContentPresenter, ContentRoot, Control, ControlTemplate, DataTemplate,
+    DependencyObjectCollection, EventIndex, Flyout, FlyoutBase, FocusManager, FocusState, FontFamily, FrameworkElement,
+    Grid, Image, ItemCollection, ItemsControl, LayoutError, Panel, Popup, RoutedEventArgs, StackPanel, TemplateContext,
+    TemplateFactory, TextBlock, ToolTip, UIElement, UIElementCollection, VisualTreeHelper, Window, access_key_manager,
+    active_transition_count, composition_target, get_actual_tool_tip, pending_load_count, set_tool_tip, update_layout,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -39,18 +43,20 @@ use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
     UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
 };
-use uno_imaging::BitmapImage;
+use uno_imaging::{BitmapImage, pending_image_releases};
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, type_by_name};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_GOTFOCUS,
-    EVENT_FOCUSMANAGER_LOSINGFOCUS, EVENT_FOCUSMANAGER_LOSTFOCUS, PROP_BORDER_BACKGROUND,
+    EVENT_FOCUSMANAGER_LOSINGFOCUS, EVENT_FOCUSMANAGER_LOSTFOCUS, EVENT_UIELEMENT_HOLDING,
+    EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTERPRESSED, PROP_BITMAPIMAGE_CREATEOPTIONS, PROP_BORDER_BACKGROUND,
     PROP_BORDER_BACKGROUNDTRANSITION, PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION,
     PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_FRAMEWORKELEMENT_ACTUALWIDTH, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGE_SOURCE, PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGE_SOURCE, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FOREGROUND,
+    PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT,
     PROP_TIMELINE_BEGINTIME, PROP_TIMELINE_DURATION, PROP_TIMELINE_REPEATBEHAVIOR, PROP_UIELEMENT_ACCESSKEY,
-    PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_OPACITYTRANSITION, TYPE_BUTTON, TYPE_CONTENTCONTROL, TYPE_CONTENTDIALOG,
-    TYPE_ELEMENTFACTORY, TYPE_TEXTBOX,
+    PROP_UIELEMENT_CONTEXTFLYOUT, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_OPACITYTRANSITION, TYPE_AUTOSUGGESTBOX,
+    TYPE_BUTTON, TYPE_COMBOBOX, TYPE_CONTENTCONTROL, TYPE_CONTENTDIALOG, TYPE_ELEMENTFACTORY, TYPE_TEXTBOX,
 };
 use uno_props::{
     ClassVTable, DependencyObject, SolidColorBrush, StructValue, Theme, UnhandledExceptionEventArgs, Value,
@@ -1407,4 +1413,443 @@ fn themes_and_fonts_stay() {
     assert_eq!((next_size, next_type), (size, Some(class)));
     assert_eq!(LOADS.get(), 1, "the image is not loaded again");
     assert_eq!(Clipboard::get_content().get_text().expect("text"), "copied");
+}
+
+// ---- What the tables of the thread keep (15-11) ------------------------------------------------
+
+/// What the old app had, by name. It holds nothing.
+type Watched = Vec<(&'static str, Weak<DependencyObject>)>;
+
+fn alive(watched: &Watched) -> Vec<&'static str> {
+    watched.iter().filter(|(_, object)| object.upgrade().is_some()).map(|(name, _)| *name).collect()
+}
+
+fn object(value: Value) -> Element {
+    let Value::Object(object) = value else { panic!("{value:?}") };
+    object
+}
+
+fn combo_box_template(cx: &mut TemplateContext) -> Element {
+    let (root, presenter) = (Grid::create(), ContentPresenter::create());
+    let (popup, popup_border) = (Popup::create(), Border::create());
+    Popup::set_child(&popup, Some(&popup_border)).expect("Child");
+    for (name, part) in [("ContentPresenter", &presenter), ("Popup", &popup), ("PopupBorder", &popup_border)] {
+        cx.register_name(name, part).expect(name);
+    }
+    support::append_child(&root, &presenter);
+    support::append_child(&root, &popup);
+    root
+}
+
+fn auto_suggest_box_template(cx: &mut TemplateContext) -> Element {
+    let (root, text_box) = (Grid::create(), templated(TextBox::create(), TYPE_TEXTBOX, text_box_template));
+    let (popup, container) = (Popup::create(), Border::create());
+    Popup::set_child(&popup, Some(&container)).expect("Child");
+    for (name, part) in [("TextBox", &text_box), ("SuggestionsPopup", &popup), ("SuggestionsContainer", &container)] {
+        cx.register_name(name, part).expect(name);
+    }
+    support::append_child(&root, &text_box);
+    support::append_child(&root, &popup);
+    root
+}
+
+fn row(_cx: &mut TemplateContext) -> Element {
+    let row = Border::create();
+    support::set_f64(&row, PROP_FRAMEWORKELEMENT_HEIGHT, 2.0);
+    row
+}
+
+fn border_of_10() -> Element {
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 10.0);
+    set(&border, PROP_BORDER_BACKGROUND, solid("#FFFF0000"));
+    border
+}
+
+fn items_of(objects: &[Element]) -> Element {
+    let items = ItemCollection::create();
+    for object in objects {
+        ItemCollection::append(&items, Value::Object(object.clone()));
+    }
+    items
+}
+
+fn point_at(host: &Host, kind: InputKind, device: PointerDeviceKind, y: f64, now: u64) {
+    let pressed = if kind == InputKind::PointerDown { UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON } else { 0 };
+    let id = if device == PointerDeviceKind::Touch { 7 } else { 1 };
+    let event = support::pointer_event(kind, id, device, 100.0, y, now)
+        .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY | pressed);
+    host.driver.input(&event, now).expect("input");
+}
+
+/// An app that has put something into each table of the thread. `rows` is a template that lives on
+/// with its theme.
+fn app_with_full_tables(host: &Host, rows: &Element) -> Watched {
+    support::install_committed_fonts();
+    let mut watched = Watched::new();
+    let mut watch = |name, object: &Element| watched.push((name, object.downgrade()));
+
+    let combo_box = templated(ComboBox::create(), TYPE_COMBOBOX, combo_box_template);
+    let suggest_box = templated(AutoSuggestBox::create(), TYPE_AUTOSUGGESTBOX, auto_suggest_box_template);
+    let source = CollectionViewSource::create();
+    let item = Border::create();
+    CollectionViewSource::set_source(&source, Value::Object(items_of(std::slice::from_ref(&item)))).expect("Source");
+    let list_view = ListView::create();
+    ItemsControl::set_items_source(&list_view, Value::Object(source.clone())).expect("ItemsSource");
+    Selector::set_selected_index(&list_view, 0).expect("SelectedIndex");
+    // The selected value holds a source, whose view holds a button with a peer.
+    let (chooser, chosen, far_button) = (ListView::create(), CollectionViewSource::create(), Button::create());
+    CollectionViewSource::set_source(&chosen, Value::Object(items_of(std::slice::from_ref(&far_button)))).expect("Source");
+    ItemsControl::set_items_source(&chooser, Value::Object(items_of(&[chosen]))).expect("ItemsSource");
+    Selector::set_selected_index(&chooser, 0).expect("SelectedIndex");
+    let repeater = ItemsRepeater::create();
+    let row_items = items_of(&[Border::create(), Border::create()]);
+    ItemsRepeater::set_items_source(&repeater, Value::Object(row_items.clone())).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(rows)).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&StackLayout::create())).expect("Layout");
+    let text_box = templated(TextBox::create(), TYPE_TEXTBOX, text_box_template);
+    set(&text_box, PROP_TEXTBOX_TEXT, Value::Str("text".into()));
+    let (with_tip, held) = (border_of_10(), border_of_10());
+    set_tool_tip(&with_tip, Value::Str("tip".into())).expect("ToolTip");
+    UIElement::add_handler(&held, EventIndex(EVENT_UIELEMENT_HOLDING), log_event, named("holding"), None, false);
+
+    let page = StackPanel::create();
+    let controls = [
+        ("element with a tooltip", &with_tip),
+        ("element that is held", &held),
+        ("combo box", &combo_box),
+        ("suggest box", &suggest_box),
+        ("list view", &list_view),
+        ("chooser", &chooser),
+        ("repeater", &repeater),
+        ("text box", &text_box),
+    ];
+    for (name, control) in controls {
+        support::append_child(&page, control);
+        watch(name, control);
+    }
+    watch("page", &page);
+    start_app(host, &page);
+    for _ in 0..3 {
+        host.driver.drain(0).expect("drain");
+        host.draw(0);
+    }
+
+    for (name, control) in controls.into_iter().filter(|(name, _)| !name.starts_with("element")) {
+        let peer = FrameworkElementAutomationPeer::create_peer_for_element(control).expect(name);
+        watch("peer", &peer);
+    }
+    let far_peer = FrameworkElementAutomationPeer::create_peer_for_element(&far_button).expect("a peer");
+    watch("peer behind two other tables", &far_peer);
+    watch("collection view source", &source);
+    watch("its view", &CollectionViewSource::view(&source));
+    watch("selected item", &item);
+    for (name, control, part) in [
+        ("part of the combo box", &combo_box, "Popup"),
+        ("part of the suggest box", &suggest_box, "SuggestionsPopup"),
+    ] {
+        watch(name, &Control::get_template_child(control, part).expect(name));
+    }
+
+    // The repeater puts its rows into the pool of the template, and the app one of its own.
+    let shown = ItemsRepeater::try_get_element(&repeater, 0).expect("a row");
+    watch("row in the pool of the template", &shown);
+    ItemCollection::clear(&row_items);
+    host.draw(0);
+    let pool = RecyclePool::get_pool_instance(rows).expect("the pool of the template");
+    watch("pool of the template", &pool);
+    let own = DataTemplate::get_element(rows, None).expect("a row");
+    watch("row that the app gave back", &own);
+    DataTemplate::recycle_element(rows, &own, None);
+
+    let flyout = object(text_box.get_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)));
+    FlyoutBase::show_at(&flyout, &text_box).expect("ShowAt");
+    host.driver.drain(0).expect("drain");
+    let commands = CommandBarFlyout::secondary_commands(&flyout);
+    watch("default flyout", &flyout);
+    watch("button of the default flyout", &object(DependencyObjectCollection::get_at(&commands, 0).expect("a command")));
+    FlyoutBase::hide(&flyout);
+
+    point_at(host, InputKind::PointerDown, PointerDeviceKind::Touch, 15.0, SECOND);
+    point_at(host, InputKind::PointerMove, PointerDeviceKind::Mouse, 5.0, SECOND);
+    for _ in 0..3 {
+        host.driver.drain(2 * SECOND).expect("drain");
+        host.draw(2 * SECOND);
+    }
+    let tip = get_actual_tool_tip(&with_tip).expect("a tooltip");
+    assert!(ToolTip::is_open(&tip), "the tooltip is open");
+    watch("tooltip", &tip);
+    assert_eq!(LOG.take(), ["holding"]);
+    watched
+}
+
+#[test]
+fn tables_with_dead_owners_are_empty() {
+    let rows = DataTemplate::create(TemplateFactory::new(row));
+    let host = Host::empty();
+    let watched = app_with_full_tables(&host, &rows);
+    assert_eq!(alive(&watched).len(), watched.len(), "all of it lives before the end");
+    host.driver.end(3 * SECOND);
+    assert_eq!(alive(&watched), [""; 0], "still alive");
+    assert_eq!((active_transition_count(), pending_load_count()), (0, 0));
+    assert_eq!(LOG.take(), ["window closed"]);
+    assert_eq!(host.driver.queue().next_wake(), None);
+
+    // The template works in the next app.
+    let host = Host::empty();
+    let next = app_with_full_tables(&host, &rows);
+    assert_eq!(alive(&next).len(), next.len());
+}
+
+/// What an element starts after it left the tree, in a handler that took it out, is not left either.
+#[test]
+fn nothing_runs_for_an_element_that_went_in_its_handler() {
+    extern "C" fn close_page(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        Window::set_content(&Application::window().expect("window"), None).expect("no content");
+    }
+    for (event, kind, device) in [
+        (EVENT_UIELEMENT_POINTERPRESSED, InputKind::PointerDown, PointerDeviceKind::Touch),
+        (EVENT_UIELEMENT_POINTERENTERED, InputKind::PointerMove, PointerDeviceKind::Mouse),
+    ] {
+        let host = Host::empty();
+        let element = border_of_10();
+        UIElement::add_handler(&element, EventIndex(event), close_page, std::ptr::null_mut(), None, false);
+        UIElement::add_handler(&element, EventIndex(EVENT_UIELEMENT_HOLDING), log_event, named("holding"), None, false);
+        set_tool_tip(&element, Value::Str("tip".into())).expect("ToolTip");
+        let page = StackPanel::create();
+        support::append_child(&page, &element);
+        start_app(&host, &page);
+        host.draw(0);
+        point_at(&host, kind, device, 5.0, SECOND);
+        host.driver.end(SECOND);
+        assert_eq!(host.driver.queue().next_wake(), None, "{kind:?}");
+    }
+}
+
+// ---- Images and tooltips in the next app (15-11) ---------------------------------------------------
+
+const ASSET: &str = "ms-appx:///Assets/square100.png";
+
+thread_local! {
+    /// The requests that [`hold_asset`] did not answer, without those for a name with a scale.
+    static HELD: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+}
+
+fn asset_bytes(path: &str) -> std::sync::Arc<[u8]> {
+    std::fs::read(support::repo_root().join("tests/assets/package").join(path)).expect("the file").into()
+}
+
+/// Says at once that there is no file for a scale, and never answers for the file itself.
+extern "C" fn hold_asset(_ctx: *mut c_void, request_id: u64, _ptr: *const u8, _len: usize) {
+    let path = uno_imaging::request_path(request_id).expect("path");
+    if path.as_str().contains("scale-") {
+        uno_imaging::complete_load(request_id, Err(uno_imaging::LoadError::NotFound));
+    } else {
+        HELD.with_borrow_mut(|held| held.push(request_id));
+    }
+}
+
+type Loader = extern "C" fn(*mut c_void, u64, *const u8, usize);
+
+fn host_with_loader(load: Loader) -> Host {
+    let host = Host::empty();
+    uno_imaging::install_image_decoder(host.factory.create_image_decoder());
+    uno_imaging::install_asset_loader(uno_imaging::AssetLoader::new(std::ptr::null_mut(), load));
+    host
+}
+
+/// An image of [`ASSET`], which the cache of the thread keeps or not, and its source.
+fn image_of_asset(cached: bool) -> (Element, Element) {
+    const IGNORE_IMAGE_CACHE: i64 = 8;
+    let source = BitmapImage::create();
+    if !cached {
+        set(&source, PROP_BITMAPIMAGE_CREATEOPTIONS, Value::Enum(IGNORE_IMAGE_CACHE));
+    }
+    BitmapImage::set_uri_source_from_string(&source, Some(ASSET));
+    let image = Image::create();
+    set(&image, PROP_IMAGE_SOURCE, Value::Object(source.clone()));
+    (image, source)
+}
+
+extern "C" fn log_opened(ctx: *mut c_void, _: &DependencyObject) {
+    log_ctx(ctx);
+}
+
+#[test]
+fn an_image_at_rest_is_released_in_the_next_app() {
+    let host = host_with_loader(load_asset);
+    let (image, source) = image_of_asset(false);
+    start_app(&host, &image);
+    host.draw(0);
+    assert!(BitmapImage::is_opened(&source));
+    host.driver.end(0);
+    assert!(!BitmapImage::is_opened(&source), "its wait ran at the end");
+    assert_eq!(pending_image_releases::pending_bytes(), 0);
+    drop(host);
+
+    // The times of the next app are later than the release that the old timer was set for.
+    let host = host_with_loader(load_asset);
+    let (image, source) = image_of_asset(false);
+    let page = StackPanel::create();
+    support::append_child(&page, &image);
+    start_app(&host, &page);
+    host.draw(5 * SECOND);
+    assert!(BitmapImage::is_opened(&source));
+    UIElementCollection::clear(&Panel::children(&page).expect("children")).expect("no children");
+    host.draw(5 * SECOND);
+    assert!(pending_image_releases::pending_bytes() > 0, "it waits");
+    for _ in 0..3 {
+        let next = host.driver.next(5 * SECOND);
+        host.driver.drain(next.wake_at_ns.unwrap_or(5 * SECOND)).expect("drain");
+    }
+    assert!(!BitmapImage::is_opened(&source), "released after its delay");
+    assert_eq!(pending_image_releases::pending_bytes(), 0);
+}
+
+/// What an app drops after its end waits on a queue that never runs again.
+#[test]
+fn a_wait_after_the_end_does_not_stop_the_next_app() {
+    fn released(_: usize) {
+        log("released");
+    }
+    let over_the_limit = pending_image_releases::max_undisplayed_image_bytes() + 1;
+    let host = Host::empty();
+    host.driver.end(0);
+    pending_image_releases::add_callback(1, released, 0);
+    pending_image_releases::add_callback(over_the_limit, released, 0);
+    drop(host);
+
+    let host = Host::empty();
+    pending_image_releases::add_callback(1, released, 0);
+    host.driver.drain(0).expect("drain");
+    assert_eq!(LOG.take(), ["released"; 2], "the oldest at once, until they are below the limit");
+    let wake = host.driver.queue().next_wake().expect("the timer of the next app");
+    assert_eq!(wake, pending_image_releases::release_delay_ns());
+    for _ in 0..2 {
+        host.driver.drain(wake).expect("drain");
+    }
+    assert_eq!(LOG.take(), ["released"]);
+}
+
+/// A release that starts another wait does not keep an end from ending.
+#[test]
+fn a_release_that_waits_again_runs_once_at_the_end() {
+    fn again(_: usize) {
+        log("released");
+        pending_image_releases::add_callback(1, again, 0);
+    }
+    let host = Host::empty();
+    pending_image_releases::add_callback(1, again, 0);
+    host.driver.end(0);
+    assert_eq!(LOG.take(), ["released"]);
+}
+
+#[test]
+fn an_unanswered_load_does_not_reach_the_next_app() {
+    for cached in [false, true] {
+        let host = host_with_loader(hold_asset);
+        let (image, source) = image_of_asset(cached);
+        start_app(&host, &image);
+        host.draw(0);
+        let (_, kept) = image_of_asset(cached);
+        BitmapImage::add_image_opened_handler(&kept, log_opened, named("old image opened"), None);
+        let page = Image::create();
+        set(&page, PROP_IMAGE_SOURCE, Value::Object(kept.clone()));
+        Window::set_content(&Application::window().expect("window"), Some(page)).expect("Content");
+        host.draw(0);
+        let old = HELD.take();
+        assert_eq!(old.len(), if cached { 1 } else { 2 }, "cached: {cached}");
+        let source = vec![("source", { let weak = source.downgrade(); drop((image, source)); weak })];
+        host.driver.end(SECOND);
+        assert_eq!(alive(&source), [""; 0], "cached: {cached}");
+        assert_eq!(LOG.take(), ["window closed"]);
+        drop(host);
+
+        let host = host_with_loader(hold_asset);
+        let (image, source) = image_of_asset(cached);
+        start_app(&host, &image);
+        host.draw(0);
+        let new = HELD.take();
+        assert_eq!(new.len(), 1, "the loader is asked again, cached: {cached}");
+        for request in old {
+            assert!(!uno_imaging::complete_load(request, Ok(asset_bytes("Assets/square100.png"))));
+        }
+        assert!(!BitmapImage::is_opened(&source) && !BitmapImage::is_opened(&kept));
+        assert!(uno_imaging::complete_load(new[0], Ok(asset_bytes("Assets/square100.png"))));
+        assert!(BitmapImage::is_opened(&source), "cached: {cached}");
+        assert_eq!(LOG.take(), [""; 0]);
+        host.driver.end(SECOND);
+        LOG.take();
+    }
+}
+
+#[test]
+fn a_finished_image_stays_in_the_cache() {
+    for loads in [1, 1] {
+        let host = host_with_loader(load_asset);
+        let (image, source) = image_of_asset(true);
+        start_app(&host, &image);
+        host.draw(0);
+        assert!(BitmapImage::is_opened(&source));
+        assert_eq!(LOADS.get(), loads);
+        host.driver.end(SECOND);
+    }
+}
+
+/// Fonts are not of one app: their cache keeps the number of its request, and asks no second time.
+#[test]
+fn a_font_that_loads_at_the_end_comes_in_the_next_app() {
+    support::install_committed_fonts();
+    let text = || {
+        let text = TextBlock::create();
+        TextBlock::set_text(&text, Value::Str("\u{E700}".into())).expect("text");
+        let family = FontFamily::create("ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf");
+        set(&text, PROP_TEXTBLOCK_FONTFAMILY, Value::Object(family));
+        text
+    };
+    let width = |host: &Host| {
+        let text = text();
+        Window::set_content(&Application::window().expect("window"), Some(text.clone())).expect("Content");
+        host.draw(SECOND);
+        UIElement::desired_size(&text).width
+    };
+    let host = host_with_loader(hold_asset);
+    start_app(&host, &Border::create());
+    let fallback = width(&host);
+    let request = HELD.take();
+    assert_eq!(request.len(), 1);
+    host.driver.end(SECOND);
+    drop(host);
+
+    let host = host_with_loader(hold_asset);
+    start_app(&host, &Border::create());
+    assert_eq!(width(&host), fallback);
+    for request in request.into_iter().chain(HELD.take()) {
+        uno_imaging::complete_load(request, Ok(asset_bytes("Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf")));
+    }
+    assert!(width(&host) != fallback, "the font of the app");
+}
+
+#[test]
+fn a_tooltip_opens_in_the_next_app() {
+    support::install_committed_fonts();
+    // One app ends while the tooltip is open, one while it waits to open.
+    for end_at in [2 * SECOND, SECOND + 10 * MS, 2 * SECOND] {
+        let host = Host::empty();
+        let with_tip = border_of_10();
+        set_tool_tip(&with_tip, Value::Str("tip".into())).expect("ToolTip");
+        let page = StackPanel::create();
+        support::append_child(&page, &with_tip);
+        start_app(&host, &page);
+        host.draw(0);
+        point_at(&host, InputKind::PointerMove, PointerDeviceKind::Mouse, 5.0, SECOND);
+        host.driver.drain(end_at).expect("drain");
+        let tip = get_actual_tool_tip(&with_tip).expect("a tooltip");
+        assert_eq!(ToolTip::is_open(&tip), end_at == 2 * SECOND);
+        assert!(host.driver.queue().next_wake().is_some(), "a timer runs");
+        let tip = vec![("tooltip", { let weak = tip.downgrade(); drop((tip, with_tip, page)); weak })];
+        host.driver.end(end_at);
+        assert_eq!(alive(&tip), [""; 0]);
+        assert_eq!(host.driver.queue().next_wake(), None);
+    }
 }

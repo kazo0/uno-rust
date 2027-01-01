@@ -19,25 +19,33 @@
 //! `input`, `drain` and `frame`, and a call out of them comes back here. So all methods take
 //! `&self`, and no borrow is open while code of the app runs.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::rc::Rc;
 
 use uno_appmodel::{Clipboard, DisplayInformation};
+use uno_base::Weak;
 use uno_composition::FrameSnapshot;
 use uno_dispatch::{DispatchError, DispatcherQueue};
 use uno_gfx::DrawingFactory;
 use uno_host::input_event::{InputEvent, InputKind};
+use uno_imaging::{asset_loader, pending_image_releases};
+use uno_props::DependencyObject;
 use uno_styling::Application;
 
+use crate::automation::framework_element_automation_peer;
 use crate::composition_target::{self, frame_status, layout_is_clean};
 use crate::content_root::ContentRoot;
+use crate::dropdowns::{auto_suggest_box, combo_box};
 use crate::input_manager::{InputError, InputResult, window_input};
 use crate::layout_manager::LayoutError;
+use crate::repeater::recycle_pool_factory;
+use crate::selectors::{collection_view_source, selector};
+use crate::text_editing::text_command_bar_flyout;
 use crate::transition_target::TransitionTarget;
 use crate::{
-    access_key_manager, flyout_base, focus_manager, image, key_tip_manager, live_tree, popup, popup_root,
-    simple_transitions,
+    access_key_manager, data_template, flyout_base, focus_manager, image, key_tip_manager, live_tree, popup,
+    popup_root, simple_transitions, tool_tip_service,
 };
 
 /// What the host does next. The default, no draw and no wake, means: wait for an event.
@@ -114,6 +122,35 @@ fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
 
 /// How often [`HostDriver::end`] pumps for the work that an ending app posts.
 const END_ROUNDS: u32 = 8;
+
+/// Takes the entries whose owner is gone out of `table`, and drops each one after the borrow: that can
+/// run code of the app. Says whether there was one. Each type of entry makes a copy of this
+/// function, so it does nothing else. One entry at a time is smaller than a list of them.
+pub(crate) fn drop_dead<T>(table: &RefCell<Vec<T>>, owner: fn(&T) -> &Weak<DependencyObject>) -> bool {
+    let mut gone = false;
+    loop {
+        let dead = {
+            let mut table = table.borrow_mut();
+            table.iter().position(|entry| owner(entry).upgrade().is_none()).map(|index| table.remove(index))
+        };
+        if dead.is_none() {
+            return gone;
+        }
+        gone = true;
+    }
+}
+
+/// One round over the tables that hold something for an owner they do not hold. Says whether
+/// something went.
+fn drop_dead_owners() -> bool {
+    framework_element_automation_peer::drop_dead_peers()
+        | combo_box::drop_dead_data()
+        | auto_suggest_box::drop_dead_data()
+        | collection_view_source::drop_dead_sources()
+        | selector::drop_dead_selectors()
+        | text_command_bar_flyout::drop_dead_flyouts()
+        | text_command_bar_flyout::drop_dead_menus()
+}
 
 /// The queue, the content root and the frame schedule of one window.
 pub struct HostDriver {
@@ -331,6 +368,8 @@ impl HostDriver {
             self.clear_lists();
             self.leave(now);
         }
+        // No timer and no pass of the next app would end these waits.
+        pending_image_releases::release_waiting();
         uno_props::visual_sync::clear_frame_request();
     }
 
@@ -350,6 +389,15 @@ impl HostDriver {
         live_tree::clear_waiting();
         image::on_window_gone();
         self.root.state().changed_handlers().take();
+        // What holds elements and images of the app. It comes last, when its owners are gone.
+        tool_tip_service::reset();
+        #[cfg(feature = "sample-edit")]
+        crate::sample_edit::clear();
+        data_template::clear_pools();
+        recycle_pool_factory::clear();
+        asset_loader::drop_image_requests();
+        // An entry can hold the owner of another one.
+        while drop_dead_owners() {}
     }
 
     /// Takes the content out and runs what that posts, a few times at most: work can post itself.
