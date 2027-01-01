@@ -46,6 +46,7 @@ use uno_meta::tables::{
     PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, TYPE_FRAMEWORKELEMENT, TYPE_TEXTBLOCK,
     TYPE_UIELEMENT,
 };
+use uno_props::diagnostics::DiagnosticKind;
 use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value, visual_sync,
 };
@@ -56,6 +57,7 @@ use crate::content_root::rasterization_scale_for;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{add_app_handler_record, add_handler_record, remove_handler_record};
 use crate::keyboard_accelerator::{KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs};
+use crate::layout_manager::Level;
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 use crate::theme_layer;
@@ -443,16 +445,34 @@ impl UIElement {
     /// element is measure-dirty or the constraint changed (WinUI's early-out); when only a
     /// descendant is dirty (the element is on the measure dirty path), bypasses this element's
     /// `MeasureOverride` and measures the dirty children with their previous constraint instead.
-    /// The inner loop is bounded by [`MAX_LAYOUT_ITERATIONS`]. No borrow is held across the
+    /// The inner loop is bounded by [`MAX_LAYOUT_ITERATIONS`], and takes one turn over all children
+    /// in a layout that does not come to rest (`layout_manager::one_turn`). No borrow is held across the
     /// class override callout (ADR 0003, T-03-07).
-    pub fn measure(element: &Strong<DependencyObject>, available: SizeF) {
-        let (dirty, dirty_path, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+    ///
+    /// An element that is nested too deep (`layout_manager::enter`) is left out: it measures to 0x0
+    /// and arranges to 0x0, its children are not visited, and it keeps neither a constraint nor a
+    /// slot, so it is laid out as usual when it stands higher in the tree.
+    ///
+    /// NaN counts as 0. WinUI's call fails (UIElement_Partial.cpp:279-311), this one has no result,
+    /// and NaN would never equal the constraint of the last measure.
+    pub fn measure(element: &Strong<DependencyObject>, mut available: SizeF) {
+        let replaced = zero_if(f32::is_nan, [&mut available.width, &mut available.height]);
+        let (dirty, dirty_path, previous, to_record) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            let to_record = replaced && !state.measure_number_replaced;
+            // The walk along the dirty path gives the constraint of the last measure again.
+            if replaced || state.previous_available_size != Some(available) {
+                state.measure_number_replaced = replaced;
+            }
             (
                 state.measure_dirty,
                 state.measure_dirty_path,
                 state.previous_available_size,
+                to_record,
             )
         });
+        if to_record {
+            record_replaced_number(element, "UIElement.Measure");
+        }
         let mut is_dirty = dirty || previous != Some(available);
         if !is_dirty && !dirty_path {
             return;
@@ -470,18 +490,19 @@ impl UIElement {
                     state.on_measure_stack = true;
                 });
                 let previous_desired = Self::desired_size(element);
-                crate::layout_manager::enter_measure();
-                let desired = if is_collapsed(element) || !is_framework_element(element) {
+                let level = crate::layout_manager::enter(Level::Measure);
+                let allowed = level.is_some();
+                let desired = if !allowed || is_collapsed(element) || !is_framework_element(element) {
                     // `CUIElement::MeasureInternal` (uielement.cpp:4065-4078): a collapsed
                     // element is layout-suspended and measures to 0x0 without MeasureCore.
                     SizeF::default()
                 } else {
                     crate::framework_element::measure_core(element, available)
                 };
-                crate::layout_manager::exit_measure();
+                drop(level);
                 element.with_layout_storage::<LayoutStorage, _>(|state| {
                     state.on_measure_stack = false;
-                    state.previous_available_size = Some(available);
+                    state.previous_available_size = allowed.then_some(available);
                     state.desired_size = desired;
                 });
                 // MeasureInternal calls InvalidateArrange (uielement.cpp:4082).
@@ -505,6 +526,11 @@ impl UIElement {
             if crate::popup::is_popup(element) {
                 break;
             }
+            let Some(level) = crate::layout_manager::enter(Level::Path) else {
+                // Left out by the branch above.
+                is_dirty = true;
+                continue;
+            };
             let mut child_changed = false;
             for child in crate::live_tree::children_of(element) {
                 if !Self::requires_measure(&child) {
@@ -518,11 +544,15 @@ impl UIElement {
                 Self::measure(&child, child_available);
                 if Self::desired_size(&child) != previous_desired {
                     child_changed = true;
-                    break;
+                    if !crate::layout_manager::one_turn() {
+                        break;
+                    }
                 }
             }
-            if child_changed {
+            drop(level);
+            if child_changed && !crate::layout_manager::one_turn() {
                 // A child's desired size changed, which invalidated this element: re-measure it.
+                crate::layout_manager::count_second_turn();
                 is_dirty = true;
                 continue;
             }
@@ -536,8 +566,18 @@ impl UIElement {
     /// measure-dirty (`ArrangeInternal`, uielement.cpp:4385), runs `ArrangeCore`, or walks the
     /// children on the arrange dirty path when only a descendant is dirty. A changed render size
     /// queues the element for `SizeChanged` (framework.cpp:1877).
+    ///
+    /// The walk along the dirty path turns up to [`MAX_LAYOUT_ITERATIONS`] times; once one of them
+    /// did in this pass, each takes one turn over all children (`layout_manager::one_turn`).
+    ///
+    /// A number that is NaN or infinite counts as 0. WinUI's call fails
+    /// (UIElement_Partial.cpp:313-345), this one has no result.
     pub fn arrange(element: &Strong<DependencyObject>, final_rect: RectF) {
         let mut rect = final_rect;
+        let replaced = zero_if(
+            |number| !number.is_finite(),
+            [&mut rect.x, &mut rect.y, &mut rect.width, &mut rect.height],
+        );
         if use_layout_rounding(element) {
             let scale = rasterization_scale_for(element);
             rect.x = layout_round_value(rect.x, scale);
@@ -545,15 +585,26 @@ impl UIElement {
             rect.width = layout_round_value(rect.width, scale);
             rect.height = layout_round_value(rect.height, scale);
         }
-        let (dirty, dirty_path, stored) = element.with_layout_storage::<LayoutStorage, _>(|state| {
-            (state.arrange_dirty, state.arrange_dirty_path, state.final_rect)
+        let (dirty, dirty_path, stored, to_record) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            let to_record = replaced && !state.arrange_number_replaced;
+            if replaced || state.final_rect != Some(rect) {
+                state.arrange_number_replaced = replaced;
+            }
+            (state.arrange_dirty, state.arrange_dirty_path, state.final_rect, to_record)
         });
+        if to_record {
+            record_replaced_number(element, "UIElement.Arrange");
+        }
         if !dirty && !dirty_path && stored == Some(rect) {
             return;
         }
 
         let mut remaining = crate::layout_manager::MAX_LAYOUT_ITERATIONS;
-        while remaining > 0 {
+        loop {
+            if remaining == 0 {
+                Self::leave_arrange_to_the_pass(element);
+                break;
+            }
             remaining -= 1;
             // ArrangeInternal measures first when the element is still measure-dirty
             // (uielement.cpp:4385).
@@ -585,14 +636,18 @@ impl UIElement {
                     state.final_rect = Some(rect);
                 });
                 let old_render_size = Self::render_size(element);
-                if is_collapsed(element) {
+                let level = crate::layout_manager::enter(Level::Arrange);
+                if level.is_none() || is_collapsed(element) {
                     // `CUIElement::ArrangeInternal` (uielement.cpp:4365-4371): layout-suspended
                     // elements record the slot and skip ArrangeCore; RenderSize reads 0x0.
                     element.with_layout_storage::<LayoutStorage, _>(|state| {
                         state.render_size = SizeF::default();
+                        state.final_rect = level.is_some().then_some(rect);
                     });
+                    if level.is_none() {
+                        Self::forget_places_below(element);
+                    }
                 } else {
-                    crate::layout_manager::enter_arrange();
                     if is_framework_element(element) {
                         crate::framework_element::arrange_core(element, rect);
                     } else {
@@ -607,8 +662,8 @@ impl UIElement {
                             };
                         });
                     }
-                    crate::layout_manager::exit_arrange();
                 }
+                drop(level);
                 element.with_layout_storage::<LayoutStorage, _>(|state| {
                     state.on_arrange_stack = false;
                 });
@@ -637,16 +692,22 @@ impl UIElement {
             if crate::popup::is_popup(element) {
                 break;
             }
+            let Some(level) = crate::layout_manager::enter(Level::Path) else {
+                // Left out by the branch above.
+                element.with_layout_storage::<LayoutStorage, _>(|state| state.arrange_dirty = true);
+                continue;
+            };
             for child in crate::live_tree::children_of(element) {
                 if !Self::requires_arrange(&child) {
                     continue;
                 }
                 let child_slot = Self::layout_slot(&child).unwrap_or(rect);
                 Self::arrange(&child, child_slot);
-                if Self::requires_measure(element) {
+                if Self::requires_measure(element) && !crate::layout_manager::one_turn() {
                     break;
                 }
             }
+            drop(level);
             if Self::requires_measure(element) {
                 // Keep the arrange dirty-path flag so the remaining children arrange next time
                 // (uielement.cpp:4328-4338).
@@ -654,6 +715,44 @@ impl UIElement {
                     state.arrange_dirty_path = true;
                 });
             }
+            if crate::layout_manager::one_turn() {
+                Self::leave_arrange_to_the_pass(element);
+                break;
+            }
+        }
+    }
+
+    /// The elements below one that is left out lose the places that they had before they came here,
+    /// so that they are not drawn there.
+    fn forget_places_below(element: &Strong<DependencyObject>) {
+        let mut stack = vec![element.clone()];
+        while let Some(parent) = stack.pop() {
+            if crate::popup::is_popup(&parent) {
+                // The popup root places its child.
+                continue;
+            }
+            for child in crate::live_tree::children_of(&parent) {
+                let had_a_place = child.with_layout_storage::<LayoutStorage, _>(|state| {
+                    state.previous_available_size = None;
+                    state.desired_size = SizeF::default();
+                    state.render_size = SizeF::default();
+                    state.final_rect.take().is_some()
+                });
+                if had_a_place {
+                    visual_sync::mark_self(&child);
+                }
+                stack.push(child);
+            }
+        }
+    }
+
+    /// An `arrange` has no turn left. When there is work left, all others in this pass take one turn
+    /// too, and the ancestors, which took their marks away before they came here, are on the
+    /// arrange dirty path again.
+    fn leave_arrange_to_the_pass(element: &DependencyObject) {
+        if Self::requires_arrange(element) {
+            crate::layout_manager::take_one_turn();
+            Self::put_ancestors_on_arrange_path(element);
         }
     }
 
@@ -703,6 +802,11 @@ impl UIElement {
         element.with_layout_storage::<LayoutStorage, _>(|state| {
             state.arrange_dirty = true;
         });
+        Self::put_ancestors_on_arrange_path(element);
+    }
+
+    /// `PropagateOnArrangeDirtyPath`: stops at the first ancestor already on the path.
+    fn put_ancestors_on_arrange_path(element: &DependencyObject) {
         let mut parent = element.parent();
         while let Some(current) = parent {
             let already = current.with_layout_storage::<LayoutStorage, _>(|state| {
@@ -1736,6 +1840,23 @@ pub(crate) fn container_children(visual: &Visual) -> Option<uno_composition::Vis
 /// Whether `element` is a `FrameworkElement` or a subclass.
 pub(crate) fn is_framework_element(element: &DependencyObject) -> bool {
     is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), element.type_index())
+}
+
+/// Puts 0 in place of each number that cannot be used, and says whether there was one.
+fn zero_if<const N: usize>(unusable: fn(f32) -> bool, numbers: [&mut f32; N]) -> bool {
+    let mut replaced = false;
+    for number in numbers {
+        if unusable(*number) {
+            *number = 0.0;
+            replaced = true;
+        }
+    }
+    replaced
+}
+
+fn record_replaced_number(element: &DependencyObject, call: &str) {
+    let reason = "a number that is not finite was replaced by 0";
+    uno_props::diagnostics::record_always(DiagnosticKind::NumberReplaced, element, None, call, reason);
 }
 
 /// `UIElement.UseLayoutRounding` (default true).

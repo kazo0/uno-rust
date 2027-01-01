@@ -25,18 +25,27 @@
 //! The effective-viewport pass (LayoutManager.cpp:346-388, 619-666) runs only while at least one
 //! element listens for `EffectiveViewportChanged`: the walk (`ui_element::effective_viewport_walk`)
 //! queues the listeners whose values changed, and the queue is moved out before any handler runs.
+//!
+//! **A frame whose layout does not come to rest** ([`layout_pass`]) is drawn all the same, and the
+//! app hears of it once (OBJM-10). When the rounds are used up, the pass goes on without the
+//! handlers of the app for the three layout events. When the layout changes itself, for example in
+//! a callback for ActualWidth, that does not help either; then a closing round gives every element
+//! a place, and the next frame goes on. `update_layout` has none of this and reports the cycle.
 
 use std::cell::{Cell, RefCell};
 use std::fmt;
 
 use uno_base::{Strong, Weak};
 use uno_props::DependencyObject;
+use uno_props::events::raise_direct_event_to_framework;
+use uno_props::handler_nesting::{self, Raised};
 use uno_types::{RectF, Size, SizeF};
 
 use crate::content_root::{ContentRoot, ContentRootState};
 use crate::event_manager::{has_handler, raise_direct_event};
 use crate::framework_element::FrameworkElement;
 use crate::layout_storage::LayoutStorage;
+use crate::routed_event::EventIndex;
 use crate::routed_event_args::{
     EffectiveViewportChangedEventArgs, RoutedEventArgs, SizeChangedEventArgs,
 };
@@ -50,6 +59,23 @@ pub const MAX_LAYOUT_ITERATIONS: u32 = 250;
 /// before the budget underflows, where WinUI records layout-cycle warning contexts for the
 /// crash dump. Kept as WinUI's constant; the dump recording is host diagnostic tooling.
 pub const WARNING_LAYOUT_ITERATIONS: u32 = 8;
+
+/// `CLayoutManager::MaxLayoutDepth` (`LayoutManager.h:150`): levels of measures and arranges inside
+/// each other. WinUI fails at the next one; here that element is left out.
+pub const MAX_LAYOUT_DEPTH: u32 = 250;
+
+/// Rounds of a frame in a window whose endless layout the app has heard of, so that it stays quick.
+const ITERATIONS_AFTER_REPORT: u32 = 10;
+
+/// Second turns of `UIElement::measure` in one pass, after which each call has one turn. They double
+/// with each level when the desired size changes every time.
+const MAX_SECOND_TURNS: u32 = 100_000;
+
+const ENDLESS_LAYOUT: Raised =
+    Raised::Text("The layout of a window never comes to rest, so the window is drawn with the last places.");
+
+const TOO_DEEP: Raised =
+    Raised::Text("The elements of a window are nested too deep for the layout, so the innermost ones are left out.");
 
 /// Failure of a layout pass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +150,14 @@ struct LayoutState {
     measures_on_stack: u32,
     /// `m_cArrangesOnStack`: arrange callouts currently running (`EnterArrange`).
     arranges_on_stack: u32,
+    /// Elements that only pass the walk along the dirty path on to their children.
+    paths_on_stack: u32,
+    /// An element of this pass was left out, see [`enter`].
+    left_out: bool,
+    /// `UIElement::measure` and `arrange` take one turn each, see [`one_turn`].
+    one_turn: bool,
+    /// Second turns of `UIElement::measure` in this pass.
+    second_turns: u32,
     /// `m_sizeChangedQueue`: elements whose render size changed during arrange.
     size_changed_queue: Vec<SizeChangedQueueItem>,
     /// Elements with at least one `LayoutUpdated` handler (Uno's
@@ -145,31 +179,53 @@ fn address(object: &DependencyObject) -> usize {
     object as *const DependencyObject as usize
 }
 
-/// `CLayoutManager::EnterMeasure`: counts an active measure callout so a re-entrant
-/// `UpdateLayout` returns early (`m_cMeasuresOnStack`, LayoutManager.cpp:170-180).
-pub(crate) fn enter_measure() {
-    LAYOUT.with(|layout| layout.borrow_mut().measures_on_stack += 1);
+/// What a level of the layout does.
+#[derive(Clone, Copy)]
+pub(crate) enum Level {
+    /// The element measures itself.
+    Measure,
+    /// The element arranges itself.
+    Arrange,
+    /// The element only passes the walk on to its children.
+    Path,
 }
 
-/// `CLayoutManager::ExitMeasure` (LayoutManager.cpp:188-194).
-pub(crate) fn exit_measure() {
+impl LayoutState {
+    fn on_stack(&mut self, level: Level) -> &mut u32 {
+        match level {
+            Level::Measure => &mut self.measures_on_stack,
+            Level::Arrange => &mut self.arranges_on_stack,
+            Level::Path => &mut self.paths_on_stack,
+        }
+    }
+}
+
+/// A level of the layout that runs. `CLayoutManager::ExitMeasure`/`ExitArrange` when it is dropped.
+#[must_use = "the level counts as running until this value is dropped"]
+pub(crate) struct Entered(Level);
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        LAYOUT.with(|layout| *layout.borrow_mut().on_stack(self.0) -= 1);
+    }
+}
+
+/// `CLayoutManager::EnterMeasure`/`EnterArrange` (LayoutManager.cpp:170-206): counts the callouts
+/// that run, so that a re-entrant `UpdateLayout` returns early. `None` when the tree is nested
+/// deeper than [`MAX_LAYOUT_DEPTH`], or when its levels have used the stack that the code of an app
+/// may use: the caller leaves its element out.
+pub(crate) fn enter(level: Level) -> Option<Entered> {
+    let used = handler_nesting::stack_used();
     LAYOUT.with(|layout| {
         let mut state = layout.borrow_mut();
-        state.measures_on_stack = state.measures_on_stack.saturating_sub(1);
-    });
-}
-
-/// `CLayoutManager::EnterArrange` (LayoutManager.cpp:196-206).
-pub(crate) fn enter_arrange() {
-    LAYOUT.with(|layout| layout.borrow_mut().arranges_on_stack += 1);
-}
-
-/// `CLayoutManager::ExitArrange` (LayoutManager.cpp:208-214).
-pub(crate) fn exit_arrange() {
-    LAYOUT.with(|layout| {
-        let mut state = layout.borrow_mut();
-        state.arranges_on_stack = state.arranges_on_stack.saturating_sub(1);
-    });
+        let depth = state.measures_on_stack + state.arranges_on_stack + state.paths_on_stack;
+        if depth >= MAX_LAYOUT_DEPTH || used > handler_nesting::MAX_HANDLER_STACK_BYTES {
+            state.left_out = true;
+            return None;
+        }
+        *state.on_stack(level) += 1;
+        Some(Entered(level))
+    })
 }
 
 /// Whether an `UpdateLayout` pass or a measure or arrange callout runs on this thread.
@@ -180,6 +236,30 @@ pub(crate) fn is_in_layout() -> bool {
     })
 }
 
+/// Whether `UIElement::measure` and `arrange` take one turn along the dirty path, over all children,
+/// and leave the rest to the loop of the pass. Each level of the tree turns up to 250 times, so the
+/// turns of a fault five levels deep would be 250 to the power of five.
+pub(crate) fn one_turn() -> bool {
+    LAYOUT.with(|layout| {
+        let state = layout.borrow();
+        state.in_update_layout && state.one_turn
+    })
+}
+
+/// From here to the end of the pass, [`one_turn`] is true: an `arrange` has used all its turns.
+pub(crate) fn take_one_turn() {
+    LAYOUT.with(|layout| layout.borrow_mut().one_turn = true);
+}
+
+/// Counts a second turn of `UIElement::measure`.
+pub(crate) fn count_second_turn() {
+    LAYOUT.with(|layout| {
+        let mut state = layout.borrow_mut();
+        state.second_turns = state.second_turns.saturating_add(1);
+        state.one_turn |= state.second_turns > MAX_SECOND_TURNS;
+    });
+}
+
 /// Clears `m_isInUpdateLayout` when the pass returns or unwinds.
 struct UpdateLayoutGuard;
 
@@ -187,6 +267,21 @@ impl Drop for UpdateLayoutGuard {
     fn drop(&mut self) {
         LAYOUT.with(|layout| layout.borrow_mut().in_update_layout = false);
     }
+}
+
+/// Who hears the events of the layout.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hearers {
+    Everyone,
+    /// Only the listeners of the port: a list still hears of its last viewport.
+    Port,
+}
+
+fn raise(hearers: Hearers, element: &DependencyObject, event: EventIndex, args: &mut RoutedEventArgs) {
+    match hearers {
+        Hearers::Everyone => raise_direct_event(element, event, args),
+        Hearers::Port => raise_direct_event_to_framework(element, event, args),
+    };
 }
 
 fn size_f64(size: SizeF) -> Size {
@@ -300,12 +395,20 @@ pub(crate) fn begin_delete_transition(
 /// `CLayoutManager::RaiseSizeChangedEvents` (LayoutManager.cpp:571-605): drains the queue in
 /// batches, raising each batch in reverse queue order. Handlers may queue more requests while
 /// they run, so the queue is moved out before any handler is invoked (ADR 0003).
-fn raise_size_changed_events() {
-    loop {
-        let batch = LAYOUT.with(|layout| std::mem::take(&mut layout.borrow_mut().size_changed_queue));
-        if batch.is_empty() {
-            break;
+///
+/// WinUI has no limit here. A handler that arranges its element with a new size would go on for
+/// ever, so each batch after the first one costs one of the `remaining` rounds of the pass. Returns
+/// `false`, and leaves the rest in the queue, when there is none left.
+fn raise_size_changed_events(hearers: Hearers, remaining: &mut u32) -> bool {
+    let mut first = true;
+    while size_changed_queue_len() > 0 {
+        if !std::mem::take(&mut first) {
+            if *remaining == 0 {
+                return false;
+            }
+            *remaining -= 1;
         }
+        let batch = LAYOUT.with(|layout| std::mem::take(&mut layout.borrow_mut().size_changed_queue));
         for item in batch.into_iter().rev() {
             item.element.with_layout_storage::<LayoutStorage, _>(|state| {
                 state.size_changed = false;
@@ -316,20 +419,21 @@ fn raise_size_changed_events() {
                 previous_size: size_f64(item.old_size),
                 new_size: size_f64(new_size),
             }));
-            raise_direct_event(&item.element, FrameworkElement::SIZE_CHANGED, &mut args);
+            raise(hearers, &item.element, FrameworkElement::SIZE_CHANGED, &mut args);
         }
     }
+    true
 }
 
 /// Raises `LayoutUpdated` on every subscribed element (`EventManager.RaiseLayoutUpdated`,
 /// EventManager.uno.cs:66). The subscriber list is snapshotted first so elements added by a
 /// handler are not visited in the same pass, as in WinUI.
-fn raise_layout_updated() {
+fn raise_layout_updated(hearers: Hearers) {
     let subscribers =
         LAYOUT.with(|layout| live_subscribers(&mut layout.borrow_mut().layout_updated_subscribers));
     for element in subscribers {
         let mut args = RoutedEventArgs::new();
-        raise_direct_event(&element, FrameworkElement::LAYOUT_UPDATED, &mut args);
+        raise(hearers, &element, FrameworkElement::LAYOUT_UPDATED, &mut args);
     }
 }
 
@@ -338,7 +442,7 @@ fn raise_layout_updated() {
 /// (`RaiseEffectiveViewportChangedEvents`, :638-666). The queue is moved out before any handler
 /// runs and no `LAYOUT` borrow is held across a handler (ADR 0003). Returns whether any event
 /// was raised.
-fn run_effective_viewport_pass(root: &ContentRootState, arrange_rect: RectF) -> bool {
+fn run_effective_viewport_pass(root: &ContentRootState, arrange_rect: RectF, hearers: Hearers) -> bool {
     let listeners =
         LAYOUT.with(|layout| live_subscribers(&mut layout.borrow_mut().effective_viewport_listeners));
     if listeners.is_empty() {
@@ -355,7 +459,7 @@ fn run_effective_viewport_pass(root: &ContentRootState, arrange_rect: RectF) -> 
         }
         let mut args = RoutedEventArgs::new();
         args.set_payload(payload);
-        raise_direct_event(&element, FrameworkElement::EFFECTIVE_VIEWPORT_CHANGED, &mut args);
+        raise(hearers, &element, FrameworkElement::EFFECTIVE_VIEWPORT_CHANGED, &mut args);
     }
     raised
 }
@@ -387,7 +491,18 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
 }
 
 fn update_layout_of_root(root: &ContentRootState) -> Result<(), LayoutError> {
-    layout_pass(root)?;
+    if let Some((mut pass, guard)) = Pass::begin(root, false) {
+        let at_rest = pass.run(MAX_LAYOUT_ITERATIONS, Hearers::Everyone)?;
+        clear_size_changed_queue();
+        if at_rest {
+            pass.finish();
+        }
+        drop(guard);
+        pass.report_depth();
+        if !at_rest {
+            return Err(LayoutError::Cycle);
+        }
+    }
     if !is_in_layout() {
         crate::event_manager::schedule_waiting_loaded();
     }
@@ -398,105 +513,177 @@ fn update_layout_of_root(root: &ContentRootState) -> Result<(), LayoutError> {
 /// outside of a live tree or while a layout is running.
 pub(crate) fn update_layout_of(element: &DependencyObject) {
     if let Some(root) = crate::content_root::root_state_for_element(element) {
-        // A layout cycle is reported by the next frame, which runs the same pass.
+        // The next frame runs the same pass and reports a layout that does not come to rest.
         let _ = update_layout_of_root(&root);
     }
 }
 
-/// [`update_layout`] for the frame, which raises Loaded itself and needs no work item for it.
+/// [`update_layout`] for the frame, which raises Loaded itself and needs no work item for it. It
+/// also ends when the layout does not come to rest (see the head of this file), and the app hears
+/// of it once until a layout of this window comes to rest again. Another error is returned.
 pub(crate) fn layout_pass(root: &ContentRootState) -> Result<(), LayoutError> {
-    // Handlers run in the middle of a measure; the stack above them counts too.
-    uno_props::handler_nesting::note_stack_top();
-    let Some(content) = root.root_visual() else {
-        // A root with no content still lays out open popups (a parentless popup opens against
-        // its XamlRoot's origin).
-        crate::popup_root::layout(root);
-        crate::popup_root::on_popups_placed(root);
-        return Ok(());
-    };
-    let size: SizeF = root.size();
-    let arrange_rect = RectF {
-        x: 0.0,
-        y: 0.0,
-        width: size.width,
-        height: size.height,
-    };
-
-    // Anything to do? (LayoutManager.cpp:254-262): a window-size change, a dirty root or a
-    // dirty popup child.
-    let mut plugin_size_changed = root.previous_layout_size() != Some(size);
-    if !plugin_size_changed
-        && !UIElement::requires_layout(&content)
-        && !crate::popup_root::popups_require_layout(root)
-    {
-        return Ok(());
+    let reported = root.is_layout_endless();
+    let Some((mut pass, guard)) = Pass::begin(root, reported) else { return Ok(()) };
+    let rounds = if reported { ITERATIONS_AFTER_REPORT } else { MAX_LAYOUT_ITERATIONS };
+    let at_rest = pass.run(rounds, Hearers::Everyone)?;
+    if !at_rest && !pass.run(rounds, Hearers::Port)? {
+        pass.close()?;
     }
-
-    // Prevent re-entrancy (LayoutManager.cpp:265-267): a pass already running on this thread,
-    // or any measure/arrange callout on the stack, makes this call a no-op.
-    if is_in_layout() {
-        return Ok(());
-    }
-    LAYOUT.with(|layout| layout.borrow_mut().in_update_layout = true);
-    let _guard = UpdateLayoutGuard;
-    // Discard any error left over from a detached measure/arrange call before this pass.
-    let _ = take_layout_error();
-
-    let mut remaining = MAX_LAYOUT_ITERATIONS;
-    let mut completed = false;
-    while remaining > 0 {
-        remaining -= 1;
-        if plugin_size_changed || UIElement::requires_measure(&content) {
-            UIElement::measure(&content, size);
-            plugin_size_changed = false;
-            root.set_previous_layout_size(size);
-        } else if UIElement::requires_arrange(&content) {
-            UIElement::arrange(&content, arrange_rect);
-        } else {
-            // Popup layer layout (`CPopupRoot::MeasureOverride`/`ArrangeOverride`, Popup.cpp:
-            // 4043-4179): measures and arranges each open popup's child at the popup's offsets.
-            crate::popup_root::layout(root);
-            if UIElement::requires_layout(&content) || crate::popup_root::popups_require_layout(root)
-            {
-                continue;
-            }
-            // Effective-viewport pass (LayoutManager.cpp:346-388): after arrange, before
-            // SizeChanged. A handler that re-dirtied layout sends the loop round again, so a
-            // handler that always does is stopped by the iteration budget.
-            if run_effective_viewport_pass(root, arrange_rect) && UIElement::requires_layout(&content) {
-                continue;
-            }
-            raise_size_changed_events();
-            if UIElement::requires_layout(&content) {
-                continue;
-            }
-            // The popups have their last size now. A ComboBox starts the animation of its list,
-            // whose first values are still in this frame.
-            crate::popup_root::on_popups_placed(root);
-            if UIElement::requires_layout(&content) {
-                continue;
-            }
-            raise_layout_updated();
-            if !UIElement::requires_layout(&content) {
-                completed = true;
-                break;
-            }
-        }
-        // A measure/arrange override recorded a layout error (RelativePanel's AG_E_* codes):
-        // stop the pass and report it instead of looping on a failed graph.
-        if let Some(error) = take_layout_error() {
-            clear_size_changed_queue();
-            return Err(error);
-        }
-    }
-
     clear_size_changed_queue();
-    if completed {
-        // `CLayoutManager::UpdateLayout`'s transition phase: after the tree settles, start the
-        // layout-pass transitions for elements that entered or whose slots moved (Pitfall 7).
-        crate::layout_transition::finish_layout_pass(&content);
-        Ok(())
-    } else {
-        Err(LayoutError::Cycle)
+    pass.finish();
+    root.set_layout_endless(!at_rest);
+    // The report is code of the app: nothing of the layout runs any more.
+    drop(guard);
+    if !at_rest && !reported {
+        handler_nesting::loop_stopped(Some(&pass.content), ENDLESS_LAYOUT);
+    }
+    pass.report_depth();
+    Ok(())
+}
+
+/// A layout pass over the tree of a content root.
+struct Pass<'a> {
+    root: &'a ContentRootState,
+    content: Strong<DependencyObject>,
+    size: SizeF,
+    plugin_size_changed: bool,
+}
+
+impl<'a> Pass<'a> {
+    /// `None` when there is nothing to lay out or a layout runs already. With `one_turn`, the pass
+    /// begins with [`one_turn`].
+    fn begin(root: &'a ContentRootState, one_turn: bool) -> Option<(Pass<'a>, UpdateLayoutGuard)> {
+        // Handlers run in the middle of a measure; the stack above them counts too.
+        handler_nesting::note_stack_top();
+        let Some(content) = root.root_visual() else {
+            // A root with no content still lays out open popups (a parentless popup opens against
+            // its XamlRoot's origin).
+            crate::popup_root::layout(root);
+            crate::popup_root::on_popups_placed(root);
+            return None;
+        };
+        let size: SizeF = root.size();
+
+        // Anything to do? (LayoutManager.cpp:254-262): a window-size change, a dirty root or a
+        // dirty popup child.
+        let plugin_size_changed = root.previous_layout_size() != Some(size);
+        if !plugin_size_changed
+            && !UIElement::requires_layout(&content)
+            && !crate::popup_root::popups_require_layout(root)
+        {
+            return None;
+        }
+
+        // Prevent re-entrancy (LayoutManager.cpp:265-267): a pass already running on this thread,
+        // or any measure/arrange callout on the stack, makes this call a no-op.
+        if is_in_layout() {
+            return None;
+        }
+        LAYOUT.with(|layout| {
+            let mut state = layout.borrow_mut();
+            state.in_update_layout = true;
+            state.one_turn = one_turn;
+            state.second_turns = 0;
+            state.left_out = false;
+        });
+        let guard = UpdateLayoutGuard;
+        // Discard any error left over from a detached measure/arrange call before this pass.
+        let _ = take_layout_error();
+        Some((Pass { root, content, size, plugin_size_changed }, guard))
+    }
+
+    fn arrange_rect(&self) -> RectF {
+        RectF { x: 0.0, y: 0.0, width: self.size.width, height: self.size.height }
+    }
+
+    /// Lays out until the tree is at rest, `remaining` rounds at most. Returns whether it is. The
+    /// events that were not raised stay in the queue.
+    fn run(&mut self, mut remaining: u32, hearers: Hearers) -> Result<bool, LayoutError> {
+        let Pass { root, ref content, size, .. } = *self;
+        while remaining > 0 {
+            remaining -= 1;
+            if self.plugin_size_changed || UIElement::requires_measure(content) {
+                UIElement::measure(content, size);
+                self.plugin_size_changed = false;
+                root.set_previous_layout_size(size);
+            } else if UIElement::requires_arrange(content) {
+                UIElement::arrange(content, self.arrange_rect());
+            } else {
+                // Popup layer layout (`CPopupRoot::MeasureOverride`/`ArrangeOverride`, Popup.cpp:
+                // 4043-4179): measures and arranges each open popup's child at the popup's offsets.
+                crate::popup_root::layout(root);
+                if UIElement::requires_layout(content) || crate::popup_root::popups_require_layout(root)
+                {
+                    continue;
+                }
+                // Effective-viewport pass (LayoutManager.cpp:346-388): after arrange, before
+                // SizeChanged. A handler that re-dirtied layout sends the loop round again, so a
+                // handler that always does is stopped by the iteration budget.
+                if run_effective_viewport_pass(root, self.arrange_rect(), hearers)
+                    && UIElement::requires_layout(content)
+                {
+                    continue;
+                }
+                if !raise_size_changed_events(hearers, &mut remaining) {
+                    return Ok(false);
+                }
+                if UIElement::requires_layout(content) {
+                    continue;
+                }
+                // The popups have their last size now. A ComboBox starts the animation of its list,
+                // whose first values are still in this frame.
+                crate::popup_root::on_popups_placed(root);
+                if UIElement::requires_layout(content) {
+                    continue;
+                }
+                raise_layout_updated(hearers);
+                if !UIElement::requires_layout(content) {
+                    return Ok(true);
+                }
+            }
+            Self::check_error()?;
+        }
+        Ok(false)
+    }
+
+    /// The last round for a tree that never comes to rest: each step of [`Self::run`] once,
+    /// although the tree is dirty, so that every element, popup and list has a place.
+    fn close(&self) -> Result<(), LayoutError> {
+        take_one_turn();
+        UIElement::arrange(&self.content, self.arrange_rect());
+        crate::popup_root::layout(self.root);
+        Self::check_error()?;
+        run_effective_viewport_pass(self.root, self.arrange_rect(), Hearers::Port);
+        raise_size_changed_events(Hearers::Port, &mut 0);
+        crate::popup_root::on_popups_placed(self.root);
+        raise_layout_updated(Hearers::Port);
+        Self::check_error()
+    }
+
+    /// A measure/arrange override recorded a layout error (RelativePanel's AG_E_* codes): stop the
+    /// pass and report it instead of looping on a failed graph.
+    fn check_error() -> Result<(), LayoutError> {
+        take_layout_error().map_or(Ok(()), |error| {
+            clear_size_changed_queue();
+            Err(error)
+        })
+    }
+
+    /// `CLayoutManager::UpdateLayout`'s transition phase: after the tree settles, start the
+    /// layout-pass transitions for elements that entered or whose slots moved (Pitfall 7).
+    fn finish(&self) {
+        crate::layout_transition::finish_layout_pass(&self.content);
+    }
+
+    /// Tells the app that this pass left elements out, once until a pass leaves none out. The
+    /// report is code of the app: call it after the end of the pass.
+    fn report_depth(&self) {
+        let left_out = LAYOUT.with(|layout| layout.borrow().left_out);
+        if left_out && !self.root.is_layout_too_deep() {
+            self.root.set_layout_too_deep(true);
+            handler_nesting::loop_stopped(Some(&self.content), TOO_DEEP);
+        } else if !left_out {
+            self.root.set_layout_too_deep(false);
+        }
     }
 }
