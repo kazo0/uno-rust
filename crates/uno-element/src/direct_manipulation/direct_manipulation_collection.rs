@@ -5,6 +5,8 @@
 //! force-completes inertial ones sharing a handler so old inertial deltas do not fight the new
 //! manipulation's direction.
 
+use uno_host::input_event::InputEvent;
+
 use super::{DirectManipulation, DmHandlerId};
 
 /// Uno's `DirectManipulationCollection`: the direct manipulations that stole a pointer.
@@ -72,6 +74,11 @@ impl DirectManipulationCollection {
     /// The manipulations, without the one whose handlers run right now.
     pub(crate) fn instances(&self) -> impl Iterator<Item = &DirectManipulation> {
         self.instances.iter()
+    }
+
+    /// The fingers that are down, each as its last event.
+    pub(crate) fn contacts(&self) -> impl Iterator<Item = &InputEvent<'static>> {
+        self.instances.iter().flat_map(|manip| &manip.contacts).map(|contact| &contact.last)
     }
 
     pub(crate) fn instances_mut(&mut self) -> impl Iterator<Item = &mut DirectManipulation> {

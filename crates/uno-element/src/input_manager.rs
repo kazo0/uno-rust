@@ -16,10 +16,10 @@
 //! borrow of the root's input state is held while handlers run (ADR 0003). The core never
 //! owns a loop, blocks, reads a clock or spawns a thread (ABI-05).
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
-use uno_host::input_event::{CompositionClause, InputEvent, InputKind, PointerDeviceKind};
-use uno_types::SizeF;
+use uno_host::input_event::{CompositionClause, InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_PRIMARY};
+use uno_types::{Point, SizeF};
 
 use crate::content_root::ContentRoot;
 use crate::pointer_input::{self, PointerMap};
@@ -329,6 +329,35 @@ pub fn window_input(
     Ok(result)
 }
 
+/// Cancels the fingers (or pens) that are still down here but must be gone: their release never
+/// came, because the host dropped it or `InputEvent::validate` refused it. The first finger of all is
+/// the primary one, so no other is down when `press` has that flag; and an id that is pressed again
+/// is a new finger. Should a lost one be seen later after all, it does nothing until it lifts.
+fn end_lost_contacts(root: &ContentRoot, press: &InputEvent<'_>) {
+    if press.device == PointerDeviceKind::Mouse {
+        return;
+    }
+    let is_first = press.flags & UNO_INPUT_FLAG_PRIMARY != 0;
+    let mut lost = BTreeMap::new();
+    {
+        let state = root.input_state().borrow();
+        let routed = state.pointers.iter().filter(|(_, pointer)| pointer.pressed && pointer.device == press.device.into());
+        lost.extend(routed.filter_map(|(id, pointer)| Some((*id, pointer.last_point?.position))));
+        let panning = state.direct_manipulations.contacts().filter(|last| last.device == press.device);
+        lost.extend(panning.map(|last| (last.pointer_id, Point { x: last.x, y: last.y })));
+    }
+    lost.retain(|id, _| is_first || *id == press.pointer_id);
+    for (id, at) in lost {
+        let cancel = InputEvent::new(InputKind::PointerCancel, press.timestamp_ns)
+            .with_pointer(id, press.device, at.x, at.y)
+            .with_modifiers(press.modifiers);
+        dispatch(root, &cancel);
+        if id != press.pointer_id {
+            root.input_state().borrow_mut().direct_manipulations.ignored.push(id);
+        }
+    }
+}
+
 fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
     update_key_state(root, event);
     match event.kind {
@@ -342,6 +371,7 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
         | InputKind::PointerCancel
         | InputKind::PointerCaptureLost => {
             if event.kind == InputKind::PointerDown {
+                end_lost_contacts(root, event);
                 // A pointer press closes an open tooltip and cancels a pending show. It runs
                 // before pointer routing so a touch press, which starts the touch tooltip's
                 // own timer on the enter it raises, is not cancelled by itself.

@@ -2533,6 +2533,7 @@ struct Hands {
     frame: u64,
     ms: f64,
     y: [f64; 2],
+    down: support::FingersDown,
 }
 
 impl Hands {
@@ -2544,16 +2545,18 @@ impl Hands {
         set(&page, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, Value::Enum(snap_points));
         let root = load(&page);
         watch(&page);
-        Hands { root, page, list, frame: 0, ms: 1000.0, y: [150.0, 350.0] }
+        Hands { root, page, list, frame: 0, ms: 1000.0, y: [150.0, 350.0], down: Default::default() }
     }
 
     fn send(&mut self, kind: InputKind, finger: usize) {
-        let event = touch(kind, 200.0, self.y[finger], self.ms).with_pointer(
-            finger as u32 + 1,
+        let id = finger as u32 + 1;
+        let mut event = touch(kind, 200.0, self.y[finger], self.ms).with_pointer(
+            id,
             PointerDeviceKind::Touch,
             200.0,
             self.y[finger],
         );
+        event.flags = event.flags & !UNO_INPUT_FLAG_PRIMARY | self.down.primary_flag(kind, id);
         send(&self.root, event);
         frames(&self.root, &mut self.frame, 1);
     }
@@ -2917,7 +2920,7 @@ fn a_page_that_outlives_its_window_is_not_held() {
     frames(&root, &mut frame, 2);
     drop(root);
     let root = load(&page);
-    let mut hands = Hands { root, page, list, frame: 0, ms: 1000.0, y: [150.0, 350.0] };
+    let mut hands = Hands { root, page, list, frame: 0, ms: 1000.0, y: [150.0, 350.0], down: Default::default() };
     frames(&hands.root, &mut hands.frame, 2);
     take_unchecked(&hands.page);
     hands.assert_is_free("a new window");
@@ -3178,7 +3181,11 @@ fn a_new_template_in_a_handler_ends_the_gesture() {
                 let mut now = 0;
                 let all = |kind, way: f64, ms: f64| {
                     for (id, y) in [(1, 300.0 - way), (2, 400.0 + way)].into_iter().take(fingers) {
-                        send(&root, touch(kind, 200.0, y, ms).with_pointer(id, PointerDeviceKind::Touch, 200.0, y));
+                        let mut event = touch(kind, 200.0, y, ms).with_pointer(id, PointerDeviceKind::Touch, 200.0, y);
+                        if id != 1 {
+                            event.flags &= !UNO_INPUT_FLAG_PRIMARY;
+                        }
+                        send(&root, event);
                     }
                 };
                 all(InputKind::PointerDown, 0.0, 1000.0);

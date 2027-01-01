@@ -355,7 +355,9 @@ fn manip_in_parent(
 }
 
 fn touch(id: u32, kind: InputKind, x: f64, y: f64, ts_ns: u64) -> InputEvent<'static> {
-    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    // Only the first finger is the primary pointer.
+    let primary = if ![2, 43, 102].contains(&id) { UNO_INPUT_FLAG_PRIMARY } else { 0 };
+    let mut flags = UNO_INPUT_FLAG_IN_RANGE | primary;
     if kind == InputKind::PointerDown || kind == InputKind::PointerMove {
         flags |= UNO_INPUT_FLAG_IN_CONTACT;
     }
