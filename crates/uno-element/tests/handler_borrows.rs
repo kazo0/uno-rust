@@ -629,6 +629,7 @@ struct Scrolled {
     viewer: Element,
     repeater: Element,
     items: Element,
+    frames: Cell<u64>,
 }
 
 fn scrolled(layout: &Element) -> Scrolled {
@@ -647,7 +648,7 @@ fn scrolled(layout: &Element) -> Scrolled {
     ContentControl::set_content(&viewer, Value::Object(repeater.clone())).expect("Content");
     listen_to_reports();
     let root = TestRoot::new(SizeF { width: 400.0, height: 100.0 }, 1.0);
-    Scrolled { root, viewer, repeater, items }
+    Scrolled { root, viewer, repeater, items, frames: Cell::new(0) }
 }
 
 fn scroll_to(viewer: &Element, offset: f64) {
@@ -660,11 +661,14 @@ impl Scrolled {
         self.settle();
     }
 
+    /// Some frames. The items that are gone leave a LinedFlowLayout in the next one, with its transition.
     fn settle(&self) {
-        for _ in 0..3 {
-            self.root.layout().expect("layout");
+        for _ in 0..2 {
+            self.frames.set(self.frames.get() + 1);
+            prepare_frame(&self.root.content_root(), self.frames.get() * 16 * MS).expect("the frame is drawn");
             self.root.pump();
         }
+        self.root.layout().expect("layout");
     }
 
     /// Each element shows the item of its index, each item once, and the viewport has no gap.
@@ -799,8 +803,7 @@ fn an_element_clearing_handler_may_change_the_collection() {
                 run(&scene);
                 scene.settle();
                 let case = format!("{cause}, {name}, {}, {scroll:?}", edit.0);
-                // A LinedFlowLayout lets an item that is gone fade out before it is cleared.
-                assert!(calls.get() > 0 || name == "lines" && cause != "scroll", "{case}: the handler ran");
+                assert!(calls.get() > 0, "{case}: the handler ran");
                 scene.assert_shows_the_collection(&case);
             }
         }
