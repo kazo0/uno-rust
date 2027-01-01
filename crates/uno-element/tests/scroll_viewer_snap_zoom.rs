@@ -10,13 +10,15 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer_Zoom.cs
 
 mod support;
+#[path = "support/view_events.rs"]
+mod view_events;
 
 use uno_base::Strong;
 use std::cell::Cell;
 use std::ffi::c_void;
 
 use uno_element::{
-    Border, ContentControl, Control, ControlTemplate, ItemsPresenter, RoutedEventArgs,
+    Border, ContentControl, Control, ControlTemplate, DoubleCollection, GeometryCollections, ItemsPresenter, RoutedEventArgs,
     ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, UIElement, prepare_frame,
     window_input,
 };
@@ -32,6 +34,7 @@ use uno_meta::tables::{
     PROP_SCROLLVIEWER_EXTENTHEIGHT, PROP_SCROLLVIEWER_EXTENTWIDTH,
     PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
     PROP_SCROLLVIEWER_VIEWPORTHEIGHT, PROP_SCROLLVIEWER_VIEWPORTWIDTH, PROP_SCROLLVIEWER_ZOOMMODE,
+    PROP_SCROLLVIEWER_ISZOOMINERTIAENABLED, PROP_SCROLLVIEWER_ZOOMSNAPPOINTS, PROP_SCROLLVIEWER_ZOOMSNAPPOINTSTYPE,
     PROP_STACKPANEL_ORIENTATION, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
@@ -779,4 +782,1073 @@ fn zoom_to_factor_sets_zoom_and_rejects_invalid_factors() {
     assert!(ScrollViewer::zoom_to_factor(&sv, 0.0).is_err(), "non-positive rejected");
     assert!(ScrollViewer::zoom_to_factor(&sv, -2.0).is_err(), "negative rejected");
     assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 2.0, 0.01, "zoom unchanged after rejected factors");
+}
+
+/// Not upstream: zoomed content is longer than the extent of the presenter, and shorter when it is
+/// zoomed out. A finger, a flick and a chained delta all end at its true end.
+#[test]
+fn a_finger_a_flick_and_a_chained_delta_reach_the_end_of_zoomed_content() {
+    let mut ends = Vec::new();
+    for zoom in [2.0, 0.5] {
+        for what in ["finger", "flick", "chained"] {
+            let content = border(180.0, 1000.0);
+            let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+            let root = load(&sv);
+            let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(zoom), true);
+            let mut now = 0;
+            settle(&root, &mut now, &sv);
+            let end = ScrollViewer::scrollable_height(&sv);
+            assert_close(end, 1000.0 * f64::from(zoom) - 200.0, 1.0, "the zoomed length");
+            let mut rest = 0.0;
+            for turn in 0..15 {
+                match what {
+                    "finger" => drag(&root, (100.0, 180.0, 30.0), 5, (1000.0 + 2000.0 * f64::from(turn), 8.0, 200.0)),
+                    "flick" => drag(&root, (100.0, 180.0, 30.0), 5, (1000.0 + 2000.0 * f64::from(turn), 8.0, 0.0)),
+                    _ => {
+                        rest += ScrollViewer::chain_scroll_from_descendant(&content, 0.0, 150.0, true, false)
+                            .remaining_vertical_delta;
+                        0.0
+                    }
+                };
+                settle(&root, &mut now, &sv);
+            }
+            let stands = ScrollViewer::vertical_offset(&sv);
+            let rest_is_right = what != "chained" || (stands + rest - 15.0 * 150.0).abs() < 0.01;
+            if (stands - end).abs() > 0.5 || !rest_is_right {
+                ends.push(format!("{what} at zoom {zoom}: {stands} of {end}, rest {rest}"));
+            }
+        }
+    }
+    assert!(ends.is_empty(), "{ends:?}");
+}
+
+// ---- The end of a swipe with single snap points (13-05) ----
+
+const MANDATORY: i64 = 2;
+const OPTIONAL_SINGLE: i64 = 3;
+const MANDATORY_SINGLE: i64 = 4;
+
+/// Regular snap points, 100 px apart, in a view of 200 px; the content is `length` px long.
+fn regular(length: f64, interval: f64, snap_points_type: i64) -> Strong<DependencyObject> {
+    let panel = StackPanel::create();
+    StackPanel::set_are_scroll_snap_points_regular(&panel, true).expect("AreScrollSnapPointsRegular");
+    // Rounding would make a tiny interval 0.
+    set(&panel, uno_meta::tables::PROP_UIELEMENT_USELAYOUTROUNDING, Value::Bool(false));
+    for height in [interval, length - interval] {
+        let child = border(180.0, height);
+        set(&child, uno_meta::tables::PROP_UIELEMENT_USELAYOUTROUNDING, Value::Bool(false));
+        support::append_child(&panel, &child);
+    }
+    let sv = zoom_scroll_viewer(&panel, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, Value::Enum(snap_points_type));
+    sv
+}
+
+/// The finger brings the content from `start` to `release` and lifts, still fast, on its way `down`
+/// (-1 moves the content forwards). Returns where the content comes to rest. With `frames` false the
+/// offsets of the ScrollViewer lag behind.
+fn let_go(
+    root: &support::TestRoot,
+    sv: &Strong<DependencyObject>,
+    (start, release): (f64, f64),
+    down: f64,
+    frames: bool,
+) -> f64 {
+    // Without the snap points, to stand between them.
+    let snap = sv.get_value(PropertyIndex(PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE));
+    set(sv, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, Value::Enum(0));
+    ScrollViewer::change_view_with_animation(sv, None, Some(start), None, true).expect("ChangeView");
+    let mut now = 0;
+    settle(root, &mut now, sv);
+    assert_eq!(ScrollViewer::vertical_offset(sv), start);
+    set(sv, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, snap);
+    let mut time = 1000.0;
+    let mut y = 100.0 - 50.0 * down;
+    send(root, touch(InputKind::PointerDown, 100.0, y, time));
+    // The first 10 px are the start distance.
+    let mut offset = start;
+    y += 10.0 * down;
+    for step in 0..=3 {
+        time += 8.0;
+        if step > 0 {
+            let to = start + (release - start) * f64::from(step) / 3.0;
+            y -= to - offset;
+            offset = to;
+        }
+        send(root, touch(InputKind::PointerMove, 100.0, y, time));
+        if frames {
+            root.pump();
+        }
+    }
+    send(root, touch(InputKind::PointerUp, 100.0, y, time));
+    settle(root, &mut now, sv);
+    ScrollViewer::vertical_offset(sv)
+}
+
+/// The next snap point from the release point in the direction of the speed (`SnapPointsType`).
+#[test]
+fn a_fast_finger_goes_to_the_next_regular_snap_point() {
+    // (length, start, release, down, expected)
+    let cases = [
+        (1000.0, 140.0, 170.0, -1.0, 200.0),
+        (1000.0, 90.0, 120.0, -1.0, 200.0),
+        (1000.0, 200.0, 170.0, 1.0, 100.0),
+        (1000.0, 260.0, 230.0, 1.0, 200.0),
+        (1000.0, 70.0, 100.0, -1.0, 200.0),
+        (1000.0, 130.0, 100.0, 1.0, 0.0),
+        (1000.0, 60.0, 30.0, 1.0, 0.0),
+        // The range is 250 px, and 200 the last point in it.
+        (450.0, 180.0, 210.0, -1.0, 200.0),
+        (450.0, 150.0, 180.0, -1.0, 200.0),
+    ];
+    let mut wrong = Vec::new();
+    for frames in [true, false] {
+        for (length, start, release, down, expected) in cases {
+            let sv = regular(length, 100.0, MANDATORY_SINGLE);
+            let rest = let_go(&load(&sv), &sv, (start, release), down, frames);
+            if (rest - expected).abs() > 0.01 {
+                wrong.push(format!("let go at {release} of {length}, down {down}, frames {frames}: {rest}, expected {expected}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// At zoom 2 the points are 200 px apart, and the last offset is 800 * 2 - 200.
+#[test]
+fn single_snap_points_scale_with_the_zoom() {
+    let mut wrong = Vec::new();
+    for (start, release, down, expected) in [
+        (100.0, 130.0, -1.0, 200.0),
+        (900.0, 930.0, -1.0, 1000.0),
+        (1210.0, 1240.0, -1.0, 1400.0),
+        (1240.0, 1210.0, 1.0, 1200.0),
+    ] {
+        let sv = regular(800.0, 100.0, MANDATORY_SINGLE);
+        let root = load(&sv);
+        ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true).expect("zoom");
+        let rest = let_go(&root, &sv, (start, release), down, true);
+        if (rest - expected).abs() > 0.01 {
+            wrong.push(format!("let go at {release}, down {down}: {rest}, expected {expected}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// `ChangeView` and the end of a slow finger go to the nearest point, as before, and optional points stop
+/// neither.
+#[test]
+fn the_other_ways_to_a_regular_snap_point_stay() {
+    for (snap_points_type, to, expected) in [
+        (MANDATORY, 170.0, 200.0),
+        (MANDATORY, 120.0, 100.0),
+        (MANDATORY_SINGLE, 170.0, 200.0),
+        (MANDATORY_SINGLE, 120.0, 100.0),
+        (OPTIONAL_SINGLE, 170.0, 170.0),
+        (1, 170.0, 170.0),
+    ] {
+        let sv = regular(1000.0, 100.0, snap_points_type);
+        let root = load(&sv);
+        ScrollViewer::change_view_with_animation(&sv, None, Some(to), None, true).expect("ChangeView");
+        settle(&root, &mut 0, &sv);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), expected, "type {snap_points_type}, to {to}");
+    }
+}
+
+/// Regular points count from the near edge with the alignment Far too. The range is 850 px: WinUI counts
+/// from its end and goes to 150 (`tracking/deviations/13-11-far-aligned-regular-snap-points.md`).
+#[test]
+fn regular_far_snap_points_count_from_the_near_edge() {
+    let sv = regular(1050.0, 100.0, MANDATORY);
+    set(&sv, uno_meta::tables::PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, Value::Enum(2));
+    let root = load(&sv);
+    ScrollViewer::change_view_with_animation(&sv, None, Some(170.0), None, true).expect("ChangeView");
+    settle(&root, &mut 0, &sv);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 200.0);
+}
+
+/// The points of zoomed content beyond its unzoomed length count too: 800 * 2 - 200 is the last offset
+/// (`AdjustTargetHorizontalOffset`).
+#[test]
+fn a_change_view_reaches_every_point_of_zoomed_content() {
+    for (to, expected) in [(170.0, 200.0), (1130.0, 1200.0), (1070.0, 1000.0), (1390.0, 1400.0)] {
+        let sv = regular(800.0, 100.0, MANDATORY);
+        let root = load(&sv);
+        ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true).expect("zoom");
+        ScrollViewer::change_view_with_animation(&sv, None, Some(to), None, true).expect("ChangeView");
+        settle(&root, &mut 0, &sv);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), expected, "to {to}");
+    }
+}
+
+/// Centred points start at the first one that is not before the content. An app chooses the interval.
+#[test]
+fn a_tiny_interval_of_centred_snap_points_ends() {
+    for interval in [1e-6, 1e-30, 0.0] {
+        for snap_points_type in [MANDATORY, MANDATORY_SINGLE] {
+            let sv = regular(1000.0, interval, snap_points_type);
+            set(&sv, uno_meta::tables::PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, Value::Enum(CENTER));
+            set(&sv, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(200.0));
+            let rest = let_go(&load(&sv), &sv, (150.0, 180.0), -1.0, true);
+            assert!((0.0..=800.0).contains(&rest), "interval {interval}, type {snap_points_type}: {rest}");
+        }
+    }
+}
+
+// ---- The events of a gesture (13-07) ----
+
+use view_events::{ViewEvent, changing, coalesced, is_one_gesture, order, put_back, take, watch};
+
+fn frames(root: &support::TestRoot, now: &mut u64, count: u32) {
+    for _ in 0..count {
+        *now += FRAME_NS;
+        prepare_frame(&root.content_root(), *now).expect("frame");
+        root.pump_at(*now);
+    }
+}
+
+/// Two layouts and some frames after the end: nothing follows.
+#[track_caller]
+fn assert_nothing_follows(root: &support::TestRoot, now: &mut u64, sv: &Strong<DependencyObject>, what: &str) {
+    for _ in 0..2 {
+        UIElement::invalidate_measure(sv);
+        root.layout().expect("layout");
+        frames(root, now, 40);
+    }
+    assert_eq!(order(&take(sv)), "", "{what}: something follows");
+}
+
+/// Two fingers zoom in ten movements: every view on the way is an intermediate one, and has the zoom
+/// factor and the offsets of the same movement.
+#[test]
+fn a_pinch_raises_one_final_view_changed() {
+    let content = border(400.0, 400.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, true);
+    let root = load(&sv);
+    let finger = |kind, id: u32, y: f64, time: f64| {
+        let flags = if kind == InputKind::PointerUp { 0 } else { UNO_INPUT_FLAG_IN_CONTACT } | UNO_INPUT_FLAG_IN_RANGE;
+        let event = InputEvent::new(kind, (time * 1_000_000.0) as u64)
+            .with_pointer(id, PointerDeviceKind::Touch, 100.0, y)
+            .with_flags(flags | if id == 1 { UNO_INPUT_FLAG_PRIMARY } else { 0 });
+        send(&root, if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) });
+        root.layout().expect("layout");
+        root.pump();
+    };
+    finger(InputKind::PointerDown, 1, 60.0, 1000.0);
+    finger(InputKind::PointerDown, 2, 100.0, 1000.0);
+    // The start distance.
+    finger(InputKind::PointerMove, 2, 120.0, 1010.0);
+    watch(&sv);
+    for step in 1..=10 {
+        finger(InputKind::PointerMove, 2, 120.0 + 6.0 * f64::from(step), 1010.0 + 10.0 * f64::from(step));
+    }
+    finger(InputKind::PointerUp, 2, 180.0, 2000.0);
+    finger(InputKind::PointerUp, 1, 60.0, 3000.0);
+    let events = take(&sv);
+    assert_eq!(order(&events), format!("S{}FC", "gi".repeat(10)));
+    for pair in events[1..21].chunks(2) {
+        let [ViewEvent::Changing(args, _), ViewEvent::Changed(view, true)] = pair else { panic!("{pair:?}") };
+        assert_eq!(args.next_view, *view);
+        assert!(!args.is_inertial && args.final_view == args.next_view, "{args:?}");
+    }
+    assert_eq!(ScrollViewer::zoom_factor(&sv), 2.0);
+    assert!(!ScrollViewer::is_in_manipulation(&sv));
+    assert_nothing_follows(&root, &mut 0, &sv, "pinch");
+}
+
+fn take_and_keep(sv: &Strong<DependencyObject>) -> Vec<ViewEvent> {
+    let events = take(sv);
+    put_back(sv, &events);
+    events
+}
+
+/// 60 Hz frames until the gesture ends, at most `most` of them. In the frame of Completed the content
+/// stands, and the gesture is over.
+#[track_caller]
+fn frames_to_the_end(root: &support::TestRoot, now: &mut u64, sv: &Strong<DependencyObject>, most: u32, what: &str) -> u32 {
+    for count in 0..=most {
+        if take_and_keep(sv).last() == Some(&ViewEvent::Completed) {
+            assert!(!ScrollViewer::is_in_manipulation(sv), "{what}: Completed, and the gesture goes on");
+            return count;
+        }
+        frames(root, now, 1);
+    }
+    panic!("{what}: no end after {most} frames: {}", order(&take(sv)));
+}
+
+/// The view that the finger leaves and those of the snap are intermediate ones, the one on the point is
+/// the final one, and Completed comes with it.
+#[test]
+fn a_snap_that_glides_ends_once() {
+    const OPTIONAL_SINGLE: i64 = 3;
+    // The longest animated scroll takes 475 ms.
+    const SNAP_FRAMES: u32 = 30;
+    type Then = fn(&support::TestRoot, &mut u64);
+    let nothing: Then = |_, _| {};
+    let tap: Then = |root, _| {
+        send(root, touch(InputKind::PointerDown, 100.0, 100.0, 5000.0));
+        send(root, touch(InputKind::PointerUp, 100.0, 100.0, 5050.0));
+    };
+    let drag_on: Then = |root, _| {
+        drag(root, (100.0, 190.0, 80.0), 5, (5000.0, 100.0, 300.0));
+    };
+    let unload: Then = |root, now| {
+        root.set_content(&border(10.0, 10.0));
+        frames(root, now, 1);
+    };
+    // (what, kind, way of the finger, ms between its moves, rest before it lifts, in the middle of the snap,
+    // where the content comes to rest, most frames to the end). The first of the five moves only starts the gesture.
+    for (what, kind, way, step_ms, rest_ms, then, rest, most) in [
+        ("forwards", MANDATORY, 80.0, 100.0, 300.0, nothing, Some(100.0), SNAP_FRAMES),
+        ("backwards", MANDATORY, 40.0, 100.0, 300.0, nothing, Some(0.0), SNAP_FRAMES),
+        ("a tap", MANDATORY, 80.0, 100.0, 300.0, tap, Some(100.0), SNAP_FRAMES),
+        ("a new drag", MANDATORY, 80.0, 100.0, 300.0, drag_on, Some(200.0), SNAP_FRAMES),
+        ("on a point", MANDATORY, 125.0, 100.0, 300.0, nothing, Some(100.0), 0),
+        ("unloaded", MANDATORY, 80.0, 100.0, 300.0, unload, None, 0),
+        ("fast, one point", MANDATORY_SINGLE, 80.0, 8.0, 0.0, nothing, Some(100.0), SNAP_FRAMES),
+        ("very fast, one point", MANDATORY_SINGLE, 80.0, 1.0, 0.0, nothing, Some(100.0), SNAP_FRAMES),
+        ("fast, where the coast ends", OPTIONAL_SINGLE, 80.0, 8.0, 0.0, nothing, None, SNAP_FRAMES),
+    ] {
+        let sv = regular(2000.0, 100.0, kind);
+        let root = load(&sv);
+        let mut now = 0;
+        watch(&sv);
+        drag(&root, (100.0, 190.0, 190.0 - way), 5, (1000.0, step_ms, rest_ms));
+        if most > 0 || rest.is_none() {
+            let events = order(&take_and_keep(&sv));
+            assert!(!events.contains(['F', 'C']), "{what}: {events} when the finger lifts");
+            assert!(ScrollViewer::is_in_manipulation(&sv), "{what}: the snap belongs to the gesture");
+            frames(&root, &mut now, 2);
+            assert!(!order(&take_and_keep(&sv)).contains(['F', 'C']), "{what}: in the snap");
+        }
+        then(&root, &mut now);
+        let count = frames_to_the_end(&root, &mut now, &sv, most, what);
+        let events = take(&sv);
+        assert!(is_one_gesture(&coalesced(&order(&events))), "{what}: {}", order(&events));
+        let offset = ScrollViewer::vertical_offset(&sv);
+        if let Some(rest) = rest {
+            assert_eq!(offset, rest, "{what}: after {count} frames");
+        }
+        // The views of the last snap name its end.
+        for args in changing(&events).iter().rev().take_while(|args| args.is_inertial && what != "unloaded") {
+            assert_eq!(args.final_view.vertical_offset, offset, "{what}");
+        }
+        assert_nothing_follows(&root, &mut now, &sv, what);
+    }
+}
+
+/// The app scrolls to a place between two points: the scroll to that place and the snap that follows
+/// have one final view.
+#[test]
+fn an_animated_change_view_between_two_points_ends_once() {
+    let sv = regular(2000.0, 100.0, MANDATORY);
+    let root = load(&sv);
+    let mut now = 0;
+    watch(&sv);
+    for (disable_animation, to, rest) in [(false, 130.0, 100.0), (false, 370.0, 400.0), (true, 130.0, 100.0)] {
+        let what = format!("to {to}, disable_animation {disable_animation}");
+        ScrollViewer::change_view_with_animation(&sv, None, Some(to), None, disable_animation).expect("ChangeView");
+        frames(&root, &mut now, 90);
+        let order = order(&take(&sv));
+        assert_eq!(ScrollViewer::vertical_offset(&sv), rest, "{what}: {order}");
+        assert!(order.strip_suffix('F').is_some_and(|views| !views.contains(['F', 'S', 'C'])), "{what}: {order}");
+        assert_nothing_follows(&root, &mut now, &sv, &what);
+    }
+}
+
+
+// ---- Zoom snap points, and the zoom that glides out (13-08) ----
+
+const OPTIONAL: i64 = 1;
+/// A snap of the zoom takes 0.25 s.
+const ZOOM_SNAP_FRAMES: u32 = 16;
+
+fn zoom_snap_points(sv: &DependencyObject) -> Strong<DependencyObject> {
+    match sv.get_value(PropertyIndex(PROP_SCROLLVIEWER_ZOOMSNAPPOINTS)) {
+        Value::Object(list) => list,
+        other => panic!("no list: {other:?}"),
+    }
+}
+
+fn set_zoom_snap_points(sv: &DependencyObject, kind: i64, points: &[f64]) {
+    set(sv, PROP_SCROLLVIEWER_ZOOMSNAPPOINTSTYPE, Value::Enum(kind));
+    for point in points {
+        GeometryCollections::append(&zoom_snap_points(sv), Value::F64(*point)).expect("a point");
+    }
+}
+
+/// A view of 400 px on content of 4000 px, at 1500, 1500 and this zoom factor.
+fn zoomed(min: f32, max: f32, zoom: f32) -> (support::TestRoot, Strong<DependencyObject>) {
+    let sv = zoom_scroll_viewer(&border(4000.0, 4000.0), 400.0, 400.0, ZOOM_ENABLED, min, max, true);
+    let root = load(&sv);
+    ScrollViewer::change_view_with_animation(&sv, Some(1500.0), Some(1500.0), Some(zoom), true).expect("ChangeView");
+    root.layout().expect("layout");
+    (root, sv)
+}
+
+/// Two fingers on a horizontal line around `centre`. `ms` is the input time.
+struct Fingers<'a> {
+    root: &'a support::TestRoot,
+    sv: &'a Strong<DependencyObject>,
+    centre: (f64, f64),
+    distance: f64,
+    ms: f64,
+}
+
+impl<'a> Fingers<'a> {
+    /// Presses them and lets the gesture begin, with a movement towards each other.
+    fn down(root: &'a support::TestRoot, sv: &'a Strong<DependencyObject>, centre: (f64, f64), distance: f64, ms: f64) -> Self {
+        let mut fingers = Fingers { root, sv, centre, distance: distance + 24.0, ms };
+        fingers.send(InputKind::PointerDown, 1);
+        fingers.send(InputKind::PointerDown, 2);
+        fingers.to(distance, 8.0);
+        fingers
+    }
+
+    fn send(&self, kind: InputKind, id: u32) {
+        let side = if id == 1 { -0.5 } else { 0.5 };
+        let in_contact = matches!(kind, InputKind::PointerDown | InputKind::PointerMove);
+        let primary = if id == 1 { UNO_INPUT_FLAG_PRIMARY } else { 0 };
+        let event = InputEvent::new(kind, (self.ms * 1_000_000.0) as u64)
+            .with_pointer(id, PointerDeviceKind::Touch, self.centre.0 + side * self.distance, self.centre.1)
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE | primary | if in_contact { UNO_INPUT_FLAG_IN_CONTACT } else { 0 });
+        send(self.root, if in_contact { event.with_pressure(1.0) } else { event });
+        self.root.layout().expect("layout");
+        self.root.pump();
+    }
+
+    /// Both are this far apart `after_ms` later.
+    fn to(&mut self, distance: f64, after_ms: f64) {
+        self.distance = distance;
+        self.ms += after_ms;
+        self.send(InputKind::PointerMove, 1);
+        self.send(InputKind::PointerMove, 2);
+    }
+
+    /// In five movements of 8 ms to this zoom factor.
+    fn zoom_to(&mut self, zoom: f64) {
+        let (distance, per_pixel) = (self.distance, f64::from(ScrollViewer::zoom_factor(self.sv)) / self.distance);
+        for step in 1..=5 {
+            self.to(distance + (zoom / per_pixel - distance) * f64::from(step) / 5.0, 8.0);
+        }
+    }
+
+    fn up(&mut self, id: u32, after_ms: f64) {
+        self.ms += after_ms;
+        self.send(InputKind::PointerUp, id);
+    }
+
+    /// The point of the content that stands under the centre, by the numbers of the ScrollViewer.
+    fn held(&self) -> (f64, f64) {
+        let zoom = f64::from(ScrollViewer::zoom_factor(self.sv));
+        (
+            (ScrollViewer::horizontal_offset(self.sv) + self.centre.0) / zoom,
+            (ScrollViewer::vertical_offset(self.sv) + self.centre.1) / zoom,
+        )
+    }
+
+    #[track_caller]
+    fn assert_holds(&self, held: (f64, f64), what: &str) {
+        let (zoom, now) = (f64::from(ScrollViewer::zoom_factor(self.sv)), self.held());
+        let (x, y) = ((now.0 - held.0) * zoom, (now.1 - held.1) * zoom);
+        assert!(x.abs() < 0.5 && y.abs() < 0.5, "{what}: at {zoom} the point stands {x}, {y} px beside the centre");
+    }
+}
+
+/// Each ViewChanging without a finger names the view where the content came to rest.
+#[track_caller]
+fn assert_names_its_end(events: &[ViewEvent], sv: &DependencyObject, what: &str) {
+    let inertial: Vec<_> = changing(events).into_iter().filter(|args| args.is_inertial).collect();
+    assert!(!inertial.is_empty(), "{what}: nothing moved by itself");
+    for args in inertial {
+        let (named, end) = (args.final_view, view_events::view(sv));
+        let is_near = (named.horizontal_offset - end.horizontal_offset).abs() < 0.01
+            && (named.vertical_offset - end.vertical_offset).abs() < 0.01;
+        assert!(is_near && named.zoom_factor == end.zoom_factor, "{what}: {named:?}, and it ends at {end:?}");
+    }
+}
+
+/// The list is there without a step of the app, and each ScrollViewer has its own.
+#[test]
+fn zoom_snap_points_are_a_list_of_each_scroll_viewer() {
+    let (one, two) = (ScrollViewer::create(), ScrollViewer::create());
+    assert!(DoubleCollection::values(&zoom_snap_points(&one)).is_empty());
+    set_zoom_snap_points(&one, MANDATORY, &[1.0, 2.0, 4.0]);
+    assert_eq!(DoubleCollection::values(&zoom_snap_points(&one)), [1.0, 2.0, 4.0]);
+    assert!(DoubleCollection::values(&zoom_snap_points(&two)).is_empty());
+}
+
+#[test]
+fn a_pinch_ends_on_the_nearest_zoom_snap_point() {
+    for kind in [MANDATORY, MANDATORY_SINGLE] {
+        // (limits, zoom at the start, where the fingers let go, where it ends)
+        for ((min, max), start, release, end) in [
+            ((0.5, 4.0), 1.0, 1.4, 1.0),
+            ((0.5, 4.0), 1.0, 1.6, 2.0),
+            ((0.5, 4.0), 2.0, 3.2, 4.0),
+            ((0.5, 4.0), 1.0, 0.6, 1.0),
+            // 4 is nearer, and beyond the limit.
+            ((0.5, 3.0), 3.0, 3.0, 2.0),
+            ((0.5, 3.0), 3.0, 2.9, 2.0),
+        ] {
+            let what = format!("type {kind}, {min} to {max}, from {start}, let go at {release}");
+            let (root, sv) = zoomed(min, max, start);
+            set_zoom_snap_points(&sv, kind, &[1.0, 2.0, 4.0]);
+            watch(&sv);
+            let mut fingers = Fingers::down(&root, &sv, (180.0, 210.0), 150.0, 1000.0);
+            fingers.zoom_to(release);
+            assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), release, 0.001, &what);
+            let held = fingers.held();
+            fingers.up(1, 200.0);
+            fingers.up(2, 8.0);
+            assert!(!order(&take_and_keep(&sv)).contains(['F', 'C']), "{what}: the way to the point belongs to the gesture");
+            let mut now = 0;
+            for _ in 0..ZOOM_SNAP_FRAMES {
+                fingers.assert_holds(held, &what);
+                frames(&root, &mut now, 1);
+            }
+            let events = take(&sv);
+            assert!(is_one_gesture(&coalesced(&order(&events))), "{what}: {}", order(&events));
+            assert_eq!(f64::from(ScrollViewer::zoom_factor(&sv)), end, "{what}");
+            assert_names_its_end(&events, &sv, &what);
+            assert_nothing_follows(&root, &mut now, &sv, &what);
+        }
+    }
+}
+
+#[test]
+fn a_zoom_without_a_mandatory_snap_point_stays() {
+    for (kind, points) in [
+        (0, &[1.0, 2.0][..]),
+        (OPTIONAL, &[1.0, 2.0]),
+        (OPTIONAL_SINGLE, &[1.0, 2.0]),
+        (MANDATORY, &[]),
+        (MANDATORY, &[-1.0, 0.0, 0.4, 5.0, 1e300]),
+    ] {
+        let what = format!("type {kind}, {points:?}");
+        let (root, sv) = zoomed(0.5, 4.0, 1.0);
+        set_zoom_snap_points(&sv, kind, points);
+        watch(&sv);
+        let mut fingers = Fingers::down(&root, &sv, (180.0, 210.0), 150.0, 1000.0);
+        fingers.zoom_to(1.6);
+        let view = view_events::view(&sv);
+        fingers.up(1, 200.0);
+        fingers.up(2, 8.0);
+        assert!(is_one_gesture(&coalesced(&order(&take(&sv)))), "{what}: it ends at once");
+        assert_nothing_follows(&root, &mut 0, &sv, &what);
+        assert_eq!(view_events::view(&sv), view, "{what}");
+    }
+}
+
+/// `ChangeView` goes to the nearest point, also when it names no zoom factor (`ChangeViewInternal`,
+/// ScrollViewer_Partial.cpp:3683 and :4291). `ZoomToFactor`, `ScrollToVerticalOffset` and the wheel do not.
+#[test]
+fn a_change_view_goes_to_the_nearest_zoom_snap_point() {
+    for disable_animation in [true, false] {
+        for (zoom, end) in [(Some(1.4), 1.0), (Some(1.6), 2.0), (Some(100.0), 2.0), (None, 1.0)] {
+            let what = format!("to {zoom:?}, disable_animation {disable_animation}");
+            let (root, sv) = zoomed(0.5, 3.0, 1.2);
+            set_zoom_snap_points(&sv, MANDATORY, &[1.0, 2.0, 4.0]);
+            ScrollViewer::change_view_with_animation(&sv, None, Some(900.0), zoom, disable_animation).expect("ChangeView");
+            settle(&root, &mut 0, &sv);
+            assert_eq!((ScrollViewer::vertical_offset(&sv), f64::from(ScrollViewer::zoom_factor(&sv))), (900.0, end), "{what}");
+        }
+    }
+    let (root, sv) = zoomed(0.5, 3.0, 1.2);
+    set_zoom_snap_points(&sv, MANDATORY, &[1.0, 2.0, 4.0]);
+    ScrollViewer::scroll_to_vertical_offset(&sv, 900.0).expect("ScrollToVerticalOffset");
+    ScrollViewer::zoom_to_factor(&sv, 1.6).expect("ZoomToFactor");
+    settle(&root, &mut 0, &sv);
+    assert_eq!((ScrollViewer::vertical_offset(&sv), ScrollViewer::zoom_factor(&sv)), (900.0, 1.6));
+    let wheel = InputEvent::new(InputKind::PointerWheel, 1_000_000)
+        .with_pointer(9, PointerDeviceKind::Mouse, 100.0, 100.0)
+        .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY)
+        .with_modifiers(1)
+        .with_wheel_delta(120);
+    send(&root, wheel);
+    settle(&root, &mut 0, &sv);
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 1.76, 0.001, "Ctrl and the wheel");
+}
+
+/// What comes in the middle of the way to the point. A tap does not stop it, as with the offsets; a finger
+/// that moves takes it over in the same gesture.
+#[test]
+fn a_zoom_on_its_way_to_a_point_ends_once() {
+    type Then = fn(&support::TestRoot, &Strong<DependencyObject>, &mut u64);
+    let cases: [(&str, Then, Option<f64>); 6] = [
+        ("a tap", |root, _, _| {
+            send(root, touch(InputKind::PointerDown, 100.0, 100.0, 5000.0));
+            send(root, touch(InputKind::PointerUp, 100.0, 100.0, 5050.0));
+        }, Some(2.0)),
+        ("a finger that pans", |root, _, _| {
+            drag(root, (100.0, 190.0, 80.0), 5, (5000.0, 100.0, 300.0));
+        }, Some(2.0)),
+        ("two fingers", |root, sv, _| {
+            let mut fingers = Fingers::down(root, sv, (180.0, 210.0), 150.0, 5000.0);
+            fingers.zoom_to(3.5);
+            fingers.up(2, 200.0);
+            fingers.up(1, 200.0);
+        }, Some(4.0)),
+        ("ChangeView", |_, sv, _| {
+            ScrollViewer::change_view_with_animation(sv, None, None, Some(1.1), true).expect("ChangeView");
+        }, Some(1.0)),
+        ("no zoom any more", |_, sv, _| set(sv, PROP_SCROLLVIEWER_ZOOMMODE, Value::Enum(ZOOM_DISABLED)), Some(1.0)),
+        ("unloaded", |root, _, now| {
+            root.set_content(&border(10.0, 10.0));
+            root.layout().expect("layout");
+            frames(root, now, 1);
+            assert!(!uno_element::composition_target::has_rendering_handlers(), "a frame callback stays");
+        }, None),
+    ];
+    for (what, then, end) in cases {
+        let (root, sv) = zoomed(0.5, 4.0, 1.0);
+        set_zoom_snap_points(&sv, MANDATORY, &[1.0, 2.0, 4.0]);
+        watch(&sv);
+        let mut now = 0;
+        let mut fingers = Fingers::down(&root, &sv, (180.0, 210.0), 150.0, 1000.0);
+        fingers.zoom_to(1.6);
+        fingers.up(1, 200.0);
+        fingers.up(2, 8.0);
+        frames(&root, &mut now, 3);
+        let zoom = ScrollViewer::zoom_factor(&sv);
+        assert!(zoom > 1.61 && zoom < 1.99, "{what}: in the middle, {zoom}");
+        then(&root, &sv, &mut now);
+        frames(&root, &mut now, 60);
+        let events = order(&take(&sv));
+        assert!(is_one_gesture(&coalesced(&events)), "{what}: {events}");
+        if let Some(end) = end {
+            assert_eq!(f64::from(ScrollViewer::zoom_factor(&sv)), end, "{what}");
+        }
+        assert!(!ScrollViewer::is_in_manipulation(&sv), "{what}");
+        assert_nothing_follows(&root, &mut now, &sv, what);
+    }
+}
+
+// Zoom inertia.
+
+/// The frames of a glide. In each one the zoom goes on in its direction, and the point under the centre
+/// stays there. Returns the zoom factors.
+#[track_caller]
+fn glide(fingers: &Fingers<'_>, now: &mut u64, what: &str) -> Vec<f32> {
+    let held = fingers.held();
+    let mut zooms = vec![ScrollViewer::zoom_factor(fingers.sv)];
+    for _ in 0..240 {
+        if !ScrollViewer::is_in_manipulation(fingers.sv) {
+            return zooms;
+        }
+        frames(fingers.root, now, 1);
+        fingers.assert_holds(held, what);
+        zooms.push(ScrollViewer::zoom_factor(fingers.sv));
+    }
+    panic!("{what}: it does not end: {zooms:?}");
+}
+
+/// A pinch whose distance goes on by 4 px every 8 ms, 500 px/s, until the fingers lift one after the other.
+fn fast_pinch<'a>(root: &'a support::TestRoot, sv: &'a Strong<DependencyObject>, step: f64) -> Fingers<'a> {
+    let mut fingers = Fingers::down(root, sv, (180.0, 210.0), 200.0, 1000.0);
+    for _ in 0..8 {
+        fingers.to(fingers.distance + step, 8.0);
+    }
+    fingers
+}
+
+#[test]
+fn a_fast_pinch_glides_out_around_the_last_centre() {
+    // (limits, px for each movement, whether a limit stops it)
+    for ((min, max), step, limit) in [
+        ((0.1, 10.0), 4.0, None),
+        ((0.1, 10.0), -4.0, None),
+        ((0.1, 3.0), 8.0, Some(3.0)),
+        ((1.1, 10.0), -8.0, Some(1.1)),
+    ] {
+        let what = format!("{min} to {max}, {step} px");
+        let (root, sv) = zoomed(min, max, 2.0);
+        watch(&sv);
+        let mut fingers = fast_pinch(&root, &sv, step);
+        fingers.up(2, 8.0);
+        fingers.up(1, 30.0);
+        assert!(!order(&take_and_keep(&sv)).contains(['F', 'C']), "{what}: the glide belongs to the gesture");
+        let release = ScrollViewer::zoom_factor(&sv);
+        let mut now = 0;
+        let zooms = glide(&fingers, &mut now, &what);
+        assert!(zooms.len() > 6, "{what}: several frames: {zooms:?}");
+        let grows = |a: f32, b: f32| if step > 0.0 { b >= a } else { b <= a };
+        assert!(zooms.windows(2).all(|pair| grows(pair[0], pair[1])), "{what}: {zooms:?}");
+        let end = *zooms.last().expect("zooms");
+        assert!((end / release - 1.0).abs() > 0.05, "{what}: it goes on: {zooms:?}");
+        if let Some(limit) = limit {
+            assert_eq!(end, limit, "{what}: {zooms:?}");
+        }
+        // It begins with the speed of the fingers, and slows down.
+        if limit.is_none() {
+            let speed = f64::from((zooms[1] - zooms[0]) / release) * fingers.distance / 0.016_667;
+            assert!((speed.abs() - 500.0).abs() < 100.0, "{what}: {speed} px/s");
+            let last = zooms.len() - 1;
+            assert!((zooms[1] - zooms[0]).abs() > 2.0 * (zooms[last - 1] - zooms[last - 2]).abs(), "{what}: {zooms:?}");
+        }
+        let events = take(&sv);
+        assert!(is_one_gesture(&coalesced(&order(&events))), "{what}: {}", order(&events));
+        assert_names_its_end(&events, &sv, &what);
+        assert_nothing_follows(&root, &mut now, &sv, &what);
+    }
+}
+
+thread_local! {
+    /// Cancels in this event of the ScrollViewer, when it has come so often.
+    static CANCEL_AT: Cell<u32> = const { Cell::new(0) };
+    static CANCELLED: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+extern "C" fn cancel_in_event(_: *mut c_void, sv: &DependencyObject, _: &mut RoutedEventArgs) {
+    CANCEL_AT.set(CANCEL_AT.get().wrapping_sub(1));
+    if CANCEL_AT.get() == 0 {
+        let Value::Object(content) = ContentControl::content(sv) else { panic!("no content") };
+        CANCELLED.set(Some(UIElement::cancel_direct_manipulations(&content)));
+    }
+}
+
+/// The zoom stands where the event of the cancel was, also when the last movement came with the release.
+#[test]
+fn a_cancel_in_an_event_of_the_pinch_stops_it() {
+    use uno_meta::tables::{EVENT_SCROLLVIEWER_DIRECTMANIPULATIONSTARTED, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_SCROLLVIEWER_VIEWCHANGING};
+    for (name, event, cancel_at) in [
+        ("Started", EVENT_SCROLLVIEWER_DIRECTMANIPULATIONSTARTED, 1),
+        ("ViewChanging", EVENT_SCROLLVIEWER_VIEWCHANGING, 1),
+        ("ViewChanging", EVENT_SCROLLVIEWER_VIEWCHANGING, 9),
+        ("ViewChanged", EVENT_SCROLLVIEWER_VIEWCHANGED, 1),
+        ("ViewChanged", EVENT_SCROLLVIEWER_VIEWCHANGED, 9),
+        ("ViewChanging in the release", EVENT_SCROLLVIEWER_VIEWCHANGING, u32::MAX),
+    ] {
+        let what = format!("{name} {cancel_at}");
+        let (root, sv) = zoomed(0.1, 10.0, 1.8);
+        UIElement::add_handler(&sv, uno_element::EventIndex(event), cancel_in_event, std::ptr::null_mut(), None, false);
+        CANCELLED.set(None);
+        CANCEL_AT.set(cancel_at);
+        watch(&sv);
+        let mut fingers = fast_pinch(&root, &sv, 4.0);
+        if cancel_at == u32::MAX {
+            CANCEL_AT.set(1);
+            fingers.distance += 8.0;
+        } else {
+            let at = ScrollViewer::zoom_factor(&sv);
+            assert_eq!(CANCELLED.get(), Some(true), "{what}");
+            fingers.to(fingers.distance + 40.0, 8.0);
+            assert_eq!(ScrollViewer::zoom_factor(&sv), at, "{what}: the movement after it");
+            assert!(at < 2.0, "{what}: {at}");
+        }
+        fingers.up(2, 8.0);
+        let at = ScrollViewer::zoom_factor(&sv);
+        fingers.up(1, 8.0);
+        let mut now = 0;
+        frames(&root, &mut now, 60);
+        assert_eq!(CANCELLED.get(), Some(true), "{what}");
+        assert_eq!(ScrollViewer::zoom_factor(&sv), at, "{what}: it glides");
+        let order = order(&take(&sv));
+        assert_eq!((order.matches('S').count(), order.matches('C').count()), (1, 1), "{what}: {order}");
+        assert!(order.ends_with("FC"), "{what}: {order}");
+    }
+}
+
+/// Where the fingers leave it, it stays, or goes to its snap point.
+#[test]
+fn a_pinch_without_speed_stands() {
+    type Before = fn(&mut Fingers<'_>);
+    let cases: [(&str, bool, Before); 7] = [
+        ("200 ms after the last movement", true, |fingers| {
+            fingers.up(2, 8.0);
+            fingers.up(1, 192.0);
+        }),
+        ("the fingers stand before they lift", true, |fingers| {
+            for step in 0..20 {
+                // Both go the same way.
+                fingers.centre.0 += if step % 2 == 0 { 1.0 } else { -1.0 };
+                fingers.to(fingers.distance, 8.0);
+            }
+            fingers.up(2, 8.0);
+            fingers.up(1, 8.0);
+        }),
+        ("no inertia", false, |fingers| {
+            fingers.up(2, 8.0);
+            fingers.up(1, 8.0);
+        }),
+        ("no inertia, a slow end", false, |fingers| {
+            fingers.up(2, 8.0);
+            fingers.up(1, 192.0);
+        }),
+        ("one pans on for 300 ms", true, |fingers| {
+            fingers.up(2, 8.0);
+            for _ in 0..30 {
+                fingers.centre.1 -= 1.0;
+                fingers.ms += 10.0;
+                fingers.send(InputKind::PointerMove, 1);
+            }
+            fingers.up(1, 8.0);
+        }),
+        ("the system takes the fingers away", true, |fingers| {
+            fingers.ms += 8.0;
+            fingers.send(InputKind::PointerCancel, 2);
+            fingers.send(InputKind::PointerCancel, 1);
+        }),
+        ("the app ends the gesture", true, |fingers| {
+            let Value::Object(content) = ContentControl::content(fingers.sv) else { panic!("no content") };
+            assert!(UIElement::cancel_direct_manipulations(&content));
+            fingers.up(2, 8.0);
+            fingers.up(1, 8.0);
+        }),
+    ];
+    for kind in [OPTIONAL, MANDATORY] {
+        for (what, inertia, lift) in cases {
+            let what = format!("{what}, type {kind}");
+            let (root, sv) = zoomed(0.1, 10.0, 1.8);
+            set(&sv, PROP_SCROLLVIEWER_ISZOOMINERTIAENABLED, Value::Bool(inertia));
+            set_zoom_snap_points(&sv, kind, &[1.0, 2.0, 4.0]);
+            watch(&sv);
+            let mut fingers = fast_pinch(&root, &sv, 4.0);
+            let release = ScrollViewer::zoom_factor(&sv);
+            lift(&mut fingers);
+            let mut now = 0;
+            frames(&root, &mut now, 240);
+            let end = ScrollViewer::zoom_factor(&sv);
+            if kind == MANDATORY {
+                assert_eq!(end, 2.0, "{what}: from {release}");
+            } else {
+                assert!((end - release).abs() < 0.001, "{what}: {end}, let go at {release}");
+            }
+            let events = order(&take(&sv));
+            assert!(is_one_gesture(&coalesced(&events)), "{what}: {events}");
+            assert_nothing_follows(&root, &mut now, &sv, &what);
+        }
+    }
+}
+
+/// It goes to the point that is nearest to the end of its way, not to where the fingers leave it.
+#[test]
+fn a_gliding_zoom_ends_on_a_snap_point() {
+    for kind in [MANDATORY, MANDATORY_SINGLE] {
+        for (step, max, end) in [(4.0, 10.0, 4.0), (-4.0, 10.0, 1.0), (4.0, 3.5, 2.0)] {
+            let what = format!("type {kind}, {step} px, up to {max}");
+            let (root, sv) = zoomed(0.1, max, 2.1);
+            set_zoom_snap_points(&sv, kind, &[1.0, 2.0, 4.0]);
+            watch(&sv);
+            let mut fingers = fast_pinch(&root, &sv, step);
+            fingers.up(2, 8.0);
+            fingers.up(1, 30.0);
+            let mut now = 0;
+            let zooms = glide(&fingers, &mut now, &what);
+            assert_eq!(zooms.last(), Some(&end), "{what}: {zooms:?}");
+            let events = take(&sv);
+            assert!(is_one_gesture(&coalesced(&order(&events))), "{what}: {}", order(&events));
+            assert_names_its_end(&events, &sv, &what);
+            assert_nothing_follows(&root, &mut now, &sv, &what);
+        }
+    }
+}
+
+/// Small content stands in the middle and then grows out of the view, and large content shrinks back into
+/// it. The first ViewChanging names the end of that way too.
+#[test]
+fn a_gliding_zoom_that_leaves_the_middle_names_its_end() {
+    for (size, zoom, step) in [(300.0, 1.0, 6.0), (300.0, 1.8, -4.0)] {
+        let what = format!("{size} px, from {zoom}");
+        let sv = zoom_scroll_viewer(&border(size, size), 400.0, 400.0, ZOOM_ENABLED, 0.5, 4.0, true);
+        let root = load(&sv);
+        ScrollViewer::change_view_with_animation(&sv, None, None, Some(zoom), true).expect("ChangeView");
+        root.layout().expect("layout");
+        watch(&sv);
+        let mut fingers = fast_pinch(&root, &sv, step);
+        fingers.up(2, 8.0);
+        fingers.up(1, 8.0);
+        let before = f64::from(ScrollViewer::zoom_factor(&sv)) * size;
+        let mut now = 0;
+        frames(&root, &mut now, 200);
+        let after = f64::from(ScrollViewer::zoom_factor(&sv)) * size;
+        assert!((before < 400.0) != (after < 400.0), "{what}: {before} px, then {after}");
+        assert_names_its_end(&take(&sv), &sv, &what);
+    }
+}
+
+/// What ends the glide before its end. The zoom stays where it was, or as it was asked for.
+#[test]
+fn every_stop_of_a_gliding_zoom_ends_it_once() {
+    type Stop = fn(&support::TestRoot, &Strong<DependencyObject>);
+    fn wheel(root: &support::TestRoot) {
+        let wheel = InputEvent::new(InputKind::PointerWheel, 1_000_000)
+            .with_pointer(9, PointerDeviceKind::Mouse, 100.0, 100.0)
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY)
+            .with_wheel_delta(-120);
+        send(root, wheel);
+    }
+    let stops: [(&str, Stop, Option<f32>); 9] = [
+        ("a press", |root, _| {
+            send(root, touch(InputKind::PointerDown, 100.0, 100.0, 1150.0));
+            send(root, touch(InputKind::PointerUp, 100.0, 100.0, 1160.0));
+        }, None),
+        ("the wheel", |root, _| wheel(root), None),
+        ("the wheel, at the end", |root, sv| {
+            set(sv, uno_meta::tables::PROP_SCROLLVIEWER_VERTICALSCROLLMODE, Value::Enum(0));
+            set(sv, uno_meta::tables::PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(0));
+            wheel(root);
+        }, None),
+        ("ChangeView", |_, sv| {
+            ScrollViewer::change_view_with_animation(sv, Some(500.0), None, Some(1.5), true).expect("ChangeView");
+        }, Some(1.5)),
+        ("animated ChangeView", |_, sv| {
+            ScrollViewer::change_view(sv, None, Some(500.0), None).expect("ChangeView");
+        }, None),
+        ("ChangeView to where it is", |_, sv| {
+            let zoom = ScrollViewer::zoom_factor(sv);
+            ScrollViewer::change_view_with_animation(sv, None, None, Some(zoom), true).expect("ChangeView");
+        }, None),
+        ("no content", |_, sv| ContentControl::set_content(sv, Value::Null).expect("content"), None),
+        ("no template", |root, sv| {
+            Control::set_template(sv, None).expect("template");
+            root.layout().expect("layout");
+        }, None),
+        ("unloaded", |root, _| {
+            root.set_content(&border(10.0, 10.0));
+            root.layout().expect("layout");
+            root.pump();
+            assert!(!uno_element::composition_target::has_rendering_handlers(), "a frame callback stays");
+        }, None),
+    ];
+    for (what, stop, expected) in stops {
+        let (root, sv) = zoomed(0.1, 10.0, 2.0);
+        watch(&sv);
+        let mut fingers = fast_pinch(&root, &sv, 4.0);
+        fingers.up(2, 8.0);
+        fingers.up(1, 30.0);
+        let release = ScrollViewer::zoom_factor(&sv);
+        let mut now = 0;
+        frames(&root, &mut now, 3);
+        let zoom = ScrollViewer::zoom_factor(&sv);
+        assert!(zoom > release, "{what}: it glides");
+        stop(&root, &sv);
+        frames(&root, &mut now, 60);
+        assert_eq!(ScrollViewer::zoom_factor(&sv), expected.unwrap_or(zoom), "{what}");
+        let events = order(&take(&sv));
+        let (gesture, after) = events.split_once('C').expect(what);
+        assert!(is_one_gesture(&coalesced(&format!("{gesture}C"))), "{what}: {events}");
+        assert!(after.is_empty() || (what == "the wheel" && !after.contains(['S', 'C'])), "{what}: {events}");
+        assert!(!uno_element::composition_target::has_rendering_handlers(), "{what}: a frame callback stays");
+        assert_nothing_follows(&root, &mut now, &sv, what);
+    }
+}
+
+thread_local! {
+    static JUMPS: Cell<u32> = const { Cell::new(0) };
+}
+
+/// The app scrolls in the event of a gliding zoom: its view stays.
+#[test]
+fn a_change_view_in_a_handler_stops_a_gliding_zoom() {
+    extern "C" fn jump(_: *mut c_void, sv: &DependencyObject, args: &mut RoutedEventArgs) {
+        let args = *args.payload::<uno_element::scrolling::ScrollViewerViewChangingEventArgs>().expect("args");
+        if args.is_inertial {
+            JUMPS.set(JUMPS.get() + 1);
+            if JUMPS.get() == 4 {
+                ScrollViewer::change_view_with_animation(sv, Some(300.0), Some(200.0), Some(3.0), true).expect("ChangeView");
+            }
+        }
+    }
+    let (root, sv) = zoomed(0.1, 10.0, 2.0);
+    UIElement::add_handler(&sv, uno_element::EventIndex(uno_meta::tables::EVENT_SCROLLVIEWER_VIEWCHANGING), jump, std::ptr::null_mut(), None, false);
+    let mut fingers = fast_pinch(&root, &sv, 4.0);
+    fingers.up(2, 8.0);
+    fingers.up(1, 8.0);
+    frames(&root, &mut 0, 60);
+    assert_eq!(JUMPS.get(), 4, "nothing glides after it");
+    let view = view_events::view(&sv);
+    assert_eq!((view.horizontal_offset, view.vertical_offset, view.zoom_factor), (300.0, 200.0, 3.0));
+    assert!(!ScrollViewer::is_in_manipulation(&sv));
+}
+
+/// Movements without time between them, and fingers that meet, give no jump.
+#[test]
+fn strange_movements_make_no_jump() {
+    type Moves = fn(&mut Fingers<'_>);
+    let cases: [(&str, Moves); 4] = [
+        ("all at one time", |fingers| (1..=8).for_each(|_| fingers.to(fingers.distance + 20.0, 0.0))),
+        ("two times", |fingers| (1..=8).for_each(|step| fingers.to(fingers.distance + 20.0, if step == 4 { 8.0 } else { 0.0 }))),
+        ("they meet", |fingers| (1..=10).for_each(|step| fingers.to(200.0 - 20.0 * f64::from(step), 8.0))),
+        ("nearly", |fingers| (1..=10).for_each(|step| fingers.to(200.5 - 20.0 * f64::from(step), 8.0))),
+    ];
+    for (what, moves) in cases {
+        let (root, sv) = zoomed(0.1, 10.0, 2.0);
+        let mut fingers = Fingers::down(&root, &sv, (180.0, 210.0), 200.0, 1000.0);
+        moves(&mut fingers);
+        let release = ScrollViewer::zoom_factor(&sv);
+        fingers.up(2, 0.0);
+        fingers.up(1, 0.0);
+        frames(&root, &mut 0, 240);
+        let view = view_events::view(&sv);
+        assert!(view.horizontal_offset.is_finite() && view.vertical_offset.is_finite(), "{what}: {view:?}");
+        assert_eq!(view.zoom_factor, release, "{what}");
+        assert!(!ScrollViewer::is_in_manipulation(&sv), "{what}");
+    }
+}
+
+/// The inner one takes the scale: the one around it does not glide.
+#[test]
+fn only_the_inner_scroll_viewer_zooms_on() {
+    let inner = zoom_scroll_viewer(&border(2000.0, 2000.0), 300.0, 300.0, ZOOM_ENABLED, 0.1, 10.0, true);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &inner);
+    support::append_child(&panel, &border(1000.0, 1000.0));
+    let outer = zoom_scroll_viewer(&panel, 400.0, 400.0, ZOOM_ENABLED, 0.1, 10.0, true);
+    let root = load(&outer);
+    let mut fingers = fast_pinch(&root, &inner, 4.0);
+    fingers.up(2, 8.0);
+    fingers.up(1, 8.0);
+    let release = ScrollViewer::zoom_factor(&inner);
+    frames(&root, &mut 0, 60);
+    assert!(ScrollViewer::zoom_factor(&inner) > release * 1.05);
+    assert_eq!(ScrollViewer::zoom_factor(&outer), 1.0);
+}
+
+/// The last finger may leave up to 100 ms after the last movement of both. When it moves on with a speed of
+/// its own, the content coasts and the zoom stands.
+#[test]
+fn the_last_finger_decides_whether_the_zoom_glides() {
+    type Lift = fn(&mut Fingers<'_>);
+    let cases: [(&str, Lift, bool, bool); 4] = [
+        ("after 95 ms", |fingers| {
+            let zoom = ScrollViewer::zoom_factor(fingers.sv);
+            frames(fingers.root, &mut 0, 5);
+            assert_eq!(ScrollViewer::zoom_factor(fingers.sv), zoom, "not while one finger is there");
+            fingers.up(1, 87.0);
+        }, true, false),
+        ("after 105 ms", |fingers| fingers.up(1, 97.0), false, false),
+        ("with two short movements", |fingers| {
+            for _ in 0..2 {
+                fingers.centre.1 -= 2.0;
+                fingers.ms += 8.0;
+                fingers.send(InputKind::PointerMove, 1);
+            }
+            fingers.up(1, 8.0);
+        }, true, false),
+        ("with a flick", |fingers| {
+            for _ in 0..8 {
+                fingers.centre.1 -= 8.0;
+                fingers.ms += 8.0;
+                fingers.send(InputKind::PointerMove, 1);
+            }
+            fingers.up(1, 8.0);
+        }, false, true),
+    ];
+    for (what, lift, zooms, pans) in cases {
+        let (root, sv) = zoomed(0.1, 10.0, 2.0);
+        set(&sv, uno_meta::tables::PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(true));
+        watch(&sv);
+        let mut fingers = fast_pinch(&root, &sv, 4.0);
+        fingers.up(2, 8.0);
+        lift(&mut fingers);
+        let (release, held) = (view_events::view(&sv), fingers.held());
+        frames(&root, &mut 0, 240);
+        let end = view_events::view(&sv);
+        assert_eq!(end.zoom_factor > release.zoom_factor * 1.05, zooms, "{what}: {release:?}, then {end:?}");
+        assert_eq!(end.zoom_factor == release.zoom_factor, !zooms, "{what}: {release:?}, then {end:?}");
+        assert_eq!((fingers.held().1 - held.1).abs() > 50.0, pans, "{what}: {release:?}, then {end:?}");
+        let events = order(&take(&sv));
+        assert!(is_one_gesture(&coalesced(&events)), "{what}: {events}");
+    }
 }

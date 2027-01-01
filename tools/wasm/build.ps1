@@ -7,12 +7,14 @@
 #                adapter_smoke binary for Node, check the link and EH evidence and run it once.
 #   -Mode Release / Diagnostic  Link the catalog for the browser and stage a fresh, allow-listed
 #                package (target/wasm/release or target/wasm/diagnostic) with manifest and notices.
+#   -Mode Touch  The Release package with the page "Touch" for a check with a finger (13-10), in
+#                target/wasm/touch. tools/wasm/serve-lan.mjs gives it to a phone.
 #   -Mode Digest  Print the source digest (HEAD plus working edits) a package manifest records.
 #
 # -TimeoutSec is one deadline for the whole script: every external process gets the time that is left,
 # and its exit code is checked before logging.
 param(
-    [Parameter(Mandatory)][ValidateSet('Pins', 'Adapter', 'Release', 'Diagnostic', 'Digest')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Pins', 'Adapter', 'Release', 'Diagnostic', 'Touch', 'Digest')][string]$Mode,
     [ValidateRange(1, 7200)][int]$TimeoutSec = 1200
 )
 $ErrorActionPreference = 'Stop'
@@ -725,7 +727,7 @@ function New-Notices([string]$Path, [string]$LogPath) {
     ) -join "`n`n" | Set-Content -LiteralPath $Path -Encoding utf8NoBOM
 }
 
-function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
+function Invoke-Package([ValidateSet('Release', 'Diagnostic', 'Touch')][string]$Kind) {
     $name = $Kind.ToLowerInvariant()
     $out = Join-Path $WasmOut $name
     $work = Join-Path $WasmOut "build-$name"
@@ -755,6 +757,7 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     $buildId = [guid]::NewGuid().ToString('n')
     $cargoArgs = @('-p', 'catalog', '--bin', 'catalog')
     if ($Kind -eq 'Diagnostic') { $cargoArgs += @('--features', 'browser-diagnostic') }
+    if ($Kind -eq 'Touch') { $cargoArgs += @('--features', 'touch-page') }
     $messages = Invoke-WasmCargo $cargoArgs $launcher $buildId $log
     $art = Get-BinArtifact $messages 'catalog'
     $link = Test-FinalLink $tc.Tools $linkDir $tc.Archive $art.Wasm $art.RustLibs $evidence $log
@@ -763,6 +766,7 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     $glue = Get-Content -LiteralPath $art.Js -Raw
     foreach ($e in $exports) { if (-not $glue.Contains("'$e'") -and -not $glue.Contains("`"$e`"") -and -not $glue.Contains("$e =")) { throw "EXPORT_MISSING: $e" } }
     if ($Kind -eq 'Release' -and ($glue.Contains('uno_diagnostic_build') -or $glue.Contains('uno_probe_') -or $glue.Contains('uno_diag_') -or $glue.Contains('uno_shell_') -or $glue.Contains('uno_case_'))) { throw 'PUBLIC_PACKAGE_HAS_DIAGNOSTICS' }
+    if ($Kind -eq 'Touch' -and $glue -cmatch 'uno_(diagnostic_build|probe_|diag_|shell_|case_)') { throw 'PUBLIC_PACKAGE_HAS_DIAGNOSTICS' }
 
     # Stage a fresh package from an explicit allow-list (never by copying an output tree).
     if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
@@ -818,5 +822,6 @@ switch ($Mode) {
     'Adapter' { Invoke-Adapter }
     'Release' { Invoke-Package 'Release' }
     'Diagnostic' { Invoke-Package 'Diagnostic' }
+    'Touch' { Invoke-Package 'Touch' }
     'Digest' { Get-SourceDigest }
 }

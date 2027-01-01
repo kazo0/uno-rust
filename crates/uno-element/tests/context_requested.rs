@@ -925,7 +925,9 @@ fn show_context_menu_raises_right_tapped_and_the_request_and_opens_the_flyout() 
 const HOLD: u64 = 800;
 
 fn finger(kind: InputKind, id: u32, x: f64, y: f64, at: u64) -> InputEvent<'static> {
-    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    // Only the first finger is the primary pointer.
+    let primary = if id == 1 { UNO_INPUT_FLAG_PRIMARY } else { 0 };
+    let mut flags = UNO_INPUT_FLAG_IN_RANGE | primary;
     let contact = matches!(kind, InputKind::PointerDown | InputKind::PointerMove);
     if contact {
         flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;

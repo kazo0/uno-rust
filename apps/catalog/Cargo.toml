@@ -9,6 +9,8 @@ compiled = ["uno-theme-fluent/compiled"]
 whole-theme = ["compiled"]
 # Browser only: the diagnostic scene and the host's diagnostic export (never in a public package).
 browser-diagnostic = ["uno-host-wasm/diagnostic"]
+# The page "Touch" for the checks with a finger (13-09); no effect together with `compiled`.
+touch-page = []
 
 [lints]
 workspace = true

@@ -2,13 +2,13 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 14
-current_phase_name: Text, Keys and Theme Animations
+current_phase: 13
+current_phase_name: Touch and Scrolling
 status: executing
-stopped_at: Phase 14 is built, reviewed and verified; its checks by hand are open (14-OWNER-CHECKS.md)
+stopped_at: Phase 13 is built and reviewed; its check by hand is open (13-OWNER-CHECKS.md)
 last_updated: "2026-12-31T15:08:36.325Z"
 last_activity: 2027-01-01
-last_activity_desc: The owner approved seven points before three weeks away (OWNER-RETURN.md)
+last_activity_desc: Plan 13-11 closed the gap of the verification
 state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
 progress:
   total_phases: 22

@@ -223,7 +223,9 @@ fn mouse_up(x: f64, y: f64) -> InputEvent<'static> {
 }
 
 fn touch_event(kind: InputKind, id: u32, x: f64, y: f64, contact: bool) -> InputEvent<'static> {
-    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    // Only the first finger is the primary pointer.
+    let primary = if id != 11 { UNO_INPUT_FLAG_PRIMARY } else { 0 };
+    let mut flags = UNO_INPUT_FLAG_IN_RANGE | primary;
     if contact {
         flags |= UNO_INPUT_FLAG_IN_CONTACT;
     }

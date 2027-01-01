@@ -32,7 +32,9 @@ pub use range_base::{RangeBase, RangeBaseOverrides, RangeBaseValueChangedEventAr
 pub use range_base_automation_peer::RangeBaseAutomationPeer;
 pub use repeat_button::RepeatButton;
 pub use scroll_bar::{ScrollBar, ScrollEventArgs, ScrollEventType};
-pub use scroll_viewer::{ScrollViewer, ScrollViewerViewChangedEventArgs};
+pub use scroll_viewer::{
+    ScrollViewer, ScrollViewerView, ScrollViewerViewChangedEventArgs, ScrollViewerViewChangingEventArgs,
+};
 pub use scroll_viewer_anchoring::{AnchorRequestedEventArgs, IScrollAnchorProvider};
 pub use scroll_viewer_scroll_chaining::ChainedScroll;
 pub use thumb::{DragCompletedEventArgs, DragDeltaEventArgs, DragStartedEventArgs, Thumb};

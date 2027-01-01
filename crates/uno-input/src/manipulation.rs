@@ -242,6 +242,7 @@ pub(crate) struct Manipulation {
     is_translate_y_enabled: bool,
     is_rotate_enabled: bool,
     is_scale_enabled: bool,
+    holds_smallest_scale: bool,
     start_thresholds: Thresholds,
     delta_thresholds: Thresholds,
     inertia_thresholds: Thresholds,
@@ -308,6 +309,9 @@ pub(crate) fn complete(state: &mut RecognizerState) {
     }
 }
 
+/// Fingers closer together than this have no scale: their distance is noise, or zero.
+pub(crate) const SMALLEST_DISTANCE: f32 = 1.0;
+
 fn to_degree(angle_radian: f64) -> f64 {
     angle_radian * 180.0 / std::f64::consts::PI
 }
@@ -327,6 +331,9 @@ impl Manipulation {
                     (START_TOUCH, DELTA_TOUCH, INERTIA_TOUCH, VELOCITIES_TOUCH)
                 }
             };
+
+        let start_thresholds =
+            if state.starts_at_once { Thresholds::default() } else { start_thresholds };
 
         let settings = state.gesture_settings;
         state.push_event(
@@ -350,6 +357,7 @@ impl Manipulation {
                 is_translate_y_enabled: false,
                 is_rotate_enabled: false,
                 is_scale_enabled: false,
+                holds_smallest_scale: false,
                 start_thresholds,
                 delta_thresholds,
                 inertia_thresholds,
@@ -374,6 +382,7 @@ impl Manipulation {
             is_translate_y_enabled: settings.has(GestureSettings::MANIPULATION_TRANSLATE_Y),
             is_rotate_enabled: settings.has(GestureSettings::MANIPULATION_ROTATE),
             is_scale_enabled: settings.has(GestureSettings::MANIPULATION_SCALE),
+            holds_smallest_scale: state.reports_unquantized_deltas,
             start_thresholds,
             delta_thresholds,
             inertia_thresholds,
@@ -855,7 +864,18 @@ impl Manipulation {
             } else {
                 0.0
             };
-            let scale = if self.is_scale_enabled { to.distance / from.distance } else { 1.0 };
+            // Uno divides without a check, so two fingers that began on one point give infinity or
+            // NaN. Fingers that meet later give 0 in Uno (its test pins that); who asks for every
+            // movement zooms with it, and gets the last scale held until they part again.
+            let has_scale = from.distance >= SMALLEST_DISTANCE
+                && !(self.holds_smallest_scale && to.distance < SMALLEST_DISTANCE);
+            let scale = if !self.is_scale_enabled {
+                1.0
+            } else if has_scale {
+                to.distance / from.distance
+            } else {
+                previous.scale
+            };
             let expansion =
                 if self.is_scale_enabled { to.distance - from.distance } else { 0.0 };
 
@@ -904,7 +924,7 @@ impl Manipulation {
         } else {
             0.0
         };
-        let scale = if self.is_scale_enabled {
+        let scale = if self.is_scale_enabled && from.scale != 0.0 {
             to.scale / from.scale
         } else {
             1.0

@@ -44,7 +44,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     HTCLIENT, IDC_APPSTARTING, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_HELP, IDC_IBEAM, IDC_NO,
     IDC_PERSON, IDC_PIN, IDC_SIZEALL, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE,
     IDC_UPARROW, IDC_WAIT, SM_CXSCREEN, SM_CYSCREEN, SPI_GETMOUSEHOVERTIME, SW_SHOWNORMAL,
-    GetSystemMetrics, SystemParametersInfoW,
+    GetSystemMetrics, SystemParametersInfoW, WM_POINTERCAPTURECHANGED,
 };
 
 /// `CF_UNICODETEXT` (UTF-16 clipboard text).
@@ -53,6 +53,8 @@ const CF_UNICODETEXT: u32 = 13;
 thread_local! {
     static CURSOR_REQUESTS: RefCell<HashMap<u64, u32>> = RefCell::new(HashMap::new());
     static CAPTURED_WINDOW: Cell<u64> = const { Cell::new(0) };
+    /// This host changed the capture, and no other pointer message came since.
+    static CHANGED_CAPTURE: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Maps an `InputSystemCursorShape` value to the Win32 `IDC_*` cursor id (Uno
@@ -144,6 +146,16 @@ pub fn note_capture_lost(window: u64) {
     });
 }
 
+/// Whether a pointer message tells only that this host set or released the capture. This expects such a
+/// `WM_POINTERCAPTURECHANGED` before any other pointer message; that was not seen with a real finger. Should
+/// it come later, the finger is cancelled. A real loss that comes that early stays a lost capture.
+pub(crate) fn is_own_capture_change(message: u32) -> bool {
+    if message != WM_POINTERCAPTURECHANGED {
+        CHANGED_CAPTURE.set(false);
+    }
+    CHANGED_CAPTURE.get()
+}
+
 /// Releases the capture this host holds at exit, if any (T-05-23).
 pub fn release_capture_at_exit() {
     let captured = CAPTURED_WINDOW.with(Cell::get);
@@ -164,6 +176,7 @@ extern "C" fn on_pointer_capture(_ctx: *mut c_void, window: u64, _pointer_id: u3
     let captured = CAPTURED_WINDOW.with(Cell::get);
     let was_captured = captured != 0 && captured == window;
     if let Some(action) = capture_transition(was_captured, capture != 0) {
+        CHANGED_CAPTURE.set(true);
         match action {
             CaptureAction::Acquire => {
                 // SAFETY: window is the host's live HWND token.
@@ -429,12 +442,13 @@ pub fn uninstall() {
     uno_host::services::uninstall();
     CURSOR_REQUESTS.with(|requests| requests.borrow_mut().clear());
     CAPTURED_WINDOW.with(|captured| captured.set(0));
+    CHANGED_CAPTURE.set(false);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{HTCAPTION, IDC_HAND, IDC_IBEAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{HTCAPTION, IDC_HAND, IDC_IBEAM, WM_POINTERUPDATE};
 
     extern "C" fn noop_frame(_: *mut c_void, _: u64) {}
 
@@ -481,6 +495,26 @@ mod tests {
         assert_eq!(capture_transition(true, true), None);
         assert_eq!(capture_transition(true, false), Some(CaptureAction::Release));
         assert_eq!(capture_transition(false, false), None);
+    }
+
+    /// `WM_POINTERCAPTURECHANGED` is our own after a change that we made, until another pointer message
+    /// comes. There is no such window, so Windows changes nothing.
+    #[test]
+    fn a_lost_capture_is_our_own_until_the_next_pointer_message() {
+        let window = 0x1234;
+        let is_own = || is_own_capture_change(WM_POINTERCAPTURECHANGED);
+        uninstall();
+        assert!(!is_own(), "nobody changed it");
+        for capture in [1, 0] {
+            on_pointer_capture(std::ptr::null_mut(), window, 7, capture);
+            assert!(is_own() && is_own(), "one for each finger, capture {capture}");
+            assert!(!is_own_capture_change(WM_POINTERUPDATE));
+            assert!(!is_own(), "the system took it, capture {capture}");
+            // There is nothing to change.
+            on_pointer_capture(std::ptr::null_mut(), window, 7, capture);
+            assert!(!is_own(), "no change, capture {capture}");
+        }
+        uninstall();
     }
 
     #[test]

@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-element/src/scrolling/scroll_viewer_snap_points.rs
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp:12003 (GetScrollSnapPoints, DMSnapCoordinateMirrored), :12448 (AdjustOffsetWithMandatorySnapPoints); uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.SnapPoints.cs:119 (the branch is commented out)
+reason: With regular snap points and the alignment Far, WinUI counts the points from the end of the content. The port counts them from its start, as Uno does, which has the branch of WinUI switched off. Both agree when the scrollable length is a whole number of intervals. If not, they differ: over 850 px with points 100 px apart WinUI has 850, 750 ... 50, the port 0, 100 ... 800. Near and Center are as in WinUI, and so are irregular points with Far. No control of the port uses regular points with Far by itself; an app has to ask for both.
+evidence: crates/uno-element/tests/scroll_viewer_snap_zoom.rs: regular_far_snap_points_count_from_the_near_edge (ChangeView to 170 ends at 200; the formula of WinUI gives 150)

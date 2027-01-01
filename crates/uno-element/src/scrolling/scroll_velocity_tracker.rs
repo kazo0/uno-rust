@@ -3,6 +3,7 @@
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollContentPresenter/ScrollVelocityTracker.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Input/Given_ScrollVelocityTracker.cs
 //!
 //! Uno-only: WinUI's touch scrolling runs in the closed DirectManipulation component (deviation
 //! `tracking/deviations/07-06-no-scroll-presenter.md`). Fitting the whole recent gesture rather
@@ -169,5 +170,108 @@ mod tests {
         }
         assert_eq!(tracker.velocity(Some(72.0 + 50.0)), Some((0.0, 0.0)));
         assert_eq!(ScrollVelocityTracker::default().velocity(None), None);
+    }
+
+    // ---- Given_ScrollVelocityTracker ----
+
+    const TOLERANCE: f64 = 1e-6;
+
+    /// A tracker with a sample of `position` at each of `times`.
+    fn tracked(times: impl IntoIterator<Item = f64>, position: impl Fn(f64) -> (f64, f64)) -> ScrollVelocityTracker {
+        let mut tracker = ScrollVelocityTracker::default();
+        for t in times {
+            let (x, y) = position(t);
+            tracker.add_position(t, x, y);
+        }
+        tracker
+    }
+
+    /// `0, step, 2 * step, ...` up to `last`.
+    fn every(step: u32, last: u32) -> impl Iterator<Item = f64> {
+        (0..=last / step).map(move |i| f64::from(i * step))
+    }
+
+    fn assert_velocity(actual: Option<(f64, f64)>, expected: (f64, f64)) {
+        let (x, y) = actual.expect("Expected a velocity.");
+        assert!((x - expected.0).abs() <= TOLERANCE && (y - expected.1).abs() <= TOLERANCE, "({x}, {y}), not {expected:?}");
+    }
+
+    #[test]
+    fn when_less_than_min_samples_then_no_velocity() {
+        assert_eq!(tracked(every(8, 8), |t| (0.0, 2.0 * t)).velocity(None), None);
+    }
+
+    #[test]
+    fn when_linear_motion_then_velocity_is_the_slope() {
+        assert_velocity(tracked(every(8, 80), |t| (-1.5 * t, 2.0 * t)).velocity(None), (-1.5, 2.0));
+    }
+
+    #[test]
+    fn when_accelerating_motion_then_velocity_is_the_instantaneous_one_at_the_newest_sample() {
+        // y = t + 0.01t^2, so dy/dt = 1 + 0.02t
+        assert_velocity(tracked(every(8, 80), |t| (0.0, t + 0.01 * t * t)).velocity(None), (0.0, 1.0 + 0.02 * 80.0));
+    }
+
+    #[test]
+    fn when_gap_longer_than_assume_stopped_then_older_samples_are_ignored() {
+        // A fast motion, then the finger rests for 50ms, then a slow one.
+        let mut tracker = tracked(every(8, 40), |t| (0.0, 10.0 * t));
+        for i in 0..=4 {
+            let later = f64::from(i) * 8.0;
+            tracker.add_position(90.0 + later, 0.0, 400.0 + later);
+        }
+        assert_velocity(tracker.velocity(None), (0.0, 1.0));
+    }
+
+    #[test]
+    fn when_pointer_rests_before_the_newest_sample_then_velocity_is_zero() {
+        // A fast motion, then a move 100ms later where the finger had stopped: no move is sent while still.
+        let mut tracker = tracked(every(8, 40), |t| (0.0, 10.0 * t));
+        tracker.add_position(140.0, 0.0, 400.0);
+        assert_velocity(tracker.velocity(None), (0.0, 0.0));
+    }
+
+    #[test]
+    fn when_release_shortly_after_the_last_move_then_velocity_is_the_motion_slope() {
+        for release_delay_ms in [2.0, 6.0, 12.0] {
+            let tracker = tracked(every(8, 32), |t| (0.0, 100.0 - 2.0 * t));
+            assert_velocity(tracker.velocity(Some(32.0 + release_delay_ms)), (0.0, -2.0));
+        }
+    }
+
+    #[test]
+    fn when_short_flick_released_shortly_after_the_last_move_then_velocity_keeps_its_direction() {
+        let mut tracker = ScrollVelocityTracker::default();
+        for (t, y) in [(0.0, 100.0), (8.0, 84.0), (16.0, 64.0)] {
+            tracker.add_position(t, 0.0, y);
+        }
+        assert!(tracker.velocity(Some(26.0)).expect("Expected a velocity.").1 < 0.0);
+    }
+
+    #[test]
+    fn when_release_long_after_the_last_move_then_velocity_is_zero() {
+        assert_velocity(tracked(every(8, 40), |t| (0.0, 10.0 * t)).velocity(Some(100.0)), (0.0, 0.0));
+    }
+
+    #[test]
+    fn when_samples_older_than_the_horizon_then_they_are_ignored() {
+        let tracker = tracked(every(16, 160), |t| (0.0, if t < 48.0 { 10.0 * t } else { 480.0 + (t - 48.0) }));
+        assert_velocity(tracker.velocity(None), (0.0, 1.0));
+    }
+
+    #[test]
+    fn when_duplicate_timestamps_then_no_velocity() {
+        let mut tracker = ScrollVelocityTracker::default();
+        for i in 0..5 {
+            tracker.add_position(10.0, 0.0, f64::from(i) * 5.0);
+        }
+        assert_eq!(tracker.velocity(None), None);
+    }
+
+    #[test]
+    fn when_reset_then_no_velocity() {
+        let mut tracker = tracked(every(8, 80), |t| (0.0, 2.0 * t));
+        tracker.reset();
+        assert_eq!(tracker.velocity(None), None);
     }
 }

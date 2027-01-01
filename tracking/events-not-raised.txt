@@ -56,9 +56,6 @@ Control.FocusEngaged: missing: Control::UpdateEngagementState (dxaml/lib/Control
 DebugSettings.XamlResourceReferenceFailed: missing: DebugOutput::LogXamlResourceReferenceErrorMessage (dxaml/lib/DebugOutput.cpp:117)
 ListViewBase.ChoosingGroupHeaderContainer: missing: ListViewBase::RaiseChoosingGroupHeaderContainer (dxaml/lib/ListViewBase_Partial_ContainerPhase.cpp:1018)
 ListViewBase.ChoosingItemContainer: missing: ListViewBase::RaiseChoosingItemContainer (dxaml/lib/ListViewBase_Partial_ContainerPhase.cpp:1000)
-ScrollViewer.DirectManipulationCompleted: missing: ScrollViewer::RaiseDirectManipulationCompleted (dxaml/lib/ScrollViewer_Partial.cpp:15017); Uno's managed ScrollViewer does not raise it either
-ScrollViewer.DirectManipulationStarted: missing: ScrollViewer::RaiseDirectManipulationStarted (dxaml/lib/ScrollViewer_Partial.cpp:14999); Uno's managed ScrollViewer does not raise it either
-ScrollViewer.ViewChanging: missing: ScrollViewer::RaiseViewChanging (dxaml/lib/ScrollViewer_Partial.cpp:14684); Uno's managed ScrollViewer does not raise it either
 TextBlock.ContextMenuOpening: missing: TextSelectionManager::NotifyContextMenuOpening (core/text/common/TextSelectionManager.cpp:1722)
 TextBox.ContextMenuOpening: missing: the raise in core/native/text/Controls/RichEditOleCallback.cpp:238
 PasswordBox.ContextMenuOpening: missing: the raise in core/native/text/Controls/RichEditOleCallback.cpp:238

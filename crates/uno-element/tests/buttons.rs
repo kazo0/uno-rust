@@ -1447,3 +1447,216 @@ fn synthetic_hover_puts_button_in_pointer_over() {
     assert_eq!(at(&hovered), [255, 0, 0, 255], "the PointerOver background is drawn");
     assert_ne!(normal, hovered);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Let go outside: the controls of the base, then the items, which have their own rule
+
+use uno_element::commands::{AppBarButton, AppBarToggleButton};
+use uno_element::dropdowns::combo_box::ComboBox;
+use uno_element::selectors::list_box::ListBox;
+use uno_element::selectors::list_view::ListView;
+use uno_element::selectors::selector::Selector;
+use uno_element::{
+    ItemCollection, ItemsControl, ItemsPanelTemplate, ItemsPresenter, MenuFlyout, MenuFlyoutItem, Popup,
+};
+use uno_meta::tables::{
+    PROP_CONTROL_TEMPLATE, TYPE_APPBARBUTTON, TYPE_APPBARTOGGLEBUTTON, TYPE_COMBOBOX, TYPE_COMBOBOXITEM,
+    TYPE_LISTBOXITEM, TYPE_LISTVIEWITEM, TYPE_MENUFLYOUTITEM,
+};
+use uno_styling::{Setter, SetterBaseCollection, Style};
+
+const DEVICES: [PointerDeviceKind; 3] = [PointerDeviceKind::Mouse, PointerDeviceKind::Touch, PointerDeviceKind::Pen];
+
+/// A pointer of any device; its button or contact is down except for the release.
+fn held(root: &support::TestRoot, device: PointerDeviceKind, kind: InputKind, (x, y): (f64, f64)) {
+    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    if kind != InputKind::PointerUp {
+        flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+    }
+    send(root, support::pointer_event(kind, 5, device, x, y, TS).with_flags(flags));
+    support::drain_posted_work();
+}
+
+/// Presses at `from`, moves to `to` and lets go there.
+fn press_and_let_go(root: &support::TestRoot, device: PointerDeviceKind, from: (f64, f64), to: (f64, f64)) {
+    held(root, device, InputKind::PointerDown, from);
+    held(root, device, InputKind::PointerMove, to);
+    held(root, device, InputKind::PointerUp, to);
+}
+
+#[test]
+fn no_control_of_the_base_clicks_or_toggles_when_let_go_outside() {
+    type Create = fn() -> Strong<DependencyObject>;
+    let controls: [(&str, u32, Create, bool); 6] = [
+        ("ToggleButton", TYPE_TOGGLEBUTTON, ToggleButton::create, true),
+        ("CheckBox", TYPE_CHECKBOX, CheckBox::create, true),
+        ("RadioButton", TYPE_RADIOBUTTON, RadioButton::create, true),
+        ("HyperlinkButton", TYPE_HYPERLINKBUTTON, HyperlinkButton::create, false),
+        ("AppBarButton", TYPE_APPBARBUTTON, AppBarButton::create, false),
+        ("AppBarToggleButton", TYPE_APPBARTOGGLEBUTTON, AppBarToggleButton::create, true),
+    ];
+    let mut wrong = Vec::new();
+    for (name, type_index, create, toggles) in controls {
+        for device in DEVICES {
+            let (root, control) = laid_out(create(), type_index, &[TOGGLE_STATES, FOCUS_STATES]);
+            watch(&control, EVENT_BUTTONBASE_CLICK, 0);
+            if toggles {
+                watch(&control, EVENT_TOGGLEBUTTON_CHECKED, 1);
+                watch(&control, EVENT_TOGGLEBUTTON_UNCHECKED, 2);
+            }
+            take_log();
+            held(&root, device, InputKind::PointerDown, (50.0, 50.0));
+            assert!(ButtonBase::is_pressed(&control), "{name} by {device:?}: pressed");
+            held(&root, device, InputKind::PointerMove, (140.0, 50.0));
+            let pressed = ButtonBase::is_pressed(&control);
+            held(&root, device, InputKind::PointerUp, (140.0, 50.0));
+            let log = take_log();
+            if pressed || !log.is_empty() || (toggles && ToggleButton::is_checked(&control) != Some(false)) {
+                wrong.push(format!("{name} by {device:?}: pressed outside {pressed}, then {log:?}"));
+                continue;
+            }
+            press_and_let_go(&root, device, (50.0, 50.0), (60.0, 60.0));
+            let expected: &[&str] = if toggles { &["checked", "click"] } else { &["click"] };
+            assert_eq!(take_log(), expected, "{name} by {device:?}: the next press inside");
+            assert!(!toggles || ToggleButton::is_checked(&control) == Some(true), "{name} by {device:?}");
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// An item of the port takes no capture: the exit ends its press.
+
+const NOTHING: (f64, f64) = (380.0, 280.0);
+
+fn item_window() -> support::TestRoot {
+    support::TestRoot::new(SizeF { width: 400.0, height: 300.0 }, 1.0)
+}
+
+fn item_template(item_type: u32) -> Strong<DependencyObject> {
+    STATE_NAMES.with(|names| *names.borrow_mut() = vec![BUTTON_STATES.to_vec()]);
+    ControlTemplate::create_for_target(TypeIndex(item_type), TemplateFactory::new(template_root))
+}
+
+fn at_top_left(element: &DependencyObject, width: f64, height: f64) {
+    support::set_f64(element, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(element, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    support::set_enum(element, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(element, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+}
+
+fn middle(element: &Strong<DependencyObject>) -> (f64, f64) {
+    let (size, at) = (UIElement::render_size(element), UIElement::transform_to_visual(element, None));
+    assert!(size.width > 0.0 && size.height > 0.0, "the item is laid out");
+    (at.offset_x + f64::from(size.width) / 2.0, at.offset_y + f64::from(size.height) / 2.0)
+}
+
+/// Three items of 30 px in `selector`, shown at the top left; the first two containers.
+fn selector_items(selector: &Strong<DependencyObject>, item_type: u32, height: f64) -> (support::TestRoot, [Strong<DependencyObject>; 2]) {
+    let style = Style::create_for_target(TypeIndex(item_type));
+    for (property, value) in
+        [(PROP_CONTROL_TEMPLATE, Value::Object(item_template(item_type))), (PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(30.0))]
+    {
+        SetterBaseCollection::add(&Style::setters(&style), &Setter::create_with(PropertyIndex(property), value)).expect("setter");
+    }
+    ItemsControl::set_item_container_style(selector, Some(&style)).expect("ItemContainerStyle");
+    for text in ["One", "Two", "Three"] {
+        ItemCollection::append(&ItemsControl::items(selector), Value::Str(text.into()));
+    }
+    at_top_left(selector, 200.0, height);
+    let root = item_window();
+    root.set_content(selector);
+    root.layout().expect("layout");
+    if selector.type_index() == TypeIndex(TYPE_COMBOBOX) {
+        ComboBox::set_is_drop_down_open(selector, true).expect("IsDropDownOpen");
+        root.layout().expect("layout");
+    }
+    let containers = [0, 1].map(|index| ItemsControl::container_from_index(selector, index).expect("container"));
+    (root, containers)
+}
+
+/// For each device: press an item and let go over nothing, and over the item beside it. Then a
+/// press and a release on the same item, which must choose it.
+fn check_items(name: &str, fixture: impl Fn() -> (support::TestRoot, [Strong<DependencyObject>; 2], Box<dyn Fn() -> bool>)) {
+    for device in DEVICES {
+        for over_sibling in [false, true] {
+            let case = format!("{name} by {device:?}, over the sibling: {over_sibling}");
+            let (root, items, chosen) = fixture();
+            let item = middle(&items[0]);
+            assert!(!chosen(), "{case}: at the start");
+            press_and_let_go(&root, device, item, if over_sibling { middle(&items[1]) } else { NOTHING });
+            assert!(!chosen(), "{case}: let go outside");
+            press_and_let_go(&root, device, item, item);
+            assert!(chosen(), "{case}: let go inside");
+        }
+    }
+}
+
+fn check_selector(name: &str, item_type: u32, height: f64, create: fn() -> Strong<DependencyObject>) {
+    check_items(name, || {
+        let selector = create();
+        let (root, containers) = selector_items(&selector, item_type, height);
+        (root, containers, Box::new(move || Selector::selected_index(&selector) != -1))
+    });
+}
+
+#[test]
+fn a_list_box_item_let_go_outside_is_not_chosen() {
+    check_selector("ListBoxItem", TYPE_LISTBOXITEM, 200.0, ListBox::create);
+}
+
+#[test]
+fn a_list_view_item_let_go_outside_is_not_chosen() {
+    check_selector("ListViewItem", TYPE_LISTVIEWITEM, 200.0, || {
+        let list = ListView::create();
+        let panel = ItemsPanelTemplate::create(TemplateFactory::new(|_| StackPanel::create()));
+        ItemsControl::set_items_panel(&list, Some(&panel)).expect("ItemsPanel");
+        list
+    });
+}
+
+#[test]
+fn a_combo_box_item_let_go_outside_is_not_chosen() {
+    fn recipe(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let (root, popup, border) = (Grid::create(), Popup::create(), Border::create());
+        Border::set_child(&border, Some(&ItemsPresenter::create())).expect("PopupBorder child");
+        Popup::set_child(&popup, Some(&border)).expect("Popup child");
+        support::append_child(&root, &popup);
+        for (name, part) in [("LayoutRoot", &root), ("Popup", &popup), ("PopupBorder", &border)] {
+            cx.register_name(name, part).expect(name);
+        }
+        root
+    }
+    check_selector("ComboBoxItem", TYPE_COMBOBOXITEM, 40.0, || {
+        let combo = ComboBox::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_COMBOBOX), TemplateFactory::new(recipe));
+        Control::set_template(&combo, Some(&template)).expect("Template");
+        combo
+    });
+}
+
+#[test]
+fn a_menu_flyout_item_let_go_outside_does_not_run() {
+    check_items("MenuFlyoutItem", || {
+        let items = ["One", "Two"].map(|text| {
+            let item = MenuFlyoutItem::create();
+            MenuFlyoutItem::set_text(&item, text).expect("Text");
+            Control::set_template(&item, Some(&item_template(TYPE_MENUFLYOUTITEM))).expect("Template");
+            support::set_f64(&item, PROP_FRAMEWORKELEMENT_WIDTH, 90.0);
+            support::set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+            MenuFlyoutItem::add_click_handler(&item, log_event, std::ptr::null_mut(), None);
+            item
+        });
+        let (root, target, menu) = (item_window(), Border::create(), MenuFlyout::create());
+        at_top_left(&target, 100.0, 30.0);
+        root.set_content(&target);
+        root.layout().expect("layout");
+        for item in &items {
+            ItemCollection::append(&MenuFlyout::items(&menu), Value::Object(item.clone()));
+        }
+        FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+        root.layout().expect("layout");
+        take_log();
+        // The menu lives as long as the case does.
+        (root, items, Box::new(move || !FlyoutBase::is_open(&menu) || !take_log().is_empty()))
+    });
+}
