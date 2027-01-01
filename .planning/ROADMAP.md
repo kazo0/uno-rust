@@ -248,7 +248,7 @@ Plans:
   2. A password box takes text from the traces of an on-screen keyboard, and its text never appears in an answer to the system or a reader, or in a log.
   3. The shortcuts of the controls use Cmd when the system is an Apple one and Ctrl elsewhere, and Alt or Option with a letter follows the system.
   4. Trackpad scrolling moves the content one to one with the fingers.
-  5. A person types Japanese on Windows and in the browser, both now on the new contract, and scrolls with a trackpad.
+  5. A person types Japanese on Windows and in the browser, both now on the new contract, and scrolls with a trackpad. The candidate window follows the caret inside a composition too; since phase 14 it stays at the start of it (14, D-10).
 **Plans**: TBD
 
 ### Phase 18: System Settings, Services and Fonts
