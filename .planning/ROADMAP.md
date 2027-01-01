@@ -178,7 +178,7 @@ Plans:
   3. An accelerator of the app on Ctrl+Left, Ctrl+Home, Ctrl+Back or Ctrl+Delete runs while a TextBox has the focus, and an access key clicks a Button.
   4. Tooltips and other Fluent parts fade in and out, and a XAML part with a platform prefix shows only on that platform, with the loader and with the compiler.
   5. A person types Japanese on Windows (check 3) and in the browser (the open check of phase 10) and sees a tooltip fade.
-**Plans**: 7/10 plans executed in 6 waves
+**Plans**: 9/10 plans executed in 6 waves
 
 **Wave 1**
 - [x] 14-01-PLAN.md — The input method gets the caret after the edit, and the caret is as tall as the text, tracer (phase 15 needs only this plan)
@@ -194,10 +194,10 @@ Plans:
 - [x] 14-10-PLAN.md — Bound offsets and the close of the tooltip
 
 **Wave 4** *(blocked on Wave 3)*
-- [ ] 14-06-PLAN.md — Storyboards accept theme animations, in one step
+- [x] 14-06-PLAN.md — Storyboards accept theme animations, in one step
 
 **Wave 5** *(blocked on Wave 4)*
-- [ ] 14-08-PLAN.md — Proof for each Fluent control, the ComboBox opens with its animation, upstream tests that waited
+- [x] 14-08-PLAN.md — Proof for each Fluent control, the ComboBox opens with its animation, upstream tests that waited
 
 **Wave 6** *(blocked on Wave 5)*
 - [ ] 14-09-PLAN.md — The owner's check
@@ -221,7 +221,7 @@ Plans:
   4. When the display scale changes, all elements are laid out again at the new scale, and the app gets `DisplayInformation.DpiChanged`.
   5. A person uses the catalog on Windows and in the browser, minimises and restores it and changes the display scale, and finds nothing worse than in Phase 12.
   6. The Windows host asks the graphics driver whether the GL context was reset. After a real reset the page comes back, also when neither Skia nor SwapBuffers reported an error (owner, 2026-12-30).
-**Plans**: 5/11 plans executed in 8 waves
+**Plans**: 6/11 plans executed in 8 waves
 
 **Wave 1**
 
@@ -239,7 +239,7 @@ Plans:
 
 **Wave 4**
 
-- [ ] 15-11-PLAN.md - Nothing keeps the old app alive, and ten starts headless with the catalog
+- [x] 15-11-PLAN.md - Nothing keeps the old app alive, and ten starts headless with the catalog
 
 **Wave 5**
 
@@ -283,7 +283,7 @@ Plans:
   2. A password box takes text from the traces of an on-screen keyboard, and its text never appears in an answer to the system or a reader, or in a log.
   3. The shortcuts of the controls use Cmd when the system is an Apple one and Ctrl elsewhere, and Alt or Option with a letter follows the system.
   4. Trackpad scrolling moves the content one to one with the fingers.
-  5. A person types Japanese on Windows and in the browser, both now on the new contract, and scrolls with a trackpad.
+  5. A person types Japanese on Windows and in the browser, both now on the new contract, and scrolls with a trackpad. The candidate window follows the caret inside a composition too; since phase 14 it stays at the start of it (14, D-10).
 **Plans**: TBD
 
 ### Phase 18: System Settings, Services and Fonts
@@ -526,8 +526,8 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 10/10 | Complete    | 2026-12-30 |
 | 12.1. Animated Images One Frame at a Time | v2.0 | 6/6 | Complete    | 2026-12-31 |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
-| 14. Text, Keys and Theme Animations | v2.0 | 7/10 | In Progress | - |
-| 15. One Host Driver | v2.0 | 5/11 | In Progress | - |
+| 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
+| 15. One Host Driver | v2.0 | 6/11 | In Progress | - |
 | 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
 | 18. System Settings, Services and Fonts | v2.0 | 0/TBD | Not started | - |

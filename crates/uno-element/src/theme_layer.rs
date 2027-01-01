@@ -24,8 +24,8 @@ use uno_base::Strong;
 use uno_meta::dynamic_metadata::{self, DYNAMIC_BASE};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
 use uno_meta::tables::{
-    PROP_COMPOSITETRANSFORM_SCALEX, PROP_COMPOSITETRANSFORM_SCALEY, TYPE_POINT, TYPE_UIELEMENT,
-    VALUE_KIND_F64, VALUE_KIND_STRUCT,
+    PROP_COMPOSITETRANSFORM_CENTERX, PROP_COMPOSITETRANSFORM_CENTERY, PROP_COMPOSITETRANSFORM_SCALEX,
+    PROP_COMPOSITETRANSFORM_SCALEY, TYPE_POINT, TYPE_UIELEMENT, VALUE_KIND_F64, VALUE_KIND_STRUCT,
 };
 use uno_props::{DependencyObject, StructValue, Value, visual_sync};
 use uno_types::{Point, RectF};
@@ -105,6 +105,14 @@ pub fn clip_transform(element: &Strong<DependencyObject>) -> Strong<DependencyOb
     })
 }
 
+/// Takes the clip of an animation that is over away, when the element has another size since.
+pub(crate) fn remove_clip(element: &DependencyObject) {
+    if with_layer(element, |layer| layer.clip.is_some()) == Some(true) {
+        with_layer_mut(element, |layer| layer.clip = None);
+        visual_sync::mark_self(element);
+    }
+}
+
 /// Sets the origin of the hidden clip transform as a fraction of the render size.
 pub fn set_clip_origin(element: &DependencyObject, origin: (f32, f32)) {
     with_layer_mut(element, |layer| layer.clip_origin = origin);
@@ -178,15 +186,20 @@ pub(crate) fn matrix(element: &DependencyObject) -> Option<[f32; 6]> {
 }
 
 /// The matrix of `transform` about `origin`, a fraction of the render size. `None` when a value of
-/// it is not finite.
+/// it is not finite. An origin takes the place of the centre that `PointerDownThemeAnimation` leaves in
+/// the transform: added up, they would move the element about a point outside of its middle.
 fn matrix_about(
     element: &DependencyObject,
     transform: &DependencyObject,
     origin: (f32, f32),
 ) -> Option<[f32; 6]> {
     let size = UIElement::render_size(element);
-    let matrix =
-        Transform::matrix_with_origin(transform, origin.0 * size.width, origin.1 * size.height);
+    let (mut x, mut y) = (origin.0 * size.width, origin.1 * size.height);
+    if origin != (0.0, 0.0) {
+        x -= crate::composite_transform::f64_property(transform, PROP_COMPOSITETRANSFORM_CENTERX);
+        y -= crate::composite_transform::f64_property(transform, PROP_COMPOSITETRANSFORM_CENTERY);
+    }
+    let matrix = Transform::matrix_with_origin(transform, x, y);
     matrix.iter().all(|value| value.is_finite()).then_some(matrix)
 }
 

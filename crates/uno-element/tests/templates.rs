@@ -841,8 +841,7 @@ thread_local! {
 fn bound_timelines_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     use uno_anim::{DiscreteDoubleKeyFrame, DoubleAnimation, DoubleAnimationUsingKeyFrames, Storyboard};
     use uno_element::{
-        RepositionThemeAnimation, ThemeAnimationBase, VisualState, VisualStateGroup, VisualStateManager,
-        VisualTransition,
+        RepositionThemeAnimation, VisualState, VisualStateGroup, VisualStateManager, VisualTransition,
     };
     use uno_meta::tables::*;
     use uno_types::Duration;
@@ -854,7 +853,6 @@ fn bound_timelines_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     support::set_f64(&root, PROP_FRAMEWORKELEMENT_WIDTH, 5.0);
 
     let reposition = RepositionThemeAnimation::create();
-    ThemeAnimationBase::make_timeline(&reposition);
     reposition
         .set_value(PropertyIndex(PROP_REPOSITIONTHEMEANIMATION_TARGETNAME), Value::Str("Root".into()))
         .expect("TargetName");
@@ -963,10 +961,11 @@ fn timelines_of_a_template_have_the_values_of_their_control() {
 /// An offset of 1e300 is finite, but not for the generators, which count in `f32`.
 #[test]
 fn an_offset_or_a_length_that_is_not_finite_counts_as_zero() {
-    use uno_anim::Storyboard;
-    use uno_element::{SplitOpenThemeAnimation, ThemeAnimationBase, VisualStateManager};
+    use uno_anim::{DynamicTimeline, Storyboard};
+    use uno_element::{SplitOpenThemeAnimation, VisualStateManager};
     use uno_meta::tables::{
         PROP_SPLITOPENTHEMEANIMATION_OFFSETFROMCENTER, PROP_SPLITOPENTHEMEANIMATION_OPENEDLENGTH,
+        PROP_SPLITOPENTHEMEANIMATION_OPENEDTARGET,
     };
     BOUND_TIMELINES.set((true, false));
     for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e300] {
@@ -975,11 +974,14 @@ fn an_offset_or_a_length_that_is_not_finite_counts_as_zero() {
         assert_eq!(moved_by(&root), Value::F64(0.0), "offset {value}");
 
         let split = SplitOpenThemeAnimation::create();
+        split
+            .set_value(PropertyIndex(PROP_SPLITOPENTHEMEANIMATION_OPENEDTARGET), Value::Object(root))
+            .expect("OpenedTarget");
         let set = |property: u32, value: f64| {
             split.set_value(PropertyIndex(property), Value::F64(value)).expect("a number");
         };
         let children = || {
-            let storyboard = ThemeAnimationBase::create_storyboard(&split, &root).expect("generate");
+            let storyboard = DynamicTimeline::generate(&split, false).expect("generate");
             Storyboard::children(&storyboard).len()
         };
         set(PROP_SPLITOPENTHEMEANIMATION_OPENEDLENGTH, 100.0);

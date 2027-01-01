@@ -513,6 +513,36 @@ fn focus_loss_during_composition_cancels_before_ime_disabled() {
     uno_host::services::uninstall();
 }
 
+/// A host passes only a change on to the input method (`uno-host-win32`, `ime::apply_state`), so the
+/// composition would go on in the next box without the "off".
+#[test]
+fn a_composition_does_not_go_on_in_the_next_text_box() {
+    for (scope, composing, expected) in [
+        (0, true, &["cancelled", "ime:off", "ime:on"][..]),
+        (INPUT_SCOPE_PASSWORD, true, &["cancelled", "ime:off"]),
+        (0, false, &["ime:on"]),
+        (INPUT_SCOPE_PASSWORD, false, &["ime:off"]),
+    ] {
+        let (root, first) = client_tree();
+        let second = ContentControl::create();
+        support::append_child(&root.content_root().root_visual().expect("the page"), &second);
+        register_client(&second, recording_client());
+        if composing {
+            send(&root, &InputEvent::new(InputKind::CompositionStart, TS));
+            send(&root, &composition(InputKind::CompositionUpdate, "ka", 2, 0));
+        }
+        CLIENT_SCOPE.with(|slot| *slot.borrow_mut() = scope);
+        let _ = take_order();
+
+        assert!(UIElement::focus(&second, FocusState::Programmatic));
+
+        assert_eq!(take_order(), expected, "scope {scope}, composing: {composing}");
+        unregister_client(&first);
+        unregister_client(&second);
+        uno_host::services::uninstall();
+    }
+}
+
 #[test]
 fn unregister_during_composition_clears_state_and_disables_ime() {
     let (root, control) = client_tree();
@@ -7416,7 +7446,8 @@ mod accelerator_first {
             }
         }
     }
-    /// T-14-21: nothing that is typed into a PasswordBox reaches an accelerator of the app.
+    /// T-14-21: an accelerator beside the box, without Ctrl or Alt. One on an element above the box does
+    /// run, see `an_accelerator_above_a_password_box_runs_for_a_letter`.
     #[test]
     fn letters_and_digits_of_a_password_run_no_accelerator() {
         let beside = StackPanel::create();
@@ -7435,6 +7466,28 @@ mod accelerator_first {
         // The character of the key still arrives.
         tb_type(&root, "x");
         PASSWORD_BOX.assert_is(&password_box, "x", 1, "typed");
+    }
+
+    /// T-14-21: the accelerators of an element above the box come with the key on its way up, and there
+    /// neither WinUI nor Uno asks whether the key is text: `CUIElement::OnKeyDown`
+    /// (uielement.cpp:11926-11970), `Control::ProcessAcceleratorsIfApplicable` (Control_Partial.cpp:481-516) and
+    /// UIElement.mux.cs:642-696. Only the search in the whole window does
+    /// (KeyboardInputProcessor.cpp:181-186). So an app that puts such an accelerator there sees which
+    /// key was typed, as it can with a `KeyDown` handler.
+    #[test]
+    fn an_accelerator_above_a_password_box_runs_for_a_letter() {
+        for field in FIELDS {
+            for handler in [count as Handler, count_and_handle] {
+                let (root, element) = field.beside(&[]);
+                let above = element.parent().expect("the panel");
+                accelerator(&above, TB_VK_A, 0, handler);
+                let handled = std::ptr::fn_addr_eq(handler, count_and_handle as Handler);
+                assert_eq!(press(&root, TB_VK_A, 0), (handled, 1), "{}", field.name);
+                assert_eq!(press(&root, TB_VK_S, 0), (false, 0), "{}: another letter", field.name);
+                tb_type(&root, "a");
+                field.assert_is(&element, "a", 1, "typed");
+            }
+        }
     }
 
     /// The other keys of a PasswordBox stay as they are, also next to an accelerator.

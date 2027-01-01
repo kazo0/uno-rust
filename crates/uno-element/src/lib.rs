@@ -140,7 +140,7 @@ pub mod tabs;
 pub mod template_binding_expression;
 pub mod text_block;
 pub mod text_editing;
-pub mod theme_animation_base;
+mod theme_animation_base;
 pub mod theme_animations;
 pub mod theme_generator;
 pub mod theme_layer;
@@ -342,7 +342,6 @@ pub use stack_panel::StackPanel;
 pub use style_selector::{StyleSelector, StyleSelectorOverrides};
 pub use template_binding_expression::TemplateBinding;
 pub use text_block::TextBlock;
-pub use theme_animation_base::ThemeAnimationBase;
 pub use theme_animations::{
     AddDeleteThemeTransition, DragItemThemeAnimation, DragOverThemeAnimation,
     DrillInThemeAnimation, DrillOutThemeAnimation, DropTargetItemThemeAnimation,

@@ -5,10 +5,10 @@ milestone_name: Every platform
 current_phase: 14
 current_phase_name: Text, Keys and Theme Animations
 status: executing
-stopped_at: Phase 15, plans 15-01 to 15-04 and 15-10 merged (5 of 11)
-last_updated: "2026-12-31T15:08:36.325Z"
-last_activity: 2026-12-31
-last_activity_desc: Plan 15-04 merged into phase-15/planning
+stopped_at: Phase 15, plans 15-01 to 15-04, 15-10 and 15-11 merged (6 of 11)
+last_updated: "2027-01-01T09:00:00.000Z"
+last_activity: 2027-01-01
+last_activity_desc: Plan 15-11 and phase 14 merged into phase-15/planning
 state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
 progress:
   total_phases: 22
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 12.1 — Animated Images One Frame at a Time
+**Current focus:** Phases 13, 14, 15 and 28, side by side on own branches
 
 ## Current Position
 
-Phase: 13 — Touch and Scrolling
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-31 — Phase 12.1 complete, transitioned to Phase 13
+Phase: 14 — Text, Keys and Theme Animations
+Plan: 9 of 10 done; 14-09 waits for the checks of the owner
+Status: Merged when CI is green, checks by hand open
+Last activity: 2027-01-01 — What the owner approved and has to check is in OWNER-RETURN.md
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 

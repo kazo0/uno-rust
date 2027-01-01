@@ -49,7 +49,11 @@ use uno_host::input_event::{
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_COMBOBOX_DROPDOWNOPENED,
+    EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED,
     PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERTHICKNESS, PROP_CANVAS_LEFT, PROP_CANVAS_TOP,
+    PROP_COMBOBOX_TEMPLATESETTINGS, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT,
+    PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT,
+    PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION,
     PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
@@ -968,6 +972,150 @@ fn when_combo_box_popup_dismissed() {
     root.layout().expect("layout");
     assert!(!ComboBox::is_drop_down_open(&combo), "IsDropDownOpen syncs back to false");
     assert_eq!(event_log().len(), 1, "DropDownClosed was raised");
+}
+
+// ---------------------------------------------------------------------------------------------
+// The settings for the split animations (ComboBox_Partial.cpp:5494-5530) and when `Opened` starts.
+// ---------------------------------------------------------------------------------------------
+
+fn setting(combo: &DependencyObject, property: u32) -> Value {
+    let Value::Object(settings) = combo.get_value(PropertyIndex(PROP_COMBOBOX_TEMPLATESETTINGS)) else {
+        panic!("no TemplateSettings");
+    };
+    settings.get_value(PropertyIndex(property))
+}
+
+/// `DropDownOpenedHeight`, `DropDownClosedHeight`, `DropDownOffset` and `SelectedItemDirection`.
+fn split_settings(combo: &DependencyObject) -> [Value; 4] {
+    [
+        PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT,
+        PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCLOSEDHEIGHT,
+        PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET,
+        PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION,
+    ]
+    .map(|property| setting(combo, property))
+}
+
+fn split(opened: f64, offset: f64, direction: i64) -> [Value; 4] {
+    [Value::F64(opened), Value::F64(40.0), Value::F64(offset), Value::Enum(direction)]
+}
+
+const DIRECTION_TOP: i64 = 1;
+const DIRECTION_BOTTOM: i64 = 3;
+
+/// [`combo_box_with_items`] at `top` of a Canvas that fills the window.
+fn combo_box_at(top: f64) -> (TestRoot, Strong<DependencyObject>) {
+    let (root, combo) = combo_box_with_items();
+    root.set_content(&Canvas::create());
+    let canvas = Canvas::create();
+    support::set_f64(&combo, PROP_CANVAS_TOP, top);
+    support::append_child(&canvas, &combo);
+    root.set_content(&canvas);
+    root.layout().expect("layout");
+    (root, combo)
+}
+
+extern "C" fn record_opened_height(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    // SAFETY: the test passes the ComboBox, which it keeps until the last layout.
+    let combo = unsafe { &*ctx.cast::<DependencyObject>() };
+    let Value::F64(height) = setting(combo, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT) else {
+        panic!("no height");
+    };
+    EVENT_LOG.with(|log| log.borrow_mut().push(height as u32));
+}
+
+fn address(object: &DependencyObject) -> *mut c_void {
+    std::ptr::from_ref(object).cast_mut().cast()
+}
+
+/// Logs the `DropDownOpenedHeight` at each change of `DropDownStates`.
+fn watch_drop_down_states(combo: &Strong<DependencyObject>) {
+    let root = Control::template_root(combo).expect("the template");
+    let group = VisualStateManager::visual_state_groups(&root)
+        .into_iter()
+        .find(|group| VisualStateGroup::name(group).as_deref() == Some("DropDownStates"))
+        .expect("DropDownStates");
+    let event = EventIndex(EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED);
+    add_handler_record(&group, event, record_opened_height, address(combo), None, false);
+}
+
+#[test]
+fn the_list_of_a_combo_box_tells_the_animation_where_the_box_is() {
+    let (root, combo) = combo_box_at(20.0);
+    assert_eq!(setting(&combo, PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION), Value::Enum(DIRECTION_TOP), "new");
+    open_dropdown(&root, &combo);
+    // A list of 62 from 60 to 122: its middle at 91, the middle of the box at 40.
+    assert_eq!(split_settings(&combo), split(62.0, -51.0, DIRECTION_TOP), "below");
+    close_dropdown(&root, &combo);
+
+    support::set_f64(&combo, PROP_CANVAS_TOP, 250.0);
+    root.layout().expect("layout");
+    open_dropdown(&root, &combo);
+    // From 188 to 250: 219 and 270.
+    assert_eq!(split_settings(&combo), split(62.0, 51.0, DIRECTION_BOTTOM), "above");
+
+    // While it is open the settings follow the list.
+    uno_element::ItemCollection::append(&ItemsControl::items(&combo), text("Four"));
+    root.layout().expect("layout");
+    assert_eq!(split_settings(&combo), split(82.0, 61.0, DIRECTION_BOTTOM), "longer");
+}
+
+/// "We can't transition to the Opened state until the popup has been laid out"
+/// (ComboBox_Partial.cpp:937-939).
+#[test]
+fn a_combo_box_is_opened_once_and_after_its_list_was_placed() {
+    let (root, combo) = combo_box_at(20.0);
+    watch_drop_down_states(&combo);
+    for round in 0..3 {
+        clear_log();
+        ComboBox::set_is_drop_down_open(&combo, true).expect("IsDropDownOpen");
+        assert_ne!(current_state(&combo, "DropDownStates").as_deref(), Some("Opened"), "round {round}: not placed");
+        root.layout().expect("layout");
+        assert_eq!(current_state(&combo, "DropDownStates").as_deref(), Some("Opened"), "round {round}: placed");
+        uno_element::ItemCollection::append(&ItemsControl::items(&combo), text("More"));
+        root.layout().expect("layout");
+        assert_eq!(event_log(), [62 + 20 * round], "round {round}: told once, with the height");
+        close_dropdown(&root, &combo);
+        assert_eq!(current_state(&combo, "DropDownStates").as_deref(), Some("Closed"), "round {round}");
+    }
+}
+
+extern "C" fn grow_once(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if CLICK_COUNT.with(|count| count.replace(1)) == 0 {
+        // SAFETY: as in `record_opened_height`.
+        let combo = unsafe { &*ctx.cast::<DependencyObject>() };
+        support::set_f64(&container_at(combo, 0), PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    }
+}
+
+#[test]
+fn a_list_that_grows_in_the_same_layout_tells_its_last_height() {
+    let (root, combo) = combo_box_at(20.0);
+    watch_drop_down_states(&combo);
+    clear_log();
+    let border = Control::get_template_child(&combo, "PopupBorder").expect("PopupBorder");
+    let event = EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED);
+    add_handler_record(&border, event, grow_once, address(&combo), None, false);
+    open_dropdown(&root, &combo);
+    assert_eq!(split_settings(&combo), split(82.0, -61.0, DIRECTION_TOP));
+    assert_eq!(event_log(), [82], "told once");
+}
+
+#[test]
+fn a_combo_box_whose_list_was_never_placed_is_never_opened() {
+    let (root, combo) = combo_box_at(20.0);
+    watch_drop_down_states(&combo);
+    clear_log();
+    ComboBox::set_is_drop_down_open(&combo, true).expect("IsDropDownOpen");
+    ComboBox::set_is_drop_down_open(&combo, false).expect("IsDropDownOpen");
+    root.layout().expect("layout");
+    assert_eq!(current_state(&combo, "DropDownStates").as_deref(), Some("Closed"));
+    assert_eq!(event_log(), [0], "only Closed");
+
+    ComboBox::set_is_drop_down_open(&combo, true).expect("IsDropDownOpen");
+    root.set_content(&Canvas::create());
+    root.layout().expect("layout");
+    assert_ne!(current_state(&combo, "DropDownStates").as_deref(), Some("Opened"), "it left the tree");
 }
 
 // ---------------------------------------------------------------------------------------------

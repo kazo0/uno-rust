@@ -44,7 +44,7 @@ fn create_composite_transform(type_index: TypeIndex) -> Strong<DependencyObject>
     object
 }
 
-fn f64_property(object: &DependencyObject, property: u32) -> f32 {
+pub(crate) fn f64_property(object: &DependencyObject, property: u32) -> f32 {
     match object.get_value(PropertyIndex(property)) {
         Value::F64(value) => value as f32,
         _ => 0.0,

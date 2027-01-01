@@ -11,7 +11,7 @@ use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
     Border, ContentRoot, FocusState, FrameworkElement, GeometryCollections, GradientStopCollection, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutItem, MenuFlyoutSubItem,
-    Panel, RadialGradientBrush, TextBlock, UIElement, UIElementCollection,
+    Panel, RadialGradientBrush, Storyboard, TextBlock, UIElement, UIElementCollection,
 };
 use uno_element::buttons::HyperlinkButton;
 use uno_element::grid_definitions::{ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection};
@@ -21,15 +21,15 @@ use uno_imaging::{PackagePath, install_package_provider};
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name, type_info};
 use uno_meta::tables::{
-    PROP_APPBARBUTTON_ICON, PROP_BORDER_BACKGROUND, PROP_BUTTON_FLYOUT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_GRID_ROWDEFINITIONS, PROP_ICONSOURCEELEMENT_ICONSOURCE, PROP_SPLITVIEW_CONTENT, PROP_SYMBOLICON_SYMBOL, PROP_UIELEMENT_CONTEXTFLYOUT, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
+    PROP_APPBARBUTTON_ICON, PROP_BORDER_BACKGROUND, PROP_BUTTON_FLYOUT, PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_GRID_ROWDEFINITIONS, PROP_ICONSOURCEELEMENT_ICONSOURCE, PROP_SPLITVIEW_CONTENT, PROP_SYMBOLICON_SYMBOL, PROP_UIELEMENT_CONTEXTFLYOUT, PROP_UIELEMENT_OPACITY, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
     PROP_GEOMETRYGROUP_CHILDREN, PROP_GRADIENTSTOP_COLOR, PROP_GRADIENTSTOP_OFFSET, PROP_PATHFIGURE_SEGMENTS,
     PROP_PATHGEOMETRY_FIGURES, PROP_PATH_DATA, PROP_POLYGON_POINTS, PROP_POLYLINESEGMENT_POINTS, PROP_POLYLINE_POINTS,
     PROP_SHAPE_STROKEDASHARRAY, TYPE_GEOMETRYGROUP, TYPE_PATHFIGURE, TYPE_PATHGEOMETRY, TYPE_SYMBOLICONSOURCE, TYPE_TEXTBLOCK,
 };
 use uno_props::namescope;
 use uno_props::{DependencyObject, PropertyError, SolidColorBrush, StructValue, Value};
-use uno_styling::Application;
+use uno_styling::{Application, ResourceDictionary, ResourceKey};
 use uno_types::{Color, GridLength, GridUnitType, Point};
 use uno_xaml::{XamlError, XamlReader, resolve_uri};
 
@@ -76,6 +76,58 @@ fn menu_items(flyout: &Value) -> [Value; 2] {
     };
     let items = MenuFlyout::items(flyout);
     [0, 1].map(|index| ItemCollection::get_at(&items, index).expect("an item"))
+}
+
+/// Each of the 16 loads as a timeline, and an element in a Storyboard is still an error.
+#[test]
+fn a_storyboard_takes_every_theme_animation() {
+    let board = |children: &str| {
+        let xaml = format!("<Storyboard NS>{children}</Storyboard>");
+        XamlReader::load(&with_namespaces(&xaml), None)
+    };
+    for name in [
+        "FadeIn", "FadeOut", "PopIn", "PopOut", "PointerDown", "PointerUp", "Reposition", "DragItem",
+        "DragOver", "DrillIn", "DrillOut", "DropTargetItem", "SplitOpen", "SplitClose", "SwipeBack",
+        "SwipeHint",
+    ] {
+        let board = board(&format!("<{name}ThemeAnimation/>")).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(Storyboard::children(&board).len(), 1, "{name}");
+    }
+    assert!(board("<Border/>").is_err(), "an element is no timeline");
+}
+
+/// Success criterion 4 of phase 14: the theme animation of a page runs and moves the visual, not
+/// the property of the app.
+#[test]
+fn a_theme_animation_of_a_page_fades_its_target() {
+    let page = load(
+        r#"<Grid NS><Grid.Resources>
+            <Storyboard x:Key="Out"><FadeOutThemeAnimation TargetName="Part"/></Storyboard>
+            <Storyboard x:Key="In"><FadeInThemeAnimation TargetName="Part"/></Storyboard>
+        </Grid.Resources><Border x:Name="Part" Width="50" Height="50" Opacity="0.5"/></Grid>"#,
+    );
+    let part = FrameworkElement::find_name(&page, "Part").expect("Part");
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES)) else {
+        panic!("Grid.Resources");
+    };
+    let play = |key: &str, start: u64| {
+        let Some(Value::Object(board)) = ResourceDictionary::lookup_own(&resources, &ResourceKey::string(key)) else {
+            panic!("no Storyboard {key}");
+        };
+        Storyboard::begin(&board).expect("begin");
+        [0, 83, 200].map(|ms| {
+            uno_anim::time_manager::tick((start + ms) * 1_000_000);
+            assert_eq!(part.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)), Value::F64(0.5), "{key}");
+            let hidden = uno_element::theme_layer::opacity_property(&part).expect("a number");
+            let Value::F64(hidden) = part.get_value(hidden) else { panic!("a number") };
+            hidden
+        })
+    };
+    for (key, start, [first, last]) in [("Out", 1000, [1.0, 0.0]), ("In", 2000, [0.0, 1.0])] {
+        let values = play(key, start);
+        assert_eq!([values[0], values[2]], [first, last], "{key}");
+        assert!((values[1] - 0.5).abs() < 0.01, "{key} at 83 ms: {}", values[1]);
+    }
 }
 
 /// `SUT.FindName(name)`.

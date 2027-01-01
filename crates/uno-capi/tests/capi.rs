@@ -711,6 +711,40 @@ fn metadata_provider_registers_and_resolves_host_types() {
     assert_eq!(no_vtable, UNO_ERR_INVALID_ARGUMENT);
 }
 
+/// T-14-09: the theme layer registers its properties when the first animation of the thread needs them.
+#[test]
+fn the_hidden_properties_of_the_theme_layer_have_no_name_here() {
+    use uno_element::theme_layer::{OPACITY_NAME, TRANSFORM_ORIGIN_NAME, opacity_property, transform_origin_property};
+    use uno_meta::tables::{TYPE_BORDER, TYPE_UIELEMENT};
+    init();
+    let find = |ty: u32, name: &str| {
+        let mut id = 7u32;
+        // SAFETY: `name` is valid for reads; `id` is a valid out pointer.
+        let status = unsafe { uno_property_by_name(ty, name.as_ptr(), name.len(), &mut id) };
+        (status, id)
+    };
+    for registered in [false, true] {
+        if registered {
+            let border = uno_element::Border::create();
+            assert!(opacity_property(&border).is_some() && transform_origin_property(&border).is_some());
+        }
+        for name in [OPACITY_NAME, TRANSFORM_ORIGIN_NAME] {
+            for ty in [TYPE_UIELEMENT, TYPE_BORDER] {
+                assert_eq!(find(ty, name), (UNO_ERR_UNKNOWN_PROPERTY, 7), "{name:?}, registered: {registered}");
+                assert_eq!(last_error(), format!("unknown property {name}"));
+            }
+            // Nor can a caller be first and own the property that the theme layer then finds.
+            let mut id = 7u32;
+            // SAFETY: as above.
+            let status = unsafe {
+                uno_register_property(TYPE_UIELEMENT, name.as_ptr(), name.len(), VALUE_KIND_F64, 0, &mut id)
+            };
+            assert_eq!((status, id), (UNO_ERR_INVALID_ARGUMENT, 7), "{name:?}, registered: {registered}");
+        }
+    }
+    assert_eq!(find(TYPE_BORDER, "Opacity").0, UNO_OK);
+}
+
 fn table_only_type() -> u32 {
     uno_meta::metadata_api::type_by_name("Microsoft.UI.Xaml.Controls.CalendarView").unwrap().0
 }

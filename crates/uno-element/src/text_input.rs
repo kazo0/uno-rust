@@ -397,31 +397,28 @@ pub(crate) fn update_caret(root: &ContentRootState) -> Result<(), LayoutError> {
 
 /// Called after a completed focus change: an open composition on the element being left is
 /// cancelled first (client notified once), then the IME state is sent for the new element's
-/// client (or disabled when there is none).
+/// client (or disabled when there is none). When that client takes text too, an "off" goes before its
+/// "on": a host passes only a change on to the input method, and its composition would go on there.
 pub(crate) fn on_focus_changed(
     root_state: &Rc<ContentRootState>,
     _old: Option<&Strong<DependencyObject>>,
     new: Option<&Strong<DependencyObject>>,
 ) {
-    let owner = {
-        let mut state = root_state.input_state().borrow_mut();
-        if state.composition.open {
-            state.composition.open = false;
-            state
-                .composition
-                .owner
-                .take()
-                .and_then(|owner| owner.upgrade())
-        } else {
-            None
-        }
+    let (was_open, owner) = {
+        let composition = &mut root_state.input_state().borrow_mut().composition;
+        let was_open = std::mem::take(&mut composition.open);
+        (was_open, composition.owner.take_if(|_| was_open).and_then(|owner| owner.upgrade()))
     };
     if let Some(owner) = owner
         && let Some(client) = client_of(&owner)
     {
         (client.composition_cancelled)(client.ctx);
     }
-    send_ime_state(root_state, new.and_then(|element| client_of(element)).as_ref());
+    let (scope, state) = wanted_state(root_state, new.and_then(|element| client_of(element)).as_ref());
+    if was_open && state.is_some() {
+        send_ime_state(root_state, None);
+    }
+    send_state(root_state, scope, state);
 }
 
 /// Ends the open composition of `element` in the host because something else changed its text: the
