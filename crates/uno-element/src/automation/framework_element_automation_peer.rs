@@ -25,6 +25,7 @@
 //!   tree and the light-dismiss `PopupRootAutomationPeer` (`CUIElement::GetAPPopupChildren`).
 
 use std::cell::RefCell;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -128,11 +129,15 @@ pub(crate) static FRAMEWORK_ELEMENT_AUTOMATION_PEER_VTABLE: ClassVTable = ClassV
     ..ClassVTable::EMPTY
 };
 
+/// An element, held weakly, and its peer.
+type PeerEntry = (Weak<DependencyObject>, Strong<DependencyObject>);
+
 thread_local! {
     /// `UIElement::m_tpAP` for every element that has created a peer: (element, peer).
     // ponytail: linear scan with dead-entry pruning; key by element id if peer counts get large.
-    static PEERS: RefCell<Vec<(Weak<DependencyObject>, Strong<DependencyObject>)>> =
-        const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static PEERS: ManuallyDrop<RefCell<Vec<PeerEntry>>> =
+        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 /// Drops the peers of elements that are gone, and says whether there was one.

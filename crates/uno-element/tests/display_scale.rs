@@ -16,28 +16,34 @@ use std::rc::Rc;
 use support::TestRoot;
 use uno_appmodel::DisplayInformation;
 use uno_base::Strong;
+use uno_composition::frame_snapshot::replay;
 use uno_element::composition_target::layout_is_clean;
 use uno_element::host_driver::{FrameOutcome, HostDriver};
+use uno_element::shapes::{Line, Rectangle};
 use uno_element::window::create_window;
 use uno_element::{
-    AdaptiveTrigger, Border, ContentControl, ContentRoot, Control, ControlTemplate, FrameworkElement,
+    AdaptiveTrigger, Border, Canvas, ContentControl, ContentRoot, Control, ControlTemplate, FrameworkElement,
     LayoutStorage, Popup, RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, UIElement,
     VisualState, VisualStateGroup, VisualStateManager, Window, XamlRoot, XamlRootChangedEventArgs,
-    window_input,
+    composition_target, window_input,
 };
+use uno_gfx::DrawingFactory;
+use uno_gfx_skia::SkiaDrawingFactory;
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_host::services::{DisplayInfo, HostServices};
-use uno_meta::metadata_api::TypeIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_POPUP_CLOSED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_CONTENTCONTROL,
-    TYPE_FRAMEWORKELEMENT,
+    EVENT_POPUP_CLOSED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_LINE_X1,
+    PROP_LINE_X2, PROP_LINE_Y1, PROP_LINE_Y2, PROP_SHAPE_STROKE, PROP_SHAPE_STROKETHICKNESS,
+    PROP_SOLIDCOLORBRUSH_COLOR, TYPE_CONTENTCONTROL, TYPE_FRAMEWORKELEMENT,
 };
-use uno_props::{ClassVTable, DependencyObject, EventIndex};
-use uno_types::{RectF, SizeF};
+use uno_props::{ClassVTable, DependencyObject, EventIndex, SolidColorBrush, StructValue, Value};
+use uno_types::{Color, RectF, SizeF};
 
 type Element = Strong<DependencyObject>;
 
 const SMALL: SizeF = SizeF { width: 200.0, height: 100.0 };
+const BLACK: Color = Color { a: 255, r: 0, g: 0, b: 0 };
 const LARGE: SizeF = SizeF { width: 400.0, height: 300.0 };
 
 thread_local! {
@@ -145,6 +151,52 @@ fn a_page_out_of_the_tree_comes_back_right() {
     root.set_content(&page);
     root.layout().expect("layout");
     assert_eq!(inner_layout(&page), fresh);
+}
+
+/// A line and a rectangle with a line of 1 DIP, which is 2 pixels at 1.5 after the rounding.
+fn page_of_shapes() -> Element {
+    let page = Canvas::create();
+    let line = Line::create();
+    for (property, value) in [(PROP_LINE_X1, 4.0), (PROP_LINE_Y1, 4.0), (PROP_LINE_X2, 30.0), (PROP_LINE_Y2, 4.0)] {
+        support::set_f64(&line, property, value);
+    }
+    for shape in [line, Rectangle::create()] {
+        support::set_f64(&shape, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+        support::set_f64(&shape, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+        support::set_f64(&shape, PROP_SHAPE_STROKETHICKNESS, 1.0);
+        let black = SolidColorBrush::create();
+        black.set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), Value::Struct(StructValue::Color(BLACK))).expect("Color");
+        shape.set_value(PropertyIndex(PROP_SHAPE_STROKE), Value::Object(black)).expect("Stroke");
+        support::append_child(&page, &shape);
+    }
+    page
+}
+
+/// The pixels of the next frame.
+fn draw(root: &TestRoot, factory: &SkiaDrawingFactory) -> Vec<u8> {
+    let snapshot = composition_target::frame(&root.content_root(), factory, 0).expect("frame");
+    let mut target = factory.create_software_target(300, 150).expect("target");
+    replay(&snapshot, target.session());
+    target.read_pixels()
+}
+
+#[test]
+fn a_shape_out_of_the_tree_comes_back_with_the_line_of_now() {
+    let factory = SkiaDrawingFactory::load_default().expect("load skia");
+    let root = TestRoot::new(SMALL, 1.0);
+    let page = page_of_shapes();
+    root.set_content(&page);
+    let small = draw(&root, &factory);
+    root.set_content(&Border::create());
+    root.content_root().set_rasterization_scale(1.5);
+    draw(&root, &factory);
+    root.set_content(&page);
+    let back = draw(&root, &factory);
+    root.set_content(&page_of_shapes());
+    let fresh = draw(&root, &factory);
+    assert!(small != fresh);
+    let differ = back.chunks(4).zip(fresh.chunks(4)).filter(|(back, fresh)| back != fresh).count();
+    assert_eq!(differ, 0, "pixels that differ from a fresh page");
 }
 
 /// Only the walk: a layout of this depth is not its business.

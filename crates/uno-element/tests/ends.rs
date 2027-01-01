@@ -13,30 +13,37 @@ use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
 
+use uno_anim::{DoubleAnimation, Storyboard};
 use uno_base::{Strong, Weak};
 use uno_binding::{
     BindableObject, Binding, BindingMode, ExternalObjectReference, PropertyChangeFn, SourceError, set_binding,
 };
 use uno_dispatch::DispatcherQueue;
 use uno_element::text_editing::TextBox;
+use uno_element::selectors::{list_view::ListView, selector::Selector};
 use uno_element::window::install_window_factory;
+use uno_element::xaml_root::{XamlRoot, XamlRootChangedEventArgs};
 use uno_element::{
     Border, Button, Canvas, ContentControl, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex,
-    FocusState, FrameworkElement, Page, PointerRoutedEventArgs, Popup, RoutedEventArgs, StackPanel, TemplateContext,
-    TemplateFactory, TextBlock, UIElement, Window, activate_type, is_live, register_foreign_vtable,
-    set_live_tree_observer, update_layout, window_input,
+    FocusState, FrameworkElement, Image, ItemCollection, ItemsControl, Page, PointerRoutedEventArgs, Popup,
+    RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, Window, activate_type, is_live,
+    register_foreign_vtable, set_live_tree_observer, update_layout, window_input,
 };
+use uno_gfx::DrawingFactory;
+use uno_gfx_skia::SkiaDrawingFactory;
 use uno_host::HostCallbacks;
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
     UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
 };
+use uno_imaging::{BitmapImage, ImageData, Subscription, pending_image_releases, subscribe};
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_POPUP_CLOSED, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST, EVENT_UIELEMENT_POINTERPRESSED,
-    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_POPUP_ISOPEN,
-    PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT, PROP_USERCONTROL_CONTENT, TYPE_BUTTON, TYPE_CONTENTCONTROL,
+    PROP_BITMAPIMAGE_CREATEOPTIONS, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_DATACONTEXT,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_IMAGE_SOURCE, PROP_POPUP_ISOPEN, PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT,
+    PROP_USERCONTROL_CONTENT, TYPE_BUTTON, TYPE_CONTENTCONTROL,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, SolidColorBrush, Value};
 use uno_styling::Application;
@@ -180,9 +187,14 @@ type Scenario = (&'static str, fn(first: bool));
 
 /// The ends of a thread. `ends_main.rs` tries them on the main thread,
 /// which the test harness gives to no test.
-pub const SCENARIOS: [Scenario; 2] = [
+pub const SCENARIOS: [Scenario; 7] = [
     ("a_thread_that_ends_with_events_that_wait_ends_well", with_events_that_wait),
     ("an_app_that_never_ended_ends_well", with_an_app_that_never_ended),
+    ("handlers_of_an_app_that_never_ended_end_well", with_handlers_to_release),
+    ("a_storyboard_that_still_runs_ends_well", with_a_storyboard_that_runs),
+    ("a_table_with_the_last_reference_ends_well", with_a_table_that_holds_an_item),
+    ("an_image_of_an_app_that_never_ended_ends_well", with_an_image),
+    ("an_image_that_goes_after_its_table_ends_well", with_an_image_of_the_app),
 ];
 
 /// Runs this program again as a child process for `scenario`, with the thread-locals of the app made
@@ -247,6 +259,31 @@ fn a_thread_that_ends_with_events_that_wait_ends_well() {
 #[test]
 fn an_app_that_never_ended_ends_well() {
     assert_ends_well_on_a_second_thread("an_app_that_never_ended_ends_well");
+}
+
+#[test]
+fn handlers_of_an_app_that_never_ended_end_well() {
+    assert_ends_well_on_a_second_thread("handlers_of_an_app_that_never_ended_end_well");
+}
+
+#[test]
+fn a_storyboard_that_still_runs_ends_well() {
+    assert_ends_well_on_a_second_thread("a_storyboard_that_still_runs_ends_well");
+}
+
+#[test]
+fn a_table_with_the_last_reference_ends_well() {
+    assert_ends_well_on_a_second_thread("a_table_with_the_last_reference_ends_well");
+}
+
+#[test]
+fn an_image_of_an_app_that_never_ended_ends_well() {
+    assert_ends_well_on_a_second_thread("an_image_of_an_app_that_never_ended_ends_well");
+}
+
+#[test]
+fn an_image_that_goes_after_its_table_ends_well() {
+    assert_ends_well_on_a_second_thread("an_image_that_goes_after_its_table_ends_well");
 }
 
 /// A process that aborts ends at once, without a window that waits for a click.
@@ -372,6 +409,16 @@ fn with_an_app_that_never_ended(first: bool) {
         // The list of the classes of the app is then made before the window of the app.
         register_type("App.Ends.First", TypeIndex(TYPE_CONTENTCONTROL)).expect("a new type");
     }
+    let (page, popup) = page_of_the_app();
+    let (queue, root) = start_app(&page);
+    Popup::set_is_open(&popup, true).expect("IsOpen");
+    update_layout(&root).expect("layout");
+    pump(&queue);
+    assert!(is_live(&page));
+}
+
+/// Starts an app that shows `page`. Only the window holds the root after the test.
+fn start_app(page: &Element) -> (DispatcherQueue, Rc<ContentRoot>) {
     support::install_committed_fonts();
     install_window_factory();
     let queue = queue();
@@ -380,12 +427,110 @@ fn with_an_app_that_never_ended(first: bool) {
     let root = Rc::new(ContentRoot::new());
     root.set_size(SizeF { width: 400.0, height: 400.0 });
     Window::bind_content_root(&window, Rc::clone(&root)).expect("the root of the window");
-    let (page, popup) = page_of_the_app();
     Window::set_content(&window, Some(page.clone())).expect("Content");
-    Popup::set_is_open(&popup, true).expect("IsOpen");
     update_layout(&root).expect("layout");
     pump(&queue);
-    assert!(is_live(&page));
+    (queue, root)
+}
+
+extern "C" fn on_root_changed(_: *mut c_void, _: &XamlRoot, _: &XamlRootChangedEventArgs) {}
+
+/// Handlers with a release function of the app: on an element, on the window and on the root.
+fn with_handlers_to_release(first: bool) {
+    if first {
+        OF_THE_APP.with(|_| ());
+    }
+    let page = Canvas::create();
+    let nobody = std::ptr::null_mut();
+    UIElement::add_handler(&page, FrameworkElement::UNLOADED, on_event, nobody, Some(release), false);
+    let (_queue, root) = start_app(&page);
+    Window::add_closed_handler(&Application::window().expect("the window"), on_event, nobody, Some(release));
+    root.xaml_root().add_changed_handler(on_root_changed, nobody, Some(release));
+    OF_THE_APP.with(|_| ());
+}
+
+/// Only the time manager still has the storyboard.
+fn with_a_storyboard_that_runs(first: bool) {
+    if first {
+        OF_THE_APP.with(|_| ());
+    }
+    let page = Canvas::create();
+    let _app = start_app(&page);
+    let animation = DoubleAnimation::create();
+    Storyboard::set_target(&animation, &page).expect("target");
+    Storyboard::set_target_property(&animation, "Opacity").expect("target property");
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).expect("child");
+    uno_anim::register_completed_callback(&storyboard, on_event, std::ptr::null_mut(), Some(release));
+    Storyboard::begin(&storyboard).expect("begin");
+    OF_THE_APP.with(|_| ());
+}
+
+/// A list that is gone, whose selected item is still in the table of the selections.
+fn with_a_table_that_holds_an_item(first: bool) {
+    if first {
+        OF_THE_APP.with(|_| ());
+    }
+    let _app = start_app(&Canvas::create());
+    let item = Border::create();
+    UIElement::add_handler(&item, FrameworkElement::UNLOADED, on_event, std::ptr::null_mut(), Some(release), false);
+    let list = ListView::create();
+    ItemCollection::append(&ItemsControl::items(&list), Value::Object(item.clone()));
+    Selector::set_selected_index(&list, 0).expect("SelectedIndex");
+    let (gone, kept) = (list.downgrade(), item.downgrade());
+    drop((list, item));
+    assert!(gone.upgrade().is_none() && kept.upgrade().is_some(), "only the table has the item");
+    OF_THE_APP.with(|_| ());
+}
+
+/// Answers each request with the file of the test package.
+extern "C" fn load_asset(_: *mut c_void, request: u64, _: *const u8, _: usize) {
+    let path = uno_imaging::request_path(request).expect("path");
+    let bytes = std::fs::read(support::repo_root().join("tests/assets/package").join(path.as_str()));
+    uno_imaging::complete_load(request, bytes.map(Into::into).map_err(|_| uno_imaging::LoadError::NotFound));
+}
+
+/// An image file whose decoded data is not in the cache, so it waits when nothing shows it any more.
+fn image_source() -> Element {
+    const IGNORE_IMAGE_CACHE: i64 = 8;
+    let factory = SkiaDrawingFactory::load_default().expect("load skia");
+    uno_imaging::install_image_decoder(factory.create_image_decoder());
+    uno_imaging::install_asset_loader(uno_imaging::AssetLoader::new(std::ptr::null_mut(), load_asset));
+    let source = BitmapImage::create();
+    source.set_value(PropertyIndex(PROP_BITMAPIMAGE_CREATEOPTIONS), Value::Enum(IGNORE_IMAGE_CACHE)).expect("options");
+    BitmapImage::set_uri_source_from_string(&source, Some("ms-appx:///Assets/square100.png"));
+    source
+}
+
+/// The table of the images that wait is made before the app or after it.
+fn with_an_image(first: bool) {
+    if first {
+        pending_image_releases::pending_bytes();
+    }
+    let source = image_source();
+    let image = Image::create();
+    image.set_value(PropertyIndex(PROP_IMAGE_SOURCE), Value::Object(source.clone())).expect("Source");
+    let _app = start_app(&image);
+    assert!(BitmapImage::is_opened(&source));
+    pending_image_releases::pending_bytes();
+}
+
+extern "C" fn ignore_data(_: *mut c_void, _: &DependencyObject, _: &ImageData) {}
+
+/// The same with an image that the app has in a thread-local of its own.
+fn with_an_image_of_the_app(first: bool) {
+    thread_local! {
+        static SHOWN: RefCell<Option<(Subscription, Element)>> = const { RefCell::new(None) };
+    }
+    if first {
+        pending_image_releases::pending_bytes();
+    }
+    let _queue = queue();
+    let source = image_source();
+    let shown = subscribe(&source, ignore_data, std::ptr::null_mut(), None, None, true);
+    assert!(BitmapImage::is_opened(&source));
+    SHOWN.set(Some((shown, source)));
+    pending_image_releases::pending_bytes();
 }
 
 // ---- A root without a queue ---------------------------------------------------------------------

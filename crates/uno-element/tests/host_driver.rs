@@ -239,6 +239,23 @@ fn the_pause_doubles_to_one_second() {
     assert_eq!(host.failed(FrameOutcome::Later, now), pause_until(now + 16 * MS), "it starts again");
 }
 
+/// An app that asks for the next frame in each one and never gives a picture.
+#[test]
+fn empty_frames_that_ask_for_the_next_are_faults_in_a_row() {
+    let host = Host::settled(&Canvas::create());
+    let mut now = SECOND;
+    for (failures, pause_ms) in [(1, 16), (2, 32), (3, 64)] {
+        host.driver.begin_frame();
+        host.driver.owe_frame();
+        let end = now + pause_ms * MS;
+        assert_eq!(host.driver.finished(FrameOutcome::Empty, now), pause_until(end));
+        assert_eq!(host.driver.failures(), failures);
+        now = end;
+    }
+    assert_eq!(host.failed(FrameOutcome::Empty, now), AT_REST, "nothing changed, and nobody asked");
+    assert_eq!(host.driver.failures(), 0);
+}
+
 #[test]
 fn a_surface_that_is_good_again_draws_without_a_pause() {
     let host = Host::empty();
@@ -1599,6 +1616,38 @@ fn tables_with_dead_owners_are_empty() {
     let host = Host::empty();
     let next = app_with_full_tables(&host, &rows);
     assert_eq!(alive(&next).len(), next.len());
+}
+
+/// The selected item of a list that is gone. Only the table of the selections still has it.
+fn leave_an_item() {
+    let item = Border::create();
+    UIElement::add_handler(&item, FrameworkElement::UNLOADED, log_event, named("item"), Some(leave_another), false);
+    let list = ListView::create();
+    ItemCollection::append(&ItemsControl::items(&list), Value::Object(item));
+    Selector::set_selected_index(&list, 0).expect("SelectedIndex");
+}
+
+thread_local! {
+    static LEFT: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Leaves the next one. It stops in the end, or a driver that has no limit would hang the test.
+extern "C" fn leave_another(_ctx: *mut c_void) {
+    LEFT.set(LEFT.get() + 1);
+    if LEFT.get() < 1_000 {
+        leave_an_item();
+    }
+}
+
+#[test]
+fn a_release_that_leaves_a_dead_entry_does_not_hang_the_end() {
+    let host = Host::empty();
+    start_app(&host, &Canvas::create());
+    leave_an_item();
+    host.driver.end(0);
+    assert!((1..100).contains(&LEFT.get()), "{} rounds", LEFT.get());
+    assert_eq!(host.driver.next(0), AT_REST);
+    LEFT.set(1_000); // the one that is still there goes with the next use of the table
 }
 
 /// What an element starts after it left the tree, in a handler that took it out, is not left either.

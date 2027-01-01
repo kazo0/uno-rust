@@ -22,6 +22,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -173,8 +174,8 @@ extern "C" fn on_wake(ctx: *mut c_void) {
 /// that runs under the core borrow (input dispatch, dispatcher pump) would otherwise be dropped
 /// (06-REVIEW WR-09).
 fn owe_frame() {
-    DRIVER.with_borrow(|driver| {
-        if let Some(driver) = driver {
+    DRIVER.with(|driver| {
+        if let Some(driver) = &*driver.borrow() {
             driver.owe_frame();
         }
     });
@@ -226,12 +227,15 @@ thread_local! {
     /// The loop between two runs; a run has it for itself.
     static LOOP: Cell<Option<Loop>> = const { Cell::new(None) };
     /// The core `Window` `run_application` bound to this host (APP-01, D-06).
-    static BOUND_WINDOW: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static BOUND_WINDOW: ManuallyDrop<RefCell<Option<Strong<DependencyObject>>>> =
+        const { ManuallyDrop::new(RefCell::new(None)) };
     static CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
     /// The native window, outside `CORE`, so a frame request never needs the core borrow.
     static REDRAW_WINDOW: RefCell<Option<Rc<Window>>> = const { RefCell::new(None) };
     /// The driver of the run, outside `CORE` for the same reason.
-    static DRIVER: RefCell<Option<Rc<HostDriver>>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static DRIVER: ManuallyDrop<RefCell<Option<Rc<HostDriver>>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     /// No [`ElementHost`] has taken the driver of the run yet.
     static DRIVER_IS_FREE: Cell<bool> = const { Cell::new(false) };
     static TIMER_ID: Cell<usize> = const { Cell::new(0) };
@@ -254,7 +258,7 @@ pub(crate) fn take_driver() -> Option<Rc<HostDriver>> {
     if !DRIVER_IS_FREE.take() {
         return None;
     }
-    DRIVER.with_borrow(Option::clone)
+    DRIVER.with(|driver| driver.borrow().clone())
 }
 
 struct Core {
@@ -472,10 +476,13 @@ impl Core {
             return Err(self.failed.take().unwrap_or_default());
         }
         if let Some(hwnd) = self.hwnd {
+            host_services::set_host_window(hwnd as usize as u64);
             // SAFETY: hwnd is the live window winit created on this UI thread.
-            match unsafe { wndproc_hook::install(hwnd, on_pointer, hwnd) } {
-                Ok(()) => host_services::set_host_window(hwnd as usize as u64),
-                Err(error) => eprintln!("pointer hook: {error}"),
+            let hook = unsafe { wndproc_hook::install(hwnd, on_pointer, hwnd) };
+            #[cfg(test)]
+            let hook = if tests::REFUSE_HOOK.get() { Err("no hook (injected)".to_string()) } else { hook };
+            if let Err(error) = hook {
+                eprintln!("pointer hook: {error}");
             }
         }
         if let Some(core_window) = bound_window() {
@@ -649,14 +656,8 @@ impl Core {
     /// The app gave no picture. `true` when the run is over.
     fn empty_frame(&mut self) -> bool {
         // No picture means "nothing changed". Only a run that wants the next frame anyway, or an app
-        // that has asked for a frame in this one, comes again, and not at once.
-        let wanted = self.config.continuous
-            || self.driver.finished(FrameOutcome::Empty, self.now_ns()).draw;
-        if wanted {
-            self.finished(FrameOutcome::Later);
-        } else {
-            self.apply(self.driver.next(self.now_ns()));
-        }
+        // that has asked for a frame in this one (the driver knows that), comes again, and not at once.
+        self.finished(if self.config.continuous { FrameOutcome::Later } else { FrameOutcome::Empty });
         if self.config.max_frames.is_none() || self.driver.failures() < MAX_EMPTY_FRAMES {
             return false;
         }
@@ -1297,7 +1298,7 @@ pub fn run_with_input<A: 'static>(
         eprintln!("host services: {error}");
     }
     let driver = Rc::new(HostDriver::new(disp));
-    DRIVER.set(Some(Rc::clone(&driver)));
+    DRIVER.with(|it| it.replace(Some(Rc::clone(&driver))));
     DRIVER_IS_FREE.set(true);
     first_metrics(&driver, (config.width, config.height), display_scale_at(POSITION), since(start));
     let app = match make_app() {
@@ -1384,7 +1385,7 @@ fn end_run(driver: Rc<HostDriver>, mut core: Option<Core>) {
     }
     driver.end(CLOCK.get().map_or(0, |start| since(*start)));
     let hwnd = core.as_ref().and_then(|core| core.hwnd);
-    drop(BOUND_WINDOW.take());
+    drop(BOUND_WINDOW.with(|it| it.take()));
     drop(core);
     release_driver();
     drop(driver);
@@ -1443,7 +1444,7 @@ fn first_metrics(driver: &HostDriver, (width, height): (u32, u32), scale: f64, n
 fn release_driver() {
     arm_timer(0, None);
     DRIVER_IS_FREE.set(false);
-    drop(DRIVER.take());
+    drop(DRIVER.with(|it| it.take()));
 }
 
 #[cfg(test)]
@@ -1453,6 +1454,7 @@ mod tests {
     //! calls are driven directly. The tests that run the event loop with a real window do it on one
     //! thread ([`with_the_loop`]): winit allows one loop per process.
 
+    use std::sync::atomic::AtomicU32;
     use std::sync::{LazyLock, Mutex, mpsc};
 
     use super::*;
@@ -1772,6 +1774,25 @@ mod tests {
         }
     }
 
+    /// The same for an app that asks for the next frame itself, after a picture that was shown.
+    #[test]
+    fn empty_frames_that_the_app_asks_for_end_a_bounded_run() {
+        let mut core = core_at_rest(ignores(|_, _| {
+            request_frame();
+            None
+        }));
+        core.config.max_frames = Some(3);
+        DRIVER.with(|it| it.replace(Some(Rc::clone(&core.driver))));
+        core.driver.owe_frame();
+        for failures in 1..MAX_EMPTY_FRAMES {
+            assert!(!core.draw(Some(WINDOW)));
+            assert_eq!(core.driver.failures(), failures);
+            end_pause(&core);
+        }
+        assert!(core.draw(Some(WINDOW)), "the run is over");
+        DRIVER.with(|it| it.take());
+    }
+
     #[test]
     fn a_presented_frame_starts_the_count_of_empty_frames_again() {
         let mut core = core_with_empty_frames(Some(3));
@@ -1899,11 +1920,11 @@ mod tests {
         ];
         for (way, window, make) in rows {
             let mut core = make();
-            DRIVER.set(Some(Rc::clone(&core.driver)));
+            DRIVER.with(|it| it.replace(Some(Rc::clone(&core.driver))));
             core.driver.owe_frame();
             assert!(!core.draw(window), "{way}");
             assert!(!core.driver.next(0).draw, "{way}: the driver goes on saying draw");
-            DRIVER.take();
+            DRIVER.with(|it| it.take());
         }
 
         // Nothing changed after a picture that was shown: no pause either.
@@ -1934,7 +1955,7 @@ mod tests {
     /// A core at rest with an empty [`ElementHost`] that has the driver of the run.
     fn core_with_elements() -> Core {
         let mut core = core_without_window(None);
-        DRIVER.set(Some(Rc::clone(&core.driver)));
+        DRIVER.with(|it| it.replace(Some(Rc::clone(&core.driver))));
         DRIVER_IS_FREE.set(true);
         let host = ElementHost::new(&ElementHostOptions { committed_fonts: true, package_root: None }).expect("host");
         release_driver();
@@ -1983,12 +2004,32 @@ mod tests {
             }),
         }));
         let driver = Rc::clone(&core.driver);
-        DRIVER.set(Some(Rc::clone(&driver)));
+        DRIVER.with(|it| it.replace(Some(Rc::clone(&driver))));
         CORE.set(Some(core));
         on_pointer(std::ptr::null_mut(), &InputEvent::new(InputKind::PointerMove, 0));
         drop(CORE.take());
-        DRIVER.take();
+        DRIVER.with(|it| it.take());
         assert!(driver.next(0).draw);
+    }
+
+    /// As after a panic in a run: the thread ends, and its driver still has the elements. A release
+    /// function of the app could then use a thread-local that is gone, and the process would abort.
+    #[test]
+    fn a_thread_that_ends_with_a_driver_releases_nothing() {
+        static RELEASED: AtomicU32 = AtomicU32::new(0);
+        extern "C" fn release(_: *mut c_void) {
+            RELEASED.fetch_add(1, Ordering::Relaxed);
+        }
+        let run = || {
+            let core = core_without_window(None);
+            DRIVER.with(|it| it.replace(Some(Rc::clone(&core.driver))));
+            let content = uno_element::Border::create();
+            let unloaded = uno_element::FrameworkElement::UNLOADED;
+            UIElement::add_handler(&content, unloaded, on_closed, std::ptr::null_mut(), Some(release), false);
+            core.driver.content_root().set_root_visual(Some(content)).expect("root visual");
+        };
+        std::thread::spawn(run).join().expect("the thread ends");
+        assert_eq!(RELEASED.load(Ordering::Relaxed), 0);
     }
 
     #[test]
@@ -1996,7 +2037,7 @@ mod tests {
         let core = core_without_window(None);
         let host =
             || ElementHost::new(&ElementHostOptions { committed_fonts: true, package_root: None }).expect("host");
-        DRIVER.set(Some(Rc::clone(&core.driver)));
+        DRIVER.with(|it| it.replace(Some(Rc::clone(&core.driver))));
         DRIVER_IS_FREE.set(true);
         let (first, second) = (host(), host());
         release_driver();
@@ -2046,7 +2087,7 @@ mod tests {
         let mut core = core_without_window(None);
         core.driver.finished(FrameOutcome::Again, 0);
         stop_clock(&mut core);
-        DRIVER.set(Some(Rc::clone(&core.driver)));
+        DRIVER.with(|it| it.replace(Some(Rc::clone(&core.driver))));
         DRIVER_IS_FREE.set(true);
         DisplayInformation::add_dpi_changed(hear_dpi, std::ptr::null_mut());
         first_metrics(&core.driver, WINDOW.0, scale, 0);
@@ -2063,7 +2104,7 @@ mod tests {
     fn end_app(core: Core) {
         release_driver();
         DisplayInformation::clear_handlers();
-        drop(BOUND_WINDOW.take());
+        drop(BOUND_WINDOW.with(|it| it.take()));
         drop(core);
     }
 
@@ -2523,6 +2564,10 @@ mod tests {
     }
 
     thread_local! {
+        /// The window does not get its pointer hook.
+        pub(super) static REFUSE_HOOK: Cell<bool> = const { Cell::new(false) };
+        /// The window that the display service asks Windows about.
+        static ASKED: Cell<u64> = const { Cell::new(0) };
         /// Software drawing is refused, so that a run with a number of frames has no surface at all.
         pub(super) static REFUSE_SOFTWARE: Cell<bool> = const { Cell::new(false) };
         /// The window in the last frame of a run.
@@ -2575,9 +2620,9 @@ mod tests {
             ("hook", wndproc_hook::is_installed(LAST.get())),
             ("native window", exists(LAST.get())),
             ("window", REDRAW_WINDOW.take().is_some()),
-            ("bound window", BOUND_WINDOW.take().is_some()),
+            ("bound window", BOUND_WINDOW.with(|it| it.take()).is_some()),
             ("core", CORE.take().is_some()),
-            ("driver", DRIVER.take().is_some() || DRIVER_IS_FREE.get()),
+            ("driver", DRIVER.with(|it| it.take()).is_some() || DRIVER_IS_FREE.get()),
             ("queue", DispatcherQueue::get_for_current_thread().is_some()),
             ("application", uno_styling::Application::existing().is_some()),
             ("ignored settings", IGNORE_SETTINGS.get()),
@@ -2638,6 +2683,27 @@ mod tests {
             assert_eq!(result, Ok(()));
             assert!(!LAST.get().is_null());
             assert_nothing_is_left("a good run");
+        });
+    }
+
+    /// "The current view" is the window also when the window has no pointer hook.
+    #[test]
+    fn the_display_service_knows_the_window_without_the_hook() {
+        fn ask(window: u64) -> u32 {
+            ASKED.set(window);
+            96
+        }
+        with_the_loop(|| {
+            let frame = |host: &mut ElementHost, info: FrameInfo| {
+                host_services::display_info(0, ask);
+                border_frame(host, info)
+            };
+            REFUSE_HOOK.set(true);
+            let result = run(with_a_border, frame, small("Uno no hook"));
+            REFUSE_HOOK.set(false);
+            assert_eq!(result, Ok(()));
+            assert_eq!(ASKED.get(), LAST.get() as u64);
+            assert_nothing_is_left("no hook");
         });
     }
 
@@ -2814,7 +2880,7 @@ mod tests {
                 };
                 let core = core_at_rest(Box::new(AppAdapter { state: (), frame: |_, _| None, input: Some(count) }));
                 let driver = Rc::clone(&core.driver);
-                DRIVER.set(Some(Rc::clone(&driver)));
+                DRIVER.with(|it| it.replace(Some(Rc::clone(&driver))));
                 CORE.set(Some(core));
                 let mut handler = Handler { window: Some(ours), ..Handler::default() };
                 let over = handler.on_window_event(window, event.clone());

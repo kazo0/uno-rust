@@ -23,6 +23,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_anim::{Storyboard, register_completed_callback, unregister_completed_callback};
 use uno_base::{Strong, Weak};
@@ -46,7 +47,8 @@ struct TargetEntry {
 }
 
 thread_local! {
-    static TARGETS: RefCell<Vec<TargetEntry>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static TARGETS: ManuallyDrop<RefCell<Vec<TargetEntry>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
     static NEXT_TOKEN: Cell<u64> = const { Cell::new(1) };
 }
 
