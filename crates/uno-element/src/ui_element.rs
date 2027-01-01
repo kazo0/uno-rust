@@ -46,6 +46,7 @@ use uno_meta::tables::{
     PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, TYPE_FRAMEWORKELEMENT, TYPE_TEXTBLOCK,
     TYPE_UIELEMENT,
 };
+use uno_props::diagnostics::DiagnosticKind;
 use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value, visual_sync,
 };
@@ -451,14 +452,27 @@ impl UIElement {
     /// An element that is nested too deep (`layout_manager::enter`) is left out: it measures to 0x0
     /// and arranges to 0x0, its children are not visited, and it keeps neither a constraint nor a
     /// slot, so it is laid out as usual when it stands higher in the tree.
-    pub fn measure(element: &Strong<DependencyObject>, available: SizeF) {
-        let (dirty, dirty_path, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+    ///
+    /// NaN counts as 0. WinUI's call fails (UIElement_Partial.cpp:279-311), this one has no result,
+    /// and NaN would never equal the constraint of the last measure.
+    pub fn measure(element: &Strong<DependencyObject>, mut available: SizeF) {
+        let replaced = zero_if(f32::is_nan, [&mut available.width, &mut available.height]);
+        let (dirty, dirty_path, previous, to_record) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            let to_record = replaced && !state.measure_number_replaced;
+            // The walk along the dirty path gives the constraint of the last measure again.
+            if replaced || state.previous_available_size != Some(available) {
+                state.measure_number_replaced = replaced;
+            }
             (
                 state.measure_dirty,
                 state.measure_dirty_path,
                 state.previous_available_size,
+                to_record,
             )
         });
+        if to_record {
+            record_replaced_number(element, "UIElement.Measure");
+        }
         let mut is_dirty = dirty || previous != Some(available);
         if !is_dirty && !dirty_path {
             return;
@@ -555,8 +569,15 @@ impl UIElement {
     ///
     /// The walk along the dirty path turns up to [`MAX_LAYOUT_ITERATIONS`] times; once one of them
     /// did in this pass, each takes one turn over all children (`layout_manager::one_turn`).
+    ///
+    /// A number that is NaN or infinite counts as 0. WinUI's call fails
+    /// (UIElement_Partial.cpp:313-345), this one has no result.
     pub fn arrange(element: &Strong<DependencyObject>, final_rect: RectF) {
         let mut rect = final_rect;
+        let replaced = zero_if(
+            |number| !number.is_finite(),
+            [&mut rect.x, &mut rect.y, &mut rect.width, &mut rect.height],
+        );
         if use_layout_rounding(element) {
             let scale = rasterization_scale_for(element);
             rect.x = layout_round_value(rect.x, scale);
@@ -564,9 +585,16 @@ impl UIElement {
             rect.width = layout_round_value(rect.width, scale);
             rect.height = layout_round_value(rect.height, scale);
         }
-        let (dirty, dirty_path, stored) = element.with_layout_storage::<LayoutStorage, _>(|state| {
-            (state.arrange_dirty, state.arrange_dirty_path, state.final_rect)
+        let (dirty, dirty_path, stored, to_record) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            let to_record = replaced && !state.arrange_number_replaced;
+            if replaced || state.final_rect != Some(rect) {
+                state.arrange_number_replaced = replaced;
+            }
+            (state.arrange_dirty, state.arrange_dirty_path, state.final_rect, to_record)
         });
+        if to_record {
+            record_replaced_number(element, "UIElement.Arrange");
+        }
         if !dirty && !dirty_path && stored == Some(rect) {
             return;
         }
@@ -1812,6 +1840,23 @@ pub(crate) fn container_children(visual: &Visual) -> Option<uno_composition::Vis
 /// Whether `element` is a `FrameworkElement` or a subclass.
 pub(crate) fn is_framework_element(element: &DependencyObject) -> bool {
     is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), element.type_index())
+}
+
+/// Puts 0 in place of each number that cannot be used, and says whether there was one.
+fn zero_if<const N: usize>(unusable: fn(f32) -> bool, numbers: [&mut f32; N]) -> bool {
+    let mut replaced = false;
+    for number in numbers {
+        if unusable(*number) {
+            *number = 0.0;
+            replaced = true;
+        }
+    }
+    replaced
+}
+
+fn record_replaced_number(element: &DependencyObject, call: &str) {
+    let reason = "a number that is not finite was replaced by 0";
+    uno_props::diagnostics::record_always(DiagnosticKind::NumberReplaced, element, None, call, reason);
 }
 
 /// `UIElement.UseLayoutRounding` (default true).
