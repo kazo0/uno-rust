@@ -544,6 +544,29 @@ fn element_name_resolves_on_enter() {
     assert_eq!(element.get_value(target), text("late"));
 }
 
+/// A page that one of its own elements binds to by name goes when the app drops it: the source
+/// holds the target as its descendant, so the binding holds the source weakly, as Uno does.
+#[test]
+fn element_name_does_not_keep_an_ancestor() {
+    let root = panel("Uno.Binding.Tests.ElementName.Ancestor.Root");
+    let (element, ty) = framework_element("Uno.Binding.Tests.ElementName.Ancestor.Element");
+    let label = string_property(root.type_index(), "Label");
+    let target = string_property(ty, "Text");
+    add_child(&root, &element);
+    namescope::ensure_name_scope(&root);
+    namescope::register_name(&root, "Root", &root).unwrap();
+    root.set_value(label, text("first")).unwrap();
+    let binding = Binding::with_path("Label");
+    Binding::set_element_name(&binding, "Root").unwrap();
+    set_binding(&element, target, &binding);
+    root.set_value(label, text("second")).unwrap();
+    assert_eq!(element.get_value(target), text("second"));
+
+    let watched = [root.downgrade(), element.downgrade()];
+    drop((root, element, binding));
+    assert_eq!(watched.iter().filter(|object| object.upgrade().is_some()).count(), 0);
+}
+
 #[test]
 fn default_value_converter_string_and_number_conversions() {
     let (element, ty) = framework_element("Uno.Binding.Tests.DefaultConverter");

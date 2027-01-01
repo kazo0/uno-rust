@@ -97,7 +97,7 @@ The last row is the cause of the templates and styles that added up with each st
 
 **No deviation record:** nothing of this differs from WinUI for an app. Before, a page that the app held longer than its frame kept the frame and answered it, and the popup in the template of a ComboBox answered its control as `PlacementTarget`; WinUI answers null to both.
 
-**What an app still has to let go of:** what it keeps itself, such as its shell in a thread-local, and a strong pointer that it stores from a child to an ancestor. One such pointer comes from markup: `{Binding X, ElementName=Root}` where `Root` is an ancestor. A Frame that is dropped then still leaves that page. `RelativeSource` Self and TemplatedParent are weak already, and `ElementName` would be one line more in `set_source` of uno-binding. **This waits for a decision**, because that file reads neither of the two values. It and four smaller items are in deferred-items.md.
+**What an app still has to let go of:** what it keeps itself, such as its shell in a thread-local, and a strong pointer that it stores from a child to an ancestor. `{Binding X, ElementName=Root}` with an ancestor as `Root` was the one such pointer that comes from markup. It was repaired after the review of this plan (test `element_name_does_not_keep_an_ancestor`, red before: 2 objects stayed).
 
 ## Sizes
 
@@ -254,7 +254,7 @@ Paths without a crate are in uno-element.
 ## Findings
 
 - **What dies after the end stays until the next end.** The catalog holds its page until `shutdown`, which comes after `end`, as the plan orders it. The entries of a TextBox or a ComboBox on that page find their owner dead only then, so their parts stay until the next `end` or until somebody asks the table. It does not add up.
-- deferred-items.md has five items: an `ElementName` source that is an ancestor, the other 21 weak properties of WinUI, parts that wait in a table, `{x:Bind Frame...}` that does not compile without a name, and a panic with an open image that aborts the test process.
+- deferred-items.md has four items: the other 21 weak properties of WinUI, parts that wait in a table, `{x:Bind Frame...}` that does not compile without a name, and a panic with an open image that aborts the test process.
 - A release function of the app that makes a new dead entry each time would keep the rounds going (T-15-35, accepted).
 
 ## For later plans
@@ -285,5 +285,5 @@ None.
 ## Self-Check: PASSED
 
 - The files of `key-files` and all ten commits exist.
-- "After an end no element, flyout, tooltip, peer or image of the old app is alive" holds: `tables_with_dead_owners_are_empty`, `ten_starts_in_one_process` and `a_second_start_leaves_no_object_more`. The one known exception is a page with an `ElementName` binding to an ancestor, which no page of the catalog has; see above.
+- "After an end no element, flyout, tooltip, peer or image of the old app is alive" holds: `tables_with_dead_owners_are_empty`, `ten_starts_in_one_process` and `a_second_start_leaves_no_object_more`.
 - Each check above ran on `5227681f` or later. `a1d8f933` and what follows it change comments and planning files.
