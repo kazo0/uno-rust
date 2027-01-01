@@ -10,13 +10,15 @@
 //!
 //! Pointer handling follows `ButtonBase::OnPointerEntered/Exited/Pressed/Released/CaptureLost`:
 //! a left press on an enabled button (not `ClickMode.Hover`) takes focus, captures the pointer and
-//! sets `IsPressed`; the release clears `IsPressed`, raises `Click` under `ClickMode.Release` when
-//! the button was pressed, and releases the capture. `ClickMode.Press` clicks on the press and
-//! `ClickMode.Hover` on pointer enter. `IsPressed`, `IsPointerOver`, `IsEnabled` and
-//! `Visibility` changes, and `OnApplyTemplate`, run `Button::ChangeVisualState`: `Disabled`,
-//! else `Pressed`, else `PointerOver`, else `Normal`. Disabling or hiding the button clears both
-//! flags (`ClearStateFlags`). The WinUI class handlers are registered as the button's first
-//! instance handlers when it is created, so they run before handlers the app adds.
+//! sets `IsPressed`; while it is held, `IsPressed` is "the pointer is over the button"
+//! (`OnPointerMoved`, :613-645), so a release outside does not click. RepeatButton has its own
+//! handler list and stays out, as in WinUI. The release clears `IsPressed`, raises `Click` under
+//! `ClickMode.Release` when the button was pressed, and releases the capture. `ClickMode.Press`
+//! clicks on the press and `ClickMode.Hover` on pointer enter. `IsPressed`, `IsPointerOver`,
+//! `IsEnabled` and `Visibility` changes, and `OnApplyTemplate`, run `Button::ChangeVisualState`:
+//! `Disabled`, else `Pressed`, else `PointerOver`, else `Normal`. Disabling or hiding the button
+//! clears both flags (`ClearStateFlags`). The WinUI class handlers are registered as the button's
+//! first instance handlers when it is created, so they run before handlers the app adds.
 //!
 //! Plan 08-02 adds the per-button state (`ButtonBaseData`, the ButtonBase_Partial.h members),
 //! keyboard activation (`OnKeyDown`/`OnKeyUp` through `KeyPress::ButtonBase`, ButtonBaseKeyProcess.h:
@@ -51,10 +53,8 @@
 //! the flyout's content or menu items also join the live accelerator list through the flyout's
 //! dead enter (`keyboard_accelerator_utility`).
 //!
-//! Not ported yet: `IsPressed` tracking while a captured pointer moves off the button
-//! (`OnPointerMoved`, `IsValidPointerPosition`) and the right-tap pending path
-//! (`GestureFollowing::RightTapped`, `OnRightTappedUnhandled`). See
-//! `tracking/deviations/06-09-minimal-button.md`.
+//! Not ported yet: the right-tap pending path (`GestureFollowing::RightTapped`,
+//! `OnRightTappedUnhandled`). See `tracking/deviations/06-09-minimal-button.md`.
 //!
 //! Plan 07-16 adds [`ButtonBaseOverrides`] so `RepeatButton` (`scrolling/repeat_button.rs`)
 //! replaces the virtual `OnClick` and `ChangeVisualState` and reuses these pointer class handlers
@@ -73,13 +73,15 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_ICOMMAND_CANEXECUTECHANGED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP,
     EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST, EVENT_UIELEMENT_POINTERENTERED,
-    EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
+    EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED, EVENT_UIELEMENT_POINTERPRESSED,
+    EVENT_UIELEMENT_POINTERRELEASED,
     PROP_BUTTON_FLYOUT, PROP_BUTTONBASE_CLICKMODE, PROP_BUTTONBASE_COMMAND, PROP_BUTTONBASE_COMMANDPARAMETER,
     PROP_BUTTONBASE_ISPOINTEROVER, PROP_BUTTONBASE_ISPRESSED, PROP_CONTROL_ISENABLED,
     PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON, TYPE_BUTTONBASE,
 };
 use uno_props::events::raise_direct_event;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, RoutedEventArgs, Value};
+use uno_types::Point;
 
 use crate::content_control::{CONTENT_CONTROL_VTABLE, content_control_for_each_child, content_control_validate_set};
 use crate::control::{ControlData, control_drain_class_data, create_control_with};
@@ -226,6 +228,7 @@ pub(crate) fn create_with_handlers(type_index: TypeIndex, vtable: &'static Class
         (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERMOVED, on_pointer_moved as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERRELEASED, on_pointer_released as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERCAPTURELOST, on_pointer_capture_lost as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_GOTFOCUS, on_got_focus as RoutedEventHandlerFn),
@@ -554,6 +557,28 @@ pub(crate) extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &Dependen
     if click_mode(&button) == CLICK_MODE_PRESS {
         ButtonBase::on_click(&button);
     }
+}
+
+/// `OnPointerMoved` (ButtonBase_Partial.cpp:613-645): `IsPressed` follows the captured pointer.
+/// The event stays unhandled. RepeatButton must not register this: it would end the repeating.
+extern "C" fn on_pointer_moved(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(button) = sender_button(sender) else { return };
+    let held = with_data(&button, |data| data.is_pointer_left_button_down && data.is_pointer_captured).unwrap_or(false);
+    if !held || !is_enabled(&button) || is_hover(&button) || key_down_flags(&button) {
+        return;
+    }
+    let Some(pointer_args) = args.payload::<PointerRoutedEventArgs>() else { return };
+    let point = pointer_args.get_current_point(Some(&button)).position;
+    set_flag(&button, PROP_BUTTONBASE_ISPRESSED, is_valid_pointer_position(&button, point));
+}
+
+/// `IsValidPointerPosition` (ButtonBase_Partial.cpp:584-610): the tolerance is for the rounding
+/// of positions finer than a pixel.
+fn is_valid_pointer_position(button: &DependencyObject, point: Point) -> bool {
+    const TOLERANCE: f64 = 0.05;
+    let size = UIElement::render_size(button);
+    (-TOLERANCE..=f64::from(size.width) + TOLERANCE).contains(&point.x)
+        && (-TOLERANCE..=f64::from(size.height) + TOLERANCE).contains(&point.y)
 }
 
 fn key_down_flags(button: &DependencyObject) -> bool {
