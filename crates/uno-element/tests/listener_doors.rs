@@ -64,7 +64,7 @@ const KNOWN: &[(&str, &str, usize, &str)] = &[
     ("add_arrange_invalidated_handler", "uno-element/src/repeater/items_repeater.rs", 1, OWN_LIST),
     ("add_rendering_handler", "uno-element/src/repeater/item_collection_transition_provider.rs", 1, OWN_LIST),
     ("add_rendering_handler", "uno-element/src/repeater/viewport_manager_with_platform_features.rs", 1, OWN_LIST),
-    ("add_rendering_handler", "uno-element/src/scrolling/scroll_content_presenter_managed.rs", 3, OWN_LIST),
+    ("add_rendering_handler", "uno-element/src/scrolling/scroll_content_presenter_managed.rs", 4, OWN_LIST),
     ("register_completed_callback", "uno-element/src/layout_transition.rs", 1, FROM_A_TICK),
     ("register_completed_callback", "uno-element/src/tool_tip.rs", 1, FROM_A_TICK),
     ("register_completed_callback", "uno-element/src/transition_target.rs", 1, FROM_A_TICK),
