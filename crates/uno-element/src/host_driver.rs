@@ -121,24 +121,28 @@ fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
     a.into_iter().chain(b).filter(|&at| at != u64::MAX).min()
 }
 
-/// How often [`HostDriver::end`] pumps for the work that an ending app posts.
+/// How often [`HostDriver::end`] pumps for the work that an ending app posts, and how often
+/// `clear_lists` goes over the tables.
 const END_ROUNDS: u32 = 8;
 
 /// Takes the entries whose owner is gone out of `table`, and drops each one after the borrow: that can
 /// run code of the app. Says whether there was one. Each type of entry makes a copy of this
-/// function, so it does nothing else. One entry at a time is smaller than a list of them.
+/// function, so it does nothing else. One entry at a time is smaller than a list of them. It takes
+/// no more entries than there are now: the drop of one can add the next one without end.
 pub(crate) fn drop_dead<T>(table: &RefCell<Vec<T>>, owner: fn(&T) -> &Weak<DependencyObject>) -> bool {
     let mut gone = false;
-    loop {
+    let entries = table.borrow().len(); // not in the head of the loop, which would keep the borrow
+    for _ in 0..entries {
         let dead = {
             let mut table = table.borrow_mut();
             table.iter().position(|entry| owner(entry).upgrade().is_none()).map(|index| table.remove(index))
         };
         if dead.is_none() {
-            return gone;
+            break;
         }
         gone = true;
     }
+    gone
 }
 
 /// One round over the tables that hold something for an owner they do not hold. Says whether
@@ -414,8 +418,13 @@ impl HostDriver {
         data_template::clear_pools();
         recycle_pool_factory::clear();
         asset_loader::drop_image_requests();
-        // An entry can hold the owner of another one.
-        while drop_dead_owners() {}
+        // An entry can hold the owner of another one. What a release function adds without end stays;
+        // the next use of its table drops it.
+        for _ in 0..END_ROUNDS {
+            if !drop_dead_owners() {
+                break;
+            }
+        }
     }
 
     /// Takes the content out and runs what that posts, a few times at most: work can post itself.
