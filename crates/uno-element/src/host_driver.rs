@@ -125,11 +125,21 @@ fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
 /// `clear_lists` goes over the tables.
 const END_ROUNDS: u32 = 8;
 
+thread_local! {
+    /// A [`drop_dead`] of this thread runs.
+    static DROPPING: Cell<bool> = const { Cell::new(false) };
+}
+
 /// Takes the entries whose owner is gone out of `table`, and drops each one after the borrow: that can
 /// run code of the app. Says whether there was one. Each type of entry makes a copy of this
 /// function, so it does nothing else. One entry at a time is smaller than a list of them. It takes
-/// no more entries than there are now: the drop of one can add the next one without end.
+/// no more entries than there are now: the drop of one can add the next one without end. Inside of such a
+/// drop it does nothing, for any table: each drop could begin the next one until the stack is used up. What
+/// is dead then goes with the next call, and a reader finds only entries whose owner lives.
 pub(crate) fn drop_dead<T>(table: &RefCell<Vec<T>>, owner: fn(&T) -> &Weak<DependencyObject>) -> bool {
+    if DROPPING.replace(true) {
+        return false;
+    }
     let mut gone = false;
     let entries = table.borrow().len(); // not in the head of the loop, which would keep the borrow
     for _ in 0..entries {
@@ -142,6 +152,7 @@ pub(crate) fn drop_dead<T>(table: &RefCell<Vec<T>>, owner: fn(&T) -> &Weak<Depen
         }
         gone = true;
     }
+    DROPPING.set(false);
     gone
 }
 

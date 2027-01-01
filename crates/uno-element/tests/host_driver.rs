@@ -1650,6 +1650,41 @@ fn a_release_that_leaves_a_dead_entry_does_not_hang_the_end() {
     LEFT.set(1_000); // the one that is still there goes with the next use of the table
 }
 
+/// A list that is made in the release function uses the table of the lists again.
+#[test]
+fn releases_that_leave_two_dead_entries_are_not_nested() {
+    thread_local! {
+        static RUNS: Cell<u32> = const { Cell::new(0) };
+        static OPEN: Cell<u32> = const { Cell::new(0) };
+        static DEEPEST: Cell<u32> = const { Cell::new(0) };
+    }
+    fn leave() {
+        let item = Border::create();
+        UIElement::add_handler(&item, FrameworkElement::UNLOADED, log_event, named("item"), Some(leave_two), false);
+        let list = ListView::create();
+        ItemCollection::append(&ItemsControl::items(&list), Value::Object(item));
+        Selector::set_selected_index(&list, 0).expect("SelectedIndex");
+    }
+    extern "C" fn leave_two(_ctx: *mut c_void) {
+        RUNS.set(RUNS.get() + 1);
+        OPEN.set(OPEN.get() + 1);
+        DEEPEST.set(DEEPEST.get().max(OPEN.get()));
+        // Without a limit it would use up the stack, and the test could not say so.
+        if RUNS.get() < 50 {
+            leave();
+            leave();
+        }
+        OPEN.set(OPEN.get() - 1);
+    }
+    leave();
+    let list = ListView::create();
+    for _ in 0..20 {
+        Selector::set_selected_index(&list, -1).expect("SelectedIndex");
+    }
+    assert!(RUNS.get() >= 50, "each dead entry still goes: {} went", RUNS.get());
+    assert_eq!(DEEPEST.get(), 1, "release functions inside of each other");
+}
+
 /// The brush that the theme of a subtree gave to an element of the old app.
 #[test]
 fn a_frozen_foreground_ends_with_its_element() {
