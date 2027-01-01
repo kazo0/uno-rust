@@ -25,7 +25,7 @@ use uno_types::{RectF, SizeF};
 
 use crate::layout_storage::LayoutStorage;
 use crate::repeater::build_tree_scheduler;
-use crate::repeater::items_repeater::{ItemsRepeater, link_ctx, repeater_for, with_repeater_data};
+use crate::repeater::items_repeater::{ItemsRepeater, index_in_source, link_ctx, repeater_for, with_repeater_data};
 use crate::repeater::items_source_view::ItemsSourceView;
 use crate::repeater::view_manager;
 use crate::repeater::viewport_manager_with_platform_features as viewport_manager;
@@ -99,7 +99,7 @@ pub(crate) fn phase_element(repeater: &Strong<DependencyObject>, element: &Stron
             component.recycle();
             let index = info.index();
             let data = ItemsRepeater::items_source_view(repeater)
-                .map(|view| ItemsSourceView::get_at(&view, index))
+                .and_then(|view| Some(ItemsSourceView::get_at(&view, index_in_source(repeater, &view, index)?)))
                 .unwrap_or(Value::Null);
             next_phase = component.process_bindings(&data, index, 0);
             view_manager::update_phase(repeater, element, next_phase);

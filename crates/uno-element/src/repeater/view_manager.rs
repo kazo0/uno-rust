@@ -222,9 +222,7 @@ pub(crate) fn get_element(
     suppress_auto_recycle: bool,
 ) -> Option<Strong<DependencyObject>> {
     let view = items_source_view(repeater)?;
-    if index < 0 || index >= ItemsSourceView::count(&view) {
-        return None;
-    }
+    let source_index = items_repeater::index_in_source(repeater, &view, index)?;
     let mut element = if force_create {
         None
     } else {
@@ -243,12 +241,12 @@ pub(crate) fn get_element(
             debug_assert!(pinned.is_none_or(|item| item.ptr_eq(&anchor)));
             element = Some(anchor);
         } else {
-            element = get_element_from_unique_id_reset_pool(repeater, &view, index)
+            element = get_element_from_unique_id_reset_pool(repeater, &view, index, source_index)
                 .or_else(|| get_element_from_pinned_elements(repeater, index));
         }
     }
     if element.is_none() {
-        element = get_element_from_element_factory(repeater, &view, index);
+        element = get_element_from_element_factory(repeater, &view, index, source_index);
     }
     let element = element?;
     with_info(repeater, &element, |info| {
@@ -309,13 +307,14 @@ fn get_element_from_unique_id_reset_pool(
     repeater: &Strong<DependencyObject>,
     view: &Strong<DependencyObject>,
     index: i32,
+    source_index: i32,
 ) -> Option<Strong<DependencyObject>> {
     let pending = with_repeater_data(repeater, |data| data.view.is_data_source_stable_reset_pending)
         .unwrap_or(false);
     if !pending {
         return None;
     }
-    let key = ItemsSourceView::key_from_index(view, index);
+    let key = ItemsSourceView::key_from_index(view, source_index);
     let element = with_repeater_data(repeater, |data| {
         let view = &mut data.view;
         let element = view.reset_pool.remove(&key)?;
@@ -382,8 +381,9 @@ fn get_element_from_element_factory(
     repeater: &Strong<DependencyObject>,
     view: &Strong<DependencyObject>,
     index: i32,
+    source_index: i32,
 ) -> Option<Strong<DependencyObject>> {
-    let data = ItemsSourceView::get_at(view, index);
+    let data = ItemsSourceView::get_at(view, source_index);
     let element = element_from_factory(repeater, &data)?;
     let data_is_element = matches!(&data, Value::Object(object) if object.ptr_eq(&element));
 
@@ -404,7 +404,7 @@ fn get_element_from_element_factory(
     });
 
     let unique_id = if ItemsSourceView::has_key_index_mapping(view) {
-        ItemsSourceView::key_from_index(view, index)
+        ItemsSourceView::key_from_index(view, source_index)
     } else {
         String::new()
     };

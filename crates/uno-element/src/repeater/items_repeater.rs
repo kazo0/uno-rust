@@ -188,6 +188,8 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) layout_measure_token: Option<u64>,
     pub(crate) layout_arrange_token: Option<u64>,
     pub(crate) is_layout_in_progress: bool,
+    /// The number of items at the start of the measure or arrange that runs.
+    items_of_pass: i32,
     pub(crate) pending_invalidate_measure: bool,
     pub(crate) last_desired: SizeF,
     /// `LayoutOrigin()`.
@@ -301,6 +303,7 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         layout_measure_token: None,
         layout_arrange_token: None,
         is_layout_in_progress: false,
+        items_of_pass: 0,
         pending_invalidate_measure: false,
         last_desired: SizeF::default(),
         layout_origin: PointF::default(),
@@ -833,6 +836,48 @@ extern "C" fn on_items_source_view_changed(
     flush_deferred_changes(&repeater);
 }
 
+fn begin_layout(repeater: &Strong<DependencyObject>) {
+    let count = item_count(repeater);
+    with_repeater_data(repeater, |data| {
+        data.items_of_pass = count;
+        data.is_layout_in_progress = true;
+    });
+}
+
+/// How many items the layout has to place. A collection change that a handler makes during a pass waits
+/// for the end of it, and until then the layout counts the items as they were.
+pub(crate) fn item_count(repeater: &DependencyObject) -> i32 {
+    let (view, waits) = with_repeater_data(repeater, |data| {
+        let waits = data.is_layout_in_progress && !data.deferred_changes.is_empty();
+        (data.items_source_view.clone(), waits.then_some(data.items_of_pass))
+    })
+    .unwrap_or_default();
+    waits.unwrap_or_else(|| view.map_or(0, |view| ItemsSourceView::count(&view)))
+}
+
+/// Where the item that the layout calls `index` stands in `view` now. `None`: a change that still waits
+/// took it out.
+pub(crate) fn index_in_source(repeater: &DependencyObject, view: &DependencyObject, index: i32) -> Option<i32> {
+    let index = with_repeater_data(repeater, |data| {
+        let waiting = data.deferred_changes.iter().filter(|(sender, _)| std::ptr::eq(&**sender, view));
+        waiting.map(|(_, args)| args).try_fold(index, index_after)
+    })
+    .flatten()?;
+    (0..ItemsSourceView::count(view)).contains(&index).then_some(index)
+}
+
+/// The index of an item after a change. A reset says nothing about single items.
+fn index_after(index: i32, args: &NotifyCollectionChangedArgs) -> Option<i32> {
+    let (removed, added) = (args.old_items_count, args.new_items_count);
+    let place = index - args.old_starting_index;
+    if (0..removed).contains(&place) {
+        let stays = args.action != NotifyCollectionChangedAction::Remove && place < added;
+        return stays.then_some(args.new_starting_index + place);
+    }
+    let index = if place >= removed { index - removed } else { index };
+    Some(if added > 0 && index >= args.new_starting_index { index + added } else { index })
+}
+
 /// How many passes in a row may end with another `ItemTemplate`, `ItemsSource` or `Layout`. Each one
 /// costs two rounds of the layout manager, which gives up after 250.
 const MAX_CHANGE_ROUNDS: u8 = 30;
@@ -1150,7 +1195,7 @@ fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF
     }
 
     viewport_manager::on_owner_measuring(&repeater);
-    with_repeater_data(element, |data| data.is_layout_in_progress = true);
+    begin_layout(&repeater);
 
     view_manager::prune_pinned_elements(&repeater);
     let mut desired = SizeF::default();
@@ -1197,7 +1242,7 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
     if is_layout_busy(element) {
         return size;
     }
-    with_repeater_data(element, |data| data.is_layout_in_progress = true);
+    begin_layout(&repeater);
 
     let mut arrange_size = size;
     let is_measured = with_repeater_data(element, |data| !data.layout_is_unmeasured).unwrap_or(true);

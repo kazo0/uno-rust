@@ -775,7 +775,7 @@ fn window_arrange(
     final_size: SizeF,
 ) -> SizeF {
     let state = window_state(layout);
-    let mut state = state.borrow_mut();
+    let state = state.borrow_mut();
     for realized in 0..state.elements.realized_element_count() {
         let bounds = state.elements.layout_bounds_for_realized_index(realized);
         if let Some(element) = state.elements.get_at(realized) {

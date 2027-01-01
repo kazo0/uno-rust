@@ -70,6 +70,42 @@ thread_local! {
     static NEXT_TOKEN: Cell<u64> = const { Cell::new(1) };
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    /// The closures of the accessors that run, and the state that the innermost one has.
+    static OPEN_ACCESSORS: Cell<(u32, &'static str)> = const { Cell::new((0, "")) };
+}
+
+/// Counts a closure of an accessor while it runs. Only in debug builds: every handler looks at the
+/// count ([`handler_nesting::enter`]), because code of the app may come back to the same object.
+#[cfg(debug_assertions)]
+struct OpenAccessor {
+    outer: (u32, &'static str),
+}
+
+#[cfg(debug_assertions)]
+impl OpenAccessor {
+    fn new(state: &'static str) -> Self {
+        let outer = OPEN_ACCESSORS.get();
+        OPEN_ACCESSORS.set((outer.0 + 1, state));
+        OpenAccessor { outer }
+    }
+}
+
+#[cfg(debug_assertions)]
+impl Drop for OpenAccessor {
+    fn drop(&mut self) {
+        OPEN_ACCESSORS.set(self.outer);
+    }
+}
+
+/// The state that an accessor has borrowed right now on this thread.
+#[cfg(debug_assertions)]
+pub(crate) fn open_accessor() -> Option<&'static str> {
+    let (count, state) = OPEN_ACCESSORS.get();
+    (count > 0).then_some(state)
+}
+
 /// A dependency object: a type index, a class vtable, a sparse property store, observers and
 /// class-specific state. Referenced everywhere through `Strong<DependencyObject>`.
 pub struct DependencyObject {
@@ -207,12 +243,16 @@ impl DependencyObject {
 
     /// Runs `f` with the class-specific state if it is present and of type `T`.
     pub fn class_data<T: Any, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let data = self.class_data.borrow();
         data.as_ref()?.downcast_ref::<T>().map(f)
     }
 
     /// Runs `f` with a mutable reference to the class-specific state if present.
     pub fn class_data_mut<T: Any, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let mut data = self.class_data.borrow_mut();
         data.as_mut()?.downcast_mut::<T>().map(f)
     }
@@ -222,6 +262,8 @@ impl DependencyObject {
     /// Framework-internal (`CUIElement::m_pEventList`). `f` must not call back into app code:
     /// the list is borrowed for the duration of the call.
     pub fn with_event_list<T: Any + Default, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let mut slot = self.event_list.borrow_mut();
         let list = slot.get_or_insert_with(|| Box::new(T::default()));
         list.downcast_mut::<T>().map(f)
@@ -229,6 +271,8 @@ impl DependencyObject {
 
     /// Runs `f` with the object's event list if one exists and is of type `T`.
     pub fn event_list<T: Any, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let mut slot = self.event_list.borrow_mut();
         slot.as_mut()?.downcast_mut::<T>().map(f)
     }
@@ -236,6 +280,8 @@ impl DependencyObject {
     /// Runs `f` with the object's layout state, creating a default one when absent. The borrow
     /// is held only for `f`: never call class override code inside it (ADR 0003).
     pub fn with_layout_storage<T: Any + Default, R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let mut slot = self.layout_state.borrow_mut();
         let entry = slot.get_or_insert_with(|| Box::new(T::default()));
         if entry.downcast_ref::<T>().is_none() {
@@ -249,6 +295,8 @@ impl DependencyObject {
 
     /// Runs `f` with the object's layout state if one exists and is of type `T`.
     pub fn layout_storage<T: Any, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let slot = self.layout_state.borrow();
         slot.as_ref()?.downcast_ref::<T>().map(f)
     }
@@ -256,6 +304,8 @@ impl DependencyObject {
     /// Runs `f` with the object's render state, creating a default one when absent. The borrow
     /// is held only for `f`: never call class override code inside it (ADR 0003).
     pub fn with_render_state<T: Any + Default, R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let mut slot = self.render_state.borrow_mut();
         let entry = slot.get_or_insert_with(|| Box::new(T::default()));
         if entry.downcast_ref::<T>().is_none() {
@@ -270,6 +320,8 @@ impl DependencyObject {
     /// Runs `f` with the object's style application state, creating a default one when absent.
     /// The borrow is held only for `f`: never call class override code inside it (ADR 0003).
     pub fn with_style_state<T: Any + Default, R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let mut slot = self.style_state.borrow_mut();
         let entry = slot.get_or_insert_with(|| Box::new(T::default()));
         if entry.downcast_ref::<T>().is_none() {
@@ -283,24 +335,32 @@ impl DependencyObject {
 
     /// Runs `f` with the object's style application state if one exists and is of type `T`.
     pub fn style_state<T: Any, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let slot = self.style_state.borrow();
         slot.as_ref()?.downcast_ref::<T>().map(f)
     }
 
     /// Runs `f` with a mutable reference to the object's style application state if present.
     pub fn style_state_mut<T: Any, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let mut slot = self.style_state.borrow_mut();
         slot.as_mut()?.downcast_mut::<T>().map(f)
     }
 
     /// Runs `f` with the object's render state if one exists and is of type `T`.
     pub fn render_state<T: Any, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let slot = self.render_state.borrow();
         slot.as_ref()?.downcast_ref::<T>().map(f)
     }
 
     /// Runs `f` with a mutable reference to the object's render state if present.
     pub fn render_state_mut<T: Any, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        #[cfg(debug_assertions)]
+        let _open = OpenAccessor::new(std::any::type_name::<T>());
         let mut slot = self.render_state.borrow_mut();
         slot.as_mut()?.downcast_mut::<T>().map(f)
     }

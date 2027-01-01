@@ -14,11 +14,12 @@ use std::rc::Rc;
 use support::TestRoot;
 use uno_base::Strong;
 use uno_element::repeater::{
-    ItemsRepeater, ItemsRepeaterElementPreparedEventArgs, StackLayout, UniformGridLayout,
+    FlowLayout, ItemsRepeater, ItemsRepeaterElementPreparedEventArgs, LinedFlowLayout, StackLayout, UniformGridLayout,
 };
+use uno_element::scrolling::ScrollViewer;
 use uno_element::{
-    Border, Button, Control, ControlTemplate, DataTemplate, EventIndex, FrameworkElement, HandlerToken, ItemCollection,
-    RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, UIElement, prepare_frame, window_input,
+    Border, Button, ContentControl, Control, ControlTemplate, DataTemplate, EventIndex, FrameworkElement, HandlerToken, ItemCollection,
+    RoutedEventArgs, ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, UIElement, prepare_frame, window_input,
 };
 use uno_host::input_event::{
     InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON,
@@ -26,9 +27,9 @@ use uno_host::input_event::{
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_ITEMSREPEATER_ELEMENTPREPARED, PROP_BORDER_BACKGROUND,
+    EVENT_BUTTONBASE_CLICK, EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTPREPARED, PROP_BORDER_BACKGROUND,
     PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_BORDER,
-    TYPE_BUTTON,
+    PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_BUTTON, TYPE_SCROLLVIEWER,
 };
 use uno_props::{
     ClassVTable, DependencyObject, SolidColorBrush, UnhandledExceptionEventArgs, Value, handler_nesting,
@@ -598,6 +599,200 @@ fn runaway_template_after_forty_measures() {
         } else {
             assert_eq!(shown(&repeater), all(&["a", "b"], 21));
             assert!(REPORTS.take().is_empty());
+        }
+    }
+}
+
+// ---- a collection that is changed by the handlers of its repeater ----
+
+fn scroll_viewer_template(cx: &mut TemplateContext) -> Element {
+    let presenter = ScrollContentPresenter::create();
+    cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+    let root = Border::create();
+    Border::set_child(&root, Some(&presenter)).expect("Child");
+    root
+}
+
+/// A ScrollViewer that fills the window, with a repeater for the items 0 to 1999 in it.
+struct Scrolled {
+    root: TestRoot,
+    viewer: Element,
+    repeater: Element,
+    items: Element,
+}
+
+fn scrolled(layout: &Element) -> Scrolled {
+    let repeater = repeater(layout);
+    set_template(&repeater, 50);
+    set(&repeater, PROP_ITEMSREPEATER_VERTICALCACHELENGTH, Value::F64(0.5));
+    let items = ItemCollection::create();
+    for number in 0..2000 {
+        ItemCollection::append(&items, text(&number.to_string()));
+    }
+    ItemsRepeater::set_items_source(&repeater, Value::Object(items.clone())).expect("ItemsSource");
+    let viewer = ScrollViewer::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(scroll_viewer_template));
+    Control::set_template(&viewer, Some(&template)).expect("Template");
+    ContentControl::set_content(&viewer, Value::Object(repeater.clone())).expect("Content");
+    listen_to_reports();
+    let root = TestRoot::new(SizeF { width: 400.0, height: 100.0 }, 1.0);
+    Scrolled { root, viewer, repeater, items }
+}
+
+fn scroll_to(viewer: &Element, offset: f64) {
+    ScrollViewer::change_view_with_animation(viewer, None, Some(offset), None, true).expect("a finite offset");
+}
+
+impl Scrolled {
+    fn show(&self) {
+        self.root.set_content(&self.viewer);
+        self.settle();
+    }
+
+    fn settle(&self) {
+        for _ in 0..3 {
+            self.root.layout().expect("layout");
+            self.root.pump();
+        }
+    }
+
+    /// Each element shows the item of its index, each item once, and the viewport has no gap.
+    #[track_caller]
+    fn assert_shows_the_collection(&self, case: &str) {
+        let count = ItemCollection::size(&self.items);
+        let viewport = UIElement::render_size(&self.viewer).height.min(count as f32 * 20.0);
+        let (mut rows, mut elements) = (Vec::new(), Vec::new());
+        for index in 0..count {
+            let Some(element) = ItemsRepeater::try_get_element(&self.repeater, index as i32) else {
+                if rows.is_empty() { continue } else { break }
+            };
+            assert_eq!(
+                element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT)),
+                ItemCollection::get_at(&self.items, index).expect("an item"),
+                "{case}: the item {index}"
+            );
+            assert!(!elements.iter().any(|other: &Element| other.ptr_eq(&element)), "{case}: {index} twice");
+            rows.push(top(&element));
+            elements.push(element);
+        }
+        assert!(ItemsRepeater::try_get_element(&self.repeater, count as i32).is_none(), "{case}: too many");
+        let columns = rows.iter().filter(|row| **row == rows[0]).count() as u32;
+        let end = viewport.min(count.div_ceil(columns.max(1)) as f32 * 20.0);
+        for y in (0..end as i32).step_by(10) {
+            let y = f64::from(y) + 1.0;
+            assert!(rows.iter().any(|row| (*row..*row + 20.0).contains(&y)), "{case}: a gap at {y}: {rows:?}");
+        }
+    }
+}
+
+fn text(text: &str) -> Value {
+    Value::Str(text.into())
+}
+
+type Edit = (&'static str, fn(&DependencyObject));
+
+/// An edit of an item that is not there any more does nothing.
+const EDITS: [Edit; 9] = [
+    ("nothing", |_| ()),
+    ("insert at 0", |items| { ItemCollection::insert_at(items, 0, text("new")).ok(); }),
+    ("insert at 2", |items| { ItemCollection::insert_at(items, 2, text("new")).ok(); }),
+    ("remove the first", |items| { ItemCollection::remove_at(items, 0).ok(); }),
+    ("remove the next ones", |items| {
+        for _ in 0..3 {
+            ItemCollection::remove_at(items, 3).ok();
+        }
+    }),
+    ("replace two", |items| {
+        ItemCollection::set_at(items, 1, text("new")).ok();
+        ItemCollection::set_at(items, 4, text("newer")).ok();
+    }),
+    ("keep two", |items| {
+        while ItemCollection::size(items) > 2 {
+            ItemCollection::remove_at_end(items).ok();
+        }
+    }),
+    ("clear", |items| ItemCollection::clear(items)),
+    ("other items", |items| {
+        ItemCollection::clear(items);
+        for item in ["x", "y", "z"] {
+            ItemCollection::append(items, text(item));
+        }
+    }),
+];
+
+fn layouts() -> [(&'static str, Element); 4] {
+    let flow = FlowLayout::create();
+    let lines = LinedFlowLayout::create();
+    LinedFlowLayout::set_line_height(&lines, 20.0).expect("LineHeight");
+    [("stack", StackLayout::create()), ("grid", grid_layout()), ("flow", flow), ("lines", lines)]
+}
+
+/// What a handler does: it edits the items, reads the elements and scrolls.
+fn act(edit: Edit, scroll: Option<f64>, scene: &Scrolled) -> impl Fn(&Element) + 'static + use<> {
+    let (items, viewer) = (scene.items.clone(), scene.viewer.clone());
+    move |repeater| {
+        edit.1(&items);
+        for index in 0..40 {
+            if let Some(element) = ItemsRepeater::try_get_element(repeater, index) {
+                assert_eq!(ItemsRepeater::get_element_index(repeater, &element), index);
+            }
+        }
+        if let Some(offset) = scroll {
+            scroll_to(&viewer, offset);
+        }
+    }
+}
+
+#[test]
+fn an_element_prepared_handler_may_change_the_collection() {
+    for edit in EDITS {
+        for scroll in [None, Some(400.0)] {
+            for at in [0, 1, 4] {
+                for (name, layout) in layouts() {
+                    let scene = scrolled(&layout);
+                    at_prepared(&scene.repeater, at, act(edit, scroll, &scene));
+                    scene.show();
+                    let case = format!("{name}, {}, {scroll:?}, at {at}", edit.0);
+                    scene.assert_shows_the_collection(&case);
+                }
+            }
+        }
+    }
+}
+
+/// What makes elements leave, another offset or an edit of the app, and where the handler scrolls to.
+type Cause = (&'static str, fn(&Scrolled), Option<f64>);
+
+#[test]
+fn an_element_clearing_handler_may_change_the_collection() {
+    let causes: [Cause; 4] = [
+        ("scroll", |scene| scroll_to(&scene.viewer, 4000.0), None),
+        ("remove", |scene| ItemCollection::remove_at(&scene.items, 1).expect("RemoveAt"), Some(400.0)),
+        ("replace", |scene| ItemCollection::set_at(&scene.items, 1, text("set")).expect("SetAt"), None),
+        ("clear", |scene| ItemCollection::clear(&scene.items), Some(400.0)),
+    ];
+    for (cause, run, scroll) in causes {
+        for edit in EDITS {
+            for (name, layout) in layouts() {
+                let scene = scrolled(&layout);
+                scene.show();
+                let action = Cell::new(Some(act(edit, scroll, &scene)));
+                let calls = Rc::new(Cell::new(0));
+                let seen = Rc::clone(&calls);
+                on(&scene.repeater, EVENT_ITEMSREPEATER_ELEMENTCLEARING, move |repeater, _| {
+                    seen.set(seen.get() + 1);
+                    if let Some(action) = action.take() {
+                        action(repeater);
+                    }
+                });
+                run(&scene);
+                scene.settle();
+                let case = format!("{cause}, {name}, {}, {scroll:?}", edit.0);
+                // A LinedFlowLayout lets an item that is gone fade out before it is cleared.
+                assert!(calls.get() > 0 || name == "lines" && cause != "scroll", "{case}: the handler ran");
+                scene.assert_shows_the_collection(&case);
+            }
         }
     }
 }
