@@ -955,6 +955,18 @@ fn the_other_ways_to_a_regular_snap_point_stay() {
     }
 }
 
+/// Regular points count from the near edge with the alignment Far too. The range is 850 px: WinUI counts
+/// from its end and goes to 150 (`tracking/deviations/13-11-far-aligned-regular-snap-points.md`).
+#[test]
+fn regular_far_snap_points_count_from_the_near_edge() {
+    let sv = regular(1050.0, 100.0, MANDATORY);
+    set(&sv, uno_meta::tables::PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, Value::Enum(2));
+    let root = load(&sv);
+    ScrollViewer::change_view_with_animation(&sv, None, Some(170.0), None, true).expect("ChangeView");
+    settle(&root, &mut 0, &sv);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 200.0);
+}
+
 /// The points of zoomed content beyond its unzoomed length count too: 800 * 2 - 200 is the last offset
 /// (`AdjustTargetHorizontalOffset`).
 #[test]
