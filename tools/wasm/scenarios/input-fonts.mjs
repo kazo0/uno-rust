@@ -25,7 +25,10 @@
 //   page      raster at DPR 1: the page takes the keyboard before any click, the browser's context
 //             menu stays closed, Shift+Insert pastes once from the system clipboard, Shift+Delete
 //             cuts once to it, keys without a code and edits that arrive only as input reach the core once, committed IME text
-//             leaves the hidden textarea, and the DPR media query is well formed.
+//             leaves the hidden textarea, and the DPR media query is well formed. A composition that
+//             the core ends (the focus goes to a Button, to another box or to a PasswordBox, or other
+//             code sets the text, also inside of a composition event) ends in the browser too: nothing
+//             more of it reaches the core, and the next one commits once.
 //
 // Runs the Diagnostic package (tools/wasm/build.ps1 -Mode Diagnostic), rebuilt when stale. Input
 // is trusted CDP input (Input.dispatchMouseEvent/TouchEvent/KeyEvent), so the page sees the same
@@ -33,6 +36,8 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+
+import { argumentsScript } from './catalog.mjs';
 
 const CASES = ['routing', 'editing', 'fonts', 'page'];
 const BACKENDS = { raster: 1, webgl: 2 };
@@ -53,7 +58,7 @@ export async function prepare(ctx) {
   ctx.pkg = await diagnosticPackage(ctx, ctx.report);
 }
 
-async function boot(ctx, report, { backend, dpr, label }) {
+async function boot(ctx, report, { backend, dpr, label, args = [] }) {
   const { dir, manifest } = ctx.pkg;
   const { server, port } = await ctx.serve(dir, manifest.files.map((f) => f.path));
   ctx.resources.unshift(() => server.close());
@@ -61,6 +66,7 @@ async function boot(ctx, report, { backend, dpr, label }) {
   // The live window now follows the viewport (F3); the controls scene asserts the fixed
   // 1024x720 window, so pin the viewport to exactly that.
   await browser.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 720, deviceScaleFactor: dpr, mobile: false });
+  if (args.length) await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: argumentsScript(args) });
   await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
   await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/?backend=${backend}` }, 60_000);
   await browser.waitFor('typeof unoHost !== "undefined" && unoHost.started && unoHost.presented >= 1 && unoHost.input', `${label} first frame`, 60_000);
@@ -576,6 +582,125 @@ const RECORD = `(() => {
   window.matchMedia = (query) => { seen.queries.push(query); return media.call(window, query); };
 })(), true`;
 
+// Records the kind of every text packet. `__during` holds a kind: right after that packet, and before
+// the page looks at the module again, other code puts "Z" in the box, as a handler of an app can.
+// `__last` is the last thing the browser did: put text in the textarea (input), or leave it (blur).
+const TEXT_KINDS = `(() => {
+  const send = Module._uno_input_text, paste = window.__paste = () => {
+    new Uint16Array(Module.HEAPU8.buffer, Module._uno_input_text_buffer(1), 1)[0] = 90;
+    return Module._uno_clipboard_command(3, 1, performance.now());
+  };
+  window.__kinds = [];
+  for (const type of ['input', 'blur']) document.getElementById('uno-input').addEventListener(type, (e) => { if (e.isTrusted) window.__last = type; });
+  Module._uno_input_text = (kind, ...rest) => {
+    window.__kinds.push(kind);
+    const result = send(kind, ...rest);
+    if (window.__during === kind) { window.__during = 0; paste(); }
+    return result;
+  };
+})(), true`;
+const [START, UPDATE, COMMIT, CANCEL] = [13, 14, 15, 16];
+const COMPOSITION = `(() => { const t = document.getElementById('uno-input'), s = unoHost.input.stats;
+  return { kinds: __kinds, last: window.__last, composing: unoHost.input.composing, active: document.activeElement === t, rest: t.value === ' ',
+    starts: s.starts, commits: s.commits, cancels: s.cancels }; })()`;
+const compose = (browser, text) => browser.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+// An input method that ends its composition late and with the whole text.
+const LATE_END = `(() => { const t = document.getElementById('uno-input');
+  t.dispatchEvent(new CompositionEvent('compositionupdate', { data: 'ka' }));
+  t.dispatchEvent(new CompositionEvent('compositionend', { data: 'ka' }));
+  t.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText', data: 'ka' })); })(), true`;
+
+// Opens a composition, lets `end` make the core end it, and says what is wrong with the page after it;
+// then one composition of "x" must commit once. `sent` are the kinds before the end.
+async function endedByTheCore(browser, end, { sent = [START, UPDATE], text = 'k' } = {}) {
+  const before = await browser.evaluate(`__kinds = [], ${COMPOSITION}`);
+  await compose(browser, text);
+  await end();
+  await sleep(100);
+  const ended = await browser.evaluate(COMPOSITION);
+  await browser.evaluate(LATE_END);
+  await sleep(50);
+  const late = await browser.evaluate(COMPOSITION);
+  const quiet = (s) => JSON.stringify(s.kinds) === JSON.stringify(sent) && s.last === 'blur' && !s.composing && s.active && s.rest
+    && s.starts - before.starts === 1 && s.cancels - before.cancels === 1 && s.commits === before.commits;
+  return { ok: quiet(ended) && quiet(late), detail: JSON.stringify({ before, ended, late }) };
+}
+async function commitsOnce(browser) {
+  const before = await browser.evaluate(`__kinds = [], ${COMPOSITION}`);
+  await compose(browser, 'x');
+  await browser.send('Input.insertText', { text: 'x' });
+  await sleep(100);
+  const s = await browser.evaluate(COMPOSITION);
+  const count = (kind) => s.kinds.filter((k) => k === kind).length;
+  return { ok: count(START) === 1 && count(COMMIT) === 1 && count(CANCEL) === 0 && s.last === 'input' && !s.composing && s.rest
+    && s.starts - before.starts === 1 && s.commits - before.commits === 1 && s.cancels === before.cancels, detail: JSON.stringify({ before, s }) };
+}
+
+// Two text boxes and a PasswordBox: the TextInput page of the catalog. Box B is its empty TextBox, box A
+// the one after it.
+async function compositionAcrossBoxes(ctx, report, { check, step }) {
+  const label = 'page.boxes';
+  const browser = await boot(ctx, report, { backend: 'raster', dpr: 1, label, args: ['--scene', 'shell'] });
+  await browser.evaluate(TEXT_KINDS);
+  const click = async (at) => { await tap(browser, at, 'mouse'); await sleep(200); };
+  const point = (id) => browser.evaluate(`({ x: Module._uno_shell_point(${id}, 0), y: Module._uno_shell_point(${id}, 1) })`);
+  const focus = () => browser.evaluate('({ id: Module._uno_shell_focus(), ime: [0, 1, 2, 4].map((f) => Module._uno_ime_state(f)) })');
+  // The text of the box with the focus, through the copy of the module.
+  const value = async () => {
+    await key(browser, 'KeyA', 'a', 65, { modifiers: 2 });
+    return browser.evaluate(`(() => { const ok = Module._uno_clipboard_command(1, 0, performance.now()) === 1, p = Module._uno_clipboard_result_ptr();
+      const text = ok ? new TextDecoder('utf-16le').decode(Module.HEAPU8.slice(p, p + 2 * Module._uno_clipboard_result_len())) : '';
+      Module._uno_clipboard_clear(); return text; })()`);
+  };
+  await click(await point(3));
+  await browser.waitFor('Module._uno_shell_page() === 3', 'the TextInput page');
+  await sleep(500);
+  const b = await point(17);
+  await click(b);
+  const inB = await focus();
+  await key(browser, 'Tab', 'Tab', 9);
+  await sleep(200);
+  const inA = await focus();
+  const a = { x: inA.ime[1] + 2, y: inA.ime[2] + inA.ime[3] / 2 };
+  check(`${label}.setup`, inB.ime[0] === 1 && inA.ime[0] === 1 && inA.id !== inB.id && a.y > b.y, JSON.stringify({ inB, inA }));
+  // The PasswordBox has no caret to report: two more tab stops, then the first point below A that takes the focus there.
+  await key(browser, 'Tab', 'Tab', 9);
+  await key(browser, 'Tab', 'Tab', 9);
+  await sleep(200);
+  const inPassword = await focus();
+  await click(a); // a tap on nothing leaves the focus where it is
+  let password = null;
+  for (let y = a.y + 20; !password && y < 720; y += 12) {
+    await tap(browser, { x: b.x, y }, 'mouse');
+    if ((await focus()).id === inPassword.id) password = { x: b.x, y };
+  }
+  check(`${label}.setup_password`, password && inPassword.ime[0] === 0 && inPassword.id !== inA.id, JSON.stringify({ inPassword, password }));
+
+  for (const [name, target, other] of [['next_box', b, inB.id], ['password', password, inPassword.id]]) {
+    await step(`${label}.${name}`, async () => {
+      await click(a);
+      await value(); // selects all
+      await browser.send('Input.insertText', { text: 'ab' });
+      const ended = await endedByTheCore(browser, () => tap(browser, target, 'mouse'));
+      const s = await focus();
+      check(`${label}.${name}.ends_the_composition`, ended.ok && s.id === other && (await browser.evaluate('Module._uno_shell_text_len()')) === 0, `focus=${s.id} want=${other} ${ended.detail}`);
+      const next = await commitsOnce(browser);
+      const text = await value();
+      check(`${label}.${name}.next_one_commits_once`, next.ok && text === (name === 'password' ? '' : 'x'), `len=${text.length} ${next.detail}`);
+      await click(a);
+      const old = await value();
+      check(`${label}.${name}.old_text_stays`, old === 'ab', `len=${old.length}`);
+      await click(b);
+      await value();
+      await key(browser, 'Delete', 'Delete', 46);
+    });
+  }
+  const errors = browser.errors();
+  check(`${label}.no_console_errors`, errors.length === 0, errors.join(' | '));
+  await browser.evaluate('unoHost.teardown(), true');
+  while (ctx.resources.length) { try { ctx.resources.shift()(); } catch { /* best effort */ } }
+}
+
 async function runPage(ctx, report) {
   const browser = await boot(ctx, report, { backend: 'raster', dpr: 1, label: 'page' });
   const { check, step, finish } = collector(report);
@@ -729,6 +854,64 @@ async function runPage(ctx, report) {
     check('page.ime.textarea_cleared', s.hash === fnv('abx') && JSON.stringify(rest) === '[1,true,0,1]', `len=${s.len} textarea=${JSON.stringify(rest)}`);
   });
 
+  // WR-01 of phase 14: the core ends a composition, and the browser is told.
+  await browser.evaluate(TEXT_KINDS);
+  const toTheEnd = async () => { await tap(browser, TEXT, 'mouse'); await press('End', 'End', 35); };
+  const nextOne = async (name, text) => {
+    await toTheEnd();
+    const next = await commitsOnce(browser);
+    const s = await read();
+    check(`${name}.next_one_commits_once`, next.ok && s.hash === fnv(text), `len=${s.len} want=${text.length} ${next.detail}`);
+  };
+  await step('page.composition.button', async () => {
+    await type('ab');
+    const ended = await endedByTheCore(browser, () => tap(browser, BUTTON, 'mouse'));
+    const s = await read();
+    check('page.composition.button', ended.ok && s.focus === 1 && s.hash === fnv('ab'), `len=${s.len} focus=${FOCUS[s.focus]} ${ended.detail}`);
+    await nextOne('page.composition.button', 'abx');
+  });
+  await step('page.composition.text_by_code', async () => {
+    await type('ab');
+    const ended = await endedByTheCore(browser, () => browser.evaluate('unoHost.input.after(__paste()), true'));
+    const s = await read();
+    check('page.composition.text_by_code', ended.ok && s.hash === fnv('abZ'), `len=${s.len} ${ended.detail}`);
+    await nextOne('page.composition.text_by_code', 'abZx');
+  });
+  // Work of the dispatcher sets the text, and the browser speaks before the page has looked.
+  await step('page.composition.text_by_a_timer', async () => {
+    await type('ab');
+    const ended = await endedByTheCore(browser, () => browser.evaluate(`__paste(), ${LATE_END}`));
+    const s = await read();
+    check('page.composition.text_by_a_timer', ended.ok && s.hash === fnv('abZ'), `len=${s.len} ${ended.detail}`);
+    await nextOne('page.composition.text_by_a_timer', 'abZx');
+  });
+  await step('page.composition.off_before_the_start', async () => {
+    await type('ab');
+    const seen = await browser.evaluate(`(() => { __kinds = [];
+      for (const mods of [0, 4]) for (const kind of [10, 11]) Module._uno_input_key(kind, 9, mods, 0, performance.now());
+      document.getElementById('uno-input').dispatchEvent(new CompositionEvent('compositionstart', { data: '' }));
+      ${LATE_END}; return __kinds; })()`);
+    const s = await read();
+    check('page.composition.off_before_the_start', s.focus === 2 && JSON.stringify(seen) === JSON.stringify([START, UPDATE, COMMIT]) && s.len >= 2,
+      `focus=${FOCUS[s.focus]} len=${s.len} ${JSON.stringify(seen)}`);
+  });
+  // A handler of the app sets the text inside of a composition event.
+  for (const [name, kind, sent] of [['start', START, [START]], ['update', UPDATE, [START, UPDATE]]]) {
+    await step(`page.composition.inside_${name}`, async () => {
+      await type('ab');
+      await browser.evaluate(`__during = ${kind}, true`);
+      const ended = await endedByTheCore(browser, async () => {}, { sent });
+      const s = await read();
+      check(`page.composition.inside_${name}`, ended.ok && s.hash === fnv('abZ'), `len=${s.len} ${ended.detail}`);
+      await nextOne(`page.composition.inside_${name}`, 'abZx');
+    });
+  }
+  await step('page.composition.inside_commit', async () => {
+    await type('ab');
+    await browser.evaluate(`__during = ${COMMIT}, true`);
+    await nextOne('page.composition.inside_commit', 'abxZ');
+  });
+
   // IN-01. The number is not checked: the page builds the query from the ratio it had before.
   await step('page.dpr_query.well_formed', async () => {
     const seen = await during(async () => {
@@ -744,6 +927,7 @@ async function runPage(ctx, report) {
   check('page.no_console_errors', errors.length === 0, errors.join(' | '));
   await browser.evaluate('unoHost.teardown(), true');
   while (ctx.resources.length) { try { ctx.resources.shift()(); } catch { /* best effort */ } }
+  await step('page.boxes', () => compositionAcrossBoxes(ctx, report, { check, step }));
   finish();
 }
 

@@ -161,6 +161,28 @@ fn the_ime_follows_the_focused_text_box() {
     assert!(!off.enabled && off.generation > typed.generation, "{off:?}");
 }
 
+/// The core ends a composition with "off" and "on" in one call, and the page reads the state after it.
+#[test]
+fn an_off_shows_behind_the_on_that_follows_it() {
+    let mut scene = Scene::new();
+    scene.focus_text();
+    let focused = ime_state();
+    scene.text(UNO_INPUT_CHARACTER, "a", 0);
+    scene.frames(2);
+    let moved = ime_state();
+    assert!(moved.x > focused.x && moved.offs == focused.offs, "the caret moved: {focused:?} {moved:?}");
+    scene.text(UNO_INPUT_COMPOSITION_START, "", 0);
+    scene.text(UNO_INPUT_COMPOSITION_UPDATE, "k", 1);
+    scene.frames(2);
+    assert_eq!(ime_state().offs, moved.offs, "a composition is open");
+    TextBox::set_text(&FrameworkElement::find_name(&scene.root, "T").expect("T"), "b").expect("other code sets the text");
+    let restarted = ime_state();
+    assert!(restarted.enabled && restarted.offs == moved.offs + 1, "off and on: {moved:?} {restarted:?}");
+    scene.tap(100.0, 100.0);
+    let off = ime_state();
+    assert!(!off.enabled && off.offs == restarted.offs + 1, "the Button has the focus: {off:?}");
+}
+
 #[test]
 fn copy_cut_and_paste_use_one_event_scoped_buffer() {
     let mut scene = Scene::new();

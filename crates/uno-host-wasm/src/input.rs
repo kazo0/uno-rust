@@ -570,7 +570,7 @@ pub mod exports {
     }
 
     /// The IME state the core last reported: 0 enabled, 1 x, 2 y, 3 width, 4 height (window
-    /// DIPs), 5 input scope, 6 generation.
+    /// DIPs), 5 input scope, 6 generation, 7 how often it was turned off.
     #[unsafe(no_mangle)]
     pub extern "C" fn uno_ime_state(field: u32) -> f64 {
         let ime = super::ime_state();
@@ -582,6 +582,7 @@ pub mod exports {
             4 => ime.height,
             5 => f64::from(ime.input_scope),
             6 => f64::from(ime.generation),
+            7 => f64::from(ime.offs),
             _ => -1.0,
         }
     }
@@ -621,6 +622,9 @@ pub struct ImeState {
     pub input_scope: u32,
     /// Bumped on every report, so the page repositions only on change.
     pub generation: u32,
+    /// Bumped on every "off". The page sees only the last report of a call, and an "off" with an "on"
+    /// behind it still ends the open composition.
+    pub offs: u32,
 }
 
 /// The clipboard of one trusted DOM clipboard event: `read` is the event's `text/plain` for a
@@ -635,7 +639,7 @@ struct ClipboardScope {
 
 thread_local! {
     static IME: Cell<ImeState> = const { Cell::new(ImeState {
-        enabled: false, x: 0.0, y: 0.0, width: 0.0, height: 0.0, input_scope: 0, generation: 0 }) };
+        enabled: false, x: 0.0, y: 0.0, width: 0.0, height: 0.0, input_scope: 0, generation: 0, offs: 0 }) };
     static CLIPBOARD: RefCell<Option<ClipboardScope>> = const { RefCell::new(None) };
 }
 
@@ -656,8 +660,10 @@ extern "C" fn on_set_ime_state(
     input_scope: u32,
 ) {
     IME.with(|ime| {
-        let generation = ime.get().generation.wrapping_add(1);
-        ime.set(ImeState { enabled: enabled != 0, x, y, width, height, input_scope, generation });
+        let last = ime.get();
+        let generation = last.generation.wrapping_add(1);
+        let offs = last.offs.wrapping_add(u32::from(enabled == 0));
+        ime.set(ImeState { enabled: enabled != 0, x, y, width, height, input_scope, generation, offs });
     });
 }
 
