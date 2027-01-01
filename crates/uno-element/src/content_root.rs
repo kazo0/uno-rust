@@ -69,9 +69,15 @@ pub(crate) struct ContentRootState {
 impl Drop for ContentRootState {
     fn drop(&mut self) {
         // A content root going away closes its open popups (`CPopupRoot::
-        // CloseAllPopupsForTreeReset`, Popup.cpp:3987-4024) without raising `Closed`.
+        // CloseAllPopupsForTreeReset`, Popup.cpp:3987-4024) without raising `Closed`. Closing sets
+        // `IsOpen`, which observers and bindings of the app hear. So without a queue only the
+        // children of the popups leave (see `ContentRoot::drop`).
         if let Some(popup_root) = self.popup_root.get_mut().take() {
-            crate::popup_root::close_all_silently(&popup_root);
+            if has_dispatcher() {
+                crate::popup_root::close_all_silently(&popup_root);
+            } else {
+                live_tree::leave_silently(&popup_root);
+            }
         }
     }
 }
@@ -156,7 +162,8 @@ fn address(object: &DependencyObject) -> usize {
 
 fn unregister_root(root: &DependencyObject) {
     let ptr = address(root);
-    ROOT_REGISTRY.with(|roots| {
+    // At thread exit the registry may already be destroyed: nothing is left to remove then.
+    let _ = ROOT_REGISTRY.try_with(|roots| {
         let mut roots = roots.borrow_mut();
         roots.retain(|(p, _)| *p != ptr);
     });
@@ -379,15 +386,18 @@ impl ContentRoot {
     /// Replaces the root visual. The old tree leaves (Unloaded queued parent first), the new
     /// tree enters synchronously, and Loaded is raised by the frame that first lays it out.
     ///
-    /// Fails without changing anything when there is no dispatcher queue on this thread, when
-    /// `root` is not a `UIElement`, when it already has a parent, or when it is already in a
-    /// live tree (for example another content root's root visual). Setting the current root
-    /// again is a no-op.
+    /// Fails without changing anything when there is `root` and no dispatcher queue on this
+    /// thread, when `root` is not a `UIElement`, when it already has a parent, or when it is
+    /// already in a live tree (for example another content root's root visual). Setting the
+    /// current root again is a no-op.
+    ///
+    /// `None` needs no queue. Without one the Unloaded events wait until the next queue of the
+    /// thread raises events.
     pub fn set_root_visual(&self, root: Option<Strong<DependencyObject>>) -> Result<(), LiveTreeError> {
-        if !has_dispatcher() {
-            return Err(LiveTreeError::NoDispatcherQueue);
-        }
         if let Some(root) = &root {
+            if !has_dispatcher() {
+                return Err(LiveTreeError::NoDispatcherQueue);
+            }
             if !is_ui_element(root) {
                 return Err(LiveTreeError::NotUIElement);
             }
@@ -438,7 +448,8 @@ impl ContentRoot {
             uno_text::install_text_scale_changed_handler(crate::text_block::on_text_scale_changed);
             live_tree::enter(root);
         }
-        request_raise_loaded_on_next_tick()
+        let requested = request_raise_loaded_on_next_tick();
+        if root.is_some() { requested } else { Ok(()) }
     }
 }
 
@@ -448,19 +459,21 @@ impl Drop for ContentRoot {
     /// content root never strands its element live; the popups close afterwards in
     /// `ContentRootState::drop`.
     ///
-    /// Limits: the tree is left only while the thread's dispatcher queue and thread-locals are
-    /// alive. With no dispatcher queue, or once thread-local destruction has begun
-    /// (`ROOT_REGISTRY` is already destroyed), the element stays live because the thread is
-    /// ending. A `ContentRoot` kept in a thread-local must be dropped before the thread exits,
-    /// or held where thread-local teardown never drops it, as uno-capi's handle table is.
+    /// This is the safety net: a clean end sets the root visual to `None` before, in a normal call.
+    /// With a dispatcher queue the tree leaves as in that call, which can run code of the app here.
+    /// Without one, or once thread-local destruction has begun (`ROOT_REGISTRY` is already
+    /// destroyed), the thread may be ending, so the elements only stop being live
+    /// ([`live_tree::leave_silently`]).
     fn drop(&mut self) {
-        if self.state.root_visual().is_none() {
-            return;
+        if has_dispatcher() && ROOT_REGISTRY.try_with(|_| ()).is_ok() {
+            if self.state.root_visual().is_some() {
+                let _ = self.set_root_visual(None);
+            }
+        } else if let Some(root) = self.state.root_visual.take() {
+            unregister_root(&root);
+            uno_styling::framework_theming::unregister_theme_root(&root);
+            live_tree::leave_silently(&root);
         }
-        if ROOT_REGISTRY.try_with(|_| ()).is_err() {
-            return;
-        }
-        let _ = self.set_root_visual(None);
     }
 }
 

@@ -107,8 +107,11 @@ extern "C" fn noop(_: *mut c_void) {}
 /// A headless content root on a test `DispatcherQueue`, mirroring the live tree setup in
 /// `loaded_order.rs`.
 pub struct TestRoot {
-    _queue: DispatcherQueue,
+    // Before the queue: fields drop in this order, and a root leaves its live tree, with the
+    // Unloaded events, only while the thread has a queue. The queue then goes with the work item
+    // for them, and the next `TestRoot` of the thread raises them with its own.
     root: Rc<ContentRoot>,
+    _queue: DispatcherQueue,
 }
 
 impl TestRoot {
@@ -123,8 +126,8 @@ impl TestRoot {
         root.set_size(window);
         root.set_rasterization_scale(scale);
         TestRoot {
-            _queue: queue,
             root,
+            _queue: queue,
         }
     }
 

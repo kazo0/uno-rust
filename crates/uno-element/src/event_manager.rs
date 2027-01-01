@@ -55,6 +55,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::rc::{Rc, Weak};
 
 use uno_base::Strong;
@@ -85,21 +86,23 @@ struct Pending {
     /// The async event queue: Unloaded raises captured at Leave, parent first, and the events of
     /// [`queue_event`].
     queued: VecDeque<(Strong<DependencyObject>, Vec<HandlerSnapshot>, RoutedEventArgs)>,
-    /// A drain work item is already on the dispatcher queue.
-    // ponytail: goes stale if the thread's queue is dropped or replaced before it pumps (the
-    // item is lost with it); track the queue's identity if hosts ever swap queues mid-session.
-    work_queued: bool,
+    /// The id of the dispatcher queue that holds the drain work item, 0 for none. The item is lost
+    /// with its queue, so it counts only while that is the queue of today.
+    work_queue: u64,
 }
 
 thread_local! {
-    static PENDING: RefCell<Pending> = const {
-        RefCell::new(Pending {
+    /// Wrapped in `ManuallyDrop` so std registers no destructor. At the end of the thread it would
+    /// drop elements and release the handlers of the app, which may use a thread-local that is
+    /// gone, and a panic there aborts the process. What still waits is leaked with the thread.
+    static PENDING: ManuallyDrop<RefCell<Pending>> = const {
+        ManuallyDrop::new(RefCell::new(Pending {
             loaded_list: VecDeque::new(),
             next_loaded_id: 0,
             raise_loaded_needed: false,
             queued: VecDeque::new(),
-            work_queued: false,
-        })
+            work_queue: 0,
+        }))
     };
 }
 
@@ -274,10 +277,10 @@ pub(crate) fn has_dispatcher() -> bool {
 }
 
 fn schedule() -> Result<(), LiveTreeError> {
-    if PENDING.with(|p| p.borrow().work_queued) {
+    let queue = DispatcherQueue::get_for_current_thread().ok_or(LiveTreeError::NoDispatcherQueue)?;
+    if PENDING.with(|p| p.borrow().work_queue) == queue.id() {
         return Ok(());
     }
-    let queue = DispatcherQueue::get_for_current_thread().ok_or(LiveTreeError::NoDispatcherQueue)?;
     if !queue.try_enqueue(
         DispatcherQueuePriority::Normal,
         raise_pending_events,
@@ -285,7 +288,7 @@ fn schedule() -> Result<(), LiveTreeError> {
     ) {
         return Err(LiveTreeError::NoDispatcherQueue);
     }
-    PENDING.with(|p| p.borrow_mut().work_queued = true);
+    PENDING.with(|p| p.borrow_mut().work_queue = queue.id());
     Ok(())
 }
 
@@ -293,7 +296,7 @@ fn schedule() -> Result<(), LiveTreeError> {
 /// out. It never enqueues itself again: a root with dirty layout already needs a frame, and that
 /// frame raises its entries.
 extern "C" fn raise_pending_events(_ctx: *mut c_void) {
-    PENDING.with(|p| p.borrow_mut().work_queued = false);
+    PENDING.with(|p| p.borrow_mut().work_queue = 0);
     raise_queued_events();
     // Each root is checked once, at its first entry, so a handler that dirties layout does not
     // cut the pass short.
