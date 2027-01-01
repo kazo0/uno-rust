@@ -69,7 +69,7 @@ Four findings shape the plan:
    each element. 3,000 peers cost 65 ms for one lookup each (measured). That must be a map first.
 3. **AccessKit stops the program when the tree is wrong** (a child twice, a focus that is not in the tree, a node nobody owns). Our release profile
    aborts on a panic. So the builder must make a wrong tree impossible, and a headless test feeds every catalog page through AccessKit's own checker.
-4. **AccessKit raises no Notification and no StructureChanged event.** Announcements go out as a "live region": a node whose text Narrator reads.
+4. **The source of `accesskit_windows` has no call that raises Notification or StructureChanged.** Announcements go out as a "live region": a node whose text Narrator reads.
 
 **Primary recommendation:** a new crate `crates/uno-accessibility` with one struct (`AccessTree`: `update` gives a `TreeUpdate`, `perform` takes an
 `ActionRequest`), no trait; the plain `accesskit_windows::Adapter` driven from our own window hook, in a thread-local of its own outside `CORE`; the
@@ -123,7 +123,9 @@ from the container**, not from the item [VERIFIED: ak-win/node.rs:682-693; ak-co
 
 ### The table
 
-Control types are those of our peers, which follow WinUI. Files are in `crates/uno-element/src/`, each named `..._automation_peer.rs`.
+Column 2 is read from the code: the `const CONTROL_TYPE_...` lines and the `PatternProviders` statics in `crates/uno-element/src/`, files named
+`..._automation_peer.rs`. "As WinUI" is what the headers of those files say; I checked it in WinUI only for lists, text and password boxes. Columns 3 and 4
+are the design, so `[ASSUMED]` until 19-03 tests them. Column 5 follows from the rules above, which are read from the source.
 
 | Peer | Our control type and patterns (as WinUI) | AccessKit role | Properties and actions | What UIA shows; gap |
 |---|---|---|---|---|
@@ -266,7 +268,7 @@ back to sleep. So "costs nothing" holds until the first question. To sleep again
 ### Building
 
 - After a frame that changed something, and after a sink event or a focus change that brought no frame. `FocusManager::add_handler` exists
-  (focus_manager.rs:486); the sinks `on_property_changed` and `on_invalidate_peer` exist (automation_event_sink.rs:52-71).
+  (focus_manager.rs:486); the sinks `on_property_changed` and `on_invalidate_peer` exist (automation_event_sink.rs:65-79).
 - Build the `TreeUpdate` **first**, outside `update_if_active`. AccessKit calls the closure with its write lock held, and a peer may run code of the app.
 - At most every 100 ms while only frames come (scrolling, a progress ring). At once for focus, caret, announcement and the answer to an action.
 - Give the whole tree each time. AccessKit compares (`Tree::update`), drops what is no longer reached and raises only what changed. Keeping our own copy
@@ -381,8 +383,10 @@ default "most UI Automation methods that perform an action on an element ... set
 ## 5. Tests with a UIA client
 
 **What the probes showed.** A client in Rust (crate `windows` 0.62.2, `CUIAutomation8`, in a multi-threaded apartment) and one in Windows PowerShell 5.1
-with `UIAutomationClient` both read a window that was **never shown**: types, names, patterns, set positions, `Invoke`, `SetValue`, text by character and
-word, the dots of the password box. LiveRegionChanged and TextSelectionChanged arrived. **FocusChanged did not arrive** for the hidden window, though the
+with `UIAutomationClient` both read a window that was **never shown**: types, names, patterns and `Invoke`. The PowerShell client also did `SetValue` and
+read text by character and word; the Rust client read the set positions and got LiveRegionChanged and TextSelectionChanged. For the password box only the
+Rust client saw the dots; PowerShell got an empty value. I do not know which layer empties it, so **PowerShell cannot prove that nothing leaks**: use the
+Rust client and the headless test. **FocusChanged did not arrive** for the hidden window, though the
 focus moved and the event was raised.
 
 **On GitHub.** The Windows jobs already open real windows and read their pixels (`catalog_live_win32`, `surface_loss_win32`; ci.yml:137, 388). AccessKit
@@ -436,7 +440,8 @@ loop.
 | `tabs/tab_view*.rs`, `selectors/flip_view.rs` | 28-03 | only the peer files |
 | `text_editing/text_box.rs` | 17 | the new read function goes into a new file |
 | `uno-host-win32/src/host.rs`, `wndproc_hook.rs` | 15-07, 15-08, 16 | the bridge waits for phase 16 |
-| `Cargo.toml`, `Cargo.lock` | many | one plan adds all lines |
+| `Cargo.toml` of the workspace | many | 19-03 adds all pins |
+| `Cargo.lock` | many | 19-03, 19-07 and 19-08 each change it: a crate enters only when a member uses it. They are in different waves |
 
 **Before phase 16:** 19-01 to 19-06, all without a window. **After it:** 19-07, 19-08, 19-09.
 
@@ -474,7 +479,7 @@ WinUI: I did not search its test folder for automation tests; 19-02 does that fo
 | Library | Version | Purpose | Where |
 |---------|---------|---------|-------|
 | `accesskit_consumer` | `=0.39.3` | AccessKit's own checks, in tests | dev-dependency; it comes with the adapter anyway |
-| `windows`, `windows-core` | `=0.62.2` | UIA client in tests | dev-dependency of the catalog on Windows; both are in the lock file |
+| `windows`, `windows-core` | `=0.62.2` | UIA client in tests | dev-dependency of the catalog on Windows; both are in the lock file (Open Choice 9) |
 
 New in `Cargo.lock`: the three crates, `uuid` and `static_assertions` (`hashbrown` 0.17.2, `foldhash` and `windows` are there already). Put AccessKit's Chromium
 notice into `NOTICE`, as STACK.md asks, and the crates into `TOOLCHAIN.md`.
@@ -582,7 +587,7 @@ references only to ids in this update. **Warning signs:** the headless test over
 
 ### Pitfall 2: A client can end the app
 `SetValue` with broken UTF-16 panics inside AccessKit: `value.to_string() }.unwrap()` [VERIFIED: ak-win/node.rs:1351]. `raise()` panics when UIA returns
-an error (:647, :663). We cannot catch a panic in the release build. Report both upstream with the owner's consent; write it into the security list.
+an error (ak-win/adapter.rs:647, :663). We cannot catch a panic in the release build. Report both upstream with the owner's consent; write it into the security list.
 
 ### Pitfall 3: Focus without window focus
 Without `update_window_focus_state` no focus event is ever raised, and Narrator is silent while every read works.
@@ -656,7 +661,7 @@ Scratch folder only, nothing in the repository. Rust 1.100.1, Windows 11 (build 
 |---|---|
 | winit window and hook, profile of `dist` (opt z, fat LTO, abort, strip), without and with AccessKit | 278,528 and 443,904 bytes: **+165,376**, of which a few KB are the probe's own tree |
 | Hook installed after the window was made, window hidden, 1,000 items, PowerShell client | all reads and actions worked; placeholder first, then the full tree |
-| The same with a Rust client and event handlers | LiveRegionChanged, TextSelectionChanged arrive; FocusChanged does not |
+| The same with a Rust client and event handlers | LiveRegionChanged, TextSelectionChanged arrive; FocusChanged does not. After `SetFocus` one StructureChanged (child removed) came, which the source does not explain: no call for it in AccessKit or winit. Perhaps UIA itself `[ASSUMED]` |
 | `cargo check` of `accesskit` and `accesskit_consumer` for `wasm32-unknown-emscripten` | passes |
 | The search of `cached_peer`, with `uno-base` types | see section 3 |
 
@@ -680,13 +685,17 @@ Limits are for `hello` on Windows. Sum 22,000 of about 53,000 free. Linux has mo
 | **19-04** Actions | 2 | 19-03 | `perform`: press, toggle, select with single, multiple and no selection, expand, values, focus, scroll into view, context menu; read-only and disabled refuse | `uno-accessibility/src/actions.rs`, `tests/actions.rs` | 0 |
 | **19-05** Lists, announcements, cost | 2 | 19-01, 19-02, 19-03 | Ids by item, recycling, insert, duplicates; live nodes and their times; **cost for 1,000 items measured and written down** | `uno-accessibility/src/{ids,announce}.rs`, `tests/{lists,announce}.rs`, `baseline/` note | 0 |
 | **19-06** Text | 3 | 19-03; phase 17 if it is merged by then | Read function, runs, selection, caret, line by line, IME, password with reveal; TextBox tests of Uno | `text_editing/text_snapshot.rs`, one line in `text_editing/mod.rs`, `uno-accessibility/src/text.rs`, `tests/text.rs` | 8,000 |
-| **19-07** Windows bridge | 4 | **phase 16**, 19-04, 19-05 | Feature, hook arm, adapter cell, hidden start, window focus, queue, when to build; catalog turns it on | `uno-host-win32/src/{accessibility,wndproc_hook}.rs`, the loop file of phase 16, `uno-host-win32/Cargo.toml`, `apps/catalog/Cargo.toml` | 0 |
-| **19-08** UIA client in CI | 5 | 19-07, 19-06 | Every page read twice with the same ids; press, choose, enter text; focus event; announcement; caret; no password; 150 % | `apps/catalog/tests/uia_win32.rs`, `apps/catalog/Cargo.toml`, `.github/workflows/ci.yml` | 0 |
+| **19-07** Windows bridge | 4 | **phase 16**, 19-04, 19-05 | Feature, hook arm, adapter cell, hidden start, window focus, queue, when to build; catalog turns it on | `uno-host-win32/src/{accessibility,wndproc_hook,lib}.rs`, the loop file of phase 16, `uno-host-win32/{Cargo.toml,README.md}`, `apps/catalog/Cargo.toml`, `Cargo.lock` | 0 |
+| **19-08** UIA client in CI | 5 | 19-07, 19-06 | Every page read twice with the same ids; press, choose, enter text; focus event; announcement; caret; no password; 150 % | `apps/catalog/tests/uia_win32.rs`, `apps/catalog/Cargo.toml`, `Cargo.lock`, `.github/workflows/ci.yml` | 0 |
 | **19-09** Records and the owner's check | 6 | 19-08 | Inventories of section 8, deviation record of the gaps, A11Y-03 entries, the list for the owner. **Only its last step waits for the owner** | `tracking/**`, `research/v1.0-CARRYOVER.md` | 0 |
 
 Plans of one wave share no file: 19-03 creates all module files of the crate, so 19-04 and 19-05 each fill their own; if 19-05 needs a line in the walk,
-19-03 leaves the call to `ids::key_of` there. 19-02 must not touch `selector.rs`, `combo_box.rs` or `items_control.rs` (phases 25 and 28). If the files of
+19-03 leaves the call to `ids::key_of` there. The checks for -1 in `tests/automation.rs` are about a
+ContentControl and a plain element, so 19-02 does not need that file. 19-02 must not touch `selector.rs`, `combo_box.rs` or `items_control.rs` (phases 25 and 28). If the files of
 19-02 in `tabs/` collide with 28-03, the peer files are separate ones.
+
+**Gates:** `plan-gate` wants a plan id for each pull request or commit that touches code. A file without an upstream source needs no `Port of:` header
+(`uno-dispatch/src/lib.rs` has none), but each test that is marked `ported` needs the `Tests:` header and a passing Rust test (`port-status --check`).
 
 **Goldens, references, budgets:** none changes. No plan draws anything. Showing the window only after the hook (19-07) changes the start, not a picture.
 
@@ -699,13 +708,14 @@ Plans of one wave share no file: 19-03 creates all module files of the crate, so
 | A3 | Narrator does not ask a window again after an ordinary answer, so the hidden start is needed | 60 % | None; the hidden start costs nothing |
 | A4 | Heading and landmark jumps of Narrator need UIA's own properties | 70 % | Better than planned |
 | A5 | The real walk of 1,000 peers stays under one frame after 19-01 | 60 % | Build less often, or only what changed |
-| A6 | The focus event arrives on GitHub's Windows machines for the catalog window, as in AccessKit's own test | 80 % | Test asks `GetFocusedElement` instead |
+| A6 | The focus event arrives on GitHub's Windows machines for the catalog window, as in AccessKit's own test. **No probe here ever got a focus event**, because no window was put in front | 80 % | The machine half of criterion 3 is weaker: the test asks `GetFocusedElement` instead |
 | A7 | The core parts need at most 22,000 bytes | 75 % | 19-02 is the one to shrink |
 | A8 | UIA never returns an error to `raise()` in normal use | 85 % | The app ends; needs a fix upstream |
 | A9 | The role `MenuItem` with `toggled` is read well by Narrator | 80 % | Use the other two roles |
 | A10 | The size found in the probe is near that in a real app; parts of `windows` are linked already through `fontique` | 80 % | Only the catalog and apps with the feature see it |
 | A11 | Phase 16 keeps an own window hook on Windows | 85 % | 19-07 finds another place for the arm |
 | A12 | UIA clients such as password managers do wake the tree | 90 % | none |
+| A13 | The one StructureChanged event of the probe comes from UIA, not from AccessKit, so nobody may rely on it | 60 % | None for the plan |
 
 ## Open Choices
 
@@ -728,7 +738,10 @@ Nobody can answer now. The recommended answer is used.
 7. **How often to build?** (a) after each frame; (b) at most each 100 ms, at once for focus, caret, announcement and after an action.
    **Recommended: (b).** A progress ring would otherwise build 60 trees a second.
 8. **Show the window before or after the hook?** **Recommended: after.** One property of the window, and it removes a race.
-9. **HelpText?** AccessKit has no place for it. **Recommended:** into `description` when there is no FullDescription, else both, joined. Narrator reads
+9. **Which client tests?** STACK.md:302 proposes PowerShell "without new dependencies". (a) Rust with `windows`; (b) PowerShell. **Recommended: (a).**
+   STACK.md names `windows` 0.62.2 only as locked by `fontique` and does not name `accesskit_consumer`; both would be direct dev-dependencies, with no new
+   download and nothing in an app. Tell the owner (D-91).
+10. **HelpText?** AccessKit has no place for it. **Recommended:** into `description` when there is no FullDescription, else both, joined. Narrator reads
    FullDescription on demand `[ASSUMED]`.
 
 ## Environment Availability
