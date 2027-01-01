@@ -28,6 +28,8 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | The glide of a flicked list ends with the list and does not go on in the page | Keep it | 13-OWNER-CHECKS.md, decision 1 |
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
+| 25 | The choices of the research, D-03 to D-12 | Keep them | 25-CONTEXT.md |
+| 25 | The number `max_ms` for how long a page may take to open; pictures at a width of 390 px, yes or no | Measured numbers come with the phase | 25-CONTEXT.md |
 
 ## Found on the way
 
