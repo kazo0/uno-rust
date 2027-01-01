@@ -7,7 +7,8 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 
-use uno_anim::{DoubleAnimation, Storyboard};
+use uno_anim::{DoubleAnimation, Storyboard, time_manager};
+use uno_appmodel::{Clipboard, DataPackage, DisplayInformation};
 use uno_base::{Strong, Weak};
 use uno_binding::{
     BindableObject, Binding, BindingMode, ExternalObjectReference, PropertyChangeFn, SourceError, set_binding,
@@ -17,12 +18,19 @@ use uno_composition::frame_snapshot::replay;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority, DispatcherTimer};
 use uno_element::host_driver::{DriverError, FrameOutcome, HostDriver, Next};
 use uno_element::dialogs::content_dialog::ContentDialog;
+use uno_element::repeater::{
+    DataTemplateComponent, ElementFactory, ElementFactoryError, ElementFactoryOverrides, ItemsRepeater,
+    PHASE_REACHED_END, StackLayout, set_data_template_component,
+};
+use uno_element::simple_transitions::{BrushTransition, ScalarTransition, has_active_brush_transitions};
 use uno_element::text_editing::TextBox;
 use uno_element::window::install_window_factory;
+use uno_element::xaml_root::{XamlRoot, XamlRootChangedEventArgs};
 use uno_element::{
-    Border, Button, Canvas, ContentPresenter, Control, ControlTemplate, EventIndex, Flyout, FlyoutBase, FocusState,
-    FrameworkElement, Grid, LayoutError, Popup, RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory,
-    TextBlock, UIElement, VisualTreeHelper, Window, access_key_manager, composition_target,
+    Border, Button, Canvas, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex, Flyout, FlyoutBase,
+    FocusManager, FocusState, FrameworkElement, Grid, Image, ItemCollection, LayoutError, Popup, RoutedEventArgs,
+    StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, VisualTreeHelper, Window, access_key_manager,
+    composition_target, update_layout,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -31,17 +39,24 @@ use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
     UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
 };
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_imaging::BitmapImage;
+use uno_meta::dynamic_metadata::register_type;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, type_by_name};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, PROP_BORDER_BACKGROUND, PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION,
+    EVENT_BUTTONBASE_CLICK, EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_GOTFOCUS,
+    EVENT_FOCUSMANAGER_LOSINGFOCUS, EVENT_FOCUSMANAGER_LOSTFOCUS, PROP_BORDER_BACKGROUND,
+    PROP_BORDER_BACKGROUNDTRANSITION, PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION,
     PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_FRAMEWORKELEMENT_ACTUALWIDTH, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT,
-    PROP_TIMELINE_BEGINTIME, PROP_TIMELINE_DURATION, PROP_UIELEMENT_ACCESSKEY, PROP_UIELEMENT_OPACITY, TYPE_BUTTON,
-    TYPE_CONTENTDIALOG, TYPE_TEXTBOX,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGE_SOURCE, PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT,
+    PROP_TIMELINE_BEGINTIME, PROP_TIMELINE_DURATION, PROP_TIMELINE_REPEATBEHAVIOR, PROP_UIELEMENT_ACCESSKEY,
+    PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_OPACITYTRANSITION, TYPE_BUTTON, TYPE_CONTENTCONTROL, TYPE_CONTENTDIALOG,
+    TYPE_ELEMENTFACTORY, TYPE_TEXTBOX,
 };
-use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
-use uno_styling::Application;
-use uno_types::{Duration, SizeF};
+use uno_props::{
+    ClassVTable, DependencyObject, SolidColorBrush, StructValue, Theme, UnhandledExceptionEventArgs, Value,
+};
+use uno_styling::{Application, ResourceDictionary, ResourceKey, Style};
+use uno_types::{Duration, RepeatBehavior, SizeF};
 
 const MS: u64 = 1_000_000;
 const SECOND: u64 = 1_000 * MS;
@@ -764,6 +779,26 @@ extern "C" fn refuse(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEven
     args.set_handled(true);
 }
 
+/// The popup of a key tip belongs to the root and not to the page.
+#[test]
+fn an_end_closes_the_key_tips() {
+    support::install_committed_fonts();
+    let (canvas, border) = page();
+    set(&border, PROP_UIELEMENT_ACCESSKEY, Value::Str("A".into()));
+    let host = Host::empty();
+    start_app(&host, &canvas);
+    host.draw(0);
+    host.driver.drain(0).expect("drain");
+    let root = host.driver.content_root();
+    access_key_manager::enter_display_mode(&root.xaml_root());
+    host.draw(0);
+    let tips = VisualTreeHelper::get_open_popups(root);
+    assert_eq!(tips.len(), 1);
+    host.driver.end(SECOND);
+    assert!(!Popup::is_open(&tips[0]));
+    assert!(VisualTreeHelper::get_open_popups(root).is_empty());
+}
+
 #[test]
 fn a_handler_that_refuses_to_close_does_not_stop_an_end() {
     let host = Host::empty();
@@ -933,4 +968,443 @@ fn a_timer_that_never_fires_is_no_wake() {
     assert_eq!(host.driver.queue().next_wake(), Some(u64::MAX));
     assert_eq!(host.driver.next(SECOND), AT_REST);
     assert_eq!(host.failed(FrameOutcome::Later, SECOND), pause_until(SECOND + 16 * MS));
+}
+
+// ---- What the next app must not get ---------------------------------------------------------------
+
+thread_local! {
+    /// The contexts whose release function did not run yet.
+    static OPEN: Cell<i32> = const { Cell::new(0) };
+}
+
+fn counted(name: &'static str) -> *mut c_void {
+    OPEN.set(OPEN.get() + 1);
+    named(name)
+}
+
+extern "C" fn release(_ctx: *mut c_void) {
+    OPEN.set(OPEN.get() - 1);
+}
+
+extern "C" fn log_call(ctx: *mut c_void) {
+    log_ctx(ctx);
+}
+
+extern "C" fn log_exception(ctx: *mut c_void, _: &mut UnhandledExceptionEventArgs) {
+    log_ctx(ctx);
+}
+
+extern "C" fn log_focus(ctx: *mut c_void, _: &mut RoutedEventArgs) {
+    log_ctx(ctx);
+}
+
+extern "C" fn log_root(ctx: *mut c_void, _: &XamlRoot, _: &XamlRootChangedEventArgs) {
+    log_ctx(ctx);
+}
+
+fn log_rendering(ctx: usize, _now_ns: u64) {
+    log_ctx(ctx as *mut c_void);
+}
+
+fn log_phased_work(ctx: usize, _now_ns: u64, _budget_ns: u64) -> bool {
+    log_ctx(ctx as *mut c_void);
+    false
+}
+
+/// In the order of the alphabet.
+const KINDS: [&str; 12] = [
+    "ContentChanged",
+    "DpiChanged",
+    "GettingFocus",
+    "GotFocus",
+    "IsDisplayModeEnabledChanged",
+    "LosingFocus",
+    "LostFocus",
+    "OrientationChanged",
+    "Rendering",
+    "UnhandledException",
+    "XamlRoot.Changed",
+    "phased work",
+];
+
+fn add_one_of_each(root: &ContentRoot) {
+    Clipboard::add_content_changed(log_call, named("ContentChanged"));
+    DisplayInformation::add_dpi_changed(log_call, named("DpiChanged"));
+    for (event, name) in [
+        (EVENT_FOCUSMANAGER_GETTINGFOCUS, "GettingFocus"),
+        (EVENT_FOCUSMANAGER_GOTFOCUS, "GotFocus"),
+        (EVENT_FOCUSMANAGER_LOSINGFOCUS, "LosingFocus"),
+        (EVENT_FOCUSMANAGER_LOSTFOCUS, "LostFocus"),
+    ] {
+        FocusManager::add_handler(EventIndex(event), log_focus, counted(name), Some(release));
+    }
+    access_key_manager::add_is_display_mode_enabled_changed(log_call, named("IsDisplayModeEnabledChanged"));
+    DisplayInformation::add_orientation_changed(log_call, named("OrientationChanged"));
+    composition_target::add_rendering_handler(log_rendering, named("Rendering") as usize);
+    Application::add_unhandled_exception(log_exception, named("UnhandledException"));
+    root.xaml_root().add_changed_handler(log_root, counted("XamlRoot.Changed"), Some(release));
+    composition_target::register_phased_work(log_phased_work, named("phased work") as usize);
+}
+
+/// An app with two buttons, drawn at 0.
+fn app_with_two_buttons() -> (Host, [Element; 2]) {
+    let host = Host::empty();
+    let buttons = [(); 2].map(|()| templated(Button::create(), TYPE_BUTTON, button_template));
+    let page = StackPanel::create();
+    for button in &buttons {
+        support::set_f64(button, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+        support::append_child(&page, button);
+    }
+    start_app(&host, &page);
+    host.draw(0);
+    host.driver.drain(0).expect("drain");
+    (host, buttons)
+}
+
+/// Raises each event of `KINDS`; `root` is the one of the first app. Returns the handlers that ran.
+fn raise_one_of_each(host: &Host, buttons: &[Element; 2], root: &ContentRoot) -> Vec<&'static str> {
+    LOG.take();
+    Clipboard::set_content(&DataPackage::new());
+    DisplayInformation::notify_dpi_changed();
+    DisplayInformation::notify_orientation_changed();
+    Application::raise_recoverable_unhandled_exception("an error");
+    for button in buttons {
+        assert!(UIElement::focus(button, FocusState::Programmatic));
+    }
+    access_key_manager::enter_display_mode(&host.driver.content_root().xaml_root());
+    access_key_manager::exit_display_mode();
+    let size = root.size();
+    root.set_size(SizeF { width: size.width + 1.0, ..size });
+    host.driver.drain(0).expect("drain");
+    host.draw(0);
+    let mut ran = sorted_log();
+    ran.dedup();
+    ran
+}
+
+#[test]
+fn handlers_of_the_old_app_get_nothing() {
+    let (host, buttons) = app_with_two_buttons();
+    let old_root = Rc::clone(host.driver.content_root());
+    add_one_of_each(&old_root);
+    assert_eq!(raise_one_of_each(&host, &buttons, &old_root), KINDS, "while the app lives");
+    host.driver.end(SECOND);
+    let not_released = OPEN.get();
+    drop((host, buttons));
+
+    let (host, buttons) = app_with_two_buttons();
+    assert_eq!(raise_one_of_each(&host, &buttons, &old_root), [""; 0], "handlers of the app that ended");
+    assert_eq!((not_released, OPEN.get()), (0, 0), "contexts that are not released: after the end, later");
+}
+
+/// Puts one handler of each kind back, as an app does that wants to hear an event for good.
+extern "C" fn release_and_add_again(ctx: *mut c_void) {
+    release(ctx);
+    if let Some(driver) = DRIVER.with_borrow(Clone::clone) {
+        add_one_of_each(driver.content_root());
+    }
+}
+
+#[test]
+fn a_handler_that_adds_a_handler_while_it_is_released() {
+    let (host, buttons) = app_with_two_buttons();
+    DRIVER.set(Some(Rc::clone(&host.driver)));
+    let old_root = Rc::clone(host.driver.content_root());
+    let event = EventIndex(EVENT_FOCUSMANAGER_GOTFOCUS);
+    FocusManager::add_handler(event, log_focus, counted("GotFocus"), Some(release_and_add_again));
+    old_root.xaml_root().add_changed_handler(log_root, counted("XamlRoot.Changed"), Some(release_and_add_again));
+    host.driver.end(SECOND);
+    DRIVER.take();
+    assert_eq!(OPEN.get(), 0, "contexts that are not released");
+    drop((host, buttons));
+    let (host, buttons) = app_with_two_buttons();
+    assert_eq!(raise_one_of_each(&host, &buttons, &old_root), [""; 0]);
+}
+
+/// Begins an animation of `property` on `target` that never ends.
+fn begin_endless(target: &Element, property: &str) {
+    let animation = DoubleAnimation::create();
+    set(&animation, PROP_DOUBLEANIMATION_FROM, Value::F64(1.0));
+    set(&animation, PROP_DOUBLEANIMATION_TO, Value::F64(0.0));
+    let second = Duration::TimeSpan(10_000_000);
+    set(&animation, PROP_TIMELINE_DURATION, Value::Struct(StructValue::Duration(second)));
+    let forever = Value::Struct(StructValue::RepeatBehavior(RepeatBehavior::Forever));
+    set(&animation, PROP_TIMELINE_REPEATBEHAVIOR, forever);
+    Storyboard::set_target(&animation, target).expect("target");
+    Storyboard::set_target_property(&animation, property).expect("target property");
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).expect("child");
+    Storyboard::begin(&storyboard).expect("begin");
+}
+
+/// What an app with one page that was drawn once has still to do at 0 and at 5 s.
+fn next_of_the_next_app() -> [Next; 2] {
+    let host = Host::empty();
+    let (canvas, _border) = page();
+    start_app(&host, &canvas);
+    host.draw(0);
+    host.driver.drain(0).expect("drain");
+    [0, 5 * SECOND].map(|now| host.driver.next(now))
+}
+
+#[test]
+fn an_endless_animation_ends_with_its_app() {
+    let mut awake = Vec::new();
+    for kind in ["storyboard", "brush transition", "implicit transition"] {
+        // They live on after the end, so the animations keep their targets. The brush stands in no tree.
+        let (canvas, border) = page();
+        let brush = SolidColorBrush::from_string("#FF00FF00").expect("brush");
+        let host = Host::empty();
+        start_app(&host, &canvas);
+        host.draw(0);
+        host.driver.drain(0).expect("drain");
+        let hour = 36_000_000_000;
+        match kind {
+            "storyboard" => {
+                begin_endless(&border, "Opacity");
+                begin_endless(&brush, "Opacity");
+            }
+            "brush transition" => {
+                let transition = BrushTransition::create();
+                BrushTransition::set_duration_ticks(&transition, hour).expect("duration");
+                set(&border, PROP_BORDER_BACKGROUNDTRANSITION, Value::Object(transition));
+                set(&border, PROP_BORDER_BACKGROUND, solid("#FF0000FF"));
+            }
+            _ => {
+                let transition = ScalarTransition::create();
+                ScalarTransition::set_duration_ticks(&transition, hour).expect("duration");
+                set(&border, PROP_UIELEMENT_OPACITYTRANSITION, Value::Object(transition));
+                support::set_f64(&border, PROP_UIELEMENT_OPACITY, 0.5);
+            }
+        }
+        for frame in 1..=3 {
+            assert!(host.driver.next(frame * 16 * MS).draw, "{kind}: it runs");
+            host.draw(frame * 16 * MS);
+        }
+        host.driver.end(SECOND);
+        let runs = time_manager::has_active_timelines() || has_active_brush_transitions();
+        drop(host);
+        if runs || next_of_the_next_app() != [AT_REST; 2] {
+            awake.push(kind);
+        }
+    }
+    assert!(awake.is_empty(), "the next app does not rest: {awake:?}");
+}
+
+/// Given_CompositionTarget.When_Window_Closed_Then_Its_Animations_Stop. Upstream waits for the
+/// `Completed` of a composition batch and then asks the compositor whether it animates. The port has
+/// no batches, and a storyboard that is stopped raises no `Completed`, as in WinUI, so the test asks
+/// the time manager.
+#[test]
+fn when_window_closed_then_its_animations_stop() {
+    let host = Host::empty();
+    let (outer, inner) = (Border::create(), Border::create());
+    for (border, size) in [(&outer, 100.0), (&inner, 50.0)] {
+        support::set_f64(border, PROP_FRAMEWORKELEMENT_WIDTH, size);
+        support::set_f64(border, PROP_FRAMEWORKELEMENT_HEIGHT, size);
+    }
+    set(&inner, PROP_BORDER_BACKGROUND, solid("#FF0000FF"));
+    Border::set_child(&outer, Some(&inner)).expect("child");
+    start_app(&host, &outer);
+    host.draw(0);
+    host.driver.drain(0).expect("drain");
+    begin(&inner, "Opacity", (0.0, 1.0), 0, 3_600_000);
+    host.draw(16 * MS);
+    host.draw(32 * MS);
+    assert!(time_manager::has_active_timelines() && host.driver.next(32 * MS).draw, "the animation runs");
+
+    host.driver.end(SECOND);
+
+    assert!(!time_manager::has_active_timelines(), "the animations of a closed window must stop");
+    assert_eq!(time_manager::next_tick_ns(), None);
+    assert_eq!(host.driver.next(SECOND), AT_REST);
+}
+
+thread_local! {
+    static LOADS: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Answers at once, with a file of `tests/assets/package`.
+extern "C" fn load_asset(_ctx: *mut c_void, request_id: u64, _ptr: *const u8, _len: usize) {
+    let path = uno_imaging::request_path(request_id).expect("path");
+    let bytes = std::fs::read(support::repo_root().join("tests/assets/package").join(path.as_str()));
+    LOADS.set(LOADS.get() + u32::from(bytes.is_ok()));
+    // The names with a scale come first, and there is none.
+    uno_imaging::complete_load(request_id, bytes.map(Into::into).map_err(|_| uno_imaging::LoadError::NotFound));
+}
+
+/// An app that shows an animated image, at rest at 0.
+fn app_with_an_animated_image() -> Host {
+    let host = Host::empty();
+    uno_imaging::install_image_decoder(host.factory.create_image_decoder());
+    uno_imaging::install_asset_loader(uno_imaging::AssetLoader::new(std::ptr::null_mut(), load_asset));
+    let source = BitmapImage::create();
+    BitmapImage::set_uri_source_from_string(&source, Some("ms-appx:///Assets/Formats/animated.gif"));
+    let image = Image::create();
+    set(&image, PROP_IMAGE_SOURCE, Value::Object(source));
+    start_app(&host, &image);
+    for _ in 0..3 {
+        host.driver.drain(0).expect("drain");
+        host.draw(0);
+    }
+    host
+}
+
+#[test]
+fn the_next_app_is_not_hidden() {
+    for hidden in [false, true] {
+        let host = app_with_an_animated_image();
+        let first = host.draw(0);
+        let due = host.driver.next(0).wake_at_ns.expect("the time of the next picture");
+        assert!(host.driver.drain(due).expect("drain").draw, "the last app was hidden: {}", !hidden);
+        assert!(host.draw(due) != first, "the last app was hidden: {}", !hidden);
+        host.driver.set_visible(!hidden);
+        host.driver.end(due);
+    }
+}
+
+#[test]
+fn the_flags_of_the_old_app_are_back() {
+    let host = Host::empty();
+    let (canvas, _border) = page();
+    start_app(&host, &canvas);
+    host.draw(0);
+    host.driver.drain(0).expect("drain");
+    access_key_manager::set_are_key_tips_enabled(false);
+    access_key_manager::enter_display_mode(&host.driver.content_root().xaml_root());
+    Application::set_requested_theme(1).expect("Dark");
+    let flags = || {
+        (
+            access_key_manager::is_display_mode_enabled(),
+            access_key_manager::are_key_tips_enabled(),
+            uno_props::theming::base_theme(),
+        )
+    };
+    assert_eq!(flags(), (true, false, Theme::Dark));
+    host.driver.end(SECOND);
+    drop(host);
+
+    let system = uno_styling::framework_theming::provider_base_theme();
+    assert_eq!(flags(), (false, true, system), "display mode of the access keys, key tips, theme");
+    let host = Host::empty();
+    let (canvas, _border) = page();
+    start_app(&host, &canvas);
+    host.draw(0);
+    assert_eq!(flags(), (false, true, system), "in the next app");
+    assert_eq!(uno_props::theming::effective_theme(&canvas), system);
+}
+
+const PHASES: i32 = 6;
+
+thread_local! {
+    /// The last phase of each item.
+    static PHASE: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Phases;
+
+impl DataTemplateComponent for Phases {
+    fn process_bindings(&self, item: &Value, _index: i32, phase: i32) -> i32 {
+        let Value::I32(item) = item else { panic!("{item:?}") };
+        PHASE.with_borrow_mut(|phases| phases[*item as usize] = phase);
+        if phase == PHASES - 1 { PHASE_REACHED_END } else { phase + 1 }
+    }
+
+    fn recycle(&self) {}
+}
+
+/// A repeater with five items that take six phases each.
+fn repeater_with_phases() -> Element {
+    fn get(
+        _factory: &DependencyObject,
+        _data: &Value,
+        _parent: Option<&Element>,
+    ) -> Result<Option<Element>, ElementFactoryError> {
+        let border = Border::create();
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 10.0);
+        set_data_template_component(&border, Some(Rc::new(Phases)));
+        Ok(Some(border))
+    }
+    fn recycle(
+        _factory: &DependencyObject,
+        _element: &Element,
+        _parent: Option<&Element>,
+    ) -> Result<(), ElementFactoryError> {
+        Ok(())
+    }
+    static OVERRIDES: ElementFactoryOverrides =
+        ElementFactoryOverrides { get_element_core: Some(get), recycle_element_core: Some(recycle) };
+    static VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_ELEMENTFACTORY),
+        base: Some(ElementFactory::class_vtable()),
+        overrides: Some(&OVERRIDES),
+        ..ClassVTable::EMPTY
+    };
+    PHASE.set(vec![-1; 5]);
+    let items = ItemCollection::create();
+    for index in 0..5 {
+        ItemCollection::append(&items, Value::I32(index));
+    }
+    let factory = ElementFactory::create_derived(TypeIndex(TYPE_ELEMENTFACTORY), &VTABLE, None);
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(items)).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&factory)).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&StackLayout::create())).expect("Layout");
+    repeater
+}
+
+#[test]
+fn the_repeater_gets_its_phases_in_the_next_app() {
+    // The app ends after a layout, which asked for phased work that no frame did.
+    let host = Host::empty();
+    start_app(&host, &repeater_with_phases());
+    update_layout(host.driver.content_root()).expect("layout");
+    assert_eq!(PHASE.take(), [0; 5], "the rest of the phases waits");
+    host.driver.end(SECOND);
+    drop(host);
+
+    let host = Host::empty();
+    start_app(&host, &repeater_with_phases());
+    for frame in 0..20 {
+        host.driver.drain(frame * 16 * MS).expect("drain");
+        host.draw(frame * 16 * MS);
+    }
+    assert_eq!(PHASE.take(), [PHASES - 1; 5], "the last phase of each item");
+    assert_eq!(host.driver.next(SECOND), AT_REST);
+}
+
+/// Type tables, default styles, fonts, loaded images and the clipboard stay for the next app.
+#[test]
+fn themes_and_fonts_stay() {
+    support::install_committed_fonts();
+    let key = TypeIndex(TYPE_BUTTON);
+    let theme = ResourceDictionary::create();
+    ResourceDictionary::insert(&theme, ResourceKey::type_key(key), Value::Object(Style::create_for_target(key)));
+    assert!(uno_styling::default_styles::register_library_generic("a library", &theme));
+    let class = register_type("App.HostDriver.Control", TypeIndex(TYPE_CONTENTCONTROL)).expect("a new type");
+    let seen = || {
+        let host = app_with_an_animated_image();
+        let text = TextBlock::create();
+        TextBlock::set_text(&text, Value::Str("Text".into())).expect("text");
+        Window::set_content(&Application::window().expect("window"), Some(text.clone())).expect("Content");
+        host.draw(0);
+        let style = uno_styling::default_styles::get_built_in_style(key, Theme::Light, false);
+        let Some(Value::Object(style)) = style else { panic!("no style") };
+        let size = UIElement::desired_size(&text);
+        assert!(size.width > 10.0, "{size:?}");
+        (host, style, size, type_by_name("App.HostDriver.Control"))
+    };
+    let (host, style, size, type_index) = seen();
+    assert_eq!((LOADS.get(), type_index), (1, Some(class)));
+    let mut copied = DataPackage::new();
+    copied.set_text("copied");
+    Clipboard::set_content(&copied);
+    host.driver.end(SECOND);
+    drop(host);
+
+    let (_host, next_style, next_size, next_type) = seen();
+    assert!(next_style.ptr_eq(&style), "the same style");
+    assert_eq!((next_size, next_type), (size, Some(class)));
+    assert_eq!(LOADS.get(), 1, "the image is not loaded again");
+    assert_eq!(Clipboard::get_content().get_text().expect("text"), "copied");
 }

@@ -99,6 +99,11 @@ fn stop_waiting(matches: impl Fn(&Strong<DependencyObject>) -> bool) {
     // The references drop here, after the borrow.
 }
 
+/// No element waits any longer, for an app that ends.
+pub(crate) fn clear_waiting() {
+    stop_waiting(|_| true);
+}
+
 /// `element` hears its current `DataContext` now, or leaves: its entry has nothing to add.
 pub(crate) fn data_context_heard(element: &DependencyObject) {
     stop_waiting(|waiting| std::ptr::eq(&**waiting, element));

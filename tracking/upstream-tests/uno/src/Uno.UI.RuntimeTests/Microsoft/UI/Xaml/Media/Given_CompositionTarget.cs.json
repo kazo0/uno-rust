@@ -69,7 +69,7 @@
       "name": "When_Window_Closed_Then_Frame_Drivers_Dropped"
     },
     {
-      "disposition": "awaiting:15-04:HostDriver::end takes the content out of the root and clears the time manager",
+      "disposition": "ported",
       "name": "When_Window_Closed_Then_Its_Animations_Stop"
     },
     {

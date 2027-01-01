@@ -102,6 +102,13 @@ impl DisplayInformation {
         ChangedHandlers::remove(&ORIENTATION_CHANGED, token)
     }
 
+    /// Removes every handler, for an app that ends.
+    pub fn clear_handlers() {
+        for list in [&DPI_CHANGED, &ORIENTATION_CHANGED] {
+            list.with_borrow_mut(|list| list.handlers.clear());
+        }
+    }
+
     /// Host entry: the display's DPI changed; raises `DpiChanged`.
     pub fn notify_dpi_changed() {
         ChangedHandlers::raise(&DPI_CHANGED);

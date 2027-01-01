@@ -23,6 +23,7 @@ use std::cell::Cell;
 use std::fmt;
 use std::rc::Rc;
 
+use uno_appmodel::{Clipboard, DisplayInformation};
 use uno_composition::FrameSnapshot;
 use uno_dispatch::{DispatchError, DispatcherQueue};
 use uno_gfx::DrawingFactory;
@@ -33,7 +34,11 @@ use crate::composition_target::{self, frame_status, layout_is_clean};
 use crate::content_root::ContentRoot;
 use crate::input_manager::{InputError, InputResult, window_input};
 use crate::layout_manager::LayoutError;
-use crate::{flyout_base, key_tip_manager, popup, popup_root};
+use crate::transition_target::TransitionTarget;
+use crate::{
+    access_key_manager, flyout_base, focus_manager, image, key_tip_manager, live_tree, popup, popup_root,
+    simple_transitions,
+};
 
 /// What the host does next. The default, no draw and no wake, means: wait for an event.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -109,12 +114,6 @@ fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
 
 /// How often [`HostDriver::end`] pumps for the work that an ending app posts.
 const END_ROUNDS: u32 = 8;
-
-/// Empties the lists of this thread that hold something of the app that ends. Each list is taken
-/// out before it is dropped, because a release function can come back into it.
-fn clear_thread() {
-    Application::reset();
-}
 
 /// The queue, the content root and the frame schedule of one window.
 pub struct HostDriver {
@@ -326,10 +325,31 @@ impl HostDriver {
         let _ = self.queue.advance(now);
         Application::exit();
         self.leave(now);
-        clear_thread();
-        // A drop can post work. Left there, it would leave an "is scheduled" mark for the next app.
-        self.leave(now);
+        // Twice, because a release function can add a handler. A drop can post work, and left there it
+        // would leave an "is scheduled" mark for the next app.
+        for _ in 0..2 {
+            self.clear_lists();
+            self.leave(now);
+        }
         uno_props::visual_sync::clear_frame_request();
+    }
+
+    /// Empties the lists of this thread, and the one of the root, that would call the app that ends,
+    /// ask for frames or change what the next app does. Each list is taken out before it is dropped,
+    /// because a release function can come back into it.
+    fn clear_lists(&self) {
+        TransitionTarget::release_all(); // it stops storyboards, so it comes before the time manager
+        uno_anim::time_manager::reset();
+        Application::reset();
+        DisplayInformation::clear_handlers();
+        Clipboard::clear_handlers();
+        focus_manager::clear_static_handlers();
+        access_key_manager::reset();
+        composition_target::clear_callbacks();
+        simple_transitions::clear_background_transitions();
+        live_tree::clear_waiting();
+        image::on_window_gone();
+        self.root.state().changed_handlers().take();
     }
 
     /// Takes the content out and runs what that posts, a few times at most: work can post itself.

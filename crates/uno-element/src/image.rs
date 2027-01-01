@@ -500,6 +500,11 @@ pub(crate) fn on_window_hidden() {
     WINDOW_HIDDEN.set(true);
 }
 
+/// The window went with its app; the one of the next app is not hidden.
+pub(crate) fn on_window_gone() {
+    WINDOW_HIDDEN.set(false);
+}
+
 fn ticks(ns: u64) -> i64 {
     i64::try_from(ns.div_ceil(NS_PER_TICK).max(1)).unwrap_or(i64::MAX)
 }

@@ -135,6 +135,13 @@ fn perform_phased_work(now_ns: u64) -> (bool, bool) {
     (!snapshot.is_empty(), remains)
 }
 
+/// Removes the Rendering handlers and the phased work of an app that ends.
+pub(crate) fn clear_callbacks() {
+    RENDERING_HANDLERS.take();
+    PHASED_WORK.take();
+    crate::repeater::build_tree_scheduler::reset();
+}
+
 /// The thread's shared `Compositor` (Uno `Compositor.GetSharedCompositor`).
 pub(crate) fn shared_compositor() -> Compositor {
     SHARED_COMPOSITOR.with(Clone::clone)

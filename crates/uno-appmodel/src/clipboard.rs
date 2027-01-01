@@ -74,4 +74,9 @@ impl Clipboard {
     pub fn remove_content_changed(token: EventToken) -> bool {
         ChangedHandlers::remove(&CONTENT_CHANGED, token)
     }
+
+    /// Removes every handler, for an app that ends. What was copied stays.
+    pub fn clear_handlers() {
+        CONTENT_CHANGED.with_borrow_mut(|list| list.handlers.clear());
+    }
 }
