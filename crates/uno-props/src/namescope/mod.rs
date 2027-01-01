@@ -99,6 +99,20 @@ pub fn scope_count() -> usize {
     with_root(|root| root.scope_count())
 }
 
+/// Test access: entries that sweeps and lookups of this thread's registry have looked at so far.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn peek_visited_entries() -> u64 {
+    with_root(|root| root.peek_visited_entries())
+}
+
+/// Test access: entries in this thread's registry, alive or dead, without a sweep.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn peek_entry_count() -> usize {
+    with_root(|root| root.peek_entry_count())
+}
+
 /// The templated parent of `element` when it is a template namescope member
 /// (`CDependencyObject::GetTemplatedParent`), else `None`.
 pub fn templated_parent(element: &DependencyObject) -> Option<Strong<DependencyObject>> {

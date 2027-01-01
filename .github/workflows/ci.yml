@@ -274,6 +274,80 @@ jobs:
           name: bloat
           path: bloat.txt
 
+  # CTRL-07: how long each catalog page needs to open. Each night and on manual dispatch only, and
+  # not a required check. While page-open-budget.toml has no number the check prints the table, says
+  # "no number set" and passes; the number is the owner's. The test that counts the work of the name
+  # registry runs on each pull request, in `tests`.
+  page-open:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    # Estimate from before the first run (2027-01-01): one release build, then some minutes.
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      # The preinstalled Android SDK is the largest part of the disk that no job here uses.
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android
+          df -h /
+
+      # fetch-skia.ps1 verifies the libSkiaSharp package signature with `dotnet nuget verify`.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install && rustup show
+
+      - name: Fetch and verify libSkiaSharp
+        shell: pwsh
+        run: ./tools/fetch-skia.ps1
+
+      - name: Build the program (release)
+        run: cargo build --release -p catalog --example page_open
+
+      - name: Time to open each page
+        run: |
+          set -o pipefail
+          cargo run --release -p catalog --example page_open -- --check | tee target/page-open.txt | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: A small number must fail the check
+        run: |
+          set +e
+          echo 'max_ms = 0.001' > target/page-open-canary.toml
+          cargo run --release -p catalog --example page_open -- --check --runs 1 --budget target/page-open-canary.toml | tee target/page-open-canary.txt
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 1 ]; then
+            echo "expected exit 1 (a page above the limit), got $code"
+            exit 1
+          fi
+          if ! grep -qE 'over the limit:.*Lists.*0\.001' target/page-open-canary.txt; then
+            echo "the output does not name the page Lists and the limit"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: page-open-${{ matrix.os }}
+          path: target/page-open.txt
+          if-no-files-found: warn
+
   # OBJM-09/ADR 0003: the only module with raw-pointer code (uno-base refcount) is checked
   # under Miri on every push, using the STATE.md nightly pin.
   miri:
