@@ -58,13 +58,17 @@ pub use text_command_bar_flyout::TextCommandBarFlyout;
 use std::ffi::c_void;
 
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_BORDER_BACKGROUND, PROP_CONTROL_FOREGROUND, PROP_SOLIDCOLORBRUSH_COLOR, TYPE_SOLIDCOLORBRUSH};
+use uno_meta::tables::{
+    PROP_BORDER_BACKGROUND, PROP_CONTROL_FOREGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MARGIN,
+    PROP_SOLIDCOLORBRUSH_COLOR, PROP_UIELEMENT_VISIBILITY, TYPE_SOLIDCOLORBRUSH,
+};
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
-use uno_types::{Color, Point, PointF, RectF};
+use uno_types::{Color, Point, PointF, RectF, Thickness};
 
 use uno_appmodel::clipboard::Clipboard;
 use uno_appmodel::data_package::DataPackage;
 use uno_base::{Strong, Weak};
+use crate::text_input::notify_caret_changed;
 use crate::{FocusState, PointerDeviceType, PointerRoutedEventArgs, RoutedEventArgs, TappedRoutedEventArgs, UIElement};
 
 /// TextBoxCore.OnPointerPressedPartial. The display's transform already includes
@@ -108,6 +112,28 @@ pub(crate) fn takes_edit_key(key: u32, modifiers: u32) -> bool {
     modifiers & VIRTUAL_KEY_MODIFIER_SHIFT == 0 || !matches!(key, 8 | 45 | 46 | 65 | 67 | 88 | 89 | 90)
 }
 
+/// The keys with Ctrl that a text control gives up when an accelerator of the app matches
+/// (D-11 of phase 14): Back, Enter, End, Home, the arrows and Delete. A, C, X, V, Y, Z and Insert
+/// stay with the control; that is the exception that the owner made.
+pub(crate) fn gives_up_key(key: u32, modifiers: u32) -> bool {
+    modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL != 0 && matches!(key, 8 | 13 | 35..=40 | 46)
+}
+
+/// `TextBox.OnPostKeyDown` and `PasswordBox.OnPostKeyDown` (Uno TextBox.cs:690-704,
+/// PasswordBox.cs:575-589): a key that belongs to the text runs no global accelerator.
+extern "C" fn on_process_keyboard_accelerators(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+    use crate::keyboard::{VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_MENU};
+    if let Some(payload) = args.payload_mut::<crate::keyboard_accelerator::ProcessKeyboardAcceleratorEventArgs>()
+        && crate::keyboard_accelerator_utility::text_input_has_priority_for_key(
+            payload.key(),
+            payload.modifiers() & VIRTUAL_KEY_MODIFIER_CONTROL != 0,
+            payload.modifiers() & VIRTUAL_KEY_MODIFIER_MENU != 0,
+        )
+    {
+        payload.set_handled_should_not_impede_text_input(true);
+    }
+}
+
 fn primary_press(args: &PointerRoutedEventArgs) -> bool {
     let buttons = args.current_point().properties;
     // Neither the right button nor the barrel button of a pen moves the caret: they ask for the
@@ -135,6 +161,10 @@ trait PointerEditor {
         f: impl FnOnce(&TextEditModel, &mut Option<PointerDrag>) -> R,
     ) -> R;
     fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool;
+    /// The element that draws the caret.
+    fn caret(owner: &DependencyObject) -> Option<Strong<DependencyObject>>;
+    /// Sets whether the next frame scrolls to the caret, and returns what was set.
+    fn follow(owner: &DependencyObject, follow: bool) -> bool;
     fn pointer_focused(_owner: &Strong<DependencyObject>) {}
 }
 
@@ -269,14 +299,15 @@ fn follow_pointer(owner: &DependencyObject, display: &Strong<DependencyObject>, 
         return;
     }
     let Some(viewport) = ScrollViewer::presenter(&viewer) else { return };
-    let Some((x, y, height)) = crate::text_block::text_block_caret_position(display, moving) else { return };
+    let Some((x, y, height)) = caret_position(display, moving) else { return };
     let m = UIElement::transform_to_visual(display, Some(&viewport));
     let left = m.m11 * f64::from(x) + m.m21 * f64::from(y) + m.offset_x;
     let top = m.m12 * f64::from(x) + m.m22 * f64::from(y) + m.offset_y;
     let width = f64::from(ScrollContentPresenter::viewport_width(&viewport));
     let viewport_height = f64::from(ScrollContentPresenter::viewport_height(&viewport));
     let dx = left.min(0.0) + (left + 2.0 - width).ceil().max(0.0);
-    let dy = top.min(0.0) + (top + f64::from(height) - viewport_height).max(0.0);
+    // Uno rounds only x up. Layout puts the scrolled text on whole pixels, so a fraction would cut the caret.
+    let dy = top.min(0.0) + (top + f64::from(height) - viewport_height).ceil().max(0.0);
     if dx != 0.0 || dy != 0.0 {
         let _ = ScrollViewer::change_view_with_animation(
             &viewer,
@@ -288,9 +319,70 @@ fn follow_pointer(owner: &DependencyObject, display: &Strong<DependencyObject>, 
     }
 }
 
+/// The caret before `index` in `display`: x, y and height. Behind the widest line it stands on the last
+/// pixel of the block and not next to it, so it needs no room of its own and is never cut off.
+fn caret_position(display: &DependencyObject, index: u32) -> Option<(f32, f32, f32)> {
+    let (x, y, height) = crate::text_block::text_block_caret_position(display, index)?;
+    Some((x.min(UIElement::render_size(display).width - 1.0).max(0.0), y, height))
+}
+
+/// After a change of the text or the selection: the next frame places the caret, scrolls to it and
+/// tells the host. A selection leaves the view alone, because its start does not say which end moves.
+fn caret_moved<E: PointerEditor>(owner: &Strong<DependencyObject>) {
+    E::follow(owner, E::input(owner, |model, _| model.selection_length() == 0));
+    notify_caret_changed(owner);
+}
+
+/// Shows or hides the caret element. [`update_caret`] places it.
+fn show_caret<E: PointerEditor>(owner: &Strong<DependencyObject>, blink_on: bool) {
+    let Some(caret) = E::caret(owner) else { return };
+    let show = blink_on && can_select(owner);
+    if show {
+        refresh_caret_brush(owner, &caret);
+    }
+    let _ = caret.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(i64::from(!show)));
+}
+
+/// The part of `text_input::update_caret` that belongs to a TextBox and a PasswordBox: scrolls to the
+/// caret if the text or the selection changed (`UpdateScrolling`, TextBoxCore.Input.cs:824-827), and
+/// puts the caret element at its place in the layout of this frame.
+pub(crate) fn update_caret(owner: &Strong<DependencyObject>) {
+    fn update<E: PointerEditor>(owner: &Strong<DependencyObject>) {
+        let index = E::input(owner, |model, _| model.selection_start());
+        let Some(display) = E::display(owner) else { return };
+        if E::follow(owner, false) {
+            follow_pointer(owner, &display, index);
+        }
+        // Without a layout, that is without fonts, the caret stays where it is.
+        let Some((caret, (x, y, height))) = E::caret(owner).zip(caret_position(&display, index)) else { return };
+        let (x, y, height) = (f64::from(x), f64::from(y), f64::from(height));
+        let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(height));
+        // The right and bottom margins take the size back: the caret must not widen what it stands on.
+        let margin = Thickness { left: x, top: y, right: -(x + 1.0), bottom: -(y + height) };
+        let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN), Value::Struct(StructValue::Thickness(margin)));
+    }
+    for_editor(owner, update::<TextBox>, update::<PasswordBox>);
+}
+
+/// Calls the function for the type of `owner`; `None` when it is neither a TextBox nor a PasswordBox.
+fn for_editor<R>(
+    owner: &Strong<DependencyObject>,
+    text_box: fn(&Strong<DependencyObject>) -> R,
+    password_box: fn(&Strong<DependencyObject>) -> R,
+) -> Option<R> {
+    let is = |ty| uno_meta::metadata_api::is_assignable_from(TypeIndex(ty), owner.type_index());
+    if is(uno_meta::tables::TYPE_TEXTBOX) {
+        Some(text_box(owner))
+    } else if is(uno_meta::tables::TYPE_PASSWORDBOX) {
+        Some(password_box(owner))
+    } else {
+        None
+    }
+}
+
 /// The caret before `index` in the text of `editor`, relative to `to`.
 fn caret_rect(editor: &Strong<DependencyObject>, index: u32, to: Option<&Strong<DependencyObject>>) -> Option<RectF> {
-    let (x, y, height) = crate::text_block::text_block_caret_position(editor, index)?;
+    let (x, y, height) = caret_position(editor, index)?;
     let matrix = UIElement::transform_to_visual(editor, to);
     Some(RectF {
         x: (matrix.m11 * f64::from(x) + matrix.m21 * f64::from(y) + matrix.offset_x) as f32,
@@ -314,14 +406,7 @@ pub(crate) fn context_menu_show_position(owner: &Strong<DependencyObject>) -> Op
         let caret = caret_rect(&E::display(owner)?, index, Some(owner))?;
         Some(PointF { x: caret.x, y: caret.y + caret.height })
     }
-    let is = |ty| uno_meta::metadata_api::is_assignable_from(TypeIndex(ty), owner.type_index());
-    if is(uno_meta::tables::TYPE_TEXTBOX) {
-        position::<TextBox>(owner)
-    } else if is(uno_meta::tables::TYPE_PASSWORDBOX) {
-        position::<PasswordBox>(owner)
-    } else {
-        None
-    }
+    for_editor(owner, position::<TextBox>, position::<PasswordBox>).flatten()
 }
 
 /// Uno TextBoxCore.Input.cs GetOpaqueCaretBrush. The Border keeps the opaque copy
@@ -617,9 +702,9 @@ impl TextEditModel {
     }
 
     /// Replaces the selection with `value` (UTF-8 text), normalized, capped and truncated to
-    /// `max_length` (0 = unlimited). The line-ending rule applies to the whole resulting text
-    /// (Uno's `CoerceText`), so a single-line box stops at the first line ending. Returns
-    /// whether the model changed.
+    /// `max_length` (0 = unlimited). The line-ending rule applies to `value` only, so in a
+    /// single-line box `value` ends at its first line ending and the text behind the caret stays,
+    /// as in RichEdit. Returns whether the model changed.
     pub fn insert_str(&mut self, value: &str, accepts_return: bool, max_length: i32) -> bool {
         let units = to_units(value);
         self.replace_selection(&units, Some(accepts_return), max_length)
@@ -667,6 +752,9 @@ impl TextEditModel {
         self.replace_selection(&[b'\r' as u16], None, max_length)
     }
 
+    /// All inserted text passes here. The caret stands behind what went in, so the new text gets
+    /// its final form before it is counted: a cut to [`MAX_PASTE_UTF16`], the line endings
+    /// (`None` keeps them), then a cut to the places that `max_length` leaves.
     fn replace_selection(
         &mut self,
         new_units: &[u16],
@@ -676,32 +764,29 @@ impl TextEditModel {
         let mut units = to_units(&self.text);
         let (start, end) = self.selection_range();
         let (start, end) = (start as usize, (end as usize).min(units.len()));
-        let base_len = units.len() - (end - start);
-        let available = if max_length > 0 {
-            (max_length as usize).saturating_sub(base_len)
-        } else {
-            usize::MAX
-        };
-        let mut take = new_units.len().min(MAX_PASTE_UTF16).min(available);
-        // Never split a surrogate pair at the truncation boundary.
-        if take > 0
-            && take < new_units.len()
-            && (0xD800..=0xDBFF).contains(&new_units[take - 1])
-        {
+        let mut take = whole_units(new_units, MAX_PASTE_UTF16);
+        if new_units[..take].ends_with(&[b'\r' as u16]) && new_units.get(take) == Some(&(b'\n' as u16)) {
             take -= 1;
         }
-        let inserted = &new_units[..take];
-        units.splice(start..end, inserted.iter().copied());
-        let mut text = from_units(&units);
+        let mut inserted = new_units[..take].to_vec();
         if let Some(accepts_return) = line_ending_mode {
-            text = normalize_line_endings(&text, accepts_return);
+            inserted = to_units(&normalize_line_endings(&from_units(&inserted), accepts_return));
         }
         if max_length > 0 {
+            let base_len = units.len() - (end - start);
+            let available = (max_length as usize).saturating_sub(base_len);
+            inserted.truncate(whole_units(&inserted, available));
+        }
+        let caret = (start + inserted.len()) as u32;
+        units.splice(start..end, inserted);
+        let mut text = from_units(&units);
+        if max_length > 0 {
+            // The text around it may be longer than a MaxLength that was set later.
             text = truncate_to_units(&text, max_length as usize);
         }
         let changed = text != self.text;
         self.text = text;
-        self.selection_start = utf16_floor(&self.text, (start + take) as u32);
+        self.selection_start = utf16_floor(&self.text, caret);
         self.selection_length = 0;
         changed
     }
@@ -1059,11 +1144,18 @@ fn truncate_to_units(text: &str, max_units: usize) -> String {
     if units.len() <= max_units {
         return text.to_owned();
     }
-    let mut take = max_units;
-    if take > 0 && (0xD800..=0xDBFF).contains(&units[take - 1]) {
-        take -= 1;
+    from_units(&units[..whole_units(&units, max_units)])
+}
+
+/// How many of `units` fit into `max_units` without splitting a surrogate pair.
+fn whole_units(units: &[u16], max_units: usize) -> usize {
+    if units.len() <= max_units {
+        return units.len();
     }
-    from_units(&units[..take])
+    match max_units.checked_sub(1) {
+        Some(last) if (0xD800..=0xDBFF).contains(&units[last]) => last,
+        _ => max_units,
+    }
 }
 
 /// Every class vtable owned by the text-editing family, sorted by `TypeIndex` for binary

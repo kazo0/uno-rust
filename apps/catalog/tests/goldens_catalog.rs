@@ -102,7 +102,8 @@ fn render(case: Case) -> PathBuf {
 
 #[test]
 fn progress_states_do_not_change_subsequent_captures() {
-    let pixels = |page| capture(Case::new(page, "light", 100, "normal", 100)).pixels();
+    let page = |page| capture(Case::new(page, "light", 100, "normal", 100));
+    let pixels = |name| page(name).pixels();
     let sample = |pixels: &[u8], x: usize, y: usize| {
         let offset = (y * shell::WINDOW.0 as usize + x) * 4;
         <[u8; 4]>::try_from(&pixels[offset..offset + 4]).unwrap()
@@ -110,7 +111,10 @@ fn progress_states_do_not_change_subsequent_captures() {
     // Selection indicator and checked command both use AccentFillColorDefaultBrush.
     let accents = || [sample(&pixels("NavigationView"), 73, 340), sample(&pixels("CommandsLayout"), 447, 70)];
     let before = accents();
-    let range = pixels("RangeProgress");
+    let mut range = page("RangeProgress");
+    // The transition to `Error` takes one second and the animation of the state 0.167 s more.
+    range.pump_frames(60).expect("frames");
+    let range = range.pixels();
     assert_eq!(accents(), before);
     assert_eq!(sample(&range, 50, 72), before[0], "slider");
     assert_eq!(sample(&range, 50, 269), before[0], "determinate");

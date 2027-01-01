@@ -11,6 +11,8 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlNamespaceValidation.cs
 //!   uno@2644c82a6f src/Uno.Foundation/Metadata/ApiInformation.shared.cs
 //!   uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators/XamlGenerator/XamlFileParser.cs (IsIncluded)
+//!   uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators/Content/Uno.UI.SourceGenerators.props
+//! Tests: uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators.Tests/XamlCodeGeneratorTests/Given_Parser.RemovedPrefixes.cs
 //!
 //! WinUI evaluates a conditional namespace's predicate (`XamlPredicateService`) and skips nodes
 //! in a root `mc:Ignorable` namespace that XAML does not resolve (`XamlScanner`). Uno's XAML
@@ -85,75 +87,66 @@ pub enum PlatformProfile {
     /// Skia desktop (Windows, macOS, Linux): the Phase 6 target.
     #[default]
     SkiaDesktop,
-    /// Desktop plus the IncludeXamlNamespaces item from Uno.UI.UnitTests.csproj.
+    /// Desktop plus the IncludeXamlNamespaces item from Uno.UI.UnitTests.csproj. No target gives it.
     UnitTests,
     /// The browser (Phase 10).
     WebAssembly,
+    Android,
+    Ios,
 }
 
+/// One row for each platform with a target of its own: the `target_os` of rustc, the prefix that only
+/// this platform keeps, and the profile. Every other target is desktop, as in Uno (Windows, macOS and
+/// Linux). The prefix is also the name for `uno-xamlc --profile` and the folder of its output.
+pub const PLATFORMS: &[(&str, &str, PlatformProfile)] = &[
+    ("emscripten", "wasm", PlatformProfile::WebAssembly),
+    ("android", "android", PlatformProfile::Android),
+    ("ios", "ios", PlatformProfile::Ios),
+];
+
 impl PlatformProfile {
-    /// The profile of this build.
-    pub const fn current() -> PlatformProfile {
+    /// The profile of a `target_os`. The target decides, as the target framework does in Uno, and not
+    /// the drawing backend. A build script that compiles XAML passes `CARGO_CFG_TARGET_OS`: in a build
+    /// script, `cfg!` and [`PlatformProfile::current`] mean the machine that builds.
+    pub const fn for_target_os(target_os: &str) -> PlatformProfile {
+        let mut i = 0;
+        while i < PLATFORMS.len() {
+            let (target, _, profile) = PLATFORMS[i];
+            // `==` on str is not const.
+            if target.eq_ignore_ascii_case(target_os) {
+                return profile;
+            }
+            i += 1;
+        }
         PlatformProfile::SkiaDesktop
     }
 
-    /// Uno's `IncludeXamlNamespaces` for the target: prefixes always kept, resolved in the
-    /// presentation namespace unless they alias a `using:` namespace.
-    pub const fn included_prefixes(self) -> &'static [&'static str] {
-        match self {
-            PlatformProfile::SkiaDesktop => &[
-                "not_android",
-                "not_ios",
-                "not_tvos",
-                "desktop",
-                "not_wasm",
-                "not_winappsdk",
-                "not_win",
-            ],
-            PlatformProfile::UnitTests => &[
-                "not_android",
-                "not_ios",
-                "not_tvos",
-                "desktop",
-                "not_wasm",
-                "not_winappsdk",
-                "not_win",
-                "unittests",
-            ],
-            PlatformProfile::WebAssembly => &[
-                "not_android",
-                "not_ios",
-                "not_tvos",
-                "not_desktop",
-                "wasm",
-                "not_winappsdk",
-                "not_win",
-            ],
-        }
+    /// The profile of this build.
+    pub const fn current() -> PlatformProfile {
+        const { PlatformProfile::for_target_os(std::env::consts::OS) }
     }
 
-    /// Uno's `ExcludeXamlNamespaces` for the target: prefixes always skipped.
-    pub const fn excluded_prefixes(self) -> &'static [&'static str] {
-        match self {
-            PlatformProfile::SkiaDesktop | PlatformProfile::UnitTests => &[
-                "android",
-                "ios",
-                "tvos",
-                "not_desktop",
-                "wasm",
-                "winappsdk",
-                "win",
-            ],
-            PlatformProfile::WebAssembly => &[
-                "android",
-                "ios",
-                "tvos",
-                "desktop",
-                "not_wasm",
-                "winappsdk",
-                "win",
-            ],
+    /// The prefix that only this platform keeps.
+    pub fn prefix(self) -> &'static str {
+        PLATFORMS
+            .iter()
+            .find(|(_, _, profile)| *profile == self)
+            .map_or("desktop", |(_, prefix, _)| prefix)
+    }
+
+    /// Whether this platform keeps the nodes with `prefix`, or `None` when it is no platform prefix. A
+    /// kept node resolves in the presentation namespace unless its prefix aliases a `using:` namespace.
+    /// Uno's `IncludeXamlNamespaces` and `ExcludeXamlNamespaces`
+    /// (`Uno.UI.SourceGenerators.props:132-167`).
+    pub fn keeps(self, prefix: &str) -> Option<bool> {
+        if prefix == "unittests" {
+            return (self == PlatformProfile::UnitTests).then_some(true);
         }
+        let name = prefix.strip_prefix("not_").unwrap_or(prefix);
+        // tvOS and the Windows App SDK are platforms of Uno and no targets of the port.
+        let known = matches!(name, "desktop" | "tvos" | "winappsdk" | "win")
+            || PLATFORMS.iter().any(|(_, platform, _)| *platform == name);
+        known.then(|| (name == self.prefix()) == (name == prefix))
     }
 }
 
@@ -346,16 +339,15 @@ impl ConditionalScope {
         prefix: Option<&str>,
         uri: Option<&'a str>,
     ) -> Result<Inclusion<'a>, String> {
-        if let Some(prefix) = prefix {
-            if self.profile.included_prefixes().contains(&prefix) {
+        match prefix.and_then(|prefix| self.profile.keeps(prefix)) {
+            Some(true) => {
                 return Ok(Inclusion::Keep(match uri {
                     Some(u) if u.starts_with("using:") => Some(u),
                     _ => Some(PRESENTATION_NAMESPACE),
                 }));
             }
-            if self.profile.excluded_prefixes().contains(&prefix) {
-                return Ok(Inclusion::Skip);
-            }
+            Some(false) => return Ok(Inclusion::Skip),
+            None => {}
         }
         let Some(uri) = uri else {
             return Ok(Inclusion::Keep(None));

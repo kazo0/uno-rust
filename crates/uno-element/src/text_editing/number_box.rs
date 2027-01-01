@@ -599,6 +599,10 @@ extern "C" fn on_spin_up_click(_ctx: *mut c_void, sender: &DependencyObject, _ar
 
 /// `OnNumberBoxKeyDown` (on the TextBox, handled events too, standing in for PreviewKeyDown).
 extern "C" fn on_text_box_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    // It ran in place of the key (14-07).
+    if args.handled() && crate::keyboard::accelerator_ran(args) {
+        return;
+    }
     let Some(key) = args.payload::<KeyRoutedEventArgs>().map(KeyRoutedEventArgs::original_key) else {
         return;
     };

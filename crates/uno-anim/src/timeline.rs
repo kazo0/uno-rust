@@ -32,6 +32,7 @@ use uno_props::events::{self, EventIndex, HandlerToken, ReleaseFn, RoutedEventHa
 use uno_props::{DependencyObject, PropertyError, RoutedEventArgs, StructValue, Value};
 use uno_types::{Duration, RepeatBehavior};
 
+use crate::dynamic_timeline::{self, DynamicState};
 use crate::{animation, parallel_timeline, storyboard, time_manager};
 
 /// 100 ns ticks per second (WinRT `TimeSpan`).
@@ -78,6 +79,8 @@ pub(crate) const FILL_BEHAVIOR_HOLD_END: i64 = 0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TimelineKind {
     Storyboard,
+    /// A group that makes its own children (`CDynamicTimeline`).
+    Dynamic,
     DoubleAnimation,
     DoubleAnimationUsingKeyFrames,
     ColorAnimation,
@@ -88,6 +91,11 @@ pub(crate) enum TimelineKind {
 }
 
 impl TimelineKind {
+    /// Whether this timeline holds other timelines (`CTimelineGroup`).
+    pub(crate) fn is_group(self) -> bool {
+        matches!(self, TimelineKind::Storyboard | TimelineKind::Dynamic)
+    }
+
     /// Whether this timeline is an animation (`m_fUsesKeyFrames` set on the key-frame kinds).
     pub(crate) fn uses_key_frames(self) -> bool {
         matches!(
@@ -133,6 +141,8 @@ pub(crate) struct StoryboardState {
     pub last_parent_time: f64,
     pub time_delta: f64,
     pub pending_seek_time: f64,
+    /// `m_fIsEssential`.
+    pub is_essential: bool,
 }
 
 impl Default for StoryboardState {
@@ -146,6 +156,7 @@ impl Default for StoryboardState {
             last_parent_time: f64::MAX,
             time_delta: f64::MAX,
             pending_seek_time: f64::MAX,
+            is_essential: false,
         }
     }
 }
@@ -202,6 +213,7 @@ pub(crate) struct TimelineState {
     pub key_frames: Vec<Strong<DependencyObject>>,
     pub storyboard: StoryboardState,
     pub animation: AnimationState,
+    pub dynamic: Option<DynamicState>,
     /// `m_hasPendingThemeChange`: a theme walk changed an animation under this timeline, so the
     /// next tick computes its children even while filling (Timeline.cpp:654-700).
     pub pending_theme_change: bool,
@@ -229,6 +241,7 @@ impl TimelineState {
             key_frames: Vec::new(),
             storyboard: StoryboardState::default(),
             animation: AnimationState::default(),
+            dynamic: None,
             pending_theme_change: false,
         }
     }
@@ -393,7 +406,7 @@ pub(crate) fn validate_set(
 /// `GetNaturalDuration` (virtual): the duration when `Duration` is not a TimeSpan.
 pub(crate) fn natural_duration(timeline: &Strong<DependencyObject>) -> (DurationType, f32) {
     match kind(timeline) {
-        TimelineKind::Storyboard => parallel_timeline::natural_duration(timeline),
+        kind if kind.is_group() => parallel_timeline::natural_duration(timeline),
         _ => animation::natural_duration(timeline),
     }
 }
@@ -503,6 +516,7 @@ pub(crate) fn compute_state(timeline: &Strong<DependencyObject>, parent: &Comput
     mine.speed_ratio *= speed_ratio(timeline);
     match kind(timeline) {
         TimelineKind::Storyboard => storyboard::compute_state_impl(timeline, parent, &mut mine),
+        TimelineKind::Dynamic => parallel_timeline::compute_state_impl(timeline, parent, &mut mine),
         _ => compute_state_impl(timeline, parent, &mut mine),
     }
     // `CTimeline::ComputeState` ends with `m_hasPendingThemeChange = FALSE` (Timeline.cpp:178).
@@ -669,7 +683,7 @@ fn update_animation(
     expiration: Option<f64>,
 ) {
     match kind(timeline) {
-        TimelineKind::Storyboard => parallel_timeline::update_animation(
+        kind if kind.is_group() => parallel_timeline::update_animation(
             timeline,
             parent,
             mine,
@@ -724,6 +738,7 @@ pub(crate) fn request_tick_to_active_period_end(
 pub(crate) fn finalize_iteration(timeline: &Strong<DependencyObject>) {
     match kind(timeline) {
         TimelineKind::Storyboard => parallel_timeline::finalize_iteration(timeline),
+        TimelineKind::Dynamic => dynamic_timeline::finalize_iteration(timeline),
         _ => animation::finalize_iteration(timeline),
     }
 }
@@ -748,7 +763,7 @@ thread_local! {
 /// `FireCompletedEvent` (virtual).
 pub(crate) fn fire_completed_event(timeline: &Strong<DependencyObject>) {
     match kind(timeline) {
-        TimelineKind::Storyboard => parallel_timeline::fire_completed_event(timeline),
+        kind if kind.is_group() => parallel_timeline::fire_completed_event(timeline),
         _ => animation::fire_completed_event(timeline),
     }
 }

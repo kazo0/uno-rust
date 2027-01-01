@@ -20,7 +20,7 @@ use uno_meta::{
 use uno_styling::framework_theming::is_system_key;
 use uno_xaml::{
     DirectiveKind, SchemaContext, SourcePos,
-    namespace::XamlNamespace,
+    namespace::{PlatformProfile, XamlNamespace},
     object_writer::{MemberNode, ObjectNode, ValueNode},
     type_registry,
 };
@@ -48,11 +48,11 @@ fn active<'a, T>(variants: &'a BTreeMap<String, T>, theme: &str) -> Option<(&'a 
 }
 
 impl Selection {
-    pub fn new(job: &Job) -> Result<Option<Self>, CompileError> {
+    pub fn new(job: &Job, profile: PlatformProfile) -> Result<Option<Self>, CompileError> {
         if job.theme.is_none() && job.rust_types_file.is_none() {
             return Ok(None);
         }
-        let graph = uno_meta::dynamic_metadata::with_compiler_registry(Graph::load)?;
+        let graph = uno_meta::dynamic_metadata::with_compiler_registry(|| Graph::load(profile))?;
         let mut selection = Self {
             pending: graph.base.clone(),
             graph,
@@ -434,7 +434,7 @@ impl Scope {
 #[test]
 fn every_created_control_has_a_unit_or_needs_none() {
     let mut selection = Selection {
-        graph: Graph::load().unwrap(),
+        graph: Graph::load(PlatformProfile::SkiaDesktop).unwrap(),
         pending: Vec::new(),
         app: Scope::default(),
         app_file: String::new(),

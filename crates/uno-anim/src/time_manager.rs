@@ -111,7 +111,7 @@ fn compute_timelines(new_only: bool) {
 
 /// Whether an animation in `timeline`'s timing tree has a target that is alive and passes `test`.
 fn any_target(timeline: &DependencyObject, test: fn(Strong<DependencyObject>) -> bool) -> bool {
-    if timeline::kind(timeline) == TimelineKind::Storyboard {
+    if timeline::kind(timeline).is_group() {
         return parallel_timeline::children(timeline).iter().any(|child| any_target(child, test));
     }
     // Between a theme change and the next tick the owner stands for its replaced brush copy.

@@ -29,7 +29,7 @@ use uno_element::theme_generator::{TAS_FADEIN, TA_FADEIN_SHOWN, ThemeGenerator};
 use uno_element::{
     Border, ContentControl, Control, ControlTemplate, EntranceThemeTransition, Grid,
     TemplateContext, TemplateFactory, TransitionCollection, VisualState, VisualStateGroup,
-    VisualStateManager, VisualTransition, is_transitioning,
+    VisualStateManager, VisualTransition, is_transitioning, theme_layer,
 };
 use uno_anim::{ClockState, Storyboard};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -203,8 +203,8 @@ fn state_change_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
 
     let fade = Border::create();
     cx.register_name("PART_Fade", &fade).expect("PART_Fade");
-    fade.set_value(PropertyIndex(PROP_UIELEMENT_OPACITY), Value::F64(0.0))
-        .expect("PART_Fade.Opacity base value");
+    fade.set_value(layer_opacity_property(&fade), Value::F64(0.0))
+        .expect("base value of the hidden opacity of PART_Fade");
 
     support::append_child(&root, &part);
     support::append_child(&root, &fade);
@@ -322,6 +322,18 @@ fn opacity(element: &DependencyObject) -> f64 {
     }
 }
 
+/// The hidden opacity that the theme generators animate.
+fn layer_opacity_property(element: &DependencyObject) -> PropertyIndex {
+    theme_layer::opacity_property(element).expect("a number for the hidden opacity")
+}
+
+fn layer_opacity(element: &DependencyObject) -> f64 {
+    match element.get_value(layer_opacity_property(element)) {
+        Value::F64(value) => value,
+        other => panic!("the hidden opacity is not a double: {other:?}"),
+    }
+}
+
 fn current_state_name(group: &DependencyObject) -> Option<String> {
     VisualStateGroup::current_state(group).and_then(|state| VisualState::name(&state))
 }
@@ -341,11 +353,11 @@ fn transition_storyboard_runs_and_setters_apply_at_animation_precedence() {
         // The template root entered the live tree on layout and the EntranceThemeTransition
         // started from the layout pass.
         assert!(is_transitioning(&fx.root_border), "entrance transition started on layout");
-        assert_eq!(opacity(&fx.root_border), 0.0, "entrance starts transparent");
+        assert_eq!(layer_opacity(&fx.root_border), 0.0, "entrance starts transparent");
         tick_ms(0);
         tick_ms(300);
         assert!(!is_transitioning(&fx.root_border), "entrance transition completed");
-        assert!((opacity(&fx.root_border) - 1.0).abs() < 0.001);
+        assert!((layer_opacity(&fx.root_border) - 1.0).abs() < 0.001);
 
         // Establish the Normal state first.
         assert!(VisualStateManager::go_to_state(&fx.control, "Normal", false));
@@ -362,7 +374,7 @@ fn transition_storyboard_runs_and_setters_apply_at_animation_precedence() {
             "Changing fires before the transition completes"
         );
         assert_eq!(
-            opacity(&fx.fade),
+            layer_opacity(&fx.fade),
             0.0,
             "the FadeIn transition storyboard's first frame is applied synchronously"
         );
@@ -370,7 +382,7 @@ fn transition_storyboard_runs_and_setters_apply_at_animation_precedence() {
             "the destination setter waits for the transition");
         tick_ms(316); // anchors the storyboards
         tick_ms(416); // 100 ms in
-        let mid_fade = opacity(&fx.fade);
+        let mid_fade = layer_opacity(&fx.fade);
         assert!(
             mid_fade > 0.2 && mid_fade < 0.9,
             "the FadeIn theme timeline fades PART_Fade in, got {mid_fade}"
@@ -403,7 +415,7 @@ fn transition_storyboard_runs_and_setters_apply_at_animation_precedence() {
             "the numeric setter applies at animation precedence"
         );
         assert_eq!(
-            opacity(&fx.fade),
+            layer_opacity(&fx.fade),
             0.0,
             "the transition storyboard stopped and its animated value cleared"
         );
@@ -650,7 +662,7 @@ fn transition_storyboard_is_the_fade_in_theme_timeline() {
         .expect("FadeIn opacity timeline");
     assert_eq!(
         Storyboard::target_property_index(&timeline),
-        Some(PropertyIndex(PROP_UIELEMENT_OPACITY))
+        Some(layer_opacity_property(&fx.fade))
     );
     let target = Storyboard::target(&timeline).expect("target");
     assert!(target.ptr_eq(&fx.fade), "the FadeIn timeline targets PART_Fade");

@@ -119,8 +119,10 @@ ignores have none either: `ValidateDropDownArrowClosesPopupOnEditableComboBox`,
 ## Contract state omissions
 
 - `DropDownStates` (`Opened`/`Closed`) animate with `SplitOpenThemeAnimation`/
-  `SplitCloseThemeAnimation`, which carry no Storyboard `TargetName`/`TargetProperty` the contract
-  suite can snapshot.
+  `SplitCloseThemeAnimation`, which play nothing while `OpenedLength` is 0.
+  `TemplateSettings.DropDownOpenedHeight` is 0 until the list has been open, and the contract suite
+  does not open it. `crates/uno-theme-fluent/tests/popup_theme_pages.rs`
+  (`the_text_of_a_combo_box_is_at_half_while_its_list_is_open`) does.
 - `PointerFocused` is empty; `FocusedDropDown` sets `PopupBorder.Visibility` to `Visible`, the
   template default. All six `EditableModeStates` are omitted: they target the deferred
   `DropDownOverlay` stub or repeat the glyph foreground value (`TextBoxFocused` sets

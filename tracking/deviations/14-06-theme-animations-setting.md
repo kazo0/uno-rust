@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-element/src/visual_state_manager.rs, crates/uno-element/src/scrolling/scroll_bar.rs
+upstream: winui@14364e6c src/dxaml/xcp/components/vsm/VisualStateManagerActuator.cpp:389-416; winui@14364e6c src/dxaml/xcp/components/Collection/VisualStateGroupCollection.cpp:273-280
+reason: WinUI asks the system whether animations are wanted (`UISettings.AnimationsEnabled`). The port asks one switch, `ScrollBar::set_animations_enabled`, and theme animations obey it like the other animations of a state: with the switch off a state is at its end at once, and a closing tooltip is gone at once. No host sets the switch from the system yet, so it is on until an app or a test turns it off. Phase 18 connects it with the setting of the system (D-09).
+evidence: crates/uno-element/tests/visual_state_manager.rs#a_state_plays_its_theme_animations_or_is_at_their_end, #a_timed_transition_takes_no_time_when_animations_are_off; crates/uno-element/tests/tool_tip.rs#a_fade_does_not_hold_the_popup_when_animations_are_off; crates/uno-theme-fluent/tests/popup_theme_pages.rs#a_tool_tip_fades_in_and_out

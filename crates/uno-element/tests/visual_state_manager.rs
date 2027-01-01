@@ -10,7 +10,7 @@
 
 mod support;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use support::TestRoot;
@@ -19,11 +19,12 @@ use uno_base::Strong;
 use uno_element::{
     Border, ContentControl, Control, ControlTemplate, TemplateContext, TemplateFactory,
     AdaptiveTrigger, Rectangle, StateTrigger, VisualState, VisualStateGroup, VisualStateManager,
-    VisualTransition,
+    VisualTransition, activate, theme_layer,
 };
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
 use uno_anim::{
-    ClockState, DiscreteObjectKeyFrame, DoubleAnimation, ObjectAnimationUsingKeyFrames, Storyboard,
+    ClockState, DiscreteObjectKeyFrame, DoubleAnimation, DynamicTimeline,
+    ObjectAnimationUsingKeyFrames, Storyboard, StoryboardError,
 };
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::tables::{
@@ -32,9 +33,11 @@ use uno_meta::tables::{
     PROP_TIMELINE_DURATION, PROP_UIELEMENT_OPACITY, TYPE_CONTENTCONTROL, PROP_BORDER_CHILD,
     PROP_OBJECTKEYFRAME_KEYTIME, PROP_OBJECTKEYFRAME_VALUE, TYPE_VISUALSTATEMANAGER,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_SHAPE_FILL,
-    PROP_TIMELINE_REPEATBEHAVIOR,
+    PROP_TIMELINE_REPEATBEHAVIOR, PROP_COMPOSITETRANSFORM_SCALEX,
 };
+use uno_element::scrolling::ScrollBar;
 use uno_props::diagnostics::{DiagnosticKind, set_strict, take_records};
+use uno_props::namescope::TemplateNamescope;
 use uno_props::{
     ClassVTable, DependencyObject, LocalValue, RoutedEventArgs, SolidColorBrush, StructValue, Value,
 };
@@ -901,6 +904,16 @@ fn current_state_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
 
     VisualStateGroup::add_state(&group, &VisualState::create_named("Idle")).expect("Idle");
 
+    // <DoubleAnimation To="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}">
+    let bound = VisualState::create_named("BoundAnimation");
+    let animation = double_animation_to("Bar", "Width", 0.0, 0);
+    let binding = uno_binding::Binding::with_path("Tag");
+    let parent = uno_binding::RelativeSource::create(uno_binding::RelativeSourceMode::TemplatedParent);
+    uno_binding::Binding::set_relative_source(&binding, &parent).expect("RelativeSource");
+    uno_binding::set_binding(&animation, PropertyIndex(PROP_DOUBLEANIMATION_TO), &binding);
+    VisualState::set_storyboard(&bound, Some(&storyboard_of(&[animation]))).expect("Storyboard");
+    VisualStateGroup::add_state(&group, &bound).expect("BoundAnimation");
+
     let forever = VisualState::create_named("Forever");
     let width = double_animation_to("Bar", "Width", 200.0, 1000);
     width.set_value(PropertyIndex(PROP_DOUBLEANIMATION_FROM), Value::F64(10.0)).expect("From");
@@ -941,6 +954,27 @@ fn f64_of(element: &DependencyObject, property: u32) -> f64 {
         Value::F64(value) => value,
         other => panic!("not a double: {other:?}"),
     }
+}
+
+#[test]
+fn when_go_to_state_current_state_without_transitions_storyboard_completes_with_new_values() {
+    let (control, bar) = load_states_control();
+    let set_tag = |tag: f64| {
+        control.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), Value::F64(tag)).expect("Tag");
+    };
+    set_tag(30.0);
+    assert!(VisualStateManager::go_to_state(&control, "BoundAnimation", false));
+    tick_ms(16);
+    assert_eq!(f64_of(&bar, PROP_FRAMEWORKELEMENT_WIDTH), 30.0);
+
+    set_tag(60.0);
+    assert!(VisualStateManager::go_to_state(&control, "BoundAnimation", false));
+    tick_ms(32);
+    assert_eq!(
+        f64_of(&bar, PROP_FRAMEWORKELEMENT_WIDTH),
+        60.0,
+        "The filling animation should be completed again with its new To value."
+    );
 }
 
 #[test]
@@ -1177,6 +1211,475 @@ fn the_first_transition_generates_towards_the_storyboard_of_the_state() {
     tick_ms(500);
     let opacity = f64_of(&root, PROP_UIELEMENT_OPACITY);
     assert!((opacity - 0.6).abs() < 0.01, "half of GeneratedDuration: {opacity}");
+}
+
+// ---- Theme animations in states -------------------------------------------------------------
+
+/// A theme animation with its target names.
+fn theme_animation(name: &str, target_names: &[(&str, &str)]) -> Strong<DependencyObject> {
+    let animation = activate(&format!("Microsoft.UI.Xaml.Media.Animation.{name}ThemeAnimation"))
+        .expect("activate");
+    for (property, target) in target_names {
+        let property = property_by_name(animation.type_index(), property).expect("a target name");
+        animation.set_value(property, Value::Str((*target).into())).expect("set the target name");
+    }
+    animation
+}
+
+/// 1 to 0 on the hidden opacity in 167 ms.
+fn fade_out(target: &str) -> Strong<DependencyObject> {
+    theme_animation("FadeOut", &[("TargetName", target)])
+}
+
+fn layer_opacity(element: &DependencyObject) -> f64 {
+    let property = theme_layer::opacity_property(element).expect("a number");
+    match element.get_value(property) {
+        Value::F64(value) => value,
+        other => panic!("the hidden opacity is a number, not {other:?}"),
+    }
+}
+
+/// "Normal" is empty and "Faded" has a storyboard of `children`.
+fn group_with_storyboard(children: &[Strong<DependencyObject>]) -> Strong<DependencyObject> {
+    let group = group_with_states(&["Normal", "Faded"]);
+    let faded = VisualStateGroup::states(&group)[1].clone();
+    VisualState::set_storyboard(&faded, Some(&storyboard_of(children))).expect("Storyboard");
+    group
+}
+
+/// The default transition of `group`, which generates for `ms`.
+fn add_transition(group: &Strong<DependencyObject>, ms: i64) -> Strong<DependencyObject> {
+    let transition = VisualTransition::create();
+    VisualTransition::set_generated_duration(&transition, Duration::TimeSpan(ms * 10_000)).expect("duration");
+    VisualStateGroup::add_transition(group, &transition).expect("transition");
+    transition
+}
+
+fn is_between(value: f64) -> bool {
+    value > 0.01 && value < 0.99
+}
+
+/// Who plays and who only takes the end (VisualStateManagerActuator.cpp:117-126 and 389-416). The
+/// begin of an app is in `theme_animations.rs`.
+#[test]
+fn a_state_plays_its_theme_animations_or_is_at_their_end() {
+    for (what, use_transitions, has_transition, animations, plays) in [
+        ("with transitions", true, false, true, true),
+        ("without transitions", false, false, true, false),
+        ("a transition that takes no time", true, true, true, false),
+        ("a transition that is not asked for", false, true, true, false),
+        ("animations off", true, false, false, false),
+    ] {
+        let group = group_with_storyboard(&[fade_out("root")]);
+        if has_transition {
+            add_transition(&group, 0);
+        }
+        let control = control_with_group(&group);
+        let root = root_of(&control);
+        ScrollBar::set_animations_enabled(animations);
+        assert!(VisualStateManager::go_to_state(&control, "Faded", use_transitions));
+        ScrollBar::set_animations_enabled(true);
+        assert_eq!(layer_opacity(&root), if plays { 1.0 } else { 0.0 }, "{what}: at once");
+        tick_ms(0);
+        assert_eq!(layer_opacity(&root), if plays { 1.0 } else { 0.0 }, "{what}: first frame");
+        tick_ms(100);
+        let value = layer_opacity(&root);
+        assert!(if plays { is_between(value) } else { value == 0.0 }, "{what}: {value} at 100 ms");
+        tick_ms(400);
+        assert_eq!(layer_opacity(&root), 0.0, "{what}: it holds");
+        assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+        assert_eq!(layer_opacity(&root), 1.0, "{what}: at rest");
+        assert!(!uno_anim::time_manager::has_active_timelines(), "{what}");
+    }
+}
+
+/// The length of such a transition is known only when its children are there.
+#[test]
+fn the_storyboard_of_a_transition_plays_its_theme_animations() {
+    let group = group_with_states(&["Normal", "Faded"]);
+    let transition = VisualTransition::create_between(None, Some("Faded"));
+    VisualTransition::set_storyboard(&transition, Some(&storyboard_of(&[fade_out("root")]))).expect("Storyboard");
+    VisualStateGroup::add_transition(&group, &transition).expect("transition");
+    let control = control_with_group(&group);
+    let root = root_of(&control);
+    listen(&group);
+    for start in [0, 1000] {
+        assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+        take_events();
+        assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+        tick_ms(start);
+        assert_eq!(layer_opacity(&root), 1.0);
+        tick_ms(start + 100);
+        assert!(is_between(layer_opacity(&root)));
+        assert_eq!(take_events(), ["Changing Normal->Faded"]);
+        tick_ms(start + 170);
+        tick_ms(start + 186);
+        assert_eq!(take_events(), ["Changed Normal->Faded"]);
+        assert_eq!(layer_opacity(&root), 1.0, "the state itself says nothing about the layer");
+    }
+}
+
+/// As the tab of a TabView: a theme animation and a plain animation, and 0.2 s between the states.
+#[test]
+fn a_timed_transition_takes_the_theme_animations_along() {
+    let fade = double_animation_to("root", "Opacity", 0.25, 0);
+    let group = group_with_storyboard(&[fade_out("root"), fade]);
+    add_transition(&group, 200);
+    let control = control_with_group(&group);
+    let root = root_of(&control);
+    let opacity = || f64_of(&root, PROP_UIELEMENT_OPACITY);
+    listen(&group);
+    assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+    take_events();
+    take_records();
+    set_strict(true);
+    for start in [0, 2000] {
+        assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+        let mut last = 1.0;
+        for time in (0..=400).step_by(10) {
+            tick_ms(start + time);
+            let layer = layer_opacity(&root);
+            assert!(layer <= last, "it plays once: {layer} after {last} at {time} ms");
+            last = layer;
+            match time {
+                0 => assert_eq!((layer, opacity()), (1.0, 1.0)),
+                100 => {
+                    assert!(is_between(layer), "{layer}");
+                    assert!((opacity() - 0.625).abs() < 0.01, "{}", opacity());
+                    assert_eq!(take_events(), ["Changing Normal->Faded"]);
+                }
+                170.. => assert_eq!(layer, 0.0, "at {time} ms"),
+                _ => {}
+            }
+        }
+        assert_eq!(opacity(), 0.25);
+        assert_eq!(take_events(), ["Changed Normal->Faded"]);
+
+        // Back: only the plain value takes its time.
+        assert!(VisualStateManager::go_to_state(&control, "Normal", true));
+        assert_eq!(layer_opacity(&root), 1.0);
+        tick_ms(start + 1000);
+        assert_eq!((layer_opacity(&root), opacity()), (1.0, 0.25));
+        tick_ms(start + 1100);
+        assert_eq!(layer_opacity(&root), 1.0);
+        assert!((opacity() - 0.625).abs() < 0.01, "{}", opacity());
+        tick_ms(start + 1200);
+        tick_ms(start + 1216);
+        assert_eq!((layer_opacity(&root), opacity()), (1.0, 1.0));
+        assert_eq!(take_events(), ["Changing Faded->Normal", "Changed Faded->Normal"]);
+    }
+    set_strict(false);
+    assert!(take_records().is_empty());
+}
+
+extern "C" fn go_on_to_normal(_ctx: *mut c_void, _group: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some(control) = CONTROL.with(|c| c.borrow_mut().take()) {
+        assert!(VisualStateManager::go_to_state(&control, "Normal", true));
+    }
+}
+
+/// T-14-14: a storyboard that cannot begin never completes, and the state waited for it.
+#[test]
+fn a_transition_whose_storyboard_cannot_begin_still_ends() {
+    // Only the second one has a target, and a length, so the transition takes time.
+    let failing = || {
+        storyboard_of(&[theme_animation("FadeOut", &[]), double_animation_to("root", "Opacity", 0.5, 200)])
+    };
+    assert_eq!(Storyboard::begin(&failing()), Err(StoryboardError::NoTarget));
+    for animations in [true, false] {
+        // With `GeneratedDuration` a generated storyboard runs beside it.
+        for generated in [0, 200] {
+            let what = format!("{generated} ms generated, animations: {animations}");
+            ScrollBar::set_animations_enabled(animations);
+            let group = group_with_storyboard(&[double_animation_to("root", "Opacity", 0.25, 0)]);
+            let faded = VisualStateGroup::states(&group)[1].clone();
+            VisualState::add_setter(&faded, &target_setter("root.Tag", Value::Str("faded".into()))).expect("setter");
+            let transition = VisualTransition::create_between(None, Some("Faded"));
+            VisualTransition::set_storyboard(&transition, Some(&failing())).expect("Storyboard");
+            VisualTransition::set_generated_duration(&transition, Duration::TimeSpan(generated * 10_000))
+                .expect("duration");
+            VisualStateGroup::add_transition(&group, &transition).expect("transition");
+            let control = control_with_group(&group);
+            let root = root_of(&control);
+            let tag = || root.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG));
+            listen(&group);
+            for start in [0, 2000] {
+                assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+                take_events();
+                assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+                tick_ms(start);
+                if generated != 0 && animations {
+                    tick_ms(start + 100);
+                    assert_eq!(take_events(), ["Changing Normal->Faded"], "{what}: the generated one runs");
+                    assert_eq!(tag(), Value::Null, "{what}");
+                }
+                tick_ms(start + 200);
+                tick_ms(start + 216);
+                let mut events = take_events();
+                if generated == 0 || !animations {
+                    assert_eq!(events.remove(0), "Changing Normal->Faded", "{what}");
+                }
+                assert_eq!(events, ["Changed Normal->Faded"], "{what}: once");
+                assert_eq!(tag(), Value::Str("faded".into()), "{what}: the setter");
+                assert_eq!(f64_of(&root, PROP_UIELEMENT_OPACITY), 0.25, "{what}: the storyboard");
+                tick_ms(start + 1000);
+                assert_eq!(take_events(), [""; 0], "{what}");
+            }
+
+            // A handler of the change goes on to another state.
+            assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+            CONTROL.with(|c| *c.borrow_mut() = Some(control.clone()));
+            VisualStateGroup::add_current_state_changing(&group, go_on_to_normal, std::ptr::null_mut(), None);
+            assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+            for time in [5000, 5200, 5216, 6000] {
+                tick_ms(time);
+            }
+            let current = VisualStateGroup::current_state(&group).and_then(|state| VisualState::name(&state));
+            assert_eq!(current.as_deref(), Some("Normal"), "{what}");
+            assert_eq!(tag(), Value::Null, "{what}");
+            take_events();
+        }
+    }
+    ScrollBar::set_animations_enabled(true);
+}
+
+/// The app begins it itself later: that run is not the one of the transition.
+#[test]
+fn a_storyboard_that_could_not_begin_counts_once() {
+    let fade = theme_animation("FadeOut", &[]);
+    let own = storyboard_of(std::slice::from_ref(&fade));
+    let group = group_with_states(&["Normal", "Faded"]);
+    let transition = add_transition(&group, 400);
+    VisualTransition::set_storyboard(&transition, Some(&own)).expect("Storyboard");
+    let control = control_with_group(&group);
+    listen(&group);
+    assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+    take_events();
+    assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+    Storyboard::set_target(&fade, &root_of(&control)).expect("Target");
+    Storyboard::begin(&own).expect("it has a target now");
+    for time in (0..=390).step_by(10) {
+        tick_ms(time);
+    }
+    assert_ne!(Storyboard::get_current_state(&own), ClockState::Active, "its own 167 ms are over");
+    assert_eq!(take_events(), ["Changing Normal->Faded"]);
+    tick_ms(400);
+    tick_ms(416);
+    assert_eq!(take_events(), ["Changed Normal->Faded"]);
+}
+
+/// The storyboards of a transition go to their end at once (VisualStateManagerActuator.cpp:606-613).
+#[test]
+fn a_timed_transition_takes_no_time_when_animations_are_off() {
+    let fade = || double_animation_to("root", "Opacity", 0.25, 200);
+    let group = group_with_storyboard(&[fade_out("root"), fade()]);
+    add_transition(&group, 200);
+    let control = control_with_group(&group);
+    let root = root_of(&control);
+    listen(&group);
+    assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+    take_events();
+    ScrollBar::set_animations_enabled(false);
+    assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+    let values = || (layer_opacity(&root), f64_of(&root, PROP_UIELEMENT_OPACITY));
+    tick_ms(0);
+    assert_eq!(values(), (0.0, 0.25));
+    tick_ms(16);
+    assert_eq!(take_events(), ["Changing Normal->Faded", "Changed Normal->Faded"]);
+    assert_eq!(layer_opacity(&root), 0.0);
+    tick_ms(300);
+    assert_eq!(values(), (0.0, 0.25));
+    assert!(VisualStateManager::go_to_state(&control, "Normal", true));
+    tick_ms(316);
+    assert_eq!(values(), (1.0, 1.0));
+    tick_ms(332);
+    assert_eq!(take_events(), ["Changing Faded->Normal", "Changed Faded->Normal"]);
+    ScrollBar::set_animations_enabled(true);
+}
+
+/// A control uses such a storyboard as a timer, as ScrollViewer does for its bars.
+#[test]
+fn an_essential_storyboard_plays_when_animations_are_off() {
+    let group = group_with_storyboard(&[fade_out("root")]);
+    let faded = VisualStateGroup::states(&group)[1].clone();
+    let storyboard = VisualState::storyboard(&faded).expect("Storyboard");
+    let hold = VisualTransition::create_between(Some("Faded"), Some("Normal"));
+    let opacity = storyboard_of(&[double_animation_to("root", "Opacity", 0.0, 200)]);
+    VisualTransition::set_storyboard(&hold, Some(&opacity)).expect("Storyboard");
+    VisualStateGroup::add_transition(&group, &hold).expect("transition");
+    for storyboard in [&storyboard, &opacity] {
+        assert!(!Storyboard::is_essential(storyboard));
+        Storyboard::set_essential(storyboard, true);
+    }
+    let control = control_with_group(&group);
+    let root = root_of(&control);
+    listen(&group);
+    ScrollBar::set_animations_enabled(false);
+    assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+    tick_ms(0);
+    tick_ms(100);
+    assert!(is_between(layer_opacity(&root)));
+    take_events();
+    assert!(VisualStateManager::go_to_state(&control, "Normal", true));
+    tick_ms(1000);
+    tick_ms(1100);
+    assert!((f64_of(&root, PROP_UIELEMENT_OPACITY) - 0.5).abs() < 0.01);
+    assert_eq!(take_events(), ["Changing Faded->Normal"]);
+    tick_ms(1200);
+    tick_ms(1216);
+    assert_eq!(take_events(), ["Changed Faded->Normal"]);
+    ScrollBar::set_animations_enabled(true);
+}
+
+thread_local! {
+    /// How often [`counted`] was asked: to play, for the end state only.
+    static ASKED: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
+}
+
+/// Fades the hidden opacity of `root` to 0.5 and counts.
+fn counted(
+    timeline: &Strong<DependencyObject>,
+    end_state_only: bool,
+) -> Result<Strong<DependencyObject>, StoryboardError> {
+    let (play, end) = ASKED.get();
+    ASKED.set(if end_state_only { (play, end + 1) } else { (play + 1, end) });
+    let target = uno_anim::resolve_target_object(timeline, None)?.ok_or(StoryboardError::NoTarget)?;
+    let animation = double_animation_to("root", "Opacity", 0.5, if end_state_only { 0 } else { 100 });
+    Storyboard::set_target(&animation, &target)?;
+    let property = theme_layer::opacity_property(&target).expect("a number");
+    Storyboard::set_target_property_index(&animation, property);
+    Ok(storyboard_of(&[animation]))
+}
+
+/// A theme animation of the type `name` that asks [`counted`].
+fn stub(name: &str) -> Strong<DependencyObject> {
+    let animation = theme_animation(name, &[]);
+    DynamicTimeline::install(&animation, counted);
+    Storyboard::set_target_name(&animation, "root").expect("TargetName");
+    animation
+}
+
+#[test]
+fn a_transition_with_the_same_theme_animation_keeps_that_of_the_state_out() {
+    for (of_transition, copies) in [("FadeOut", 0), ("PopOut", 1)] {
+        let group = group_with_storyboard(&[stub("FadeOut")]);
+        let transition = add_transition(&group, 200);
+        VisualTransition::set_storyboard(&transition, Some(&storyboard_of(&[stub(of_transition)])))
+            .expect("Storyboard");
+        let control = control_with_group(&group);
+        ASKED.set((0, 0));
+        assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+        for time in (0..=300).step_by(20) {
+            tick_ms(time);
+        }
+        assert_eq!(ASKED.get(), (1 + copies, 1), "{of_transition} in the transition");
+        assert_eq!(layer_opacity(&root_of(&control)), 0.5);
+    }
+}
+
+#[test]
+fn a_theme_animation_of_an_unknown_part_costs_only_itself() {
+    let split = |target: &str| {
+        let names = [("OpenedTargetName", "root"), ("ContentTargetName", target)];
+        theme_animation("SplitOpen", &names)
+    };
+    let attached = theme_animation("FadeOut", &[]);
+    Storyboard::set_target_name(&attached, "Nowhere").expect("TargetName");
+    for unknown in [fade_out("Nowhere"), split("Nowhere"), attached] {
+        for duration in [0, 200] {
+            let plain = double_animation_to("root", "Opacity", 0.25, 0);
+            let children = [unknown.clone(), fade_out("root"), plain];
+            let group = group_with_storyboard(&children);
+            if duration != 0 {
+                add_transition(&group, duration);
+            }
+            let control = control_with_group(&group);
+            let root = root_of(&control);
+            take_records();
+            set_strict(true);
+            assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+            for time in (0..=400).step_by(20) {
+                tick_ms(time);
+            }
+            set_strict(false);
+            let records = take_records();
+            assert_eq!(records.len(), 1, "{records:?}");
+            assert_eq!(records[0].kind, DiagnosticKind::StoryboardTargetUnresolved);
+            assert_eq!(records[0].key_or_path, "Nowhere");
+            assert_eq!((layer_opacity(&root), f64_of(&root, PROP_UIELEMENT_OPACITY)), (0.0, 0.25));
+            // Free for the next group.
+            assert!(unknown.parent().is_none());
+            assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+        }
+    }
+}
+
+/// `<Border x:Name="root"><Border x:Name="Deferred" x:Load="False"/></Border>`
+fn deferred_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = named_root(cx);
+    let stub = uno_element::element_stub::ElementStub::create_with_builder(TemplateFactory::new(|cx| {
+        let owner = cx.templated_parent().expect("a control");
+        TemplateNamescope::new(owner).unregister_name("Deferred");
+        let part = Border::create();
+        cx.register_name("Deferred", &part).expect("register Deferred");
+        part
+    }));
+    cx.register_name("Deferred", &stub).expect("register the stub");
+    root.set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(stub)).expect("Child");
+    root
+}
+
+#[test]
+fn a_theme_animation_makes_its_deferred_target() {
+    for duration in [0, 200] {
+        let group = group_with_storyboard(&[fade_out("Deferred")]);
+        if duration != 0 {
+            add_transition(&group, duration);
+        }
+        let control = templated_control(deferred_root);
+        let root = root_of(&control);
+        VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
+        assert!(VisualStateManager::go_to_state(&control, "Faded", true));
+        let Value::Object(part) = root.get_value(PropertyIndex(PROP_BORDER_CHILD)) else {
+            panic!("the root has a child");
+        };
+        assert!(!uno_element::element_stub::ElementStub::is_element_stub(&part));
+        for time in (0..=400).step_by(20) {
+            tick_ms(time);
+        }
+        assert_eq!(layer_opacity(&part), 0.0, "{duration} ms");
+    }
+}
+
+/// `PointerUpThemeAnimation` looks at the scale that the last state gave the layer, so its timelines
+/// are made while that state still holds.
+#[test]
+fn a_released_part_comes_back_from_its_scale() {
+    for duration in [0, 400] {
+        let group = group_with_storyboard(&[theme_animation("PointerDown", &[("TargetName", "root")])]);
+        let normal = VisualStateGroup::states(&group)[0].clone();
+        let up = theme_animation("PointerUp", &[("TargetName", "root")]);
+        VisualState::set_storyboard(&normal, Some(&storyboard_of(&[up]))).expect("Storyboard");
+        if duration != 0 {
+            add_transition(&group, duration);
+        }
+        let control = control_with_group(&group);
+        let root = root_of(&control);
+        let scale = || f64_of(&theme_layer::transform(&root), PROP_COMPOSITETRANSFORM_SCALEX);
+        assert!(VisualStateManager::go_to_state(&control, "Faded", false));
+        tick_ms(0);
+        assert_eq!(scale() as f32, 0.97);
+        assert!(VisualStateManager::go_to_state(&control, "Normal", true));
+        // 150 ms of waiting, then 200 ms on the way back.
+        tick_ms(1000);
+        assert_eq!(scale() as f32, 0.97, "{duration} ms");
+        tick_ms(1250);
+        assert!(scale() > 0.971 && scale() < 0.999, "{duration} ms: {}", scale());
+        tick_ms(1350);
+        assert_eq!(scale(), 1.0, "{duration} ms");
+        tick_ms(1450);
+        assert_eq!(scale(), 1.0, "{duration} ms");
+    }
 }
 
 // ---- State triggers -------------------------------------------------------------------------

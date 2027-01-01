@@ -33,11 +33,19 @@
 //! defers the destination: its storyboard and a generated one
 //! (`dynamic_transition_storyboard_generator`) run first, and when every one of them raised
 //! Completed the destination's setters apply, its storyboard starts and `CurrentStateChanged` is
-//! raised (`FinishVisualTransition`). A state change during a transition drops it without the
-//! Changed event. A `CustomVisualStateManager` attached on the template root receives every
-//! `GoToState` through its class's `go_to_state_core` slot; without one the template root's
-//! `go_to_element_state_core` slot (`FrameworkElement.GoToElementStateCore`) runs, whose default
-//! is the standard flow above.
+//! raised (`FinishVisualTransition`). Those two skip to their end when animations are off. A state
+//! change during a transition drops it without the Changed event. A `CustomVisualStateManager`
+//! attached on the template root receives every `GoToState` through its class's `go_to_state_core`
+//! slot; without one the template root's `go_to_element_state_core` slot
+//! (`FrameworkElement.GoToElementStateCore`) runs, whose default is the standard flow above.
+//!
+//! A theme animation in the storyboard of a state plays only when the state is entered with
+//! transitions, without a `VisualTransition` and with animations on; else it is at its end at
+//! once. In the storyboard of a `VisualTransition` it plays.
+//!
+//! An essential storyboard (`Storyboard::is_essential`) counts as one with animations on. The
+//! property is internal in WinUI, so the API model does not have it. Only ScrollViewer and
+//! SemanticZoom set it, and SemanticZoom is not ported.
 //!
 //! State triggers (`CVisualStateManager2::InitializeStateTriggers` + `VariantMap`) are set up
 //! when a control enters the live tree (after its built-in style) and when its template is
@@ -51,7 +59,9 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
-use uno_anim::{ClockState, Storyboard, register_completed_callback, unregister_completed_callback};
+use uno_anim::{
+    ClockState, DynamicTimeline, Storyboard, register_completed_callback, unregister_completed_callback,
+};
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
 use uno_meta::tables::{
@@ -72,7 +82,9 @@ use crate::framework_element::FrameworkElement;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::visual_state::VisualState;
 use crate::dynamic_transition_storyboard_generator;
+use crate::scrolling::scroll_bar::animations_enabled;
 use crate::state_trigger::StateTrigger;
+use crate::theme_animation_base::target_names;
 use crate::visual_state_group::{
     PendingTransition, ResolvedSetter, VisualStateChangedEventArgs, VisualStateGroup, raise,
     set_current_state_property, with_data,
@@ -364,15 +376,28 @@ fn change_visual_state(
     };
 
     let transition_storyboard = transition.as_ref().and_then(|t| VisualTransition::storyboard(t));
-    let zero_duration = transition
-        .as_ref()
-        .is_none_or(|t| VisualTransition::is_zero_duration(t));
     // Before the generator looks up which properties the storyboards animate: WinUI has added them
     // to the tree by then (VisualStateManagerActuator.cpp:88-122). A target that does not resolve
     // here gets a generated animation too, and that one runs over the authored one.
     for storyboard in transition_storyboard.iter().chain(&destination_storyboard) {
         set_storyboard_scope(storyboard, root);
     }
+    // `CalculateAndMarkDynamicTimelineSteadyState`: the theme animations of the state play only
+    // when nothing else moves the control there. With a transition, that one plays them.
+    let animations = animations_enabled();
+    if let Some(storyboard) = &destination_storyboard {
+        let plays = use_transitions
+            && transition.is_none()
+            && (animations || Storyboard::is_essential(storyboard));
+        prepare_theme_animations(storyboard, root, !plays);
+    }
+    if let Some(storyboard) = &transition_storyboard {
+        prepare_theme_animations(storyboard, root, false);
+    }
+    // A storyboard of theme animations has its length only now.
+    let zero_duration = transition
+        .as_ref()
+        .is_none_or(|t| VisualTransition::is_zero_duration(t));
     // Non-zero transition: generate the storyboard that moves every other property, and hold
     // the destination's setters and storyboard until the transition completes.
     let dynamic = (!zero_duration).then(|| {
@@ -384,8 +409,8 @@ fn change_visual_state(
             &destination_setters,
         )
     });
+    let token = next_token();
     if !zero_duration {
-        let token = next_token();
         let mut subscriptions = Vec::new();
         for storyboard in dynamic.iter().chain(transition_storyboard.iter()) {
             let ctx = std::ptr::without_provenance_mut::<c_void>(token as usize);
@@ -407,8 +432,11 @@ fn change_visual_state(
         });
     }
 
-    if let Some(storyboard) = &transition_storyboard {
-        start_storyboard(storyboard, root);
+    let mut failed = Vec::new();
+    if let Some(storyboard) = &transition_storyboard
+        && !start_transition_storyboard(storyboard, root, animations)
+    {
+        failed.push(storyboard);
     }
     if zero_duration {
         apply_setters(root, &destination_setters);
@@ -416,8 +444,10 @@ fn change_visual_state(
             start_storyboard(storyboard, root);
         }
     }
-    if let Some(storyboard) = &dynamic {
-        start_storyboard(storyboard, root);
+    if let Some(storyboard) = &dynamic
+        && !start_transition_storyboard(storyboard, root, animations)
+    {
+        failed.push(storyboard);
     }
 
     let mut active: Vec<_> = transition_storyboard.iter().cloned().collect();
@@ -443,6 +473,12 @@ fn change_visual_state(
     // the previous setters the new state does not own.
     stop_storyboards(&previous_storyboards, &active);
     clear_setters(&previous_setters, &destination_setters);
+
+    // A storyboard that cannot begin never completes, and the state would wait for it. WinUI does not
+    // enter the state at all (`tracking/deviations/14-failed-transition-begin.md`).
+    for storyboard in failed {
+        storyboard_completed(token, Some(storyboard));
+    }
 }
 
 fn stop_storyboards(storyboards: &[Strong<DependencyObject>], kept: &[Strong<DependencyObject>]) {
@@ -491,7 +527,12 @@ extern "C" fn on_transition_completed(
     _sender: &DependencyObject,
     _args: &mut uno_props::RoutedEventArgs,
 ) {
-    let token = ctx as usize as u64;
+    storyboard_completed(ctx as usize as u64, None);
+}
+
+/// Counts one storyboard of the transition `token`, which is over already when a handler went on to
+/// another state. `failed` did not begin: a later run of it says nothing about this transition.
+fn storyboard_completed(token: u64, failed: Option<&Strong<DependencyObject>>) {
     let group = PENDING_LINKS.with(|links| {
         links
             .borrow()
@@ -502,6 +543,16 @@ extern "C" fn on_transition_completed(
     let Some(group) = group else {
         return;
     };
+    if let Some(failed) = failed {
+        let handler = with_data(&group, |data| {
+            let pending = data.pending.as_ref().filter(|pending| pending.token == token)?;
+            let mut subscriptions = pending.subscriptions.iter();
+            subscriptions.find(|(storyboard, _)| storyboard.ptr_eq(failed)).map(|(_, handler)| *handler)
+        });
+        if let Some(handler) = handler.flatten() {
+            unregister_completed_callback(failed, handler);
+        }
+    }
     let finished = with_data(&group, |data| {
         let pending = data.pending.as_mut().filter(|pending| pending.token == token)?;
         pending.remaining = pending.remaining.saturating_sub(1);
@@ -570,16 +621,25 @@ fn reevaluate_setters(
 /// `CVisualStateGroup` and `CVisualState::NotifyThemeChangedCore`, VisualState.cpp:90-100): the
 /// states' and transitions' storyboards live in class data here, out of reach of the property
 /// walk, so they are notified explicitly; each storyboard then forwards to its animations and
-/// key frames. Called from the FrameworkElement pre-order theme listener.
+/// key frames. The generated storyboard of a transition is in the collection of the active
+/// storyboards in WinUI (`AddActiveStoryboardImpl`, VisualStateManagerDataSource.cpp:366), so the
+/// walk reaches it too. Called from the FrameworkElement pre-order theme listener.
 pub(crate) fn notify_groups_theme_changed(root: &DependencyObject, theme: uno_props::Theme) {
     for group in VisualStateManager::visual_state_groups(root) {
-        let (states, transitions) =
-            with_data(&group, |data| (data.states.clone(), data.transitions.clone()))
-                .unwrap_or_default();
-        let storyboards = states
+        let (states, transitions, active) = with_data(&group, |data| {
+            (data.states.clone(), data.transitions.clone(), data.active_storyboards.clone())
+        })
+        .unwrap_or_default();
+        let mut storyboards: Vec<_> = states
             .iter()
             .filter_map(|state| VisualState::storyboard(state))
-            .chain(transitions.iter().filter_map(|transition| VisualTransition::storyboard(transition)));
+            .chain(transitions.iter().filter_map(|transition| VisualTransition::storyboard(transition)))
+            .collect();
+        for storyboard in active {
+            if !storyboards.iter().any(|other| other.ptr_eq(&storyboard)) {
+                storyboards.push(storyboard);
+            }
+        }
         for storyboard in storyboards {
             uno_props::theming::notify_theme_changed_force_refresh(&storyboard, theme);
         }
@@ -794,15 +854,72 @@ fn set_storyboard_scope(storyboard: &Strong<DependencyObject>, root: &Dependency
     }
 }
 
-/// `AttemptStartStoryboard`: the storyboard begins with its first frame applied.
-pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Strong<DependencyObject>) {
+/// `AttemptStartStoryboard`: the storyboard begins with its first frame applied. Returns whether it
+/// did begin.
+pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Strong<DependencyObject>) -> bool {
     set_storyboard_scope(storyboard, root);
     // A deferred (`x:Load` / `x:DeferLoadStrategy="Lazy"`) target is realized while the
     // timelines resolve, so the animation runs on the real element. WinUI's storyboard ignores
     // a timeline whose target element or property still does not resolve in the template
     // namescope instead of failing the whole storyboard; drop those timelines before starting.
     prune_unresolved_timelines(storyboard, root);
-    let _ = Storyboard::begin_with_first_frame(storyboard);
+    Storyboard::begin_with_first_frame(storyboard).is_ok()
+}
+
+/// `AttemptStartStoryboard` for the storyboard of a transition or a generated one: without
+/// animations it goes on to its end (VisualStateManagerActuator.cpp:606-613), if it has one and
+/// is not essential.
+fn start_transition_storyboard(
+    storyboard: &Strong<DependencyObject>,
+    root: &Strong<DependencyObject>,
+    animations: bool,
+) -> bool {
+    let begins = start_storyboard(storyboard, root);
+    if begins && !animations && !Storyboard::is_essential(storyboard) {
+        let _ = Storyboard::complete(storyboard, false);
+    }
+    begins
+}
+
+/// Makes the children of every theme animation in `storyboard`
+/// (`TryGenerateDynamicChildrenStoryboardsForChildren`). One that names an unknown part goes, as
+/// in [`prune_unresolved_timelines`], and a deferred part is realized: both before the transition
+/// is generated, which looks at the children.
+fn prepare_theme_animations(
+    storyboard: &Strong<DependencyObject>,
+    root: &Strong<DependencyObject>,
+    end_state_only: bool,
+) {
+    for child in Storyboard::children(storyboard) {
+        if !DynamicTimeline::is_dynamic_timeline(&child) {
+            prepare_theme_animations(&child, root, end_state_only);
+            continue;
+        }
+        let names = target_names(&child);
+        let unknown = names.iter().find(|name| FrameworkElement::find_name(root, name).is_none());
+        if let Some(name) = unknown {
+            remove_unresolved(storyboard, &child, name);
+        } else {
+            // The begin reports what else can fail.
+            let _ = DynamicTimeline::prepare(&child, end_state_only);
+        }
+    }
+}
+
+/// Drops `timeline`, whose target `name` is not there.
+fn remove_unresolved(
+    parent: &Strong<DependencyObject>,
+    timeline: &Strong<DependencyObject>,
+    name: &str,
+) {
+    record(
+        DiagnosticKind::StoryboardTargetUnresolved,
+        timeline,
+        None,
+        name,
+        "Storyboard.TargetName did not resolve in the namescope",
+    );
+    let _ = Storyboard::remove_child(parent, timeline);
 }
 
 /// Realizes every deferred element a timeline of `storyboard` names (`FrameworkElement::find_name`
@@ -816,14 +933,7 @@ fn prune_unresolved_timelines(storyboard: &Strong<DependencyObject>, root: &Stro
             if let Some((name, path)) = storyboard_target_parts(&child) {
                 match FrameworkElement::find_name(root, &name) {
                     None => {
-                        record(
-                            DiagnosticKind::StoryboardTargetUnresolved,
-                            &child,
-                            None,
-                            &name,
-                            "Storyboard.TargetName did not resolve in the namescope",
-                        );
-                        let _ = Storyboard::remove_child(&parent, &child);
+                        remove_unresolved(&parent, &child, &name);
                         continue;
                     }
                     Some(target) => {

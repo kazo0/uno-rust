@@ -1802,3 +1802,18 @@ fn unhandled_accelerator_on_a_toggle_button_toggles_it() {
     assert_eq!(take_invoked().len(), 1);
     assert_eq!(uno_element::buttons::ToggleButton::is_checked(&toggle), Some(true));
 }
+
+/// `TextInputHasPriorityForKey` (KeyboardAcceleratorUtility.cpp:357-375).
+#[test]
+fn text_input_has_priority_without_ctrl_and_alt_except_for_function_keys() {
+    use uno_element::keyboard_accelerator_utility::text_input_has_priority_for_key;
+    const ESCAPE: u32 = 27;
+    const SNAPSHOT: u32 = 44;
+    for key in 1..=255 {
+        let no_text = (112..=135).contains(&key) || key == ESCAPE || key == SNAPSHOT;
+        assert_eq!(text_input_has_priority_for_key(key, false, false), !no_text, "{key}");
+        for (ctrl, alt) in [(true, false), (false, true), (true, true)] {
+            assert!(!text_input_has_priority_for_key(key, ctrl, alt), "{key}");
+        }
+    }
+}

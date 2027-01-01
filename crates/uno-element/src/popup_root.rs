@@ -320,6 +320,13 @@ pub(crate) fn popups_require_layout(state: &ContentRootState) -> bool {
         .any(|child| UIElement::requires_layout(&child))
 }
 
+/// Tells each ComboBox with an open list that the list has its place and its size.
+pub(crate) fn on_popups_placed(state: &ContentRootState) {
+    for popup in open_popups(state) {
+        crate::dropdowns::combo_box::on_list_placed(&popup);
+    }
+}
+
 /// The child's position in root coordinates: `CPopupRoot::ArrangeOverride` arranges at the
 /// popup's offsets (Popup.cpp:4116-4179); for a popup in the tree the popup's own transform to
 /// the root maps those offsets, and a popup with no parent opens against its XamlRoot's origin

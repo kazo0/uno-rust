@@ -87,6 +87,7 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 
+use uno_anim::Storyboard;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
@@ -131,7 +132,10 @@ use crate::scrolling::scroll_viewer_focus::{
 };
 use crate::scrolling::{scroll_content_presenter_managed, scroll_viewer_managed, scroll_viewer_mux_internal};
 use crate::ui_element::{UIElement, is_collapsed, is_framework_element, is_self_or_ancestor};
+use crate::visual_state::VisualState;
+use crate::visual_state_group::VisualStateGroup;
 use crate::visual_state_manager::VisualStateManager;
+use crate::visual_transition::VisualTransition;
 
 pub(crate) static SCROLL_VIEWER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_SCROLLVIEWER),
@@ -598,8 +602,31 @@ fn scroll_viewer_on_apply_template(scroll_viewer: &Strong<DependencyObject>) {
     update_computed_scrollability(scroll_viewer, false);
     // `OnZoomModeChanged(ZoomMode)` (`ScrollViewer.cs:969`): push the zoom range to the presenter.
     on_zoom_mode_changed(scroll_viewer);
+    mark_indicator_timers(scroll_viewer);
     // ScrollViewer_Partial.cpp:1615.
     change_visual_state(scroll_viewer, false);
+}
+
+/// The storyboards that say how long the bars stay run also when animations are off
+/// (ScrollViewer_Partial.cpp:1534-1535 and 1575-1599).
+fn mark_indicator_timers(scroll_viewer: &DependencyObject) {
+    let Some(root) = Control::template_root(scroll_viewer) else { return };
+    for group in VisualStateManager::visual_state_groups(&root) {
+        let touch = VisualStateGroup::states(&group)
+            .into_iter()
+            .find(|state| VisualState::name(state).as_deref() == Some("TouchIndicator"))
+            .and_then(|state| VisualState::storyboard(&state));
+        let holds = VisualStateGroup::transitions(&group).into_iter().filter(|transition| {
+            VisualTransition::to(transition).as_deref() == Some("NoIndicator")
+                && matches!(
+                    VisualTransition::from(transition).as_deref(),
+                    Some("TouchIndicator" | "MouseIndicator" | "MouseIndicatorFull")
+                )
+        });
+        for storyboard in touch.into_iter().chain(holds.filter_map(|hold| VisualTransition::storyboard(&hold))) {
+            Storyboard::set_essential(&storyboard, true);
+        }
+    }
 }
 
 /// `OnZoomModeChangedPartial` (`ScrollViewer.cs:1954-1972`): while zoom is disabled the

@@ -38,6 +38,7 @@ use crate::content_root::{ContentRoot, ContentRootState};
 use crate::focus_manager::FocusManager;
 use crate::input_manager::InputResult;
 use crate::keyboard;
+use crate::layout_manager::{LayoutError, layout_pass};
 use crate::live_tree::is_live;
 
 /// `InputScopeNameValue::Default`.
@@ -83,6 +84,11 @@ pub(crate) struct CompositionState {
     /// The element whose client owns the open composition.
     pub(crate) owner: Option<Weak<DependencyObject>>,
 }
+
+/// What the host knows: `None` when the IME is off, else the caret rectangle in window DIPs, the
+/// input scope and the scale of the root. A host turns the rectangle into pixels when it gets it, so
+/// another scale is another state.
+pub(crate) type ImeState = Option<(RectF, u32, f32)>;
 
 struct ClientEntry {
     element: Weak<DependencyObject>,
@@ -173,13 +179,8 @@ pub fn unregister_client(element: &DependencyObject) {
         return;
     };
     let composition_owned = take_composition(&root_state, element);
-    let is_focused = root_state
-        .focus_state()
-        .borrow()
-        .focused_element()
-        .is_some_and(|focused| std::ptr::eq(&*focused, element));
-    if is_focused || composition_owned {
-        uno_host::services::set_ime_state(root_state.host_window(), false, 0.0, 0.0, 0.0, 0.0, 0);
+    if composition_owned || is_focused(&root_state, element) {
+        send_ime_state(&root_state, None);
     }
 }
 
@@ -339,57 +340,85 @@ pub(crate) fn dispatch_composition(root: &ContentRoot, event: &InputEvent<'_>) -
     InputResult::default()
 }
 
-/// Tells the host the IME state for `client`: enabled with its caret rectangle and input scope,
-/// or disabled for a password scope (T-05-33).
-fn send_ime_state(window: u64, client: &TextInputClient) {
+/// The input scope of `client` and the state it wants: off without a client and for a password scope,
+/// whose caret rectangle is not even asked for (T-05-33).
+fn wanted_state(root: &ContentRootState, client: Option<&TextInputClient>) -> (u32, ImeState) {
+    let Some(client) = client else { return (INPUT_SCOPE_DEFAULT, None) };
     let scope = (client.input_scope)(client.ctx);
-    if is_password_scope(scope) {
-        uno_host::services::set_ime_state(window, false, 0.0, 0.0, 0.0, 0.0, scope);
-    } else {
-        let rect = (client.caret_rect)(client.ctx);
-        uno_host::services::set_ime_state(
-            window,
-            true,
-            f64::from(rect.x),
-            f64::from(rect.y),
-            f64::from(rect.width),
-            f64::from(rect.height),
-            scope,
-        );
+    let state = (!is_password_scope(scope))
+        .then(|| ((client.caret_rect)(client.ctx), scope, root.rasterization_scale()));
+    (scope, state)
+}
+
+/// Tells the host the IME state for `client`, or off without one, and remembers it.
+fn send_ime_state(root: &ContentRootState, client: Option<&TextInputClient>) {
+    let (scope, state) = wanted_state(root, client);
+    send_state(root, scope, state);
+}
+
+fn send_state(root: &ContentRootState, scope: u32, state: ImeState) {
+    root.input_state().borrow_mut().ime_state = state;
+    let rect = state.map_or(RectF::default(), |(rect, ..)| rect);
+    uno_host::services::set_ime_state(
+        root.host_window(),
+        state.is_some(),
+        f64::from(rect.x),
+        f64::from(rect.y),
+        f64::from(rect.width),
+        f64::from(rect.height),
+        scope,
+    );
+}
+
+/// The step of `prepare_frame` after its last layout: brings the caret of the focused text box up to
+/// date and tells the host the new IME state (Uno `TextBoxCore.OnImeLayoutUpdated`,
+/// TextBoxCore.Input.cs:539-596). An edit, a scroll, a resize and a moved box all end here. Without a
+/// focused client it does nothing, and it asks for no other frame.
+pub(crate) fn update_caret(root: &ContentRootState) -> Result<(), LayoutError> {
+    let focused = || {
+        let element = root.focus_state().borrow().focused_element()?;
+        client_of(&element).map(|client| (element, client))
+    };
+    let Some((element, _)) = focused() else { return Ok(()) };
+    crate::text_editing::update_caret(&element);
+    if !crate::composition_target::state_layout_is_clean(root) {
+        layout_pass(root)?;
     }
+    // A handler of that pass can have moved the focus.
+    if let Some((_, client)) = focused() {
+        let (scope, state) = wanted_state(root, Some(&client));
+        let sent = root.input_state().borrow().ime_state;
+        if state != sent {
+            send_state(root, scope, state);
+        }
+    }
+    Ok(())
 }
 
 /// Called after a completed focus change: an open composition on the element being left is
 /// cancelled first (client notified once), then the IME state is sent for the new element's
-/// client (or disabled when there is none).
+/// client (or disabled when there is none). When that client takes text too, an "off" goes before its
+/// "on": a host passes only a change on to the input method, and its composition would go on there.
 pub(crate) fn on_focus_changed(
     root_state: &Rc<ContentRootState>,
     _old: Option<&Strong<DependencyObject>>,
     new: Option<&Strong<DependencyObject>>,
 ) {
-    let window = root_state.host_window();
-    let owner = {
-        let mut state = root_state.input_state().borrow_mut();
-        if state.composition.open {
-            state.composition.open = false;
-            state
-                .composition
-                .owner
-                .take()
-                .and_then(|owner| owner.upgrade())
-        } else {
-            None
-        }
+    let (was_open, owner) = {
+        let composition = &mut root_state.input_state().borrow_mut().composition;
+        let was_open = std::mem::take(&mut composition.open);
+        (was_open, composition.owner.take_if(|_| was_open).and_then(|owner| owner.upgrade()))
     };
     if let Some(owner) = owner
         && let Some(client) = client_of(&owner)
     {
         (client.composition_cancelled)(client.ctx);
     }
-    match new.and_then(|element| client_of(element)) {
-        Some(client) => send_ime_state(window, &client),
-        None => uno_host::services::set_ime_state(window, false, 0.0, 0.0, 0.0, 0.0, 0),
+    let (scope, state) = wanted_state(root_state, new.and_then(|element| client_of(element)).as_ref());
+    if was_open && state.is_some() {
+        send_ime_state(root_state, None);
     }
+    send_state(root_state, scope, state);
 }
 
 /// Ends the open composition of `element` in the host because something else changed its text: the
@@ -400,25 +429,23 @@ pub(crate) fn abandon_composition(element: &Strong<DependencyObject>) {
         return;
     };
     if take_composition(&root_state, element) {
-        uno_host::services::set_ime_state(root_state.host_window(), false, 0.0, 0.0, 0.0, 0.0, 0);
-        notify_caret_changed(element);
+        send_ime_state(&root_state, None);
+        if is_focused(&root_state, element) && let Some(client) = client_of(element) {
+            send_ime_state(&root_state, Some(&client));
+        }
     }
 }
 
-/// Re-sends the IME caret rectangle for the focused element's client after a caret move. Does
-/// nothing when `element` is not the focused element or has no client.
-pub fn notify_caret_changed(element: &Strong<DependencyObject>) {
-    let Some(root_state) = crate::content_root::root_state_for_element(element) else {
-        return;
-    };
+fn is_focused(root_state: &ContentRootState, element: &DependencyObject) -> bool {
     let focused = root_state.focus_state().borrow().focused_element();
-    if !focused
-        .as_ref()
-        .is_some_and(|focused| focused.ptr_eq(element))
-    {
-        return;
-    }
-    if let Some(client) = client_of(element) {
-        send_ime_state(root_state.host_window(), &client);
+    focused.is_some_and(|focused| std::ptr::eq(&*focused, element))
+}
+
+/// Asks for a frame after a caret move: [`prepare_frame`](crate::prepare_frame) reads the caret
+/// rectangle of the focused element's client after its layout and sends it to the host. Does nothing
+/// when `element` is not the focused element.
+pub fn notify_caret_changed(element: &Strong<DependencyObject>) {
+    if crate::content_root::root_state_for_element(element).is_some_and(|root| is_focused(&root, element)) {
+        uno_props::visual_sync::request_frame();
     }
 }
