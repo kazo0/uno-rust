@@ -8,3 +8,4 @@
 | 13-06 | Content that is taken out of a zoomed ScrollViewer and shown elsewhere keeps the scale on its visual, so it is drawn larger than it is hit. Read in the source, not tried. The presenter would have to reset it when its content changes. | open |
 | 13-06 | `chain_scroll_from_descendant` hands the movement of a release to the outer ScrollViewers in pixels of the window. An outer one that is itself scaled, or stands in zoomed content, moves by the wrong distance with that one movement. The movements before it are right. | open |
 | 13-06 | A release with `IsScrollInertiaEnabled` false loses the last movement, the one that comes with the release: `dm_on_inertia_starting` returns before it. Older than this plan. | open |
+| 13-09 | In the menu of the catalog the first entry, "Buttons", stands 32 px further to the right than the others, as if it had an icon. It was so before phase 13. The cause was not looked for. | open |
