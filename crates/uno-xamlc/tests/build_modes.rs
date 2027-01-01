@@ -4,14 +4,11 @@ mod generated;
 mod platforms;
 // All variants, also those that `platforms` does not pick on this machine.
 #[allow(clippy::duplicate_mod)]
+#[path = "generated/platforms"]
 mod variants {
-    #[path = "../generated/platforms/android/mod.rs"]
     pub mod android;
-    #[path = "../generated/platforms/desktop/mod.rs"]
     pub mod desktop;
-    #[path = "../generated/platforms/ios/mod.rs"]
     pub mod ios;
-    #[path = "../generated/platforms/wasm/mod.rs"]
     pub mod wasm;
 }
 
