@@ -1974,6 +1974,47 @@ fn runaway_nested_with_a_binding_in_the_chain() {
     assert!(STOPS.take().is_empty());
 }
 
+/// Without a handler of the app around it, each binding of the source is an outermost listener, and
+/// each has its own report.
+#[test]
+fn runaway_bindings_outside_of_a_handler_report_one_by_one() {
+    let _queue = queue();
+    let (_page, owner, _window) = answering_page(10_000);
+    for _ in 0..2 {
+        ANSWERS.set((10_000, 0));
+        owner.set_title("start".into());
+        assert_eq!(ANSWERS.get().1, 250);
+        assert_one_stop();
+    }
+}
+
+/// The listeners of a binding belong to the port: where those of the app are left out, as in the last
+/// transfer of a loop that was stopped, they still hear of each change.
+#[test]
+fn the_listeners_of_a_binding_are_not_those_of_the_app() {
+    extern "C" fn unheard(_: *mut std::ffi::c_void, _: *const DependencyObject, _: *const uno_props::PropertyChange) {
+        panic!("an observer of the app");
+    }
+    let _queue = queue();
+    let (page, c) = new_page();
+    let _window = show(&page);
+    let source = TextBox::create();
+    c.set_current(Some(source.clone()));
+    let shown = PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_TEXT);
+    c.observed.register_property_changed_callback(shown, unheard, std::ptr::null_mut());
+
+    let _quiet = uno_props::handler_nesting::without_app_listeners();
+    c.set_title("title".into());
+    assert_eq!(text(&c.observed), "title", "a property of the page");
+    TextBox::set_text(&source, "source").unwrap();
+    assert_eq!(text(&c.deep), "source", "a property on the path");
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    assert_eq!(c.get_title(), "typed", "the target");
+    TextBox::set_text(&c.on_focus, "focus").unwrap();
+    raise_lost_focus(&c.on_focus);
+    assert_eq!(c.get_title(), "focus", "LostFocus of the target");
+}
+
 #[test]
 fn runaway_binding_when_the_report_changes_the_source() {
     extern "C" fn change(ctx: *mut std::ffi::c_void, _: &mut uno_props::UnhandledExceptionEventArgs) {

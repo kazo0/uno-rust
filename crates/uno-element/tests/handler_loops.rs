@@ -237,6 +237,11 @@ fn ancestors(element: &Element) -> usize {
     std::iter::successors(element.parent(), |element| element.parent()).count()
 }
 
+/// The reports about Loaded. The layout has a limit for nested elements with a report of its own.
+fn reports_about_loaded() -> usize {
+    REPORTS.take().iter().filter(|report| report.contains("Loaded")).count()
+}
+
 /// Nested trees need more stack than a test thread has; plan 28-05 limits the depth of the layout.
 fn on_a_large_stack(test: impl FnOnce() + Send + 'static) {
     std::thread::Builder::new().stack_size(16 << 20).spawn(test).expect("thread").join().expect("the test");
@@ -443,7 +448,7 @@ fn three_hundred_nested_elements_all_get_loaded() {
         layout_and_pump(&root);
         assert_eq!(all.count(), 300);
         all.assert_each_once();
-        assert_no_report();
+        assert_eq!(reports_about_loaded(), 0);
     });
 }
 
@@ -454,7 +459,7 @@ fn runaway_loaded_into_the_last_element() {
         let chain = Chain::new(None, MOST_CALLS);
         add_child(&panel, &chain.element());
         layout_and_pump(&root);
-        assert_one_report("Loaded");
+        assert_eq!(reports_about_loaded(), 1);
         let depth = || {
             let last = chain.loaded.borrow().last().cloned().expect("an element");
             ancestors(&Border::child(&last).unwrap_or(last)) + 1
@@ -474,7 +479,7 @@ fn runaway_loaded_into_the_last_element() {
         add_child(&panel, &beside.element());
         layout_and_pump(&root);
         assert_eq!(beside.count(), 1);
-        assert_no_report();
+        assert_eq!(reports_about_loaded(), 0);
     });
 }
 
@@ -492,7 +497,7 @@ fn runaway_loaded_left_out_then_moved_up() {
             for _ in 0..5 {
                 layout_and_pump(&root);
             }
-            assert_one_report("Loaded");
+            assert_eq!(reports_about_loaded(), 1);
             let last = deep.loaded.borrow().last().cloned().expect("an element");
             let left_out = Border::child(&last).expect("the element that was left out");
             assert!(ancestors(&left_out) > 250);
