@@ -132,7 +132,7 @@ Windows, main thread size 1 MiB, final code. "Levels" and "bytes" are the highes
 | `set_value`, one observer | 193.3 (185.4) | 220.8 (212.4) | 212.7 (202.1) | +19.4 ns, 10 % |
 | `set_value`, no observer | 151.5 (145.9) | 158.8 (151.3) | 161.3 (152.1) | +9.8 ns, 6 % |
 
-In an earlier comparison with 9 rounds the event was 12 % and the observed change 8 % slower. So an event is still a little above 10 %. The case without an observer does not call the guard at all; its difference comes from the code around it or from noise.
+In an earlier comparison with 9 rounds the event was 12 % and the observed change 8 % slower. So an event is still a little above 10 %, and an observed change is at that line (10.0 % by the median). The case without an observer does not call the guard at all; its difference comes from the code around it or from noise.
 
 What was tried: the three addresses instead of a number made of them, the decision at a limit in a function of its own, the normal way inlined, no write that changes nothing, separate arrays for the three addresses (no better, not kept). Without any call of `enter` the event took 64 ns in a run where the final guard took 70 and the program from before the guard 62. So about 6 ns are the guard itself.
 
@@ -155,6 +155,8 @@ All ran on a3b0e8d1.
 | `uno-theme-fluent` and `catalog` with `--features compiled` | 540 and 110 passed, 0 failed |
 | Whole suite with `--nocapture --skip runaway_`, debug | 6251 passed, 0 failed, 0 lines `uno: handlers stopped` |
 | The same with `--release` | 6249 passed, 0 failed, 0 lines |
+| uno-props, uno-binding and uno-styling with `--release`, with the tests that force a stop | 387 passed, 0 failed |
+| `app_faults` with `--release`, all tests | passed |
 | `app_faults runaway_` | passed, with the line `uno: handlers stopped` |
 | `cargo clippy --workspace --all-targets -- -D warnings`, also with `--target x86_64-unknown-linux-gnu` | exit 0 |
 | `port-status --check` with the log, `stub-gate`, `core-purity`, `skia-gate` | exit 0 |
@@ -179,6 +181,7 @@ All ran on a3b0e8d1.
 ## Findings
 
 - **Three lists of callbacks do not pass the guard at all:** the invalidation of a `Layout` (measure and arrange), the rendering event of `composition_target`, and the one of uno-imaging. A handler of the app for MeasureInvalidated that invalidates again is not stopped. Nobody has reported it; it was not changed here.
+- `Timeline.Completed` is put into a queue and raised after the tick, never from Begin or Stop. So the four listeners that stay with the door of the app cannot be part of a chain.
 - The threat T-11-39 of milestone 1.0 is closed with this plan. The archived file stays as it is.
 
 ## For the plans that follow
@@ -196,7 +199,7 @@ All ran on a3b0e8d1.
 
 ## Every caller
 
-Files of `crates` are named without that folder; lines are those of a3b0e8d1. An empty reason means: a listener with which a control or a binding of the port works. "no guard" means a list of callbacks that the guard does not see. Event names are those of `uno_meta::tables` without `EVENT_`. Tests in `tests` and `examples` are left out.
+Files of `crates` are named without that folder; lines are those of a3b0e8d1. An empty reason means: a listener with which a control or a binding of the port works. "no guard" means a list of callbacks that the guard does not see. Event names are those of `uno_meta::tables` without `EVENT_`. Tests in `tests` and `examples` are left out. A script made the table. Where a call gets its event from a variable, it lists the events that are named nearby in the same function, so such a row can hold an event of the call beside it.
 
 | Place | Event or property | Kind | Reason |
 |---|---|---|---|

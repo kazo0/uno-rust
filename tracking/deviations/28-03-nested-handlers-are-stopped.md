@@ -7,3 +7,5 @@ evidence: crates/uno-element/tests/app_faults.rs (runaway_tool_tip_is_stopped_an
 A write of a property is never refused, and a control hears of its own events also after the stop. So the control is in the state that the last write asked for, and it works as before. What is left out is a call of a handler of the app that is running already at that moment.
 
 An app can meet the limit without a fault only if more than 250 of its handlers run inside each other and one of them runs twice, or if they use 512 KiB of stack. The main thread of Windows has 1 MiB in all.
+
+A binding is a listener of the port, so only the second limit counts for it. A chain of 100 bindings uses 549,648 bytes in a debug build and 324,720 in a release build; the second limit is 655,360. By these figures a chain of about 119 bindings in debug and 201 in release reaches it. There the next binding is not updated and the app gets the same error.
