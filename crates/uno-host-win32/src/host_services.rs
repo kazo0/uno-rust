@@ -146,9 +146,9 @@ pub fn note_capture_lost(window: u64) {
     });
 }
 
-/// Whether a pointer message tells only that this host set or released the capture. Windows sends
-/// `WM_POINTERCAPTURECHANGED` during the call, or before the next message of the queue. Should another
-/// one be mistaken for it, a finger that the system took counts as one that lost its capture.
+/// Whether a pointer message tells only that this host set or released the capture. This expects such a
+/// `WM_POINTERCAPTURECHANGED` before any other pointer message; that was not seen with a real finger. Should
+/// it come later, the finger is cancelled. A real loss that comes that early stays a lost capture.
 pub(crate) fn is_own_capture_change(message: u32) -> bool {
     if message != WM_POINTERCAPTURECHANGED {
         CHANGED_CAPTURE.set(false);
