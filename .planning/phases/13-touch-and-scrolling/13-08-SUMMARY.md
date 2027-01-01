@@ -34,6 +34,7 @@ key-files:
   created:
     - tracking/deviations/13-08-zoom-inertia.md
   modified:
+    - crates/uno-element/src/direct_manipulation.rs
     - crates/uno-element/src/scrolling/scroll_content_presenter_managed.rs
     - crates/uno-element/src/scrolling/scroll_viewer.rs
     - crates/uno-element/src/scrolling/scroll_viewer_snap_points.rs
