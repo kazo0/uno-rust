@@ -706,7 +706,7 @@ fn command_bar_on_apply_template(bar: &Strong<DependencyObject>) {
     let popup = Control::get_template_child(bar, "OverflowPopup").filter(|part| crate::popup::is_popup(part));
     let padding = Control::get_template_child(bar, "WindowedPopupPadding");
     let root_handler = overflow_root.as_ref().map(|root| {
-        let token = events::add_handler_record(
+        let token = events::add_framework_handler_record(
             root,
             FrameworkElement::SIZE_CHANGED,
             on_overflow_content_root_size_changed,
@@ -717,7 +717,7 @@ fn command_bar_on_apply_template(bar: &Strong<DependencyObject>) {
         (root.downgrade(), token)
     });
     let key_handler = secondary.as_ref().map(|control| {
-        let token = events::add_handler_record(
+        let token = events::add_framework_handler_record(
             control,
             EventIndex(EVENT_UIELEMENT_KEYDOWN),
             on_overflow_content_key_down,
@@ -1275,7 +1275,7 @@ fn set_popup_open(bar: &Strong<DependencyObject>, open: bool) {
         {
             let layer = DependencyObject::new(&DISMISS_LAYER);
             layer.set_class_data(bar.downgrade());
-            events::add_handler_record(
+            events::add_framework_handler_record(
                 &layer, EventIndex(EVENT_UIELEMENT_POINTERPRESSED), on_overlay_pressed, std::ptr::null_mut(), None, false,
             );
             let host = Popup::create();

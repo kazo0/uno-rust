@@ -15,7 +15,9 @@ use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{EVENT_UIELEMENT_TAPPED, TYPE_UIELEMENT, VALUE_KIND_F64};
 use uno_props::diagnostics::{DiagnosticKind, take_records};
-use uno_props::events::{add_framework_handler_record, add_handler_record, raise_direct_event};
+use uno_props::events::{
+    add_framework_handler_record, add_handler_record, raise_direct_event, raise_direct_event_to_framework,
+};
 use uno_props::handler_nesting::{HARD_LEVELS, MAX_NESTED_HANDLERS, deepest, set_reporter, stops};
 use uno_props::{
     ChangedFn, ClassVTable, DependencyObject, DependencyProperty, EventIndex, PropertyChange,
@@ -510,4 +512,17 @@ fn runaway_while_the_thread_ends() {
     })
     .join()
     .expect("no panic");
+}
+
+#[test]
+fn an_event_for_the_port_only() {
+    let object = DependencyObject::new(&ELEMENT);
+    for letter in "aBcD".chars() {
+        let add = if letter.is_uppercase() { add_framework_handler_record } else { add_handler_record };
+        add(&object, TAPPED, log_handler, ctx(letter as usize), None, false);
+    }
+    raise(&object);
+    assert_eq!(LOG.take(), "aBcD", "the order in which they were added");
+    raise_direct_event_to_framework(&object, TAPPED, &mut RoutedEventArgs::new());
+    assert_eq!(LOG.take(), "BD");
 }

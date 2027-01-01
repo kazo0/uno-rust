@@ -72,13 +72,16 @@ pub enum Listener {
 /// Gets the text of a stop and returns whether the app handled the error.
 type Reporter = fn(&str) -> bool;
 
+/// The addresses of a handler, its context and its sender.
+type Running = (usize, usize, usize);
+
 struct State {
     /// The highest address of a local that this thread ever showed. All targets grow downwards.
     top: Cell<usize>,
     /// Handlers that are running.
     level: Cell<usize>,
-    /// Their keys, see [`key`].
-    keys: [Cell<u64>; MAX_LEVELS],
+    /// What they are.
+    running: [Cell<Running>; MAX_LEVELS],
     /// From the first refusal until the outermost handler returns.
     stopped: Cell<bool>,
     calls_after_stop: Cell<u32>,
@@ -99,7 +102,7 @@ thread_local! {
         State {
             top: Cell::new(0),
             level: Cell::new(0),
-            keys: [const { Cell::new(0) }; MAX_LEVELS],
+            running: [const { Cell::new((0, 0, 0)) }; MAX_LEVELS],
             stopped: Cell::new(false),
             calls_after_stop: Cell::new(0),
             pending: Cell::new(None),
@@ -123,8 +126,60 @@ impl State {
         self.top.get() - here
     }
 
-    fn is_running(&self, key: u64) -> bool {
-        self.keys[..self.level.get()].iter().any(|running| running.get() == key)
+    /// The level, the stack in use, whether a [`Quiet`] lives and whether a stop is on.
+    #[inline(always)]
+    fn now(&self) -> (usize, usize, bool, bool) {
+        (self.level.get(), self.stack_used(), self.quiet.get() > 0, self.stopped.get())
+    }
+
+    #[inline(always)]
+    fn push(&self, level: usize, handler: Running, used: usize) {
+        self.running[level].set(handler);
+        self.level.set(level + 1);
+        if level >= self.deepest_level.get() {
+            self.deepest_level.set(level + 1);
+        }
+        if used > self.deepest_bytes.get() {
+            self.deepest_bytes.set(used);
+        }
+    }
+
+    fn is_running(&self, handler: Running) -> bool {
+        self.running[..self.level.get()].iter().any(|running| running.get() == handler)
+    }
+
+    /// Whether the handler may be called although a stop is on or a limit is reached.
+    #[cold]
+    #[inline(never)]
+    fn may_call(
+        &self,
+        raised: Raised,
+        handler: Running,
+        sender: Option<&DependencyObject>,
+        listener: Listener,
+        used: usize,
+    ) -> bool {
+        let level = self.level.get();
+        let stopped = self.stopped.get();
+        let calls = self.calls_after_stop.get();
+        if level >= MAX_LEVELS
+            || used > MAX_HANDLER_STACK_BYTES + HARD_BYTES
+            || calls >= MAX_CALLS_AFTER_STOP
+            || listener == Listener::App && self.is_running(handler)
+        {
+            if !stopped {
+                self.stopped.set(true);
+                self.stop(raised, sender);
+            }
+            return false;
+        }
+        if stopped && level > 0 {
+            self.calls_after_stop.set(calls + 1);
+        } else if stopped {
+            // The handler that was refused had no other one above it that could end the stop.
+            self.stopped.set(false);
+        }
+        true
     }
 
     /// Writes the record, and keeps the cause for the app: one for each outermost call, and none
@@ -151,14 +206,6 @@ impl State {
     }
 }
 
-/// One number for a handler with its context and its sender.
-fn key(handler: usize, ctx: usize, sender: Option<&DependencyObject>) -> u64 {
-    let sender = sender.map_or(0, |sender| std::ptr::from_ref(sender).addr());
-    [handler, ctx, sender].iter().fold(0, |key: u64, part| {
-        (key.rotate_left(23) ^ *part as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-    })
-}
-
 /// A handler is running. Dropping it says that the handler has returned.
 #[must_use = "the handler counts as running until this value is dropped"]
 #[derive(Debug)]
@@ -168,6 +215,10 @@ pub struct Nested {
 
 /// Asks whether a handler may be called; `None` means: leave it out and go on. `handler` and `ctx`
 /// are the addresses of its function and of its context.
+///
+/// Every event and every observed change passes here, so the code that decides at a limit stands
+/// apart ([`State::may_call`]).
+#[inline]
 pub fn enter(
     raised: Raised,
     handler: usize,
@@ -175,40 +226,18 @@ pub fn enter(
     sender: Option<&DependencyObject>,
     listener: Listener,
 ) -> Option<Nested> {
-    STATE.with(|state| {
-        if listener == Listener::App && state.quiet.get() > 0 {
-            return None;
-        }
-        let used = state.stack_used();
-        let level = state.level.get();
-        let key = key(handler, ctx, sender);
-        let stopped = state.stopped.get();
-        if stopped || level >= MAX_NESTED_HANDLERS || used > MAX_HANDLER_STACK_BYTES {
-            let calls = state.calls_after_stop.get();
-            if level >= MAX_LEVELS
-                || used > MAX_HANDLER_STACK_BYTES + HARD_BYTES
-                || calls >= MAX_CALLS_AFTER_STOP
-                || listener == Listener::App && state.is_running(key)
-            {
-                if !stopped {
-                    state.stopped.set(true);
-                    state.stop(raised, sender);
-                }
-                return None;
-            }
-            if stopped && level > 0 {
-                state.calls_after_stop.set(calls + 1);
-            } else if stopped {
-                // The handler that was refused had no other one above it that could end the stop.
-                state.stopped.set(false);
-            }
-        }
-        state.keys[level].set(key);
-        state.level.set(level + 1);
-        state.deepest_level.set(state.deepest_level.get().max(level + 1));
-        state.deepest_bytes.set(state.deepest_bytes.get().max(used));
-        Some(Nested { _not_send: PhantomData })
-    })
+    let (level, used, quiet, stopped) = STATE.with(State::now);
+    if quiet && listener == Listener::App {
+        return None;
+    }
+    let running = (handler, ctx, sender.map_or(0, |sender| std::ptr::from_ref(sender).addr()));
+    if (stopped || level >= MAX_NESTED_HANDLERS || used > MAX_HANDLER_STACK_BYTES)
+        && !STATE.with(|state| state.may_call(raised, running, sender, listener, used))
+    {
+        return None;
+    }
+    STATE.with(|state| state.push(level, running, used));
+    Some(Nested { _not_send: PhantomData })
 }
 
 impl Drop for Nested {
@@ -216,7 +245,7 @@ impl Drop for Nested {
         let outermost = STATE.with(|state| {
             let level = state.level.get() - 1;
             state.level.set(level);
-            if level == 0 {
+            if level == 0 && state.stopped.get() {
                 state.stopped.set(false);
                 state.calls_after_stop.set(0);
             }

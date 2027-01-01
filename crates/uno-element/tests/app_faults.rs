@@ -19,15 +19,19 @@ use uno_base::Strong;
 use uno_binding::{Binding, BindingMode, set_binding};
 use uno_element::commands::AppBar;
 use uno_element::{
-    Border, ContentControl, EventIndex, FrameworkElement, Grid, RoutedEventArgs, TextBlock, ToolTip,
-    UIElement, VisualTreeHelper,
+    Border, ContentControl, Control, ControlTemplate, EventIndex, FrameworkElement, Grid, HandlerToken, Popup,
+    RoutedEventArgs, RoutedEventHandlerFn, TemplateContext, TemplateFactory, TextBlock, ToolTip, UIElement,
+    VisualState, VisualStateGroup, VisualStateManager, VisualTreeHelper,
 };
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_APPBAR_CLOSED, EVENT_APPBAR_OPENED, PROP_APPBAR_ISOPEN, PROP_FRAMEWORKELEMENT_DATACONTEXT,
-    PROP_FRAMEWORKELEMENT_TAG, PROP_FRAMEWORKELEMENT_WIDTH, PROP_TEXTBLOCK_TEXT, PROP_TOOLTIP_ISOPEN,
+    EVENT_APPBAR_CLOSED, EVENT_APPBAR_OPENED, EVENT_SPLITVIEW_PANECLOSED, EVENT_SPLITVIEW_PANEOPENED,
+    EVENT_UIELEMENT_TAPPED, PROP_APPBAR_ISOPEN, PROP_FRAMEWORKELEMENT_DATACONTEXT,
+    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_TAG, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_SPLITVIEW_ISPANEOPEN, PROP_TEXTBLOCK_TEXT, PROP_TOOLTIP_ISOPEN, TYPE_SPLITVIEW,
 };
 use uno_props::diagnostics::{DiagnosticKind, take_records};
+use uno_props::events::raise_direct_event;
 use uno_props::{DependencyObject, PropertyChange, UnhandledExceptionEventArgs, Value, handler_nesting};
 use uno_styling::application::Application;
 use uno_types::SizeF;
@@ -35,10 +39,14 @@ use uno_types::SizeF;
 /// The stack of a main thread on Windows. A test thread has 2 MiB.
 const MAIN_STACK: usize = 1024 * 1024;
 
+const TAPPED: EventIndex = EventIndex(EVENT_UIELEMENT_TAPPED);
+
 thread_local! {
     static CALLS: Cell<u32> = const { Cell::new(0) };
     static OPENED: Cell<u32> = const { Cell::new(0) };
     static CLOSED: Cell<u32> = const { Cell::new(0) };
+    /// What the last event said that [`note_opened`] or [`note_closed`] heard.
+    static SAID_OPEN: Cell<Option<bool>> = const { Cell::new(None) };
     static REPORTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The tooltip for a handler that opens it.
     static KEPT_TOOL_TIP: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
@@ -93,6 +101,14 @@ extern "C" fn count_opened(_: *mut c_void, _: &DependencyObject, _: &mut RoutedE
 
 extern "C" fn count_closed(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
     CLOSED.set(CLOSED.get() + 1);
+}
+
+extern "C" fn note_opened(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    SAID_OPEN.set(Some(true));
+}
+
+extern "C" fn note_closed(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    SAID_OPEN.set(Some(false));
 }
 
 extern "C" fn keep_report(_: *mut c_void, args: &mut UnhandledExceptionEventArgs) {
@@ -400,6 +416,18 @@ fn a_chain_of_a_hundred_bindings_is_no_fault() {
     assert_eq!(handler_nesting::stops(), 0);
 }
 
+/// Bindings are listeners of the port, which only the hard limit stops. The chain stays below it, and
+/// the main thread has room for the hard limit and 128 KiB more above the chain.
+#[test]
+fn a_chain_of_a_hundred_bindings_fits_in_the_main_stack() {
+    on_main_stack(|| {
+        a_chain_of_a_hundred_bindings_is_no_fault();
+        let (_, bytes) = handler_nesting::deepest();
+        assert!(bytes < handler_nesting::MAX_HANDLER_STACK_BYTES + handler_nesting::HARD_BYTES, "{bytes}");
+        assert!(bytes + handler_nesting::HARD_BYTES + 128 * 1024 <= MAIN_STACK, "{bytes}");
+    });
+}
+
 #[test]
 fn forty_nested_controls_with_a_data_context_are_no_fault() {
     let root = window();
@@ -457,4 +485,271 @@ fn runaway_with_a_binding_in_the_chain() {
 #[test]
 fn runaway_with_a_two_way_binding_in_the_chain() {
     chain_with_a_binding(BindingMode::TwoWay);
+}
+
+// ---- controls that listen to their own state group ----
+
+fn template_root(cx: &mut TemplateContext, states: &[&str]) -> Strong<DependencyObject> {
+    let (root, group) = (Grid::create(), VisualStateGroup::create_named("DisplayModeStates"));
+    for state in states {
+        VisualStateGroup::add_state(&group, &VisualState::create_named(state)).expect("state");
+    }
+    // The control finds the group by its name, as with a template from XAML.
+    cx.register_name("DisplayModeStates", &group).expect("name");
+    VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
+    root
+}
+
+fn app_bar_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    template_root(cx, &["CompactClosed", "CompactOpenUp", "CompactOpenDown"])
+}
+
+fn split_view_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    template_root(cx, &["Closed", "OpenOverlayLeft"])
+}
+
+/// Calls `then` under `calls` calls that hold 1 KiB each.
+#[inline(never)]
+fn a_little_deeper(calls: usize, then: fn()) {
+    let buffer = [0_u8; 1024];
+    black_box(&buffer);
+    match calls {
+        0 => then(),
+        _ => a_little_deeper(calls - 1, then),
+    }
+    black_box(&buffer);
+}
+
+/// Runs `test` on main stacks that are in use by 0 to 15 KiB more, which is more than one round of a
+/// chain. So the limit is reached once in each handler of the round, also in the one of the control.
+fn wherever_the_limit_is_reached(test: fn()) {
+    for calls in 0..16 {
+        println!("{calls} KiB deeper");
+        std::thread::Builder::new()
+            .stack_size(MAIN_STACK)
+            .spawn(move || {
+                handler_nesting::note_stack_top();
+                a_little_deeper(calls, test);
+            })
+            .expect("thread")
+            .join()
+            .expect("the test on the small stack");
+    }
+}
+
+/// A control whose events come from its own listener on the group `DisplayModeStates`. Two handlers
+/// undo each other; without them the control opens and closes again, with one event each.
+fn chain_through_the_state_group(
+    control: &Strong<DependencyObject>,
+    recipe: fn(&mut TemplateContext) -> Strong<DependencyObject>,
+    is_open: u32,
+    [opened, closed]: [u32; 2],
+    name: &str,
+) {
+    let template = ControlTemplate::create_for_target(control.type_index(), TemplateFactory::new(recipe));
+    Control::set_template(control, Some(&template)).expect("Template");
+    let root = window();
+    root.set_content(control);
+    root.layout().expect("layout");
+    Application::add_unhandled_exception(keep_report, null_mut());
+
+    let add = |event, handler, ctx| UIElement::add_handler(control, EventIndex(event), handler, ctx, None, false);
+    let set_open = |open| control.set_value(PropertyIndex(is_open), Value::Bool(open)).expect("IsOpen");
+    // Not part of the chain, and before it, so it hears the events in the order of the changes.
+    let others = [add(opened, note_opened, null_mut()), add(closed, note_closed, null_mut())];
+    let ctx = is_open_of(is_open);
+    let tokens = [add(opened, close, ctx), add(closed, open, ctx)];
+    set_open(true);
+
+    println!("{name} with its states: {} calls, deepest {:?}", CALLS.get(), handler_nesting::deepest());
+    assert!(CALLS.get() > 10 && CALLS.get() <= 300, "{} calls", CALLS.get());
+    assert_eq!(handler_nesting::stops(), 1);
+    // The chain runs through the group too, so the handler that is left out may be one of its event.
+    assert_one_report("The handlers of");
+
+    assert_eq!(
+        SAID_OPEN.get().map(Value::Bool),
+        Some(control.get_value(PropertyIndex(is_open))),
+        "{name}: the last event says what IsOpen says"
+    );
+
+    for token in tokens.into_iter().chain(others) {
+        assert!(UIElement::remove_handler(control, token));
+    }
+    set_open(false);
+    add(opened, count_opened, null_mut());
+    add(closed, count_closed, null_mut());
+    set_open(true);
+    assert_eq!((OPENED.get(), CLOSED.get()), (1, 0), "{name} opens again");
+    set_open(false);
+    assert_eq!((OPENED.get(), CLOSED.get()), (1, 1), "{name} closes again");
+    assert!(take_reports().is_empty());
+}
+
+#[test]
+fn runaway_app_bar_with_its_states() {
+    wherever_the_limit_is_reached(|| {
+        let events = [EVENT_APPBAR_OPENED, EVENT_APPBAR_CLOSED];
+        chain_through_the_state_group(&AppBar::create(), app_bar_template, PROP_APPBAR_ISOPEN, events, "AppBar");
+    });
+}
+
+#[test]
+fn runaway_split_view_with_its_states() {
+    wherever_the_limit_is_reached(|| {
+        let split_view = uno_element::activate_type(TypeIndex(TYPE_SPLITVIEW)).expect("SplitView");
+        let events = [EVENT_SPLITVIEW_PANEOPENED, EVENT_SPLITVIEW_PANECLOSED];
+        chain_through_the_state_group(
+            &split_view, split_view_template, PROP_SPLITVIEW_ISPANEOPEN, events, "SplitView",
+        );
+    });
+}
+
+#[test]
+fn a_handler_of_the_app_is_refused_and_one_of_the_port_is_not() {
+    let element = Border::create();
+    UIElement::add_handler(&element, TAPPED, count_opened, null_mut(), None, false);
+    UIElement::add_framework_handler(&element, TAPPED, count_closed, null_mut(), None, false);
+    let raise = || {
+        raise_direct_event(&element, TAPPED, &mut RoutedEventArgs::new());
+        (OPENED.get(), CLOSED.get())
+    };
+    assert_eq!(raise(), (1, 1));
+    let quiet = handler_nesting::without_app_listeners();
+    assert_eq!(raise(), (1, 2));
+    drop(quiet);
+    assert_eq!(raise(), (2, 3));
+}
+
+// ---- the theme ----
+
+const LIGHT: i64 = 1;
+const DARK: i64 = 2;
+
+fn other_theme(element: &DependencyObject) -> i64 {
+    LIGHT + DARK - FrameworkElement::actual_theme(element)
+}
+
+fn set_requested_theme(element: &DependencyObject, theme: i64) {
+    support::set_enum(element, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, theme);
+}
+
+extern "C" fn request_other_theme(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    CALLS.set(CALLS.get() + 1);
+    set_requested_theme(sender, other_theme(sender));
+}
+
+/// `ApplicationTheme` is one less than `ElementTheme`.
+extern "C" fn request_other_theme_for_the_app(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    CALLS.set(CALLS.get() + 1);
+    Application::set_requested_theme(other_theme(sender) - 1).expect("RequestedTheme");
+}
+
+/// A live element with a child; `handler` hears of the theme of the element.
+fn themed(handler: RoutedEventHandlerFn) -> (TestRoot, [Strong<DependencyObject>; 2], HandlerToken) {
+    let root = window();
+    let (element, child) = (Border::create(), Border::create());
+    Border::set_child(&element, Some(&child)).expect("Child");
+    root.set_content(&element);
+    root.layout().expect("layout");
+    Application::add_unhandled_exception(keep_report, null_mut());
+    let changed = FrameworkElement::ACTUAL_THEME_CHANGED;
+    let token = UIElement::add_handler(&element, changed, handler, null_mut(), None, false);
+    (root, [element, child], token)
+}
+
+fn themes(elements: &[Strong<DependencyObject>]) -> Vec<i64> {
+    elements.iter().map(|element| FrameworkElement::actual_theme(element)).collect()
+}
+
+/// After the stop: `themes` are those of `requested`, and one more change comes once.
+fn assert_theme_works_again(
+    elements: &[Strong<DependencyObject>; 2],
+    token: HandlerToken,
+    requested: fn(&DependencyObject) -> i64,
+    request: fn(&DependencyObject, i64),
+) {
+    let element = &elements[0];
+    println!("theme: {} calls, deepest {:?}", CALLS.get(), handler_nesting::deepest());
+    assert_eq!(themes(elements), [requested(element); 2], "the theme that is asked for");
+    assert!(CALLS.get() > 10 && CALLS.get() <= 300, "{} calls", CALLS.get());
+    assert_eq!(handler_nesting::stops(), 1);
+    assert_one_report("The handlers of");
+
+    assert!(UIElement::remove_handler(element, token));
+    for element in elements {
+        let changed = FrameworkElement::ACTUAL_THEME_CHANGED;
+        UIElement::add_handler(element, changed, count_opened, null_mut(), None, false);
+    }
+    let theme = other_theme(element);
+    request(element, theme);
+    assert_eq!(themes(elements), [theme; 2]);
+    assert_eq!(OPENED.get(), 2, "one event for each element");
+    assert!(take_reports().is_empty());
+}
+
+#[test]
+fn runaway_actual_theme_changed() {
+    on_main_stack(|| {
+        let (_root, elements, token) = themed(request_other_theme);
+        set_requested_theme(&elements[0], other_theme(&elements[0]));
+        let requested = |element: &DependencyObject| {
+            match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME)) {
+                Value::Enum(theme) => theme,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_theme_works_again(&elements, token, requested, set_requested_theme);
+    });
+}
+
+#[test]
+fn runaway_theme_of_the_application() {
+    wherever_the_limit_is_reached(|| {
+        // The first use of `Application::requested_theme` makes the application.
+        assert_eq!(Application::requested_theme(), 0);
+        let (_root, elements, token) = themed(request_other_theme_for_the_app);
+        Application::set_requested_theme(other_theme(&elements[0]) - 1).expect("RequestedTheme");
+        assert_theme_works_again(
+            &elements,
+            token,
+            |_| Application::requested_theme() + 1,
+            |_, theme| Application::set_requested_theme(theme - 1).expect("RequestedTheme"),
+        );
+    });
+}
+
+/// Without a chain: a handler may set the theme of its own element once more.
+#[test]
+fn a_handler_sets_the_theme_back() {
+    extern "C" fn set_back(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        CALLS.set(CALLS.get() + 1);
+        set_requested_theme(sender, LIGHT);
+    }
+    let (_root, elements, _) = themed(set_back);
+    set_requested_theme(&elements[0], DARK);
+    assert_eq!(themes(&elements), [LIGHT; 2]);
+    assert_eq!(CALLS.get(), 2);
+    assert_eq!(handler_nesting::stops(), 0);
+}
+
+/// The open popups hear of the theme of the application before the page does.
+#[test]
+fn a_handler_in_a_popup_sets_the_theme_of_the_application_back() {
+    extern "C" fn set_back(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        CALLS.set(CALLS.get() + 1);
+        Application::set_requested_theme(LIGHT - 1).expect("RequestedTheme");
+    }
+    assert_eq!(Application::requested_theme(), LIGHT - 1);
+    let (_root, [element, child], token) = themed(set_back);
+    assert!(UIElement::remove_handler(&element, token));
+    let (popup, content) = (Popup::create(), Border::create());
+    Popup::set_child(&popup, Some(&content)).expect("Child");
+    Popup::set_is_open(&popup, true).expect("IsOpen");
+    UIElement::add_handler(&content, FrameworkElement::ACTUAL_THEME_CHANGED, set_back, null_mut(), None, false);
+
+    Application::set_requested_theme(DARK - 1).expect("RequestedTheme");
+    assert_eq!(Application::requested_theme(), LIGHT - 1);
+    assert_eq!(themes(&[popup, content, element, child]), [LIGHT; 4]);
+    assert_eq!(CALLS.get(), 2);
 }

@@ -185,7 +185,7 @@ fn install_pointer_input<E: PointerEditor>(owner: &Strong<DependencyObject>) {
         (EVENT_UIELEMENT_TAPPED, tapped::<E> as RoutedEventHandlerFn),
         (crate::FrameworkElement::UNLOADED.0, pointer_lost::<E> as RoutedEventHandlerFn),
     ] {
-        UIElement::add_handler(owner, EventIndex(event), handler, std::ptr::null_mut(), None,
+        UIElement::add_framework_handler(owner, EventIndex(event), handler, std::ptr::null_mut(), None,
             event != EVENT_UIELEMENT_POINTERPRESSED);
     }
 }

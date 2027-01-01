@@ -18,7 +18,8 @@
 use std::ffi::c_void;
 
 use uno_base::Strong;
-use uno_props::events::{HandlerToken, RoutedEventArgs};
+use uno_meta::tables::EVENT_ITEMCOLLECTIONTRANSITIONPROVIDER_TRANSITIONCOMPLETED;
+use uno_props::events::{EventIndex, HandlerToken, RoutedEventArgs, add_framework_handler_record};
 use uno_props::DependencyObject;
 use uno_types::RectF;
 
@@ -63,11 +64,13 @@ pub(crate) fn on_transition_provider_changed(
     }
     if let Some(provider) = new_provider {
         let link = with_repeater_data(repeater, |data| data.link).unwrap_or(0);
-        let token = ItemCollectionTransitionProvider::add_transition_completed(
+        let token = add_framework_handler_record(
             &provider,
+            EventIndex(EVENT_ITEMCOLLECTIONTRANSITIONPROVIDER_TRANSITIONCOMPLETED),
             on_transition_provider_transition_completed,
             items_repeater::link_ctx(link),
             None,
+            false,
         );
         with_repeater_data(repeater, |data| {
             data.transition.transition_completed = Some(token);
