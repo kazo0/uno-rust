@@ -1,18 +1,19 @@
 //! The browser host on the shared driver (HOST-01 to HOST-03), without a browser: the question for
-//! the next wake, idle and hidden pages, and a new size and scale.
+//! the next wake, idle and hidden pages, a new size and scale, and ten starts on one page.
 //!
-//! The case `unit` of `tools/wasm/scenarios/pump.mjs` tests the same with the scripts of the page.
+//! The cases `unit`, `restart` and `idle` of `tools/wasm/scenarios/pump.mjs` test the same with the
+//! scripts of the page.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority, DispatcherQueueTimer};
 use uno_element::{
     Border, Canvas, FrameworkElement, Image, RoutedEventArgs, Storyboard, UIElement, UIElementCollection,
     XamlRoot, XamlRootChangedEventArgs,
 };
-use uno_host_wasm::{BrowserHost, SIGNAL_FRAME, SIGNAL_WAKE, assets, take_signals};
+use uno_host_wasm::{BrowserHost, SIGNAL_FRAME, SIGNAL_WAKE, assets, page, take_signals};
 use uno_imaging::BitmapImage;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{PROP_IMAGE_SOURCE, PROP_PANEL_CHILDREN};
@@ -237,4 +238,134 @@ fn a_frame_that_fails_is_tried_again_after_a_pause() {
         assert_eq!(take_signals(), 0, "no frame at once");
         assert_eq!(host.next(now).expect("next").delay_ms, pause);
     }
+}
+
+/// An image that was still loading when its app went does not stop the loads of the next one.
+#[test]
+fn an_unfinished_load_does_not_stop_the_next_host() {
+    let png: &'static [u8] = Box::leak(
+        std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/assets/package/Assets/square100.png"))
+            .expect("square100.png")
+            .into_boxed_slice(),
+    );
+    let load = |host: &mut BrowserHost, name: &str| {
+        let source = BitmapImage::create();
+        BitmapImage::set_uri_source_from_string(&source, Some(name));
+        let image = Image::create();
+        image.set_value(PropertyIndex(PROP_IMAGE_SOURCE), Value::Object(source.clone())).expect("source");
+        host.set_content(image).expect("content");
+        source
+    };
+    let mut first = BrowserHost::new(64.0, 32.0, 1.0).expect("host");
+    assets::install_package(vec![("a.png", png), ("b.png", png)]);
+    load(&mut first, "ms-appx:///a.png");
+    first.frame(16.0).expect("the load is posted");
+    drop(first);
+
+    let mut host = BrowserHost::new(64.0, 32.0, 1.0).expect("host");
+    let source = load(&mut host, "ms-appx:///b.png");
+    for frame in 1..=64 {
+        host.frame(f64::from(frame) * 16.0).expect("frame");
+    }
+    assert_eq!(BitmapImage::pixel_width(&source), 100);
+}
+
+fn ended() {
+    log("ended");
+}
+
+/// Starts an app in the slot of the page, as `uno_start` does.
+fn start(scale: f64) -> Weak<DependencyObject> {
+    page::retain(
+        || -> Result<BrowserHost, uno_host_wasm::HostError> {
+            log("make");
+            let mut host = BrowserHost::new(64.0, 32.0, scale)?;
+            host.set_content(content())?;
+            Ok(host)
+        },
+        ended,
+    )
+    .expect("start");
+    page::with_host(|host| host.content_root().root_visual().expect("content").downgrade()).expect("host")
+}
+
+fn content() -> Element {
+    extern "C" fn on_unloaded(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        log("unloaded");
+    }
+    let text = r##"<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Background="#FF204060">
+        <Border Width="20" Height="10" Background="#FFE0A020"/>
+    </Canvas>"##;
+    let page = XamlReader::load(text, None).expect("page");
+    UIElement::add_handler(&page, FrameworkElement::UNLOADED, on_unloaded, std::ptr::null_mut(), None, false);
+    page
+}
+
+#[test]
+fn ten_hosts_in_one_process() {
+    let mut first_picture = None;
+    for cycle in 0..10 {
+        let now = f64::from(cycle) * SECOND_MS;
+        let page = start(1.0);
+        let frame = |at: f64| {
+            page::with_host(|host| {
+                host.frame(now + at).expect("frame");
+                host.pixels().to_vec()
+            })
+            .expect("host")
+        };
+        let picture = frame(16.0);
+        assert_eq!((&picture[..4], &picture[64 * 32 * 4 - 4..]), (&[0xE0, 0xA0, 0x20, 0xFF][..], &[0x20, 0x40, 0x60, 0xFF][..]));
+        assert!(picture == *first_picture.get_or_insert_with(|| picture.clone()), "the first picture of start {cycle}");
+        page::with_host(|host| host.set_visible(false));
+        take_signals();
+        page::with_host(|host| host.set_visible(true));
+        assert_eq!(take_signals(), SIGNAL_WAKE | SIGNAL_FRAME);
+        assert!(frame(32.0) == picture, "start {cycle} looks as before it was hidden");
+
+        animate_for_ever(&page.upgrade().expect("page"));
+        page::end();
+        assert_eq!(LOG.take(), ["make", "unloaded", "ended"], "start {cycle}");
+        assert!(page.upgrade().is_none(), "start {cycle}: the page is gone");
+        assert!(page::with_host(|_| ()).is_none());
+        assert_eq!(take_signals(), 0);
+        page::end();
+        assert!(LOG.take().is_empty(), "a second end does nothing");
+    }
+}
+
+#[test]
+fn a_new_host_ends_the_old_one_first() {
+    let old = start(1.0);
+    page::with_host(|host| host.frame(1000.0)).expect("host").expect("frame");
+    let new = start(2.0);
+    assert_eq!(LOG.take(), ["make", "unloaded", "ended", "make"]);
+    assert!(old.upgrade().is_none() && new.upgrade().is_some());
+    page::with_host(|host| {
+        // The clock of a host begins anew.
+        assert_eq!(host.frame(16.0).expect("frame"), 1);
+        assert_eq!(host.frame_size(), (128, 64));
+        post_work();
+        host.drain(32.0).expect("drain");
+        host.resize(32.0, 32.0, 1.0).expect("resize");
+        host.frame(48.0).expect("frame");
+        assert_eq!(host.frame_size(), (32, 32));
+    })
+    .expect("host");
+    assert_eq!(LOG.take(), ["work"]);
+    page::end();
+}
+
+/// A start that fails leaves no host, and the next one works.
+#[test]
+fn a_start_that_fails_leaves_no_host() {
+    start(1.0);
+    LOG.take();
+    let refused = page::retain(|| BrowserHost::new(64.0, 32.0, f64::NAN), ended);
+    assert!(refused.is_err());
+    assert!(page::with_host(|_| ()).is_none());
+    assert_eq!(LOG.take(), ["unloaded", "ended"], "the end of the old app");
+    start(1.0);
+    assert!(page::with_host(|host| host.frame(16.0).is_ok()).expect("host"));
+    page::end();
 }

@@ -15,7 +15,7 @@
 //! fresh snapshot. A WebGL failure before or after acquisition, or a context loss, abandons the
 //! GPU state and presents raster with the same content root; restoration rebuilds GPU state.
 //!
-//! The `browser` feature adds the retained state and the frozen `uno_*` exports ([`browser`]).
+//! [`page`] holds the host of the page; the `browser` feature adds the frozen `uno_*` exports.
 
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -265,6 +265,7 @@ impl BrowserHost {
         let driver = Rc::new(HostDriver::new(dispatcher));
         driver.content_root().set_host_window(HOST_WINDOW_TOKEN);
         input::install_services();
+        assets::forget_requests();
         uno_element::window::install_window_factory();
         uno_imaging::install_image_decoder(factory.create_image_decoder());
         let mut host = BrowserHost {
@@ -428,6 +429,12 @@ impl BrowserHost {
     /// Whether the page is visible.
     pub fn is_visible(&self) -> bool {
         self.driver.is_visible()
+    }
+
+    /// Ends the app ([`HostDriver::end`]) and lets go of the host. Another one can start after it on
+    /// the same thread.
+    pub fn end(self) {
+        self.driver.end(self.now_ns.max(self.asked_ns));
     }
 
     /// The last presented frame: straight RGBA8, tightly packed, `frame_size()` pixels. Empty
@@ -814,7 +821,46 @@ mod webgl {
     }
 }
 
-/// The retained browser state and the frozen JS-facing exports (contract v1).
+/// The one host of the page, which stays after `main` returned to the browser.
+pub mod page {
+    use std::cell::RefCell;
+
+    use crate::BrowserHost;
+
+    /// The host, and what runs after its end.
+    type Slot = Option<(BrowserHost, fn())>;
+
+    thread_local! {
+        static HOST: RefCell<Slot> = const { RefCell::new(None) };
+    }
+
+    /// Makes a host with `make` and keeps it. A host that is there ends first: its end would take
+    /// away what the app of the new one has made. `after_end` lets go of what the app itself keeps;
+    /// it runs when the host is gone.
+    pub fn retain<E>(make: impl FnOnce() -> Result<BrowserHost, E>, after_end: fn()) -> Result<(), E> {
+        end();
+        let host = make()?;
+        HOST.set(Some((host, after_end)));
+        Ok(())
+    }
+
+    /// Runs `f` with the host, or returns `None` before [`retain`] and after [`end`].
+    pub fn with_host<R>(f: impl FnOnce(&mut BrowserHost) -> R) -> Option<R> {
+        HOST.with_borrow_mut(|slot| slot.as_mut().map(|(host, _)| f(host)))
+    }
+
+    /// Ends the app and lets go of its host; without one it does nothing. The host leaves the slot
+    /// first, so a handler of the app that comes back here finds no open borrow.
+    pub fn end() {
+        if let Some((host, after_end)) = HOST.take() {
+            host.end();
+            after_end();
+        }
+        crate::take_signals();
+    }
+}
+
+/// The frozen JS-facing exports (contract v1).
 ///
 /// | Export | Meaning |
 /// |---|---|
@@ -827,7 +873,8 @@ mod webgl {
 /// | `uno_resize(w_dip: f64, h_dip: f64, scale: f64) -> i32` | `0`, or `-1` on rejection |
 /// | `uno_pixels_ptr() -> *const u8`, `uno_pixels_len() -> u32` | last frame, straight RGBA |
 /// | `uno_frame_width() -> u32`, `uno_frame_height() -> u32` | last frame size in pixels |
-/// | `uno_teardown()` | drop the host and clear its callbacks |
+/// | `uno_teardown()` | end the app, drop the host and clear its callbacks; the calls above then do nothing |
+/// | `uno_start(scale: f64) -> i32` | 15-06, in the app (apps/catalog/src/browser.rs): start it again; `0` when there is a host |
 /// | `uno_surface_set_backend(prefer_gl: u32) -> u32` | 10-02: request raster (0) or WebGL2 (1); returns the [`Backend`](crate::Backend) in use |
 /// | `uno_surface_backend() -> u32`, `uno_surface_generation() -> u32` | renderer in use, surface generation |
 /// | `uno_surface_lost() -> u32`, `uno_surface_restored() -> u32` | `webglcontextlost` / `webglcontextrestored`; renderer after |
@@ -839,27 +886,10 @@ mod webgl {
 /// Times are monotonic milliseconds as `f64`; Rust converts them to nanoseconds once.
 #[cfg(feature = "browser")]
 pub mod browser {
-    use std::cell::RefCell;
-
-    use crate::BrowserHost;
+    pub use crate::page::{end, retain, with_host};
 
     /// The contract version `uno_host_abi_version` reports.
     pub const ABI_VERSION: u32 = 1;
-
-    thread_local! {
-        /// App-lifetime host state, retained after `main` returns to the browser.
-        static HOST: RefCell<Option<BrowserHost>> = const { RefCell::new(None) };
-    }
-
-    /// Retains `host` for the exports. Replaces (and drops) a previous host.
-    pub fn retain(host: BrowserHost) {
-        HOST.with(|slot| *slot.borrow_mut() = Some(host));
-    }
-
-    /// Runs `f` with the retained host, or returns `None` before [`retain`] / after teardown.
-    pub fn with_host<R>(f: impl FnOnce(&mut BrowserHost) -> R) -> Option<R> {
-        HOST.with(|slot| slot.borrow_mut().as_mut().map(f))
-    }
 
     fn report(what: &str, error: &dyn std::fmt::Display) {
         eprintln!("uno-host-wasm: {what}: {error}");
@@ -1006,8 +1036,7 @@ pub mod browser {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn uno_teardown() {
-        HOST.with(|slot| slot.borrow_mut().take());
-        crate::take_signals();
+        end();
     }
 }
 

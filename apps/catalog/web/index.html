@@ -89,15 +89,30 @@
       Module._uno_visibility(visible ? 1 : 0);
       unoHost.dispatchSignals();
     },
+    visibilityChanged: function () { unoHost.onVisibility(!document.hidden); },
+    // Whether the module has a host. After a teardown it makes a new one, with the scale of now. The
+    // outermost `start` asks before it does anything else, because all of it needs the host.
+    hasHost: function () {
+      if (Module._uno_surface_backend() !== 0 || Module._uno_start(window.devicePixelRatio || 1) === 0) return true;
+      unoHost.showFailure();
+      return false;
+    },
+    showFailure: function () {
+      var region = document.getElementById('uno-host');
+      region.setAttribute('role', 'alert');
+      region.textContent = 'The app could not start.';
+    },
     start: function () {
-      if (unoHost.started) return;
+      if (unoHost.started || !unoHost.hasHost()) return;
       unoHost.started = true;
-      document.addEventListener('visibilitychange', function () { unoHost.onVisibility(!document.hidden); });
+      document.addEventListener('visibilitychange', unoHost.visibilityChanged);
       unoHost.dispatchSignals();
     },
-    // Clears the slots before the module goes away (app-lifetime ownership).
+    // Ends the app. `start` starts it again.
     teardown: function () {
       clearTimeout(unoHost.timer);
+      unoHost.timer = 0;
+      document.removeEventListener('visibilitychange', unoHost.visibilityChanged);
       Module._uno_teardown();
       unoHost.started = false;
     },
@@ -108,10 +123,8 @@
   var Module = {
     arguments: ['--scale', String(window.devicePixelRatio || 1)],
     postRun: [function () {
-      if (Module._uno_surface_backend() !== 0) { unoHost.start(); return; }
-      var region = document.getElementById('uno-host');
-      region.setAttribute('role', 'alert');
-      region.textContent = 'The app could not start.';
+      if (Module._uno_surface_backend() !== 0) unoHost.start();
+      else unoHost.showFailure();
     }],
   };
 </script>

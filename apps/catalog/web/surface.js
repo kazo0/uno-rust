@@ -195,8 +195,12 @@
     s.listeners = [];
     if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null; }
     if (dprQuery) dprQuery.removeEventListener('change', requery);
+    dprQuery = null;
     s.hooks.beforeFrame = s.hooks.afterFrame = null;
     teardown();
+    // The next host has its first size again.
+    s.width = 1024; s.height = 720; s.dpr = window.devicePixelRatio || 1;
+    s.lost = false;
   };
 
   // Evidence: dimensions and the GL renderer, read from the context only while WebGL presents

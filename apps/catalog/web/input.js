@@ -353,7 +353,7 @@
   var frame = host.frame;
   var start = host.start;
   host.start = function () {
-    if (host.started) return;
+    if (host.started || !host.hasHost()) return;
     listen(parent, 'pointerdown', onDown);
     listen(parent, 'pointermove', onMove);
     listen(parent, 'pointerup', onUp);
@@ -395,6 +395,15 @@
     input.listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
     input.listeners = [];
     captured.clear();
+    held.clear();
+    lastDown = 0;
+    // A composition that is open ends with the app, and its text leaves the textarea. The listeners
+    // are gone, so none of it is sent.
+    input.composing = false;
+    sink.blur();
+    rest();
+    input.imeGeneration = input.imeOffs = -1; // the next host counts from 0
+    parent.style.cursor = '';
     host.frame = frame;
     teardown();
   };
