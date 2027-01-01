@@ -10,6 +10,8 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer_Zoom.cs
 
 mod support;
+#[path = "support/view_events.rs"]
+mod view_events;
 
 use uno_base::Strong;
 use std::cell::Cell;
@@ -977,5 +979,166 @@ fn a_tiny_interval_of_centred_snap_points_ends() {
             let rest = let_go(&load(&sv), &sv, (150.0, 180.0), -1.0, true);
             assert!((0.0..=800.0).contains(&rest), "interval {interval}, type {snap_points_type}: {rest}");
         }
+    }
+}
+
+// ---- The events of a gesture (13-07) ----
+
+use view_events::{ViewEvent, changing, coalesced, is_one_gesture, order, put_back, take, watch};
+
+fn frames(root: &support::TestRoot, now: &mut u64, count: u32) {
+    for _ in 0..count {
+        *now += FRAME_NS;
+        prepare_frame(&root.content_root(), *now).expect("frame");
+        root.pump_at(*now);
+    }
+}
+
+/// Two layouts and some frames after the end: nothing follows.
+#[track_caller]
+fn assert_nothing_follows(root: &support::TestRoot, now: &mut u64, sv: &Strong<DependencyObject>, what: &str) {
+    for _ in 0..2 {
+        UIElement::invalidate_measure(sv);
+        root.layout().expect("layout");
+        frames(root, now, 40);
+    }
+    assert_eq!(order(&take(sv)), "", "{what}: something follows");
+}
+
+/// Two fingers zoom in ten movements: every view on the way is an intermediate one, and has the zoom
+/// factor and the offsets of the same movement.
+#[test]
+fn a_pinch_raises_one_final_view_changed() {
+    let content = border(400.0, 400.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, true);
+    let root = load(&sv);
+    let finger = |kind, id: u32, y: f64, time: f64| {
+        let flags = if kind == InputKind::PointerUp { 0 } else { UNO_INPUT_FLAG_IN_CONTACT } | UNO_INPUT_FLAG_IN_RANGE;
+        let event = InputEvent::new(kind, (time * 1_000_000.0) as u64)
+            .with_pointer(id, PointerDeviceKind::Touch, 100.0, y)
+            .with_flags(flags | UNO_INPUT_FLAG_PRIMARY);
+        send(&root, if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) });
+        root.layout().expect("layout");
+        root.pump();
+    };
+    finger(InputKind::PointerDown, 1, 60.0, 1000.0);
+    finger(InputKind::PointerDown, 2, 100.0, 1000.0);
+    // The start distance.
+    finger(InputKind::PointerMove, 2, 120.0, 1010.0);
+    watch(&sv);
+    for step in 1..=10 {
+        finger(InputKind::PointerMove, 2, 120.0 + 6.0 * f64::from(step), 1010.0 + 10.0 * f64::from(step));
+    }
+    finger(InputKind::PointerUp, 2, 180.0, 2000.0);
+    finger(InputKind::PointerUp, 1, 60.0, 3000.0);
+    let events = take(&sv);
+    assert_eq!(order(&events), format!("S{}FC", "gi".repeat(10)));
+    for pair in events[1..21].chunks(2) {
+        let [ViewEvent::Changing(args, _), ViewEvent::Changed(view, true)] = pair else { panic!("{pair:?}") };
+        assert_eq!(args.next_view, *view);
+        assert!(!args.is_inertial && args.final_view == args.next_view, "{args:?}");
+    }
+    assert_eq!(ScrollViewer::zoom_factor(&sv), 2.0);
+    assert!(!ScrollViewer::is_in_manipulation(&sv));
+    assert_nothing_follows(&root, &mut 0, &sv, "pinch");
+}
+
+fn take_and_keep(sv: &Strong<DependencyObject>) -> Vec<ViewEvent> {
+    let events = take(sv);
+    put_back(sv, &events);
+    events
+}
+
+/// 60 Hz frames until the gesture ends, at most `most` of them. In the frame of Completed the content
+/// stands, and the gesture is over.
+#[track_caller]
+fn frames_to_the_end(root: &support::TestRoot, now: &mut u64, sv: &Strong<DependencyObject>, most: u32, what: &str) -> u32 {
+    for count in 0..=most {
+        if take_and_keep(sv).last() == Some(&ViewEvent::Completed) {
+            assert!(!ScrollViewer::is_in_manipulation(sv), "{what}: Completed, and the gesture goes on");
+            return count;
+        }
+        frames(root, now, 1);
+    }
+    panic!("{what}: no end after {most} frames: {}", order(&take(sv)));
+}
+
+/// The view that the finger leaves and those of the snap are intermediate ones, the one on the point is
+/// the final one, and Completed comes with it.
+#[test]
+fn a_snap_that_glides_ends_once() {
+    const OPTIONAL_SINGLE: i64 = 3;
+    // The longest animated scroll takes 475 ms.
+    const SNAP_FRAMES: u32 = 30;
+    type Then = fn(&support::TestRoot, &mut u64);
+    let nothing: Then = |_, _| {};
+    let tap: Then = |root, _| {
+        send(root, touch(InputKind::PointerDown, 100.0, 100.0, 5000.0));
+        send(root, touch(InputKind::PointerUp, 100.0, 100.0, 5050.0));
+    };
+    let drag_on: Then = |root, _| {
+        drag(root, (100.0, 190.0, 80.0), 5, (5000.0, 100.0, 300.0));
+    };
+    let unload: Then = |root, now| {
+        root.set_content(&border(10.0, 10.0));
+        frames(root, now, 1);
+    };
+    // (what, kind, way of the finger, ms between its moves, rest before it lifts, in the middle of the snap,
+    // where the content comes to rest, most frames to the end). The first of the five moves only starts the gesture.
+    for (what, kind, way, step_ms, rest_ms, then, rest, most) in [
+        ("forwards", MANDATORY, 80.0, 100.0, 300.0, nothing, Some(100.0), SNAP_FRAMES),
+        ("backwards", MANDATORY, 40.0, 100.0, 300.0, nothing, Some(0.0), SNAP_FRAMES),
+        ("a tap", MANDATORY, 80.0, 100.0, 300.0, tap, Some(100.0), SNAP_FRAMES),
+        ("a new drag", MANDATORY, 80.0, 100.0, 300.0, drag_on, Some(200.0), SNAP_FRAMES),
+        ("on a point", MANDATORY, 125.0, 100.0, 300.0, nothing, Some(100.0), 0),
+        ("unloaded", MANDATORY, 80.0, 100.0, 300.0, unload, None, 0),
+        ("fast, one point", MANDATORY_SINGLE, 80.0, 8.0, 0.0, nothing, Some(100.0), SNAP_FRAMES),
+        ("very fast, one point", MANDATORY_SINGLE, 80.0, 1.0, 0.0, nothing, Some(100.0), SNAP_FRAMES),
+        ("fast, where the coast ends", OPTIONAL_SINGLE, 80.0, 8.0, 0.0, nothing, None, SNAP_FRAMES),
+    ] {
+        let sv = regular(2000.0, 100.0, kind);
+        let root = load(&sv);
+        let mut now = 0;
+        watch(&sv);
+        drag(&root, (100.0, 190.0, 190.0 - way), 5, (1000.0, step_ms, rest_ms));
+        if most > 0 || rest.is_none() {
+            let events = order(&take_and_keep(&sv));
+            assert!(!events.contains(['F', 'C']), "{what}: {events} when the finger lifts");
+            assert!(ScrollViewer::is_in_manipulation(&sv), "{what}: the snap belongs to the gesture");
+            frames(&root, &mut now, 2);
+            assert!(!order(&take_and_keep(&sv)).contains(['F', 'C']), "{what}: in the snap");
+        }
+        then(&root, &mut now);
+        let count = frames_to_the_end(&root, &mut now, &sv, most, what);
+        let events = take(&sv);
+        assert!(is_one_gesture(&coalesced(&order(&events))), "{what}: {}", order(&events));
+        let offset = ScrollViewer::vertical_offset(&sv);
+        if let Some(rest) = rest {
+            assert_eq!(offset, rest, "{what}: after {count} frames");
+        }
+        // The views of the last snap name its end.
+        for args in changing(&events).iter().rev().take_while(|args| args.is_inertial && what != "unloaded") {
+            assert_eq!(args.final_view.vertical_offset, offset, "{what}");
+        }
+        assert_nothing_follows(&root, &mut now, &sv, what);
+    }
+}
+
+/// The app scrolls to a place between two points: the scroll to that place and the snap that follows
+/// have one final view.
+#[test]
+fn an_animated_change_view_between_two_points_ends_once() {
+    let sv = regular(2000.0, 100.0, MANDATORY);
+    let root = load(&sv);
+    let mut now = 0;
+    watch(&sv);
+    for (disable_animation, to, rest) in [(false, 130.0, 100.0), (false, 370.0, 400.0), (true, 130.0, 100.0)] {
+        let what = format!("to {to}, disable_animation {disable_animation}");
+        ScrollViewer::change_view_with_animation(&sv, None, Some(to), None, disable_animation).expect("ChangeView");
+        frames(&root, &mut now, 90);
+        let order = order(&take(&sv));
+        assert_eq!(ScrollViewer::vertical_offset(&sv), rest, "{what}: {order}");
+        assert!(order.strip_suffix('F').is_some_and(|views| !views.contains(['F', 'S', 'C'])), "{what}: {order}");
+        assert_nothing_follows(&root, &mut now, &sv, &what);
     }
 }

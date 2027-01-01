@@ -534,15 +534,15 @@ pub(crate) fn axis_has_snap_points(scroll_viewer: &DependencyObject, horizontal:
     .is_empty()
 }
 
-/// `AdjustOffsetsForSnapPoints` helper for the resting snap after a motion: returns the snapped
-/// `(horizontal, vertical)` offsets when they differ from the current offsets by more than half
-/// a pixel.
-pub(crate) fn resting_snap_offsets(scroll_viewer: &DependencyObject) -> Option<(f64, f64)> {
+/// `AdjustOffsetsForSnapPoints` helper for the resting snap after a motion that ends at these offsets:
+/// returns the snapped `(horizontal, vertical)` offsets when they are more than half a pixel away.
+pub(crate) fn resting_snap_offsets(
+    scroll_viewer: &DependencyObject,
+    (horizontal, vertical): (f64, f64),
+) -> Option<(f64, f64)> {
     if !has_any_snap_points(scroll_viewer) {
         return None;
     }
-    let horizontal = get_f64(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALOFFSET);
-    let vertical = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET);
     let mut h = Some(horizontal);
     let mut v = Some(vertical);
     // Nothing moves any more: the nearest point, also with single snap points.
