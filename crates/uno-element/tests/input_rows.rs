@@ -1034,8 +1034,9 @@ mod scrolling_rows {
         assert!(end > 200.0, "the coast goes on beyond the drag: {after_drag} after the drag, {end} at the end");
     }
 
-    /// Two fingers on two ScrollViewers; the one with index `first` goes up first.
-    fn two_fingers_run_independently(by: [f64; 2], first: usize) {
+    /// Two fingers on two ScrollViewers; the one with index `first` goes up first, and the other one then
+    /// moves on by 100 px. Returns the offsets before and after that.
+    fn two_fingers_on_two_viewers(by: [f64; 2], first: usize) -> [[f64; 2]; 2] {
         let viewers = [0, 1].map(|_| touch_viewer(&coloured(800.0, 80000.0), true));
         let root = load_viewers(&[&viewers[0], &viewers[1]], 400.0, 200.0);
         let fingers = [Finger::new(&root, Finger::FIRST), Finger::new(&root, 83)];
@@ -1047,26 +1048,22 @@ mod scrolling_rows {
             // Moves of exactly the start distance.
             finger.move_by((0.0, -by), (by / START_DISTANCE) as u32 - 1, 1.0);
         }
-        for (offset, by) in offsets().into_iter().zip(by) {
-            assert_near(offset, by - START_DISTANCE, "each finger scrolls its own ScrollViewer");
-        }
+        let both_down = offsets();
 
         fingers[first].release();
         fingers[1 - first].move_by((0.0, -100.0), 10, 1.0);
         fingers[1 - first].release();
-        for offset in offsets() {
-            assert_near(offset, 200.0 - START_DISTANCE, "the other finger goes on after the first release");
-        }
+        [both_down, offsets()]
     }
 
     #[test]
     fn when_direct_manipulation_multiple_then_runs_independently() {
-        two_fingers_run_independently([200.0, 100.0], 0);
+        assert_eq!(two_fingers_on_two_viewers([200.0, 100.0], 0), [[190.0, 90.0], [190.0, 190.0]]);
     }
 
     #[test]
     fn when_direct_manipulation_multiple_then_runs_independently_2() {
-        two_fingers_run_independently([100.0, 200.0], 1);
+        assert_eq!(two_fingers_on_two_viewers([100.0, 200.0], 1), [[90.0, 190.0], [190.0, 190.0]]);
     }
 
     /// Upstream's `elt`, a Border with a manipulation of its own, in a ScrollViewer and around another
@@ -1093,21 +1090,21 @@ mod scrolling_rows {
     }
 
     #[test]
-    fn when_direct_manipulation_mixed_with_ui_element_manipulation_then_top_most_wins() {
+    fn when_direct_manipulation_mixed_with_uielement_manipulation_then_top_most_wins() {
         let ([_, inner], raised) = mixed_with_element_manipulation((0.0, -100.0), 9);
         assert_near(inner, 100.0 - START_DISTANCE, "the inner ScrollViewer scrolls");
         assert_eq!(raised, [1, 0, 0, 0], "the element hears of the press, and the scroll takes the finger");
     }
 
     #[test]
-    fn when_direct_manipulation_mixed_with_ui_element_manipulation_in_different_direction_then_top_most_wins() {
+    fn when_direct_manipulation_mixed_with_uielement_manipulation_in_different_direction_then_top_most_wins() {
         let (_, [starting, started, delta, completed]) = mixed_with_element_manipulation((-100.0, 0.0), 10);
         assert_eq!((starting, started, completed), (1, 1, 1), "no ScrollViewer can go that way, so the element gets it");
         assert_ne!(delta, 0);
     }
 
     #[test]
-    fn when_direct_manipulation_mixed_with_ui_element_manipulation_then_top_most_wins_and_chaining_works() {
+    fn when_direct_manipulation_mixed_with_uielement_manipulation_then_top_most_wins_and_chaining_works() {
         let ([outer, inner], raised) = mixed_with_element_manipulation((0.0, -8000.0), 10);
         assert_near(outer, 620.0, "the outer ScrollViewer gets the rest");
         assert_near(inner, 1620.0, "the inner ScrollViewer goes to its end");
