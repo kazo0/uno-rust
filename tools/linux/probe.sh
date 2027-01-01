@@ -15,9 +15,9 @@ now() { awk '{ printf "%d\n", $1 * 1000 }' /proc/uptime; }
 
 mark=0
 
-# expect PATTERN: waits until the program has printed such a line since the last action.
+# expect PATTERN: waits until the program has printed such a line since the last action, as $line.
 expect() {
-  local end=$((SECONDS + 20)) line
+  local end=$((SECONDS + 20))
   while true; do
     line=$(tail -n "+$((mark + 1))" "$events" | grep -m1 -E "$1" || true)
     if [ -n "$line" ]; then
@@ -102,6 +102,18 @@ send() {
   [ "$answer" = ok ] || { echo "probe: $*: $answer" && exit 1; }
 }
 
+# mutter draws a new window for a quarter of a second smaller than it is, and a click may get lost
+# then. It stands still when the mouse finds the same point of the window twice.
+move_mutter() {
+  local before= line=
+  while [ -z "$line" ] || [ "$line" != "$before" ]; do
+    before=$line
+    act send move 5 5
+    act send move 960 600
+    expect '^motion'
+  done
+}
+
 in_mutter() {
   if [ -z "${INPUT:-}" ]; then
     coproc INPUT { /usr/bin/python3 "$here/mutter_input.py" 2>&1; }
@@ -110,11 +122,18 @@ in_mutter() {
   fi
   case $1 in
     # mutter puts a new window in the middle of the screen.
-    move) act send move 5 5 && act send move 960 600 ;;
+    move) move_mutter ;;
     click) act send click ;;
     wheel) act send wheel 1 ;;
     key) act send key 30 ;;
-    hide) act send key 125 35 && expect '^state .*suspended=1' ;; # Super and H
+    hide)
+      # The effect of mutter for hiding leaves the picture of the window at 0,0 when it is shown
+      # again. So the window fills the screen first: Super and Up, then Super and H.
+      act send key 125 103
+      expect '^window 1920x'
+      act send key 125 35
+      expect '^state .*suspended=1'
+      ;;
     show) act send key 56 15 ;;                                   # Alt and Tab
     touch)
       act send touch down 0 960 600
@@ -129,8 +148,17 @@ in_mutter() {
 
 # What the display offers, once for each lane.
 facts() {
-  local name
-  [ "$1" != x11 ] || return 0
+  local name system=Wayland
+  [ "$1" != x11 ] || system=X11
+  echo "  EGL:"
+  eglinfo -B > "$logs/$1.eglinfo" 2>&1 || true
+  awk -v s="^$system platform" '/platform:$/ { on = $0 ~ s } on && /version|renderer/' "$logs/$1.eglinfo"
+  if [ "$1" = x11 ]; then
+    echo "  GLX:"
+    glxinfo -B > "$logs/$1.glxinfo" 2>&1 || true
+    grep '^OpenGL.*\(version\|renderer\) string' "$logs/$1.glxinfo" || true
+    return
+  fi
   wayland-info > "$logs/$1.wayland-info"
   for name in zxdg_decoration_manager_v1 wp_fractional_scale_manager_v1 wp_viewporter; do
     echo "  $1 offers $name: $(grep -q "'$name'" "$logs/$1.wayland-info" && echo yes || echo no)"
