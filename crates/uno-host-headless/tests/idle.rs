@@ -10,7 +10,7 @@ use uno_dispatch::DispatcherTimer;
 use uno_element::host_driver::{HostDriver, Next};
 use uno_element::{
     Border, Button, ContentControl, FadeOutThemeAnimation, FrameworkElement, Image, LayoutError, Panel,
-    RoutedEventArgs, StackPanel, Storyboard, TextBlock, ThemeAnimationBase, UIElement, UIElementCollection,
+    RoutedEventArgs, StackPanel, Storyboard, TextBlock, UIElement, UIElementCollection,
     composition_target,
 };
 use uno_host_headless::{HeadlessHost, HostError};
@@ -73,8 +73,10 @@ fn page() -> Strong<DependencyObject> {
 
 /// Fades `target` out, again and again.
 fn animate_for_ever(target: &Strong<DependencyObject>) {
-    let storyboard =
-        ThemeAnimationBase::create_storyboard(&FadeOutThemeAnimation::create(), target).expect("storyboard");
+    let fade = FadeOutThemeAnimation::create();
+    Storyboard::set_target(&fade, target).expect("target");
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &fade).expect("child");
     let forever = Value::Struct(StructValue::RepeatBehavior(RepeatBehavior::Forever));
     set(&storyboard, PROP_TIMELINE_REPEATBEHAVIOR, forever);
     Storyboard::begin(&storyboard).expect("begin");
