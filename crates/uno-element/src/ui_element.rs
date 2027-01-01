@@ -443,7 +443,8 @@ impl UIElement {
     /// element is measure-dirty or the constraint changed (WinUI's early-out); when only a
     /// descendant is dirty (the element is on the measure dirty path), bypasses this element's
     /// `MeasureOverride` and measures the dirty children with their previous constraint instead.
-    /// The inner loop is bounded by [`MAX_LAYOUT_ITERATIONS`]. No borrow is held across the
+    /// The inner loop is bounded by [`MAX_LAYOUT_ITERATIONS`], and takes one turn over all children
+    /// in a layout that does not come to rest (`layout_manager::one_turn`). No borrow is held across the
     /// class override callout (ADR 0003, T-03-07).
     pub fn measure(element: &Strong<DependencyObject>, available: SizeF) {
         let (dirty, dirty_path, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
@@ -518,11 +519,14 @@ impl UIElement {
                 Self::measure(&child, child_available);
                 if Self::desired_size(&child) != previous_desired {
                     child_changed = true;
-                    break;
+                    if !crate::layout_manager::one_turn() {
+                        break;
+                    }
                 }
             }
-            if child_changed {
+            if child_changed && !crate::layout_manager::one_turn() {
                 // A child's desired size changed, which invalidated this element: re-measure it.
+                crate::layout_manager::count_second_turn();
                 is_dirty = true;
                 continue;
             }
@@ -536,6 +540,9 @@ impl UIElement {
     /// measure-dirty (`ArrangeInternal`, uielement.cpp:4385), runs `ArrangeCore`, or walks the
     /// children on the arrange dirty path when only a descendant is dirty. A changed render size
     /// queues the element for `SizeChanged` (framework.cpp:1877).
+    ///
+    /// The walk along the dirty path turns up to [`MAX_LAYOUT_ITERATIONS`] times; once one of them
+    /// did in this pass, each takes one turn over all children (`layout_manager::one_turn`).
     pub fn arrange(element: &Strong<DependencyObject>, final_rect: RectF) {
         let mut rect = final_rect;
         if use_layout_rounding(element) {
@@ -553,7 +560,11 @@ impl UIElement {
         }
 
         let mut remaining = crate::layout_manager::MAX_LAYOUT_ITERATIONS;
-        while remaining > 0 {
+        loop {
+            if remaining == 0 {
+                Self::leave_arrange_to_the_pass(element);
+                break;
+            }
             remaining -= 1;
             // ArrangeInternal measures first when the element is still measure-dirty
             // (uielement.cpp:4385).
@@ -643,7 +654,7 @@ impl UIElement {
                 }
                 let child_slot = Self::layout_slot(&child).unwrap_or(rect);
                 Self::arrange(&child, child_slot);
-                if Self::requires_measure(element) {
+                if Self::requires_measure(element) && !crate::layout_manager::one_turn() {
                     break;
                 }
             }
@@ -654,6 +665,20 @@ impl UIElement {
                     state.arrange_dirty_path = true;
                 });
             }
+            if crate::layout_manager::one_turn() {
+                Self::leave_arrange_to_the_pass(element);
+                break;
+            }
+        }
+    }
+
+    /// An `arrange` has no turn left. When there is work left, all others in this pass take one turn
+    /// too, and the ancestors, which took their marks away before they came here, are on the
+    /// arrange dirty path again.
+    fn leave_arrange_to_the_pass(element: &DependencyObject) {
+        if Self::requires_arrange(element) {
+            crate::layout_manager::take_one_turn();
+            Self::put_ancestors_on_arrange_path(element);
         }
     }
 
@@ -703,6 +728,11 @@ impl UIElement {
         element.with_layout_storage::<LayoutStorage, _>(|state| {
             state.arrange_dirty = true;
         });
+        Self::put_ancestors_on_arrange_path(element);
+    }
+
+    /// `PropagateOnArrangeDirtyPath`: stops at the first ancestor already on the path.
+    fn put_ancestors_on_arrange_path(element: &DependencyObject) {
         let mut parent = element.parent();
         while let Some(current) = parent {
             let already = current.with_layout_storage::<LayoutStorage, _>(|state| {

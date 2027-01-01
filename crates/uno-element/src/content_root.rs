@@ -35,6 +35,8 @@ pub(crate) struct ContentRootState {
     /// `m_previousPluginHeight` in `CLayoutManager`); a change forces a measure pass
     /// (LayoutManager.cpp:254-262).
     previous_layout_size: Cell<Option<SizeF>>,
+    /// The last layout did not come to rest, and the app has heard of it.
+    layout_endless: Cell<bool>,
     /// `XamlRoot.Changed` handlers (`XamlRootChangedHandlerList`).
     changed_handlers: RefCell<XamlRootChangedHandlerList>,
     /// The content root's root composition visual (plan 03-12): the root element's visual is its
@@ -97,6 +99,15 @@ impl ContentRootState {
     /// Records the window size of the layout pass that just ran.
     pub(crate) fn set_previous_layout_size(&self, size: SizeF) {
         self.previous_layout_size.set(Some(size));
+    }
+
+    /// Whether the last layout of a frame did not come to rest. The app has heard of it then.
+    pub(crate) fn is_layout_endless(&self) -> bool {
+        self.layout_endless.get()
+    }
+
+    pub(crate) fn set_layout_endless(&self, endless: bool) {
+        self.layout_endless.set(endless);
     }
 
     pub(crate) fn changed_handlers(&self) -> &RefCell<XamlRootChangedHandlerList> {
@@ -192,6 +203,7 @@ impl ContentRoot {
                 rasterization_scale: Cell::new(1.0),
                 size: Cell::new(SizeF::default()),
                 previous_layout_size: Cell::new(None),
+                layout_endless: Cell::new(false),
                 changed_handlers: RefCell::new(XamlRootChangedHandlerList::default()),
                 composition_root: RefCell::new(None),
                 recorded_element_count: Cell::new(0),
