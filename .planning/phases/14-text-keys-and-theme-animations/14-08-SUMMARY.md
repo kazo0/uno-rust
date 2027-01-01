@@ -54,7 +54,7 @@ patterns-established: []
 requirements: [ANIM-03]
 requirements-completed: []
 
-duration: about 180min, with the checks run twice and a browser run on the base
+duration: about 230min, with the checks run twice and a browser run on the base
 completed: 2026-12-31
 status: blocked
 blocked_by: "catalog --case pairs fails; it fails in the same way without this plan"
@@ -72,7 +72,7 @@ ANIM-03 is not ticked; the orchestrator does that.
 FAIL pairs.control.windows_residual_growth_rejected NON_TEXT_DIFF 1 px outside the measured residual (first at 24,298)
 ```
 
-- **Not from this plan.** With the sources of the base (1eb833b7) the case stops at the same line with the same pixel. The 65 raster and the 65 WebGL pictures of the browser are the same with and without this plan, byte for byte.
+- **Not from this plan.** With the sources of the base (1eb833b7) the case stops at the same line with the same pixel; the source digest of the package was c1e1e8866f479d78 there and f017974e29b2d558 with this plan, so these were two builds. The 65 raster pictures and the 65 pictures of the first WebGL run are the same with and without this plan, byte for byte.
 - **Where:** page RangeProgress, dark, left end of the red bar of the ProgressBar with an error. Browser raster has green 154, Windows has 149 in the same run. The limit is 4.
 - **Why, as far as it was examined:** since plan 14-06 the transition of that bar takes one second (WinUI's default length for a generated color animation). The pictures are taken before it is over, so the bar is one level off everywhere: (254, 152, 163, 254), not (255, 153, 164, 255). At this pixel the two platforms round differently and the difference gets from under the limit to 5. Plan 14-06 ran only `surface` in the browser. That 14-06 is the plan that brought it follows from these colors; no build from before it was made.
 - **What the stopped case did not reach** was computed from its pictures with the rules and limits of the tool, in a script outside of the repository: all 130 pictures pass against the browser references. Against Windows 128 of 130 pass; the two that fail are `catalog-rangeprogress-dark-ts100-100` and `catalog-rangeprogress-dark-ts100-pointerover-100`, raster, one pixel each.
@@ -125,7 +125,7 @@ All ran on c59d4a93, the last commit with code.
 | `stub-gate`, `core-purity`, `skia-gate`, `xaml-check`, `template-contract --check` | exit 0 |
 | `image-diff --all` | 83 pictures pass, 0 failed; one more was not rendered in this run, as before the plan |
 | The 84 files in `target/golden-candidates` against those of the base | all the same, byte for byte |
-| Browser: `build.ps1 -Mode Adapter` | ADAPTER_SMOKE_OK (the script prints it only after ADAPTER_OK) |
+| Browser: `build.ps1 -Mode Adapter` | exit 0, ADAPTER_SMOKE_OK. The script reads the line ADAPTER_OK itself and does not print it (build.ps1:610-611) |
 | Browser: `catalog --case live` | CATALOG_OK assertions=345 |
 | Browser: `catalog --case pairs` | **CATALOG_FAILED**, the same as with the sources of the base. See "Open" above |
 | goldens, browser goldens, Cargo.lock, size-budget.toml, catalog pages against 967c93ac | no difference |
