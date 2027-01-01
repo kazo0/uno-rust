@@ -145,22 +145,26 @@ pub fn container_content_changing_order(index_bases: [i32; 4], forward: bool) ->
         .collect()
 }
 
-fn raise(control: &Strong<DependencyObject>, args: ContainerContentChangingEventArgs) -> ContainerContentChangingEventArgs {
+/// Returns the args with what the handlers wrote, or `None` when a handler took them away. No callback is
+/// known then.
+fn raise(
+    control: &Strong<DependencyObject>,
+    args: ContainerContentChangingEventArgs,
+) -> Option<Box<ContainerContentChangingEventArgs>> {
     let mut routed = RoutedEventArgs::new();
     routed.set_payload(args);
     raise_direct_event(control, EventIndex(EVENT_LISTVIEWBASE_CONTAINERCONTENTCHANGING), &mut routed);
-    *routed
-        .take_payload()
-        .and_then(|payload| payload.downcast::<ContainerContentChangingEventArgs>().ok())
-        .expect("ContainerContentChanging keeps its payload")
+    routed.take_payload()?.downcast().ok()
 }
 
 fn drop_pending(container: &DependencyObject) {
-    PENDING.with(|pending| {
-        pending.borrow_mut().retain(|work| {
-            work.container.upgrade().is_some_and(|other| !std::ptr::eq(&*other, container))
-        });
+    // The last reference to an item may run code of the app, so the work is dropped after the borrow.
+    let dropped: Vec<PhaseWork> = PENDING.with_borrow_mut(|pending| {
+        pending
+            .extract_if(.., |work| work.container.upgrade().is_none_or(|other| std::ptr::eq(&*other, container)))
+            .collect()
     });
+    drop(dropped);
 }
 
 fn queue(control: &Strong<DependencyObject>, args: &ContainerContentChangingEventArgs) {
@@ -198,7 +202,9 @@ pub(crate) fn on_container_prepared(control: &Strong<DependencyObject>, containe
             callback: None,
         },
     );
-    queue(control, &args);
+    if let Some(args) = args {
+        queue(control, &args);
+    }
 }
 
 /// The container's item index: its mapping, or (while the panel is still preparing a container

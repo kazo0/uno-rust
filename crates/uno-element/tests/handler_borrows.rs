@@ -17,8 +17,15 @@ use uno_element::repeater::{
     FlowLayout, ItemsRepeater, ItemsRepeaterElementPreparedEventArgs, LinedFlowLayout, StackLayout, UniformGridLayout,
 };
 use uno_element::scrolling::ScrollViewer;
+use uno_element::selectors::list_view::ListView;
+use uno_element::text_editing::NumberBox;
+use uno_element::text_editing::number_box::NumberBoxValueChangedEventArgs;
+use uno_element::virtualization::modern_collection_base_panel_container_content_changing::{
+    ContainerContentChangingEventArgs, process_pending_phases,
+};
 use uno_element::{
-    Border, Button, ContentControl, Control, ControlTemplate, DataTemplate, EventIndex, FrameworkElement, HandlerToken, ItemCollection,
+    Border, Button, ContentControl, Control, ControlTemplate, DataTemplate, EventIndex, FocusManager, FocusState,
+    FrameworkElement, GettingFocusEventArgs, HandlerToken, ItemCollection, ItemsControl, LosingFocusEventArgs,
     RoutedEventArgs, ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, UIElement, prepare_frame, window_input,
 };
 use uno_host::input_event::{
@@ -27,9 +34,12 @@ use uno_host::input_event::{
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTPREPARED, PROP_BORDER_BACKGROUND,
-    PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_BORDER,
-    PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_BUTTON, TYPE_SCROLLVIEWER,
+    EVENT_BUTTONBASE_CLICK, EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_LOSINGFOCUS,
+    EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTPREPARED,
+    EVENT_LISTVIEWBASE_CONTAINERCONTENTCHANGING, EVENT_NUMBERBOX_VALUECHANGED, EVENT_UIELEMENT_GETTINGFOCUS,
+    EVENT_UIELEMENT_LOSINGFOCUS, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_DATACONTEXT,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_BORDER,
+    TYPE_BUTTON, TYPE_SCROLLVIEWER,
 };
 use uno_props::{
     ClassVTable, DependencyObject, SolidColorBrush, UnhandledExceptionEventArgs, Value, handler_nesting,
@@ -794,5 +804,161 @@ fn an_element_clearing_handler_may_change_the_collection() {
                 scene.assert_shows_the_collection(&case);
             }
         }
+    }
+}
+
+// ---- a payload that is gone ----
+
+/// What a handler may do with the payload of its event.
+#[derive(Clone, Copy, Debug)]
+enum Loss {
+    Taken,
+    OtherType,
+}
+
+const LOSSES: [Loss; 2] = [Loss::Taken, Loss::OtherType];
+
+fn lose(args: &mut RoutedEventArgs, loss: Loss) {
+    match loss {
+        Loss::Taken => drop(args.take_payload()),
+        Loss::OtherType => args.set_payload("another type"),
+    }
+}
+
+extern "C" fn lose_in_focus_manager(ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    lose(args, LOSSES[ctx.addr()]);
+}
+
+/// Three buttons in a window. The first one has the focus.
+fn buttons() -> (TestRoot, [Element; 3]) {
+    let (root, panel) = (window(), StackPanel::create());
+    let buttons = [Button::create(), Button::create(), Button::create()];
+    for button in &buttons {
+        support::append_child(&panel, button);
+    }
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    assert!(UIElement::focus(&buttons[0], FocusState::Programmatic));
+    (root, buttons)
+}
+
+#[track_caller]
+fn assert_focused(buttons: &[Element; 3], focused: usize, case: &str) {
+    let states = buttons.each_ref().map(|button| UIElement::focus_state(button) != FocusState::Unfocused);
+    assert_eq!(states, [0, 1, 2].map(|index| index == focused), "{case}");
+}
+
+/// Neither a cancel nor another target: the focus goes where it was asked for.
+#[test]
+fn a_changing_focus_event_may_lose_its_payload() {
+    for (index, loss) in LOSSES.into_iter().enumerate() {
+        for (place, event) in [(0, EVENT_UIELEMENT_LOSINGFOCUS), (1, EVENT_UIELEMENT_GETTINGFOCUS)] {
+            let (_root, buttons) = buttons();
+            on(&buttons[place], event, move |_, args| lose(args, loss));
+            assert!(UIElement::focus(&buttons[1], FocusState::Programmatic));
+            assert_focused(&buttons, 1, &format!("{loss:?} in the event {event} of a button"));
+        }
+        for event in [EVENT_FOCUSMANAGER_LOSINGFOCUS, EVENT_FOCUSMANAGER_GETTINGFOCUS] {
+            let (_root, buttons) = buttons();
+            let ctx = std::ptr::without_provenance_mut(index);
+            let token = FocusManager::add_handler(EventIndex(event), lose_in_focus_manager, ctx, None);
+            assert!(UIElement::focus(&buttons[1], FocusState::Programmatic));
+            assert_focused(&buttons, 1, &format!("{loss:?} in the event {event} of the FocusManager"));
+            assert!(FocusManager::remove_handler(token));
+        }
+    }
+}
+
+#[test]
+fn a_changing_focus_event_is_still_cancelled_or_redirected() {
+    let (_root, buttons) = buttons();
+    let token = on(&buttons[0], EVENT_UIELEMENT_LOSINGFOCUS, |_, args| {
+        assert!(args.payload_mut::<LosingFocusEventArgs>().expect("the payload").try_cancel());
+    });
+    UIElement::focus(&buttons[1], FocusState::Programmatic);
+    assert_focused(&buttons, 0, "cancelled");
+    assert!(UIElement::remove_handler(&buttons[0], token));
+
+    let target = buttons[2].clone();
+    on(&buttons[1], EVENT_UIELEMENT_GETTINGFOCUS, move |_, args| {
+        let payload = args.payload_mut::<GettingFocusEventArgs>().expect("the payload");
+        assert!(payload.try_set_new_focused_element(Some(&target)));
+    });
+    UIElement::focus(&buttons[1], FocusState::Programmatic);
+    assert_focused(&buttons, 2, "another target");
+}
+
+thread_local! {
+    static LATER_PHASES: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn later_phase(_: *mut c_void, _: &DependencyObject, _: &mut ContainerContentChangingEventArgs) {
+    LATER_PHASES.set(LATER_PHASES.get() + 1);
+}
+
+/// The container is shown, and the callback that stood in the payload is gone with it.
+#[test]
+fn container_content_changing_may_lose_its_payload() {
+    for loss in [None, Some(Loss::Taken), Some(Loss::OtherType)] {
+        let list = ListView::create();
+        let events = Rc::new(Cell::new(0));
+        let seen = Rc::clone(&events);
+        on(&list, EVENT_LISTVIEWBASE_CONTAINERCONTENTCHANGING, move |_, args| {
+            seen.set(seen.get() + 1);
+            let payload = args.payload_mut::<ContainerContentChangingEventArgs>().expect("the payload");
+            if !payload.in_recycle_queue() {
+                payload.register_update_callback(later_phase, null_mut());
+            }
+            if let Some(loss) = loss {
+                lose(args, loss);
+            }
+        });
+        let items = ItemsControl::items(&list);
+        for item in ["a", "b", "c"] {
+            ItemCollection::append(&items, text(item));
+        }
+        let root = window();
+        root.set_content(&list);
+        root.layout().expect("layout");
+        for index in 0..3 {
+            let container = ItemsControl::container_from_index(&list, index).expect("a container");
+            assert!(container.parent().is_some(), "{loss:?}: {index} is shown");
+        }
+        assert_eq!(events.get(), 3, "{loss:?}");
+        process_pending_phases();
+        assert_eq!(LATER_PHASES.take(), if loss.is_none() { 3 } else { 0 }, "{loss:?}");
+        ItemCollection::clear(&items);
+        root.layout().expect("layout");
+        assert_eq!(events.get(), 6, "{loss:?}: the containers are recycled");
+    }
+}
+
+// ---- a value that is set again ----
+
+/// NumberBox.cpp:244-276: a value that comes during ValueChanged is stored as it is, without a check
+/// of the range and without another event.
+#[test]
+fn a_nested_value_of_a_number_box_is_stored_as_in_winui() {
+    for nested in [7.0, 50.0] {
+        let number = NumberBox::create();
+        NumberBox::set_minimum(&number, 0.0).expect("Minimum");
+        NumberBox::set_maximum(&number, 10.0).expect("Maximum");
+        NumberBox::set_value(&number, 1.0).expect("Value");
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let seen = Rc::clone(&changes);
+        on(&number, EVENT_NUMBERBOX_VALUECHANGED, move |number, args| {
+            let change = args.payload::<NumberBoxValueChangedEventArgs>().expect("the payload");
+            seen.borrow_mut().push((change.old_value(), change.new_value()));
+            if change.new_value() == 5.0 {
+                NumberBox::set_value(number, nested).expect("Value");
+            }
+        });
+        NumberBox::set_value(&number, 5.0).expect("Value");
+        assert_eq!(NumberBox::value(&number), nested);
+        assert_eq!(changes.take(), [(1.0, 5.0)], "one event");
+        // The next value is checked again, and its event has the nested one as the old value.
+        NumberBox::set_value(&number, 20.0).expect("Value");
+        assert_eq!(NumberBox::value(&number), 10.0);
+        assert_eq!(changes.take(), [(nested, 10.0)]);
     }
 }

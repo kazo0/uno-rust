@@ -966,6 +966,8 @@ fn raise_changing_focus_event(
     let input_device = root_state.input_state().borrow().last_input_device;
 
     let mut args = RoutedEventArgs::new();
+    // A handler may take the payload away. Then the focus goes where it was asked for.
+    let unchanged = || (false, new_focus.cloned());
     let (cancel, final_new) = match kind {
         ChangingFocusKind::Losing => {
             args.set_payload(LosingFocusEventArgs::new(
@@ -983,13 +985,8 @@ fn raise_changing_focus_event(
                 raise_routed_event(target, LOSING_FOCUS, &mut args);
             }
             raise_static_handlers(FM_LOSING_FOCUS, &mut args);
-            let payload = args
-                .payload::<LosingFocusEventArgs>()
-                .expect("LosingFocusEventArgs payload");
-            (
-                payload.cancel(),
-                payload.new_focused_element().cloned(),
-            )
+            args.payload::<LosingFocusEventArgs>()
+                .map_or_else(unchanged, |payload| (payload.cancel(), payload.new_focused_element().cloned()))
         }
         ChangingFocusKind::Getting => {
             args.set_payload(GettingFocusEventArgs::new(
@@ -1007,13 +1004,8 @@ fn raise_changing_focus_event(
                 raise_routed_event(target, GETTING_FOCUS, &mut args);
             }
             raise_static_handlers(FM_GETTING_FOCUS, &mut args);
-            let payload = args
-                .payload::<GettingFocusEventArgs>()
-                .expect("GettingFocusEventArgs payload");
-            (
-                payload.cancel(),
-                payload.new_focused_element().cloned(),
-            )
+            args.payload::<GettingFocusEventArgs>()
+                .map_or_else(unchanged, |payload| (payload.cancel(), payload.new_focused_element().cloned()))
         }
     };
 
