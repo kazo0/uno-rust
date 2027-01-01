@@ -130,10 +130,13 @@ fn owned<'a>(tokens: &[&'a str]) -> (Vec<&'a str>, bool) {
     (names, false)
 }
 
+/// The crate of a type, the names of the types in it, and whether it holds a `dyn`.
+type Owned<'a> = (&'a str, Vec<&'a str>, bool);
+
 #[derive(Default)]
 struct Types<'a> {
-    /// The crate of each type of a name, and what it owns.
-    owned: HashMap<&'a str, Vec<(&'a str, Vec<&'a str>, bool)>>,
+    /// The types of each name.
+    owned: HashMap<&'a str, Vec<Owned<'a>>>,
     with_drop: HashSet<(&'a str, &'a str)>,
 }
 
