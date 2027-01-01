@@ -107,7 +107,7 @@ No device is needed. Nothing is decided yet: a recommendation is not an answer.
    `scroll_viewer_scroll_chaining.rs` and `scroll_viewer_snap_points.rs` (`13-07-SUMMARY.md`, deviation 2). Without the first, a release that reaches an outer
    ScrollViewer moves it without the event that says so. The second got the offsets handed over, which the ScrollViewer does not have yet at that moment.
    *Recommendation: agree.*
-3. **The findings.** The plans have 27 rules of the kind "must not" without a test. `13-VERIFICATION.md`, "Prohibitions", has the finding for each: 25 are kept,
+3. **The findings.** The plans have 29 rules of the kind "must not" without a test. `13-VERIFICATION.md`, "Prohibitions", has the finding for each: 27 are kept,
    and two were touched on purpose, both to be as in WinUI. `ChangeView` on zoomed content sees another range of snap points (plan 05), and the view of a ScrollViewer
    cuts off taps on content outside it, also without zoom (plan 06). The review had three larger faults, all repaired (`13-REVIEW-FIX.md`): a second finger on an
    inner list ended the gesture of the page (WR-01), a cancel from inside an event was lost (WR-02), and so was a finger that Windows takes away (WR-03). Point 6 above is the
@@ -118,4 +118,4 @@ No device is needed. Nothing is decided yet: a recommendation is not an answer.
 |---|---|---|---|
 | 1. The glide of a list ends with the list | Keep it | TO FILL | TO FILL |
 | 2. Two files outside the list of plan 13-07 | Agree | TO FILL | TO FILL |
-| 3. The findings on the 27 rules, and WR-01, WR-02, WR-03 | Agree | TO FILL | TO FILL |
+| 3. The findings on the 29 rules, and WR-01, WR-02, WR-03 | Agree | TO FILL | TO FILL |
