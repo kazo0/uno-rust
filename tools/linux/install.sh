@@ -15,8 +15,9 @@ packages=(libwayland-client0 libwayland-egl1 libxkbcommon0 libxkbcommon-x11-0 li
 case "${1:-}" in
   x11) packages+=(xvfb openbox xdotool x11-xserver-utils x11-apps x11-utils x11-xkb-utils) ;;
   sway) packages+=(sway grim wtype wayland-utils) ;;
+  mutter) packages+=(mutter mutter-common-bin pipewire dbus-daemon libglib2.0-bin wayland-utils) ;;
   *)
-    echo "usage: install.sh x11|sway" >&2
+    echo "usage: install.sh x11|sway|mutter" >&2
     exit 2
     ;;
 esac

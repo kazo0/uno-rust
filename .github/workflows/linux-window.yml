@@ -46,3 +46,30 @@ jobs:
           name: probe-${{ matrix.lane }}
           path: target/linux
           retention-days: 14
+
+  # mutter reports and blocks nothing, until 20 runs in a row were green (D-11).
+  probe-mutter:
+    name: probe (mutter)
+    continue-on-error: true
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the display
+        run: bash tools/linux/install.sh mutter
+
+      - name: A window at each scale, with input
+        run: bash tools/linux/probe.sh mutter 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: probe-mutter
+          path: target/linux
+          retention-days: 14

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts a display again and again, with a small window in it, and measures how often that works.
-#   probe.sh x11|sway RUNS
+#   probe.sh x11|sway|mutter RUNS
 # RUNS starts at each of 100 %, 125 % and 150 %, and RUNS that hide and show the window. There is no
 # second try: one failed start makes the probe fail. Logs and pictures: target/linux/probe.
 set -euo pipefail
@@ -94,6 +94,49 @@ in_sway() {
   esac
 }
 
+# send WORD...: one action of mutter_input.py.
+send() {
+  local answer
+  echo "$*" >&"${INPUT[1]}"
+  read -r -t 20 answer <&"${INPUT[0]}"
+  [ "$answer" = ok ] || { echo "probe: $*: $answer" && exit 1; }
+}
+
+in_mutter() {
+  if [ -z "${INPUT:-}" ]; then
+    coproc INPUT { /usr/bin/python3 "$here/mutter_input.py" 2>&1; }
+    read -r -t 20 ready <&"${INPUT[0]}"
+    [ "$ready" = ready ] || { echo "probe: mutter_input.py: $ready" && cat <&"${INPUT[0]}" && exit 1; }
+  fi
+  case $1 in
+    # mutter puts a new window in the middle of the screen.
+    move) act send move 5 5 && act send move 960 600 ;;
+    click) act send click ;;
+    wheel) act send wheel 1 ;;
+    key) act send key 30 ;;
+    hide) act send key 125 35 && expect '^state .*suspended=1' ;; # Super and H
+    show) act send key 56 15 ;;                                   # Alt and Tab
+    touch)
+      act send touch down 0 960 600
+      expect '^touch-begin'
+      act send touch move 0 980 600
+      expect '^touch-move'
+      act send touch up 0
+      expect '^touch-end'
+      ;;
+  esac
+}
+
+# What the display offers, once for each lane.
+facts() {
+  local name
+  [ "$1" != x11 ] || return 0
+  wayland-info > "$logs/$1.wayland-info"
+  for name in zxdg_decoration_manager_v1 wp_fractional_scale_manager_v1 wp_viewporter; do
+    echo "  $1 offers $name: $(grep -q "'$name'" "$logs/$1.wayland-info" && echo yes || echo no)"
+  done
+}
+
 # inside LANE SCALE KIND NAME: one start of the window.
 inside() {
   local lane=$1 scale=$2 kind=$3 shown
@@ -123,10 +166,18 @@ inside() {
   expect '^wheel down 1$'
   "in_$lane" key
   expect '^key a down'
-  "in_$lane" picture "$logs/$4.picture"
-  picture "$logs/$4.picture"
+  if [ "$lane" = mutter ]; then
+    in_mutter touch # and no picture: only PipeWire would give one
+  else
+    "in_$lane" picture "$logs/$4.picture"
+    picture "$logs/$4.picture"
+  fi
 }
 
+if [ "${1:-}" = --facts ]; then
+  facts "$2"
+  exit
+fi
 if [ "${1:-}" = --inside ]; then
   shift
   inside "$@"
@@ -138,10 +189,11 @@ fi
 lane=${1:-} runs=${2:-}
 case $lane in
   x11 | sway) display=(bash "$here/display.sh" "$lane") ;;
+  mutter) display=(bash "$here/mutter.sh") ;;
   *) runs= ;;
 esac
 if ! [[ $runs =~ ^[1-9][0-9]*$ ]]; then
-  echo "usage: probe.sh x11|sway RUNS" >&2
+  echo "usage: probe.sh x11|sway|mutter RUNS" >&2
   exit 2
 fi
 
@@ -168,6 +220,10 @@ start() {
     failed=$((failed + 1))
   fi
 }
+
+echo "== $lane, what it offers"
+UNO_LINUX_LOG=$logs/$lane-facts.display.log "${display[@]}" 1 -- bash "$here/probe.sh" --facts "$lane" ||
+  failed=1
 
 for ((n = 1; n <= runs; n++)); do
   start 1 show '100 %' "$n"
