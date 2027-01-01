@@ -177,7 +177,7 @@ Never red: `a_tooltip_opens_in_the_next_app`, `a_finished_image_stays_in_the_cac
 | The catalog in a window, `--max-frames 5 --capture` | exit 0 with `shutdown`, no process left |
 | `synthetic_touch_and_pen_streams_arrive_as_input_events` | passes, but prints `SKIPPED: touch: InjectSyntheticPointerInput failed: Access is denied. (os error 5)`: the session has no desktop |
 
-**Time of the ten starts:** 8.3 s in the best run, 10.4 to 14.0 s in the others, in a debug build, with two more agents building on the PC (between 24 % and 100 % load). The plan says below ten seconds. About half is the first frame of the shell and the first frame of each page; the frames after it are 250 ms apart and cost little. The test has no limit in time. It was not measured on a quiet PC.
+**Time of the ten starts:** 10.0 to 17.1 s in seven runs of the test as committed (9.96, 10.44, 11.42, 12.41, 13.79, 13.98 and 17.06), in a debug build, while two more agents built on the PC (59 to 96 % load at the last four). A copy of it with a probe once took 8.25 s. About half is the first frame of the shell and the first frame of each page; the frames after it are 250 ms apart and cost little. The test has no limit in time.
 
 ## Deviations from Plan
 
@@ -194,6 +194,8 @@ Never red: `a_tooltip_opens_in_the_next_app`, `a_finished_image_stays_in_the_cac
 **6. `release_waiting` runs only what waited when it began.** A release that waits again would keep the end from ending.
 
 **7. Five tests more than the plan lists:** the ones on a wait after the end, a release that waits again, a font, a finished image, and an element that went in its handler.
+
+**8. "Below ten seconds" for the ten starts is not shown**, only reached (9.96 s), see the time above. A quiet PC was not to be had.
 
 ## The statics of this plan
 
@@ -215,7 +217,7 @@ Paths without a crate are in uno-element.
 
 ## Findings
 
-- **Templates and styles of a page stay.** Each start leaves the `ControlTemplate` (7 to 26) and some `ResourceDictionary` and `Style` objects of its page, and on the page Lists also a CollectionViewSource with its groups. None is an element, image, peer or flyout. Counted with a temporary probe, with the repair of `ScrollOwner` in place. The cause was not looked for.
+- **Templates and styles of a page stay, and add up.** Each start leaves the `ControlTemplate` (7 to 26) and some `ResourceDictionary` and `Style` objects of its page, and on the page Lists also a CollectionViewSource with its groups. None is an element, image, peer or flyout. Counted with a temporary probe, with the repair of `ScrollOwner` in place. The cause was not looked for, and not whether BASE does the same. The same page again leaves the same number again: 8 objects for Buttons, 74 for TextInput.
 - **What dies after the end stays until the next end.** The catalog holds its page until `shutdown`, which comes after `end`, as the plan orders it. The entries of a TextBox or a ComboBox on that page find their owner dead only then, so their parts stay until the next `end` or until somebody asks the table. It does not add up.
 - **A panic while an image is open aborts the test process.** `pending_image_releases::add` uses its thread-local after it is gone when a source drops at the end of the thread. By reading it was so at BASE.
 - A release function of the app that makes a new dead entry each time would keep the rounds going (T-15-35, accepted).
@@ -223,6 +225,7 @@ Paths without a crate are in uno-element.
 ## For later plans
 
 - **15-05, 15-06, 15-07:** let go of what the app itself keeps (its shell, its pages) after `end`. An app with a Frame must take the content out of it until the cycle is repaired. What the app drops after `end` may start waits: that is safe.
+- **15-05:** the program does not call `end` yet. `run_with_input` makes the app on the calling thread and drops its queue and the host before it returns, so `shutdown` finds the shell but runs without a queue. 15-10 allows that; a window run of the catalog ends with 0. The test does it in the other order: `end`, `shutdown`, then the host goes.
 - **15-06:** `shell::shutdown` is not in the browser build. Take its `cfg` and the comment above it away and call it after `end`.
 - **15-08:** 4,608 bytes more wait, and hello without the call is 3,072 smaller than before.
 - A new table with a weak owner and strong values: one function with `drop_dead`, called by its accessor and by `drop_dead_owners`.
@@ -230,7 +233,6 @@ Paths without a crate are in uno-element.
 ## Not checked
 
 - macOS, Linux and a browser (only CI can); the Adapter build is link and smoke only.
-- The time of the ten starts on a quiet PC.
 - `Page.Frame` as a weak pointer.
 
 ## Threat model
