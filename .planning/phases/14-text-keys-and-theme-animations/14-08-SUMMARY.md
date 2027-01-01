@@ -19,9 +19,9 @@ affects: [14-09, 28]
 actuals:
   tokens: 17511
   tasks: 3
-  commits: 7
+  commits: 8
   plan_head_before: 1eb833b78a0d6650e8cd2951f7ec35a6ffe493fb
-  plan_head_after: c59d4a93607d3c8babacbe7bb6e15adaf74b3eb9
+  plan_head_after: c8ec48ba
 
 tech-stack:
   added: []
@@ -31,6 +31,7 @@ key-files:
   created:
     - crates/uno-theme-fluent/tests/theme_animations_fluent.rs
     - tracking/deviations/14-08-combo-box-close.md
+    - tracking/deviations/14-08-color-steps.md
   modified:
     - crates/uno-element/src/dropdowns/combo_box.rs
     - crates/uno-element/src/popup_root.rs
@@ -38,6 +39,7 @@ key-files:
     - crates/uno-element/src/tabs/tab_view.rs
     - crates/uno-element/src/theme_layer.rs
     - crates/uno-anim/src/animation.rs
+    - crates/uno-anim/src/color_animation.rs
     - crates/uno-anim/tests/storyboard.rs
     - crates/uno-element/tests/dropdowns.rs
     - crates/uno-element/tests/visual_state_manager.rs
@@ -56,17 +58,25 @@ requirements-completed: []
 
 duration: about 230min, with the checks run twice and a browser run on the base
 completed: 2026-12-31
-status: blocked
-blocked_by: "catalog --case pairs fails; it fails in the same way without this plan"
+status: complete
 ---
 
 # Phase 14 Plan 08: The Fluent Controls Move As In WinUI Summary
 
-**The list of a ComboBox opens out of its box in 250 ms and a dragged tab fades with transitions. A test follows every Fluent control of the port that has a theme animation, frame by frame, loaded and compiled. No picture changed by a single byte. The plan is not complete: the browser case `pairs` is red, and it is red without this plan too.**
+**The list of a ComboBox opens out of its box in 250 ms and a dragged tab fades with transitions. A test follows every Fluent control of the port that has a theme animation, frame by frame, loaded and compiled. Only the seven pictures of the page RangeProgress changed, and all stay within their limits.**
 
 ANIM-03 is not ticked; the orchestrator does that.
 
-## Open: the browser case `pairs` is red, for the owner
+## The browser case `pairs` was red, and is repaired
+
+The cause was found after the text below was written. It was neither the time of the pictures nor the references: each step of a color animation came out one level too low in every channel, the alpha too, because `interpolate_color` cut the low bits of both parts before it added them. The bar's animation goes from the error color to the same color, so the bar was (254, 152, 163, 254) for a second. WinUI's tick does the same, but there the compositor draws such an animation. c8ec48ba adds first and cuts once (`tracking/deviations/14-08-color-steps.md`).
+
+- Red: `a_step_between_two_colors_stays_between_them`, `step 1: fefe98a3`, expected `ffff99a4`. Green after it.
+- All checks ran again on c8ec48ba: workspace 6223 passed, 0 failed, 1 ignored; `uno-theme-fluent --features compiled` 538 and `catalog --features compiled` 110 passed; clippy and all gates exit 0; `image-diff` 83 pass, 0 failed; size 6,969,344, as before.
+- Browser on c8ec48ba: adapter build exit 0, `live` CATALOG_OK assertions=345, `pairs` CATALOG_OK assertions=564, with 65 of 65 raster and 195 of 195 WebGL pictures inside the limits.
+- No reference, limit or time of a picture was changed.
+
+What follows is the finding as it was before the repair.
 
 ```
 FAIL pairs.control.windows_residual_growth_rejected NON_TEXT_DIFF 1 px outside the measured residual (first at 24,298)
@@ -127,7 +137,7 @@ All ran on c59d4a93, the last commit with code.
 | The 84 files in `target/golden-candidates` against those of the base | all the same, byte for byte |
 | Browser: `build.ps1 -Mode Adapter` | exit 0, ADAPTER_SMOKE_OK. The script reads the line ADAPTER_OK itself and does not print it (build.ps1:610-611) |
 | Browser: `catalog --case live` | CATALOG_OK assertions=345 |
-| Browser: `catalog --case pairs` | **CATALOG_FAILED**, the same as with the sources of the base. See "Open" above |
+| Browser: `catalog --case pairs` | red on c59d4a93, CATALOG_OK assertions=564 on c8ec48ba |
 | goldens, browser goldens, Cargo.lock, size-budget.toml, catalog pages against 967c93ac | no difference |
 
 ## Acceptance criteria
@@ -225,7 +235,6 @@ None.
 - **Tooltip:** fades in and out in 167 ms (14-06).
 - When nothing moves, every page looks as before.
 
-## Self-Check: FAILED
+## Self-Check: PASSED
 
-- Failed: `catalog --case pairs` has no line CATALOG_OK, and Task 3 asks for it.
-- Passed: every other check of the three tasks, the commits exist on the branch, every test that this summary names exists, no golden or limit changed.
+- All checks of the plan pass on c8ec48ba, `catalog --case pairs` included.
