@@ -9,6 +9,7 @@
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::buttons::{CheckBox, ToggleButton};
+use uno_element::scrolling::ScrollViewer;
 use uno_element::selectors::grid_view::GridView;
 use uno_element::selectors::grid_view_item::GridViewItem;
 use uno_element::selectors::list_box::ListBox;
@@ -600,6 +601,44 @@ fn a_finger_that_rests_goes_to_the_nearest_page() {
     assert_rows(&rows);
 }
 
+// ---- The events of a swipe (13-07) ----
+
+#[path = "../../uno-element/tests/support/view_events.rs"]
+mod view_events;
+
+/// FlipView takes each final ViewChanged for the end of a swipe, so there is one, on the page, and
+/// Completed comes after it while the page has just come to its place.
+#[test]
+fn one_swipe_changes_the_selection_once() {
+    for (panel, xaml) in FLIP_PANELS {
+        for (name, way, step_ms, turned) in SWIPES {
+            for frames in [true, false] {
+                let what = format!("{panel}, {name}, frames {frames}");
+                let mut pages = FlipPages::new(xaml, FLIP_SIZE, 1);
+                let viewer = pages.page.viewer();
+                view_events::watch(&viewer);
+                keyboard::CHANGES.set(0);
+                pages.swipe(way, step_ms, 0.0, frames);
+                // The longest animated scroll takes 475 ms.
+                pages.page.host.pump_frames(30).expect("frames");
+                let events = view_events::order(&view_events::take(&viewer));
+                let once = if frames { events.clone() } else { view_events::coalesced(&events) };
+                assert!(view_events::is_one_gesture(&once), "{what}: {events}");
+                assert!(!ScrollViewer::is_in_manipulation(&viewer), "{what}: the page stands");
+                assert_eq!(pages.pages(), f64::from(1 + turned), "{what}");
+                assert_eq!(Selector::selected_index(&pages.page.list), 1 + turned, "{what}");
+                assert_eq!(keyboard::CHANGES.get(), turned as u32, "{what}: SelectionChanged");
+                for _ in 0..2 {
+                    UIElement::invalidate_measure(&viewer);
+                    pages.rest();
+                }
+                assert_eq!(view_events::order(&view_events::take(&viewer)), "", "{what}: nothing follows");
+                assert_eq!(keyboard::CHANGES.get(), turned as u32, "{what}: SelectionChanged later");
+            }
+        }
+    }
+}
+
 /// Uno's overlay keeps a StackPanel in the default style.
 #[test]
 fn the_default_flip_view_has_a_stack_panel() {
@@ -813,7 +852,7 @@ mod keyboard {
         }
 
         /// The ScrollViewer in the template of the list, for a ComboBox the one in its popup.
-        fn viewer(&self) -> Strong<DependencyObject> {
+        pub(super) fn viewer(&self) -> Strong<DependencyObject> {
             fn find(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
                 if element.type_index() == uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_SCROLLVIEWER) {
                     return Some(element.clone());

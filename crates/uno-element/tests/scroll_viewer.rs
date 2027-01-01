@@ -1891,13 +1891,17 @@ fn a_release_before_the_layout_ends_once() {
     {
         let what = format!("type {snap_points_type}, {way} px in steps of {step_ms} ms");
         let list = ItemList::new(snap_points_type, None);
+        watch(&list.sv());
         list.moves(way, step_ms);
         assert_eq!(VIEWS.take(), [], "{what}: no frame, no view");
         list.lifts(way, step_ms);
         assert_ends_once(expected, &what);
+        let events = order(&take(&list.sv()));
+        assert!(is_one_gesture(&events), "{what}: {events}");
         assert!(!ScrollViewer::is_in_manipulation(&list.sv()), "{what}");
         list.two_layouts();
         assert_eq!(VIEWS.take(), [], "{what}: nothing follows");
+        assert_eq!(order(&take(&list.sv())), "", "{what}: nothing follows");
         assert!((ScrollViewer::vertical_offset(&list.sv()) - expected).abs() < 1e-9, "{what}");
     }
 }

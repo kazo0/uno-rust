@@ -133,6 +133,14 @@ pub fn changing(events: &[ViewEvent]) -> Vec<ScrollViewerViewChangingEventArgs> 
         .collect()
 }
 
+/// The order with one ViewChanging for each ViewChanged: movements without a frame between them share one
+/// intermediate ViewChanged.
+pub fn coalesced(order: &str) -> String {
+    let mut order: Vec<char> = order.chars().collect();
+    order.dedup_by(|now, last| *now == 'g' && *last == 'g');
+    order.into_iter().collect()
+}
+
 /// Whether `order` is one gesture whose content moved, with a ViewChanged after each ViewChanging. The
 /// last movement and the end may share theirs.
 pub fn is_one_gesture(order: &str) -> bool {
