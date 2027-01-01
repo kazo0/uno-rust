@@ -29,9 +29,9 @@ use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_imaging::install_image_decoder;
 use uno_props::DependencyObject;
 use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
-use uno_types::SizeF;
 
 use crate::host::{FrameInfo, ignore_platform_settings, take_driver};
+use crate::key_map::size_in_dips;
 
 /// Upper bound on pump + layout passes inside one frame (posted loader completions re-measure
 /// images, which may post more work). A tree that never settles still presents every frame.
@@ -123,14 +123,14 @@ impl ElementHost {
         if window != 0 {
             self.root().set_host_window(window);
         }
-        let result = self.driver.input(event, event.timestamp_ns).map_err(|e| e.to_string())?;
+        // First, so that the handlers find the new scale of the images.
         if matches!(event.kind, InputKind::Resize | InputKind::ScaleChanged)
             && event.scale.is_finite()
             && event.scale > 0.0
         {
             uno_imaging::set_display_scale(event.scale);
         }
-        Ok(result)
+        self.driver.input(event, event.timestamp_ns).map_err(|e| e.to_string())
     }
 
     /// Sets the window content (the content root's root visual).
@@ -152,14 +152,12 @@ impl ElementHost {
             return;
         }
         uno_imaging::set_display_scale(f64::from(scale));
-        let size = SizeF { width: size_px.0 as f32 / scale, height: size_px.1 as f32 / scale };
-        self.driver.set_metrics(size, scale, now_ns);
+        self.driver.set_metrics(size_in_dips(size_px, scale), scale, now_ns);
     }
 
     /// One frame: sync the window metrics, commit the visual tree, then run posted work until the tree
-    /// settles (bounded by [`SETTLE_PASSES`]). The metrics also arrive through [`Self::input`] as
-    /// `Resize` and `ScaleChanged` events; this sync is a no-op when the event path already set the
-    /// same values, and keeps direct `ElementHost` callers without an input callback sized.
+    /// settles (bounded by [`SETTLE_PASSES`]). The host has given the driver the
+    /// same metrics before, so this sync does nothing in a run; it keeps direct callers sized.
     pub fn frame(&self, info: FrameInfo) -> Result<FrameSnapshot, String> {
         self.set_metrics(info.size_px, info.scale, info.now_ns);
         self.driver.frame(info.now_ns, &self.factory, SETTLE_PASSES).map_err(|e| e.to_string())

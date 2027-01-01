@@ -17,7 +17,8 @@
 //!   uno@2644c82a6f src/Uno.WinRT/System/Launcher.skia.cs (LaunchUriAsync; ShellExecute here)
 //!   uno@2644c82a6f src/Uno.WinRT/Storage/ApplicationData.skia.cs (LocalApplicationData root)
 //! The OS clipboard's text, `ShellExecuteW` for `Launcher.LaunchUriAsync`, the application data
-//! root `%LOCALAPPDATA%/Uno/<exe name>`, file reads under it and the primary display's metrics.
+//! root `%LOCALAPPDATA%/Uno/<exe name>`, file reads under it, the primary display's size and the DPI of
+//! the window.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -53,6 +54,8 @@ const CF_UNICODETEXT: u32 = 13;
 thread_local! {
     static CURSOR_REQUESTS: RefCell<HashMap<u64, u32>> = RefCell::new(HashMap::new());
     static CAPTURED_WINDOW: Cell<u64> = const { Cell::new(0) };
+    /// The window of the host, for a question about "the current view"; 0 before it exists.
+    static HOST_WINDOW: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Maps an `InputSystemCursorShape` value to the Win32 `IDC_*` cursor id (Uno
@@ -376,24 +379,37 @@ extern "C" fn on_read_file(
     }
 }
 
-extern "C" fn on_display_information(_ctx: *mut c_void, window: u64, out: *mut DisplayInfo) -> u32 {
-    if out.is_null() {
-        return 0;
-    }
-    // SAFETY: plain metric queries; a zero/unknown window falls back to the system DPI.
-    let (width, height, dpi) = unsafe {
-        let window_dpi = if window == 0 { 0 } else { GetDpiForWindow(window as HWND) };
-        let dpi = if window_dpi == 0 { GetDpiForSystem() } else { window_dpi };
-        (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), dpi)
-    };
+/// The window of the host is there.
+pub(crate) fn set_host_window(window: u64) {
+    HOST_WINDOW.set(window);
+}
+
+/// The display of `window`, or for 0 that of the window of the host (`GetForCurrentView`): each
+/// display has its own scale. `dpi_of_window` is the question to Windows; its answer 0 means that it
+/// knows no such window, and then the DPI of the system is taken.
+pub(crate) fn display_info(window: u64, dpi_of_window: fn(u64) -> u32) -> DisplayInfo {
+    let window = if window == 0 { HOST_WINDOW.get() } else { window };
+    let window_dpi = if window == 0 { 0 } else { dpi_of_window(window) };
+    // SAFETY: plain metric queries without pointers.
+    let (width, height, system_dpi) =
+        unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), GetDpiForSystem()) };
+    let dpi = if window_dpi == 0 { system_dpi } else { window_dpi };
     let scale = f64::from(dpi.max(1)) / 96.0;
-    let info = DisplayInfo {
+    DisplayInfo {
         screen_width_raw_pixels: width.max(0) as u32,
         screen_height_raw_pixels: height.max(0) as u32,
         raw_pixels_per_view_pixel: scale,
         logical_dpi: 96.0 * scale,
         current_orientation: if width >= height { 1 } else { 2 },
-    };
+    }
+}
+
+extern "C" fn on_display_information(_ctx: *mut c_void, window: u64, out: *mut DisplayInfo) -> u32 {
+    if out.is_null() {
+        return 0;
+    }
+    // SAFETY: a query by handle; a window that is gone gives 0.
+    let info = display_info(window, |window| unsafe { GetDpiForWindow(window as HWND) });
     // SAFETY: non-null; the core passes a valid, aligned out pointer for one `DisplayInfo`.
     unsafe { *out = info };
     1
@@ -424,11 +440,12 @@ pub fn install(request_frame: extern "C" fn(*mut c_void, u64)) -> Result<(), Ser
     uno_host::services::install(table(request_frame))
 }
 
-/// Clears the installed table and the per-window cursor and capture state.
+/// Clears the installed table, the window of the host and the per-window cursor and capture state.
 pub fn uninstall() {
     uno_host::services::uninstall();
     CURSOR_REQUESTS.with(|requests| requests.borrow_mut().clear());
     CAPTURED_WINDOW.with(|captured| captured.set(0));
+    HOST_WINDOW.set(0);
 }
 
 #[cfg(test)]

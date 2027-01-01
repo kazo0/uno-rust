@@ -259,6 +259,7 @@ pub use adaptive_trigger::AdaptiveTrigger;
 pub use state_trigger::StateTrigger;
 pub use state_trigger_base::StateTriggerBase;
 pub use uno_anim::Storyboard;
+pub use uno_appmodel::DisplayInformation;
 pub use visual_state::VisualState;
 pub use visual_state_group::{VisualStateChangedEventArgs, VisualStateGroup};
 pub use visual_state_manager::VisualStateManager;

@@ -31,11 +31,13 @@ use uno_host::input_event::InputEvent;
 use uno_host::HostCallbacks;
 use glutin::config::Config;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::{HWND, POINT};
+use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW};
 use windows_sys::Win32::UI::WindowsAndMessaging::SetTimer;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{ModifiersState, PhysicalKey};
@@ -261,6 +263,8 @@ struct Core {
     last_snapshot: Option<Arc<FrameSnapshot>>,
     presented: u64,
     last_present_ns: Option<u64>,
+    /// Windows has given the window another scale, and the app has not got its `ScaleChanged` yet.
+    scale_changed: bool,
     failed: Option<String>,
     /// The last error of a capture file, so that a run prints it once and not for each frame.
     capture_error: Option<String>,
@@ -334,6 +338,33 @@ impl Core {
         self.apply(self.driver.finished(outcome, self.now_ns()));
     }
 
+    /// The window has this size in pixels and this scale now. The driver gets both at once, so the
+    /// app hears of them once (`Window.SizeChanged`, `XamlRoot.Changed`, `DpiChanged`), and the
+    /// display service and the images have the new scale before. Then the input callback gets the
+    /// `ScaleChanged` that [`Core::scale_changed`] has kept: it finds nothing new.
+    fn set_metrics(&mut self, size_px: (u32, u32), scale: f64, now: u64) {
+        uno_imaging::set_display_scale(scale);
+        let scale_px = scale as f32;
+        self.driver.set_metrics(key_map::size_in_dips(size_px, scale_px), scale_px, now);
+        if std::mem::take(&mut self.scale_changed)
+            && let Some(event) = key_map::scale_event(scale, now)
+        {
+            self.deliver_input(&event);
+        }
+    }
+
+    /// The window has a new size in pixels. The size 0 of a minimised window changes neither size nor
+    /// scale.
+    fn resize(&mut self, size_px: (u32, u32), scale: f64) {
+        let now = self.now_ns();
+        let event = key_map::resize_event(size_px.0, size_px.1, scale, now);
+        self.driver.set_visible(event.is_some());
+        if let Some(event) = event {
+            self.set_metrics(size_px, scale, now);
+            self.deliver_input(&event);
+        }
+    }
+
     /// Delivers one host input event to the app's element tree with the host window token.
     fn deliver_input(&mut self, event: &InputEvent<'_>) {
         let window = self.hwnd.map_or(0, |hwnd| hwnd as usize as u64);
@@ -402,7 +433,7 @@ impl Core {
         let attrs = Window::default_attributes()
             .with_title(self.config.title.clone())
             .with_inner_size(LogicalSize::new(self.config.width as f64, self.config.height as f64))
-            .with_position(PhysicalPosition::new(120, 120))
+            .with_position(PhysicalPosition::new(POSITION.x, POSITION.y))
             .with_active(self.config.activate);
         let window = el.create_window(attrs).map_err(|e| format!("create window: {e}"))?;
         let window = Rc::new(window);
@@ -423,7 +454,10 @@ impl Core {
             let hwnd = win32.hwnd.get() as HWND;
             // SAFETY: hwnd is the live window winit created on this UI thread.
             match unsafe { wndproc_hook::install(hwnd, on_pointer, hwnd) } {
-                Ok(()) => self.hwnd = Some(hwnd),
+                Ok(()) => {
+                    self.hwnd = Some(hwnd);
+                    host_services::set_host_window(hwnd as usize as u64);
+                }
                 Err(error) => eprintln!("pointer hook: {error}"),
             }
         }
@@ -527,14 +561,14 @@ impl Core {
 
     /// `true` when the run is over.
     fn redraw(&mut self) -> bool {
-        let metrics = self.window.as_ref().map(|window| (window.inner_size().into(), window.scale_factor() as f32));
+        let metrics = self.window.as_ref().map(|window| (window.inner_size().into(), window.scale_factor()));
         self.draw(metrics)
     }
 
     /// Makes the frame when one is due, for a window of this size in pixels and this scale. After each
     /// way out that draws nothing the driver rests, or the loop would come back at once for good:
     /// `every_way_out_of_redraw_rests`. `true` when the run is over.
-    fn draw(&mut self, metrics: Option<((u32, u32), f32)>) -> bool {
+    fn draw(&mut self, metrics: Option<((u32, u32), f64)>) -> bool {
         if let Some(((width, height), _)) = metrics {
             // Minimized (zero size): nothing is drawn until a non-zero size returns.
             self.driver.set_visible(width != 0 && height != 0);
@@ -553,7 +587,9 @@ impl Core {
             self.finished(FrameOutcome::Later);
             return false;
         };
-        let info = FrameInfo { frame: self.presented + 1, now_ns, size_px, scale };
+        // Nearly always the values of before: a new scale without a new size comes only here.
+        self.set_metrics(size_px, scale, now_ns);
+        let info = FrameInfo { frame: self.presented + 1, now_ns, size_px, scale: scale as f32 };
         self.driver.begin_frame();
         let snapshot = self.app.frame(info).filter(|s| s.size_px.0 != 0 && s.size_px.1 != 0);
         // A new surface is empty, also when nothing changed for the app.
@@ -780,31 +816,21 @@ impl ApplicationHandler<HostEvent> for Handler {
                     el.exit();
                 }
             }
-            WindowEvent::Resized(size) => {
+            WindowEvent::Resized(_) => {
                 with_core(|core| {
+                    // Not the size of the event: while the window is made, winit keeps the events back
+                    // and then tells of sizes that the window has no longer.
+                    let Some(window) = &core.window else { return };
+                    let (size, scale) = (window.inner_size(), window.scale_factor());
                     if let Some(SurfaceState::Software(soft)) = &mut core.surface {
                         let _ = soft.resize(size.width, size.height);
                     }
-                    let scale = core.window.as_ref().map_or(1.0, |window| window.scale_factor());
-                    let now = core.now_ns();
-                    if let Some(event) = key_map::resize_event(size.width, size.height, scale, now) {
-                        core.deliver_input(&event);
-                    } else if size.width == 0 || size.height == 0 {
-                        // Minimized: nothing is drawn, while the pump goes on.
-                        core.driver.set_visible(false);
-                    }
+                    core.resize(size.into(), scale);
                 });
-                request_frame();
             }
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                with_core(|core| {
-                    let now = core.now_ns();
-                    if let Some(event) = key_map::scale_event(scale_factor, now) {
-                        core.deliver_input(&event);
-                    }
-                });
-                request_frame();
-            }
+            // The window still has its old size, and nearly always a `Resized` follows. The app hears
+            // of both together, or of the scale alone with the next frame.
+            WindowEvent::ScaleFactorChanged { .. } => on_scale_changed(),
             WindowEvent::Focused(focused) => {
                 with_core(|core| {
                     let now = core.now_ns();
@@ -1141,11 +1167,7 @@ impl ApplicationHost {
 
     fn input(app: &mut ApplicationHost, window: u64, event: &InputEvent<'_>) -> Result<InputResult, String> {
         app.host.set_host_window(window);
-        let result = app.host.input(event);
-        if event.kind == uno_host::input_event::InputKind::Resize {
-            uno_element::Window::on_host_size_changed(&app.window, app.host.root().size());
-        }
-        result
+        app.host.input(event)
     }
 }
 
@@ -1209,6 +1231,7 @@ pub fn run_with_input<A: 'static>(
     let driver = Rc::new(HostDriver::new(disp));
     DRIVER.set(Some(Rc::clone(&driver)));
     DRIVER_IS_FREE.set(true);
+    first_metrics(&driver, (config.width, config.height), display_scale_at(POSITION));
     let app = make_app().inspect_err(|_| release_driver())?;
     let core = Core {
         driver,
@@ -1231,6 +1254,7 @@ pub fn run_with_input<A: 'static>(
         last_snapshot: None,
         presented: 0,
         last_present_ns: None,
+        scale_changed: false,
         failed: None,
         capture_error: None,
         modifiers: ModifiersState::empty(),
@@ -1262,6 +1286,37 @@ pub fn run_with_input<A: 'static>(
     }
 }
 
+/// The window has another scale. See [`Core::set_metrics`] for what the app hears, and when.
+fn on_scale_changed() {
+    with_core(|core| core.scale_changed = true);
+    request_frame();
+}
+
+/// Where the window opens, in pixels.
+const POSITION: POINT = POINT { x: 120, y: 120 };
+
+/// The scale of the display at `point`.
+fn display_scale_at(point: POINT) -> f64 {
+    let (mut dpi, mut dpi_y) = (0, 0);
+    // SAFETY: both pointers are valid for the call; the nearest display always exists, and an error
+    // leaves the 0.
+    unsafe {
+        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+    }
+    if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 }
+}
+
+/// Gives the driver the size in DIPs and the scale that the window will have, before the app puts its
+/// content in. Else the first size would be a change for the app, and on a display that is not at 100 %
+/// it would get a `DpiChanged` at its start.
+fn first_metrics(driver: &HostDriver, (width, height): (u32, u32), scale: f64) {
+    // As winit does it for the window.
+    let pixels: PhysicalSize<u32> = LogicalSize::new(f64::from(width), f64::from(height)).to_physical(scale);
+    uno_imaging::set_display_scale(scale);
+    driver.set_metrics(key_map::size_in_dips(pixels.into(), scale as f32), scale as f32, 0);
+}
+
 /// The run is over, and its driver goes with the app.
 fn release_driver() {
     DRIVER_IS_FREE.set(false);
@@ -1278,11 +1333,13 @@ mod tests {
     use super::*;
     use uno_composition::SnapshotItem;
     use uno_element::text_editing::TextBox;
-    use uno_element::{FocusState, UIElement};
+    use uno_element::{DisplayInformation, FocusState, UIElement, XamlRoot, XamlRootChangedEventArgs};
+    use uno_host::services::{DisplayInfo, HostServices};
     use uno_host::input_event::InputKind;
     use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
     use uno_meta::tables::{PROP_TEXTBOX_ACCEPTSRETURN, TYPE_APPLICATION};
     use uno_props::{ClassVTable, LaunchActivatedEventArgs, RoutedEventArgs};
+    use uno_types::SizeF;
     use windows_sys::Win32::Foundation::LPARAM;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetKeyboardLayout, GetKeyboardState, SetKeyboardState, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LCONTROL,
@@ -1489,6 +1546,7 @@ mod tests {
             last_snapshot: None,
             presented: 0,
             last_present_ns: None,
+            scale_changed: false,
             failed: None,
             capture_error: None,
             modifiers: ModifiersState::empty(),
@@ -1497,7 +1555,7 @@ mod tests {
     }
 
     /// The size of the window in pixels, and its scale.
-    const WINDOW: ((u32, u32), f32) = ((640, 400), 1.0);
+    const WINDOW: ((u32, u32), f64) = ((640, 400), 1.0);
 
     /// The host clock of `core` stays at 0, and the time goes on only with [`end_pause`].
     fn stop_clock(core: &mut Core) {
@@ -1673,7 +1731,7 @@ mod tests {
     #[test]
     fn every_way_out_of_redraw_rests() {
         let no_picture = || ignores(|_, _| None);
-        type Row = (&'static str, Option<((u32, u32), f32)>, fn() -> Core);
+        type Row = (&'static str, Option<((u32, u32), f64)>, fn() -> Core);
         let rows: [Row; 9] = [
             ("a frame is in flight", Some(WINDOW), || {
                 let core = core_at_rest(ignores(|_, _| panic!("no second frame")));
@@ -1752,7 +1810,7 @@ mod tests {
         DRIVER_IS_FREE.set(true);
         let host = ElementHost::new(&ElementHostOptions { committed_fonts: true, package_root: None }).expect("host");
         release_driver();
-        host.frame(FrameInfo { frame: 1, now_ns: 0, size_px: WINDOW.0, scale: WINDOW.1 }).expect("frame");
+        host.frame(FrameInfo { frame: 1, now_ns: 0, size_px: WINDOW.0, scale: 1.0 }).expect("frame");
         core.app = Box::new(AppAdapter {
             state: host,
             frame: |_, _| None,
@@ -1820,6 +1878,213 @@ mod tests {
             assert!(!Rc::ptr_eq(&other.content_root(), core.driver.content_root()));
             other.input(&key_map::key_event_raw(0x41, true, false, 0x1E, false, 0, 0)).expect("input");
         }
+    }
+
+    thread_local! {
+        /// What the app heard, in order.
+        static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Notes `what` with the size of the window that the app reads now.
+    fn hear(what: &str) {
+        let bounds = uno_element::Window::bounds(&bound_window().expect("window"));
+        HEARD.with_borrow_mut(|heard| heard.push(format!("{what} {}x{}", bounds.width, bounds.height)));
+    }
+
+    extern "C" fn hear_size(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        hear("SizeChanged");
+    }
+
+    extern "C" fn hear_root(_: *mut c_void, root: &XamlRoot, _: &XamlRootChangedEventArgs) {
+        hear(&format!("XamlRoot.Changed {}", root.rasterization_scale()));
+    }
+
+    extern "C" fn hear_dpi(_: *mut c_void) {
+        hear("DpiChanged");
+    }
+
+    extern "C" fn hear_display(_: *mut c_void) {
+        hear(&format!("DpiChanged {}", DisplayInformation::get_for_current_view().logical_dpi()));
+    }
+
+    fn hear_input(app: &mut ApplicationHost, window: u64, event: &InputEvent<'_>) -> Result<InputResult, String> {
+        hear(&format!("{:?}", event.kind));
+        ApplicationHost::input(app, window, event)
+    }
+
+    /// The program of a window that opens with 640 x 400 DIPs at `scale`, before its first frame. All
+    /// that it hears from here on goes to [`HEARD`]. [`end_app`] ends it.
+    fn core_with_app(scale: f64) -> Core {
+        let mut core = core_without_window(None);
+        core.driver.finished(FrameOutcome::Again, 0);
+        stop_clock(&mut core);
+        DRIVER.set(Some(Rc::clone(&core.driver)));
+        DRIVER_IS_FREE.set(true);
+        DisplayInformation::add_dpi_changed(hear_dpi, std::ptr::null_mut());
+        first_metrics(&core.driver, WINDOW.0, scale);
+        let options = ElementHostOptions { committed_fonts: true, package_root: None };
+        let app = ApplicationHost::launch(|| uno_styling::Application::create_subclass(&APP_VTABLE), &options)
+            .expect("launch");
+        uno_element::Window::add_size_changed_handler(app.window(), hear_size, std::ptr::null_mut(), None);
+        app.host().root().xaml_root().add_changed_handler(hear_root, std::ptr::null_mut(), None);
+        core.app = Box::new(AppAdapter { state: app, frame: ApplicationHost::frame, input: Some(hear_input) });
+        core.surface = Some(SurfaceState::Gl);
+        core
+    }
+
+    fn end_app(core: Core) {
+        release_driver();
+        DisplayInformation::clear_handlers();
+        drop(BOUND_WINDOW.take());
+        drop(core);
+    }
+
+    /// Without a render thread a frame ends in a pause; what the app hears comes before that.
+    fn draw(core: &mut Core, size_px: (u32, u32), scale: f64) {
+        core.driver.owe_frame();
+        end_pause(core);
+        assert!(!core.draw(Some((size_px, scale))));
+    }
+
+    #[test]
+    fn a_scale_change_alone_only_owes_a_frame() {
+        let mut core = core_with_app(1.0);
+        core.driver.begin_frame();
+        core.finish_frame(Ok(1));
+        let driver = Rc::clone(&core.driver);
+        CORE.set(Some(core));
+        on_scale_changed();
+        assert_eq!(HEARD.take(), [""; 0], "the window still has its old size");
+        assert!(driver.next(0).draw);
+
+        let mut core = CORE.take().expect("core");
+        core.resize((1050, 750), 1.5);
+        let mut heard = HEARD.take();
+        heard.truncate(3);
+        assert_eq!(heard, ["SizeChanged 700x500", "XamlRoot.Changed 1.5 700x500", "DpiChanged 700x500"]);
+        end_app(core);
+    }
+
+    extern "C" fn a_display_of_264_dpi(_: *mut c_void, window: u64, out: *mut DisplayInfo) -> u32 {
+        // SAFETY: the core passes a valid pointer for one `DisplayInfo`.
+        unsafe { *out = host_services::display_info(window, |_| 264) };
+        1
+    }
+
+    #[test]
+    fn the_handler_of_dpi_changed_reads_the_window() {
+        let services = HostServices { display_information: Some(a_display_of_264_dpi), ..HostServices::EMPTY };
+        uno_host::services::install(services).expect("services");
+        let mut core = core_with_app(1.0);
+        assert_ne!(DisplayInformation::get_for_current_view().logical_dpi(), 264.0, "the system, without a window");
+        host_services::set_host_window(0x10);
+        DisplayInformation::clear_handlers();
+        DisplayInformation::add_dpi_changed(hear_display, std::ptr::null_mut());
+        core.resize((1760, 1100), 2.75);
+        let heard = HEARD.take();
+        assert!(heard.contains(&"DpiChanged 264 640x400".to_string()), "{heard:?}");
+        host_services::uninstall();
+        end_app(core);
+    }
+
+    #[test]
+    fn the_bounds_are_new_in_the_handler() {
+        let mut core = core_with_app(1.0);
+        core.resize((1050, 750), 1.5);
+        assert_eq!(
+            HEARD.take(),
+            ["SizeChanged 700x500", "XamlRoot.Changed 1.5 700x500", "DpiChanged 700x500", "Resize 700x500"]
+        );
+        end_app(core);
+    }
+
+    #[test]
+    fn the_app_still_gets_resize_and_scale_changed() {
+        // At 110 %, 790 pixels are the DIPs 715.47168 or 715.4717, one bit apart.
+        for (size_px, scale) in [((1050, 750), 1.5), ((790, 750), 106.0 / 96.0)] {
+            let mut core = core_with_app(1.0);
+            core.scale_changed = true;
+            core.resize(size_px, scale);
+            draw(&mut core, size_px, scale);
+            let size = key_map::size_in_dips(size_px, scale as f32);
+            let size = format!("{}x{}", f64::from(size.width), f64::from(size.height));
+            let scale = f64::from(scale as f32);
+            assert_eq!(
+                HEARD.take(),
+                [
+                    format!("SizeChanged {size}"),
+                    format!("XamlRoot.Changed {scale} {size}"),
+                    format!("DpiChanged {size}"),
+                    format!("ScaleChanged {size}"),
+                    format!("Resize {size}"),
+                ]
+            );
+            end_app(core);
+        }
+
+        // No `Resized` follows: the next frame tells.
+        let mut core = core_with_app(1.0);
+        core.scale_changed = true;
+        draw(&mut core, WINDOW.0, 1.25);
+        draw(&mut core, WINDOW.0, 1.25);
+        assert_eq!(
+            HEARD.take(),
+            ["SizeChanged 512x320", "XamlRoot.Changed 1.25 512x320", "DpiChanged 512x320", "ScaleChanged 512x320"]
+        );
+        end_app(core);
+    }
+
+    #[test]
+    fn a_window_of_size_zero_keeps_size_and_scale() {
+        let mut core = core_with_app(1.5);
+        core.resize((960, 600), 1.5);
+        draw(&mut core, (960, 600), 1.5);
+        HEARD.take();
+        core.resize((0, 0), 1.5);
+        draw(&mut core, (0, 0), 1.5);
+        assert!(!core.driver.is_visible());
+        let root = Rc::clone(core.driver.content_root());
+        assert_eq!((root.size(), root.rasterization_scale()), (SizeF { width: 640.0, height: 400.0 }, 1.5));
+        core.resize((960, 600), 1.5);
+        assert!(core.driver.is_visible());
+        assert_eq!(HEARD.take(), ["Resize 640x400"], "the old size is no change");
+        end_app(core);
+    }
+
+    /// The window opens on a display at 150 %. That is no change for the app.
+    #[test]
+    fn a_start_at_another_scale_raises_nothing() {
+        let mut core = core_with_app(1.5);
+        assert_eq!(uno_imaging::display_scale(), 1.5);
+        core.resize((960, 600), 1.5);
+        core.pump();
+        draw(&mut core, (960, 600), 1.5);
+        assert_eq!(HEARD.take(), ["Resize 640x400"]);
+        end_app(core);
+    }
+
+    extern "C" fn hear_loaded(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        hear(&format!("Loaded {}", UIElement::render_size(sender).width));
+    }
+
+    /// Also when the driver knows the size before the first frame, that frame lays out first.
+    #[test]
+    fn a_pump_before_the_first_frame_raises_no_loaded() {
+        let mut core = core_with_app(1.0);
+        let content = uno_element::Window::content(&bound_window().expect("window")).expect("content");
+        UIElement::add_handler(
+            &content,
+            uno_element::FrameworkElement::LOADED,
+            hear_loaded,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        core.pump();
+        assert_eq!(HEARD.take(), [""; 0]);
+        draw(&mut core, WINDOW.0, 1.0);
+        assert_eq!(HEARD.take(), ["Loaded 640 640x400"]);
+        end_app(core);
     }
 
     /// One key press: the modifiers that are down, the key and its scan code, and the unit that
