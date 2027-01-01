@@ -360,7 +360,9 @@ final class Job: @unchecked Sendable {
         view.metal.device = device
         view.metal.pixelFormat = .bgra8Unorm
         view.metal.framebufferOnly = false
-        view.metal.contentsGravity = .topLeft
+        // The upper left corner: "bottom" of a layer is its smallest y, which is up in a flipped
+        // view. `corners` of the part `picture` shows it.
+        view.metal.contentsGravity = .bottomLeft
         view.metal.isOpaque = false
         view.layer!.addSublayer(view.metal)
         view.postsFrameChangedNotifications = true
