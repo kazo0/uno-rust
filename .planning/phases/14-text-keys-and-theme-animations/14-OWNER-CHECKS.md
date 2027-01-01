@@ -43,10 +43,13 @@ cargo run -p catalog --release
 
 The first run builds for some minutes, then a window with the title "uno-rust catalog" opens. Leave it open for points 3, 4 and 5.
 
+The words here are examples. The second Space may already change a word to its next spelling, and that is fine. What counts is the place of the small
+window, and that each word is there once.
+
 1. Click **TextInput** in the list at the left. Click into the first text box, **Empty** (it shows "Type here"). Switch to **あ**.
-2. Type `kanji`, then press Space twice. Expected: 漢字 stands in the box, and a small window with other spellings opens at the word, not in a corner
+2. Type `kanji`, then press Space twice. Expected: the word (for example 漢字) stands in the box, and a small window with other spellings opens at the word, not in a corner
    of the window or the screen.
-3. Press Enter. Expected: 漢字 is there once, and the small window is gone.
+3. Press Enter. Expected: the word is there once, and the small window is gone.
 4. Go on at once: type `nihon`, Space twice, Enter. Expected: the small window opens at the second word. The box shows 漢字日本.
 5. Go on at once: type `sushi`, Space twice, Enter. Expected: the same at the third word. The box shows 漢字日本寿司.
 6. Type `inu`, Space twice, and do **not** press Enter. Press Escape until the word is gone. With Microsoft's Japanese keyboard that is usually twice:
@@ -56,8 +59,6 @@ The first run builds for some minutes, then a window with the title "uno-rust ca
 8. Type `neko`, Space twice, and do **not** press Enter. Click into the second text box, **Filled**. Expected: the unfinished word is gone from the
    first box, the small window closes, and "Filled" still shows only "Hello, Uno".
 9. Type `inu`, Space, Enter in "Filled". Expected: 犬 is there once, and nothing of the word from step 8.
-
-If Windows offers another spelling than the one here, that is fine. What counts is the place of the small window, and that each word is there once.
 
 **Known, not a fault:** the small window stays where the word began while you type on. It does not follow the cursor inside one word.
 
@@ -75,7 +76,7 @@ Open `http://127.0.0.1:8124/` in Chrome or Edge.
 
 1. Do steps 1 to 9 of point 1 here. Expected: the same. One thing may differ in step 8: the browser may finish the word itself when you click. Then it
    stands **once** in the first box. Nothing of it may come into "Filled".
-2. Click into "Empty", at the end of the text. Type `kanji`, Space, Enter, and at once press Backspace. Expected: only the last character, 字, is gone.
+2. Click into "Empty", at the end of the text. Type `kanji`, Space, Enter, and at once press Backspace. Expected: only the last character is gone.
 3. Press Enter. Expected: nothing changes.
 4. Press Ctrl+Z once. Expected: what you typed last goes away in one step. That can be the whole text, because words typed without a break are one
    step. Press Ctrl+Y once. Expected: it comes back, and nothing is there twice.
