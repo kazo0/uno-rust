@@ -59,12 +59,12 @@ requirements-completed: []
 
 duration: 120 min
 completed: 2026-12-31
-status: blocked
+status: complete
 ---
 
 # Phase 15 Plan 04: One app ends and the next one starts on its thread, Summary
 
-**`HostDriver::end` ends an app in a normal call, and another one starts on the same thread and works. The code is done and every check is green, except one: with the line of 15-08 the size is 4,608 bytes over BASE, and the plan allows 3,500. That needs a decision, so the status is `blocked`.**
+**`HostDriver::end` ends an app in a normal call, and another one starts on the same thread and works. The code is done and every check is green. With the line of 15-08 the size is 4,608 bytes over BASE, and the plan allowed 3,500: the owner accepted the 4,608 on 2026-12-31.**
 
 BASE is `bc1b7c64`. All numbers are of `d51be8fd`.
 
@@ -95,7 +95,7 @@ BASE is `bc1b7c64`. All numbers are of `d51be8fd`.
 
 The first version was 5,120 over. `d51be8fd` takes 512 off; more of the same gave less than 50 bytes each.
 
-**Options**
+**Options** (the owner took the first one on 2026-12-31; `max_bytes` and the limit of the phase, 27,000, did not change)
 
 1. Take the number as it is: 4,608 wait for 15-08. Nothing else changes. Recommended, because every byte is a clear that a test was red without.
 2. Allow the registry. By the table it saves at most about 1,360 bytes before rounding, and the file would still be near 3,584, so it does not reach the limit by itself either.
@@ -278,6 +278,6 @@ No existing test was edited, so none of hover, hold or double tap. dispatch.rs a
 
 None.
 
-## Self-Check: FAILED
+## Self-Check: PASSED
 
-The files and the four commits exist and every check is green, but the size with the line is over the limit of the plan. When the number is accepted, set this line to PASSED and the status to `complete`.
+The files and the four commits exist and every check is green. The size with the line is over the limit of the plan; the owner accepted it on 2026-12-31.
