@@ -221,16 +221,17 @@ fn notify_theme_changed_inner(object: &DependencyObject, theme: Theme, force_ref
         push_children(&node, effective, &mut stack, &mut seen);
     }
 
-    // Post-walk listeners (ActualTheme/ActualThemeChanged) run descendants first so an
-    // ancestor's handler observes the subtree's new effective theme.
-    for (node, old_theme) in changed.into_iter().rev() {
-        let new_theme = node.theme.borrow().theme;
-        notify_theme_listeners(&node, old_theme, new_theme, true);
-    }
-
     object.theme.borrow_mut().processing = false;
     for node in visited {
         node.theme.borrow_mut().processing = false;
+    }
+
+    // Post-walk listeners (ActualTheme/ActualThemeChanged) run descendants first so an
+    // ancestor's handler observes the subtree's new effective theme. The walk is over by then, as
+    // in WinUI, whose event comes from the queue: a handler may ask for another theme.
+    for (node, old_theme) in changed.into_iter().rev() {
+        let new_theme = node.theme.borrow().theme;
+        notify_theme_listeners(&node, old_theme, new_theme, true);
     }
 }
 

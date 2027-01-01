@@ -140,7 +140,7 @@ fn create_application_with(
     let application = DependencyObject::with_type(type_index, class);
     // A runtime `RequestedTheme` set drives the theme walk (D-13). The observer runs after the
     // store mutation with no borrow held.
-    application.register_property_changed_callback(
+    application.register_framework_callback(
         PropertyIndex(PROP_APPLICATION_REQUESTEDTHEME),
         application_requested_theme_changed,
         std::ptr::null_mut(),

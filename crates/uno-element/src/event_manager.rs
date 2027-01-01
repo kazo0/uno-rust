@@ -116,11 +116,27 @@ fn same(a: &DependencyObject, b: &DependencyObject) -> bool {
     std::ptr::eq(a, b)
 }
 
-/// Appends a handler record to `element`'s list and returns its token
-/// (`CEventManager::AddEventListener`). A Loaded handler added to a live element is a new
-/// request, so the element joins the Loaded list (`IsFiringEvents` -> `AddRequest`). The record
-/// itself lives in `uno_props::events`; the Loaded/LayoutUpdated bookkeeping stays here.
+/// Appends a handler record of the port to `element`'s list and returns its token
+/// (`CEventManager::AddEventListener`). The guard against endless handlers leaves it out only at
+/// its hard limit, so a control always hears of its own events. The record itself lives in
+/// `uno_props::events`; the Loaded/LayoutUpdated bookkeeping stays here.
 pub(crate) fn add_handler_record(
+    element: &Strong<DependencyObject>,
+    event: EventIndex,
+    handler: RoutedEventHandlerFn,
+    ctx: *mut c_void,
+    release: Option<ReleaseFn>,
+    handled_events_too: bool,
+) -> HandlerToken {
+    let token = uno_props::events::add_framework_handler_record(
+        element, event, handler, ctx, release, handled_events_too,
+    );
+    on_handler_added(element, event);
+    token
+}
+
+/// [`add_handler_record`] for a handler of the app.
+pub(crate) fn add_app_handler_record(
     element: &Strong<DependencyObject>,
     event: EventIndex,
     handler: RoutedEventHandlerFn,
@@ -130,6 +146,13 @@ pub(crate) fn add_handler_record(
 ) -> HandlerToken {
     let token =
         uno_props::events::add_handler_record(element, event, handler, ctx, release, handled_events_too);
+    on_handler_added(element, event);
+    token
+}
+
+/// A Loaded handler added to a live element is a new request, so the element joins the Loaded list
+/// (`IsFiringEvents` -> `AddRequest`).
+fn on_handler_added(element: &Strong<DependencyObject>, event: EventIndex) {
     if event == LOADED && is_live(element) {
         append_to_loaded_list(element);
     }
@@ -143,7 +166,6 @@ pub(crate) fn add_handler_record(
         // effective-viewport pass.
         crate::layout_manager::add_effective_viewport_listener(element);
     }
-    token
 }
 
 /// Removes the handler registered under `token`, running its `release` once after the list

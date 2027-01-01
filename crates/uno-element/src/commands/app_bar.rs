@@ -43,8 +43,9 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_APPBAR_CLOSED, EVENT_APPBAR_CLOSING, EVENT_APPBAR_OPENED, EVENT_APPBAR_OPENING, EVENT_BUTTONBASE_CLICK,
-    EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERPRESSED, PROP_APPBAR_CLOSEDDISPLAYMODE, PROP_APPBAR_ISOPEN,
-    PROP_APPBAR_ISSTICKY, PROP_APPBAR_TEMPLATESETTINGS, PROP_CONTROL_ISENABLED, TYPE_APPBAR,
+    EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERPRESSED, EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED,
+    PROP_APPBAR_CLOSEDDISPLAYMODE, PROP_APPBAR_ISOPEN, PROP_APPBAR_ISSTICKY, PROP_APPBAR_TEMPLATESETTINGS,
+    PROP_CONTROL_ISENABLED, TYPE_APPBAR,
 };
 use uno_props::events::{self, EventIndex, HandlerToken};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Theme, Value};
@@ -197,7 +198,7 @@ pub(crate) fn create_app_bar_with(
         (EventIndex(EVENT_UIELEMENT_KEYDOWN), on_key_down as events::RoutedEventHandlerFn),
         (EventIndex(EVENT_UIELEMENT_POINTERPRESSED), on_pointer_pressed as events::RoutedEventHandlerFn),
     ] {
-        events::add_handler_record(&bar, event, handler, std::ptr::null_mut(), None, false);
+        events::add_framework_handler_record(&bar, event, handler, std::ptr::null_mut(), None, false);
     }
     bar
 }
@@ -355,7 +356,7 @@ pub(crate) fn app_bar_on_apply_template(bar: &Strong<DependencyObject>) {
     detach_template_handlers(bar);
     let layout_root = Control::get_template_child(bar, "LayoutRoot");
     let content_root = Control::get_template_child(bar, "ContentRoot").map(|root| {
-        let token = events::add_handler_record(
+        let token = events::add_framework_handler_record(
             &root,
             FrameworkElement::SIZE_CHANGED,
             on_content_root_size_changed,
@@ -369,7 +370,7 @@ pub(crate) fn app_bar_on_apply_template(bar: &Strong<DependencyObject>) {
         .or_else(|| Control::get_template_child(bar, "MoreButton"))
         .filter(|button| is_assignable_from(TypeIndex(uno_meta::tables::TYPE_BUTTONBASE), button.type_index()));
     let expand = expand_button.map(|button| {
-        let token = events::add_handler_record(
+        let token = events::add_framework_handler_record(
             &button,
             EventIndex(EVENT_BUTTONBASE_CLICK),
             on_expand_button_click,
@@ -411,11 +412,13 @@ fn try_query_display_modes_states_group(bar: &Strong<DependencyObject>) {
     };
     let id = next_listener_id();
     LISTENERS.with(|listeners| listeners.borrow_mut().push((id, bar.downgrade())));
-    let token = VisualStateGroup::add_current_state_changed(
+    let token = crate::event_manager::add_handler_record(
         &group,
+        EventIndex(EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED),
         on_display_modes_state_changed,
         listener_ctx(id),
         Some(release_listener),
+        false,
     );
     with_data(bar, |data| data.display_modes_state_group = Some((group.downgrade(), token)));
 }

@@ -379,6 +379,19 @@ pub fn raise_direct_event(
     args.handled()
 }
 
+/// [`raise_direct_event`] that leaves out the handlers of the app.
+pub fn raise_direct_event_to_framework(
+    element: &DependencyObject,
+    event: EventIndex,
+    args: &mut RoutedEventArgs,
+) -> bool {
+    if let Some(mut snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(event)) {
+        snapshot.retain(|entry| entry.listener == Listener::Framework);
+        invoke_snapshot(element, snapshot, args);
+    }
+    args.handled()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

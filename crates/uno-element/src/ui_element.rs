@@ -54,7 +54,7 @@ use uno_types::{Matrix, PointF, RectF, SizeF};
 use crate::border::CornerClipSpec;
 use crate::content_root::rasterization_scale_for;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
-use crate::event_manager::{add_handler_record, remove_handler_record};
+use crate::event_manager::{add_app_handler_record, add_handler_record, remove_handler_record};
 use crate::keyboard_accelerator::{KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs};
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
@@ -407,6 +407,21 @@ impl UIElement {
     /// the element is freed; `ctx` must not hold a strong reference to `element` (use a weak
     /// one) or the element can never be freed.
     pub fn add_handler(
+        element: &Strong<DependencyObject>,
+        event: EventIndex,
+        handler: RoutedEventHandlerFn,
+        ctx: *mut c_void,
+        release: Option<ReleaseFn>,
+        handled_events_too: bool,
+    ) -> HandlerToken {
+        add_app_handler_record(element, event, handler, ctx, release, handled_events_too)
+    }
+
+    /// [`UIElement::add_handler`] for a listener that belongs to the port, not to the app: the
+    /// guard against endless handlers (`uno_props::handler_nesting`) leaves it out only at its hard
+    /// limit.
+    #[doc(hidden)]
+    pub fn add_framework_handler(
         element: &Strong<DependencyObject>,
         event: EventIndex,
         handler: RoutedEventHandlerFn,
