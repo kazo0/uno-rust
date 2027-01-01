@@ -1687,8 +1687,8 @@ extern "C" fn on_page_frame_changed(
 }
 
 /// A page does not keep its frame: WinUI stores `Page.Frame` weakly
-/// (`CDependencyObject::IsDependencyPropertyWeakRef`, PropertySystem.cpp:128-162), and Uno gives
-/// the property `WeakStorage`. The frame keeps its page, its cache and its history.
+/// (`CDependencyObject::IsDependencyPropertyWeakRef`, PropertySystem.cpp:124-162). The frame
+/// keeps its page, its cache and its history.
 #[test]
 fn when_frame_is_dropped_its_pages_go_with_it() {
     reset();

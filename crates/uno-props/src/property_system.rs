@@ -70,8 +70,8 @@ pub struct EffectiveValueCoercion {
 }
 
 /// Whether the local value of `property` is stored as a weak pointer
-/// (`CDependencyObject::IsDependencyPropertyWeakRef`, PropertySystem.cpp:128-162; Uno
-/// `FrameworkPropertyMetadataOptions.WeakStorage`): it points back at an object that holds the
+/// (`CDependencyObject::IsDependencyPropertyWeakRef`, PropertySystem.cpp:124-162; Uno
+/// has `FrameworkPropertyMetadataOptions.WeakStorage`, but not on these two): it points back at an object that holds the
 /// owner, so a strong pointer would keep both for good. It reads as null once the object is gone.
 ///
 /// - `Page.Frame`: the first property of WinUI's list. The other ones of the list are strong here.
