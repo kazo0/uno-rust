@@ -2,6 +2,9 @@
 //! removes dead entries rarely, so each function has to look whether the entry it found is alive.
 //! The tests count work and read no clock. The counters exist only with `debug_assertions`.
 
+// Without the counters a part of this file has no user.
+#![cfg_attr(not(debug_assertions), allow(dead_code, unused_imports))]
+
 mod support;
 
 use std::cell::RefCell;

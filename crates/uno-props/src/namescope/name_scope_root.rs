@@ -7,8 +7,15 @@
 //! WinUI's `NameScopeRoot` is owned by `CCoreServices` and keys its tables by the owner's
 //! pointer and the `NameScopeType`. Here the root is thread-local (the core is single-threaded,
 //! ADR 0003) and keys its tables by the owner's address while holding a weak reference to the
-//! owner: every operation first prunes tables whose owner has been released, the stand-in for
-//! `CDependencyObject`'s destructor calling `RemoveNameScope`.
+//! owner.
+//!
+//! WinUI needs no sweep: the destructor of the owner calls `RemoveNameScope` (`depends.cpp`). Here
+//! the release of an object does not know the registry, so the entry of a dead owner stays until a
+//! sweep removes it. A sweep runs when an insert finds the two maps at twice the number of entries
+//! that were alive after the last one, plus [`SWEEP_SLACK`]; all sweeps together then cost in
+//! proportion to the number of inserts. Every other operation looks at its own entry only and
+//! treats it as absent when its owner is dead. An entry cannot be mistaken for one of a new object
+//! at the same address: its weak reference keeps the memory of the dead object.
 
 use std::collections::BTreeMap;
 
@@ -34,6 +41,9 @@ struct ScopeEntry {
     table: Box<dyn NameScopeTable>,
 }
 
+/// So many entries may come before a sweep even when nothing was alive after the last one.
+const SWEEP_SLACK: usize = 64;
+
 /// The per-thread table registry.
 pub struct NameScopeRoot {
     tables: BTreeMap<(usize, NameScopeType), ScopeEntry>,
@@ -41,6 +51,8 @@ pub struct NameScopeRoot {
     /// templated parent and `IsTemplateNamescopeMember` on every instantiated member; until
     /// Phase 4, registering through a `TemplateNamescope` records the association here.
     template_members: BTreeMap<usize, (Weak<DependencyObject>, Weak<DependencyObject>)>,
+    /// The number of entries in both maps at which the next insert sweeps.
+    next_sweep: usize,
     /// How many entries sweeps and lookups have looked at, for the test of the cost.
     #[cfg(debug_assertions)]
     visited: u64,
@@ -58,6 +70,7 @@ impl NameScopeRoot {
         Self {
             tables: BTreeMap::new(),
             template_members: BTreeMap::new(),
+            next_sweep: SWEEP_SLACK,
             #[cfg(debug_assertions)]
             visited: 0,
         }
@@ -92,13 +105,31 @@ impl NameScopeRoot {
     }
 
     /// Drops tables whose owner has been released (`RemoveNameScope` on owner death) and
-    /// template-member links that are no longer live.
+    /// template-member links that are no longer live. Tables and links hold weak references only,
+    /// so nothing that is dropped here can run code that calls the registry again.
     fn prune_dead(&mut self) {
         self.visit(self.tables.len() + self.template_members.len());
-        self.tables.retain(|_, entry| entry.owner.upgrade().is_some());
-        self.template_members.retain(|_, (member, parent)| {
-            member.upgrade().is_some() && parent.upgrade().is_some()
-        });
+        self.tables.retain(|_, entry| is_alive(&entry.owner));
+        self.template_members.retain(|_, (member, parent)| is_alive(member) && is_alive(parent));
+        self.next_sweep = 2 * (self.tables.len() + self.template_members.len()) + SWEEP_SLACK;
+    }
+
+    /// Called before an insert: the only place, beside the exact count, that sweeps.
+    fn sweep_if_due(&mut self) {
+        if self.tables.len() + self.template_members.len() >= self.next_sweep {
+            self.prune_dead();
+        }
+    }
+
+    /// `owner`'s table of `scope_type`, unless there is none or `owner` is being destroyed.
+    fn live_table(
+        &mut self,
+        owner: &DependencyObject,
+        scope_type: NameScopeType,
+    ) -> Option<&mut dyn NameScopeTable> {
+        self.visit(1);
+        let entry = self.tables.get_mut(&(Self::owner_key(owner), scope_type))?;
+        is_alive(&entry.owner).then_some(entry.table.as_mut())
     }
 
     fn ensure_table(
@@ -106,7 +137,8 @@ impl NameScopeRoot {
         owner: &Strong<DependencyObject>,
         scope_type: NameScopeType,
     ) -> &mut dyn NameScopeTable {
-        self.prune_dead();
+        self.sweep_if_due();
+        self.visit(1);
         let key = (Self::owner_key(owner), scope_type);
         let entry = self.tables.entry(key).or_insert_with(|| ScopeEntry {
             owner: owner.downgrade(),
@@ -125,8 +157,7 @@ impl NameScopeRoot {
 
     /// Whether `owner` has a table of `scope_type` (`HasStandardNameScopeTable` for standard).
     pub fn has_name_scope(&mut self, owner: &DependencyObject, scope_type: NameScopeType) -> bool {
-        self.prune_dead();
-        self.tables.contains_key(&(Self::owner_key(owner), scope_type))
+        self.live_table(owner, scope_type).is_some()
     }
 
     /// `SetNamedObject(name, owner, scope_type, element)`.
@@ -147,10 +178,7 @@ impl NameScopeRoot {
         scope_type: NameScopeType,
         name: &str,
     ) -> bool {
-        self.prune_dead();
-        self.tables
-            .get_mut(&(Self::owner_key(owner), scope_type))
-            .is_some_and(|entry| entry.table.unregister_name(name))
+        self.live_table(owner, scope_type).is_some_and(|table| table.unregister_name(name))
     }
 
     /// `GetNamedObjectIfExists`: resolves `name` in `owner`'s table.
@@ -160,24 +188,22 @@ impl NameScopeRoot {
         scope_type: NameScopeType,
         name: &str,
     ) -> Option<Strong<DependencyObject>> {
-        self.prune_dead();
-        self.tables
-            .get(&(Self::owner_key(owner), scope_type))
-            .and_then(|entry| entry.table.try_get_element(name))
+        self.live_table(owner, scope_type)?.try_get_element(name)
     }
 
     /// The name `element` is registered under in any live table.
     pub fn name_of(&mut self, element: &DependencyObject) -> Option<String> {
-        self.prune_dead();
-        self.tables.values().find_map(|entry| entry.table.name_of(element))
+        self.visit(self.tables.len());
+        self.tables
+            .values()
+            .filter(|entry| is_alive(&entry.owner))
+            .find_map(|entry| entry.table.name_of(element))
     }
 
     /// Every live element registered in `owner`'s template namescope table.
     pub fn template_scope_elements(&mut self, owner: &DependencyObject) -> Vec<Strong<DependencyObject>> {
-        self.prune_dead();
-        self.tables
-            .get(&(Self::owner_key(owner), NameScopeType::TemplateNameScope))
-            .map(|entry| entry.table.elements())
+        self.live_table(owner, NameScopeType::TemplateNameScope)
+            .map(|table| table.elements())
             .unwrap_or_default()
     }
 
@@ -187,10 +213,10 @@ impl NameScopeRoot {
         owner: &DependencyObject,
         scope_type: NameScopeType,
     ) -> bool {
-        self.prune_dead();
+        self.visit(1);
         self.tables
             .remove(&(Self::owner_key(owner), scope_type))
-            .is_some()
+            .is_some_and(|entry| is_alive(&entry.owner))
     }
 
     /// Records `element` as a template member of `templated_parent`
@@ -200,7 +226,8 @@ impl NameScopeRoot {
         element: &Strong<DependencyObject>,
         templated_parent: &Strong<DependencyObject>,
     ) {
-        self.prune_dead();
+        self.sweep_if_due();
+        self.visit(1);
         self.template_members.insert(
             Self::owner_key(element),
             (element.downgrade(), templated_parent.downgrade()),
@@ -212,10 +239,9 @@ impl NameScopeRoot {
         &mut self,
         element: &DependencyObject,
     ) -> Option<Strong<DependencyObject>> {
-        self.prune_dead();
-        self.template_members
-            .get(&Self::owner_key(element))
-            .and_then(|(_, parent)| parent.upgrade())
+        self.visit(1);
+        let (member, parent) = self.template_members.get(&Self::owner_key(element))?;
+        is_alive(member).then(|| parent.upgrade())?
     }
 
     /// Number of live tables after pruning dead owners.
@@ -223,4 +249,9 @@ impl NameScopeRoot {
         self.prune_dead();
         self.tables.len()
     }
+}
+
+/// Whether `object` still has a strong reference; an object that is being destroyed has none.
+fn is_alive(object: &Weak<DependencyObject>) -> bool {
+    object.upgrade().is_some()
 }
