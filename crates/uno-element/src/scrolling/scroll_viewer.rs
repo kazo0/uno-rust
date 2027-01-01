@@ -81,6 +81,8 @@
 //! - Zoom (:290-370, :1256-1267, :1954-1972): `ZoomMode`, `MinZoomFactor`/`MaxZoomFactor`,
 //!   `ZoomFactor`, `ZoomToFactor` and `ChangeView`'s zoom argument; the scrollable size is
 //!   `Extent * ZoomFactor - Viewport`; the extent and viewport DPs stay unzoomed.
+//! - `ZoomSnapPoints` with `ZoomSnapPointsType` follow WinUI (ScrollViewer_Partial.cpp:6417, 12550): Uno
+//!   does not implement them (`tracking/deviations/13-08-zoom-inertia.md`).
 //!
 //! Deferred: the automation peer, `BringIntoView` and focus engagement to 07-18.
 
@@ -103,7 +105,7 @@ use uno_meta::tables::{
     PROP_SCROLLVIEWER_BRINGINTOVIEWONFOCUSCHANGE, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT, PROP_SCROLLVIEWER_SCROLLABLEWIDTH,
     PROP_SCROLLVIEWER_VERTICALOFFSET, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY,
     PROP_SCROLLVIEWER_VERTICALSCROLLMODE, PROP_SCROLLVIEWER_VIEWPORTHEIGHT, PROP_SCROLLVIEWER_VIEWPORTWIDTH,
-    PROP_SCROLLVIEWER_ZOOMMODE, PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_SCROLLCONTENTPRESENTER,
+    PROP_SCROLLVIEWER_ZOOMMODE, PROP_SCROLLVIEWER_ZOOMSNAPPOINTS, PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_SCROLLCONTENTPRESENTER,
     TYPE_SCROLLVIEWER, TYPE_TEXTBLOCK,
 };
 use uno_props::events::raise_direct_event;
@@ -117,6 +119,7 @@ use crate::content_control::{
 };
 use crate::control::{Control, ControlData, control_drain_class_data, control_measure, create_control_with, implementation_root};
 use crate::direct_manipulation::DmHandlerId;
+use crate::double_collection::DoubleCollection;
 use crate::event_manager::add_handler_record;
 use crate::keyboard::KeyRoutedEventArgs;
 use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs};
@@ -140,6 +143,7 @@ pub(crate) static SCROLL_VIEWER_VTABLE: ClassVTable = ClassVTable {
     base: Some(&CONTENT_CONTROL_VTABLE),
     create: Some(create_scroll_viewer),
     validate_set: Some(scroll_viewer_validate_set),
+    default_value: Some(scroll_viewer_default_value),
     on_property_changed: Some(scroll_viewer_property_changed),
     for_each_child: Some(content_control_for_each_child),
     drain_class_data: Some(scroll_viewer_drain_class_data),
@@ -216,6 +220,8 @@ pub(crate) struct ScrollViewerData {
     last_trim_viewport: (f64, f64),
     /// The zoom factor last requested through `ChangeView`, applied by 07-19 (D-01a).
     requested_zoom_factor: Option<f32>,
+    /// `m_spZoomSnapPoints`, from the first read on.
+    zoom_snap_points: Option<Strong<DependencyObject>>,
     /// `UpdateSizeChangedSubscription`'s handler on the content (:1003-1028).
     content_size_subscription: Option<(Weak<DependencyObject>, crate::routed_event::HandlerToken)>,
     /// `_horizontalOffsetIntent` / `_verticalOffsetIntent` / `_isInternalOffsetAdjustment`.
@@ -291,8 +297,25 @@ fn create_scroll_viewer(type_index: TypeIndex) -> Strong<DependencyObject> {
     scroll_viewer
 }
 
+/// `get_ZoomSnapPointsImpl` (ScrollViewer_Partial.cpp:6417): the list is made when it is first asked for.
+fn scroll_viewer_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+    if property.0 != PROP_SCROLLVIEWER_ZOOMSNAPPOINTS {
+        return None;
+    }
+    if zoom_snap_points(object).is_none() {
+        let list = DoubleCollection::create();
+        with_data(object, |data| data.zoom_snap_points = Some(list));
+    }
+    zoom_snap_points(object).map(Value::Object)
+}
+
+/// The list of `ZoomSnapPoints`, if the app has asked for it.
+pub(crate) fn zoom_snap_points(scroll_viewer: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_data(scroll_viewer, |data| data.zoom_snap_points.clone()).flatten()
+}
+
 /// Unregisters the presenter's direct-manipulation handler and the content's `SizeChanged`
-/// subscription with the ScrollViewer's state.
+/// subscription with the ScrollViewer's state, and hands over its list.
 fn scroll_viewer_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
     if let Some(Some(id)) = with_data(object, |data| data.dm_handler.take()) {
         scroll_content_presenter_managed::unhook_direct_manipulation(id);
@@ -302,6 +325,7 @@ fn scroll_viewer_drain_class_data(object: &DependencyObject, out: &mut Vec<Stron
     {
         UIElement::remove_handler(&content, token);
     }
+    out.extend(with_data(object, |data| data.zoom_snap_points.take()).flatten());
     control_drain_class_data(object, out);
 }
 
@@ -1022,6 +1046,31 @@ pub(crate) fn change_view_internal(scroll_viewer: &DependencyObject, horizontal:
     }
 }
 
+/// `ChangeView` with the validation of its arguments, and with `snaps_zoom` the snap of its zoom factor.
+fn change_view_to(
+    scroll_viewer: &DependencyObject,
+    horizontal: Option<f64>,
+    vertical: Option<f64>,
+    mut zoom: Option<f32>,
+    disable_animation: bool,
+    snaps_zoom: bool,
+) -> Result<bool, PropertyError> {
+    let finite = horizontal.is_none_or(f64::is_finite)
+        && vertical.is_none_or(f64::is_finite)
+        && zoom.is_none_or(|factor| factor.is_finite() && factor > 0.0);
+    if !finite {
+        return Err(PropertyError::InvalidValue);
+    }
+    if snaps_zoom && (horizontal.is_some() || vertical.is_some() || zoom.is_some()) {
+        let target = zoom.unwrap_or_else(|| ScrollViewer::zoom_factor(scroll_viewer));
+        let snapped = scroll_viewer_snap_points::adjust_zoom_factor_for_snap_points(scroll_viewer, target);
+        if snapped != target {
+            zoom = Some(snapped);
+        }
+    }
+    Ok(change_view_unchecked(scroll_viewer, horizontal, vertical, zoom, disable_animation))
+}
+
 /// `ChangeView(h, v, zoom, disableAnimation)` (:1448-1503) after argument validation: arms the
 /// offset intents unless this is a framework correction.
 fn change_view_unchecked(
@@ -1437,11 +1486,11 @@ pub(crate) fn is_new_view(scroll_viewer: &DependencyObject, (horizontal, vertica
 pub(crate) fn on_presenter_scrolled(
     scroll_viewer: &Strong<DependencyObject>,
     (horizontal, vertical, zoom): (f64, f64, f32),
-    end: (f64, f64),
+    end: (f64, f64, f32),
     is_inertial: bool,
     is_intermediate: bool,
 ) {
-    let view = |(horizontal_offset, vertical_offset)| ScrollViewerView { horizontal_offset, vertical_offset, zoom_factor: zoom };
+    let view = |(horizontal_offset, vertical_offset, zoom_factor)| ScrollViewerView { horizontal_offset, vertical_offset, zoom_factor };
     let is_new = is_new_view(scroll_viewer, (horizontal, vertical, zoom));
     let count = with_data(scroll_viewer, |data| {
         data.view_count = data.view_count.wrapping_add(1);
@@ -1449,7 +1498,7 @@ pub(crate) fn on_presenter_scrolled(
         data.view_count
     });
     if is_new {
-        raise_view_changing(scroll_viewer, view((horizontal, vertical)), view(end), is_inertial);
+        raise_view_changing(scroll_viewer, view((horizontal, vertical, zoom)), view(end), is_inertial);
         if with_data(scroll_viewer, |data| data.view_count) != count {
             return;
         }
@@ -1647,9 +1696,10 @@ impl ScrollViewer {
 
     /// `ScrollViewer.ZoomToFactor(float factor)`: `ChangeView(null, null, factor, true)` (WinUI's
     /// deprecated equivalent of `ScrollToHorizontalOffset` for the zoom factor). Non-finite and
-    /// non-positive factors are rejected with `PropertyError::InvalidValue`.
+    /// non-positive factors are rejected with `PropertyError::InvalidValue`. It does not look at the zoom
+    /// snap points (ScrollViewer_Partial.cpp:6507).
     pub fn zoom_to_factor(scroll_viewer: &DependencyObject, factor: f32) -> Result<(), PropertyError> {
-        Self::change_view_with_animation(scroll_viewer, None, None, Some(factor), true).map(|_| ())
+        change_view_to(scroll_viewer, None, None, Some(factor), true, false).map(|_| ())
     }
 
     /// The template's `ScrollContentPresenter`, once the template is applied.
@@ -1670,7 +1720,9 @@ impl ScrollViewer {
         Self::change_view_with_animation(scroll_viewer, horizontal_offset, vertical_offset, zoom_factor, false)
     }
 
-    /// `ChangeView(horizontalOffset, verticalOffset, zoomFactor, disableAnimation)`.
+    /// `ChangeView(horizontalOffset, verticalOffset, zoomFactor, disableAnimation)`. With mandatory zoom
+    /// snap points it goes to the nearest one, also when it names no zoom factor (`ChangeViewInternal`,
+    /// ScrollViewer_Partial.cpp:3683 and 4291).
     pub fn change_view_with_animation(
         scroll_viewer: &DependencyObject,
         horizontal_offset: Option<f64>,
@@ -1678,23 +1730,17 @@ impl ScrollViewer {
         zoom_factor: Option<f32>,
         disable_animation: bool,
     ) -> Result<bool, PropertyError> {
-        let finite = horizontal_offset.is_none_or(f64::is_finite)
-            && vertical_offset.is_none_or(f64::is_finite)
-            && zoom_factor.is_none_or(|factor| factor.is_finite() && factor > 0.0);
-        if !finite {
-            return Err(PropertyError::InvalidValue);
-        }
-        Ok(change_view_unchecked(scroll_viewer, horizontal_offset, vertical_offset, zoom_factor, disable_animation))
+        change_view_to(scroll_viewer, horizontal_offset, vertical_offset, zoom_factor, disable_animation, true)
     }
 
     /// `ScrollToHorizontalOffset(offset)`: `ChangeView(offset, null, null, true)`.
     pub fn scroll_to_horizontal_offset(scroll_viewer: &DependencyObject, offset: f64) -> Result<(), PropertyError> {
-        Self::change_view_with_animation(scroll_viewer, Some(offset), None, None, true).map(|_| ())
+        change_view_to(scroll_viewer, Some(offset), None, None, true, false).map(|_| ())
     }
 
     /// `ScrollToVerticalOffset(offset)`: `ChangeView(null, offset, null, true)`.
     pub fn scroll_to_vertical_offset(scroll_viewer: &DependencyObject, offset: f64) -> Result<(), PropertyError> {
-        Self::change_view_with_animation(scroll_viewer, None, Some(offset), None, true).map(|_| ())
+        change_view_to(scroll_viewer, None, Some(offset), None, true, false).map(|_| ())
     }
 
     /// `InvalidateScrollInfo`: the presenter is measured again, which recomputes the extent,

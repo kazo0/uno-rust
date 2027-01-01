@@ -681,6 +681,14 @@ fn stroke_dash_array_takes_items_without_a_collection() {
     assert_eq!(dashes, [Value::F64(2.0), Value::F64(1.0)]);
 }
 
+/// The list is there from the first read on (winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp:6417).
+#[test]
+fn zoom_snap_points_take_items() {
+    let sv = load("<ScrollViewer NS><ScrollViewer.ZoomSnapPoints><x:Double>1</x:Double><x:Double>2.5</x:Double></ScrollViewer.ZoomSnapPoints></ScrollViewer>");
+    let points = GeometryCollections::items(&object_in(&sv, uno_meta::tables::PROP_SCROLLVIEWER_ZOOMSNAPPOINTS));
+    assert_eq!(points, [Value::F64(1.0), Value::F64(2.5)]);
+}
+
 /// The row heights and the column widths of `grid`.
 fn definitions(grid: &DependencyObject) -> [Vec<GridLength>; 2] {
     let rows = Grid::row_definitions(grid);
