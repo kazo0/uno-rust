@@ -1,0 +1,77 @@
+name: macos-window
+
+# The window of the Mac. Nothing here is a required check. So far only the probe of plan 22-03:
+# it asks a hosted Mac what a Metal window can do there (tools/macos/README.md).
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/macos-window.yml'
+      - 'tools/macos/**'
+      - 'crates/uno-host-macos/**'
+      - 'crates/uno-host-winit/**'
+      - 'crates/uno-gfx-skia/**'
+      - 'apps/hello/**'
+      - 'apps/catalog/**'
+      - 'Cargo.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push cancels the older run of the same PR, as in ci.yml.
+concurrency:
+  group: macos-window-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Keeps the Macs free when a PR has nothing to do with the probe.
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      probe: ${{ steps.ask.outputs.probe }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit of the PR and its first parent, the base.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Did the probe change?
+        id: ask
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
+            ! git diff --quiet HEAD^1 HEAD -- tools/macos .github/workflows/macos-window.yml; then
+            echo "probe=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  probe:
+    needs: changed
+    if: needs.changed.outputs.probe == 'true'
+    strategy:
+      fail-fast: false
+      # ci.yml needs Macs too, and the repository has five at most.
+      max-parallel: 2
+      matrix:
+        machine: [1]
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the probe
+        run: swiftc -O tools/macos/probe.swift -o "$RUNNER_TEMP/probe"
+
+      - name: Two rounds
+        run: |
+          failed=0
+          for round in 1 2; do
+            "$RUNNER_TEMP/probe" all "$round" || failed=1
+          done
+          exit "$failed"

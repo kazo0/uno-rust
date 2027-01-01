@@ -1,0 +1,392 @@
+// Asks a Mac what a window with Metal can do there. See README.md; plan 22-03.
+//
+// The frame is that of 22-RESEARCH section 3: a texture of our own is drawn first, then
+// `nextDrawable`, a copy and the present, all on a second thread. The layer is a sublayer in a
+// flipped view and hears of a new size through `frameDidChange`, as with winit.
+
+import AppKit
+import ImageIO
+import Metal
+import QuartzCore
+
+func now() -> Double { CACurrentMediaTime() }
+
+/// Seconds as milliseconds with one digit. JSONSerialization prints a Double with 17 digits.
+func ms(_ seconds: Double) -> NSDecimalNumber {
+    NSDecimalNumber(string: String(format: "%.1f", seconds * 1000))
+}
+
+/// The middle and the largest value.
+func middleAndMost(_ seconds: [Double]) -> [NSDecimalNumber] {
+    let sorted = seconds.sorted()
+    return sorted.isEmpty ? [] : [ms(sorted[sorted.count / 2]), ms(sorted[sorted.count - 1])]
+}
+
+enum Out {
+    static var round = 1
+    private static let lock = NSLock()
+
+    /// Writes past the buffer of stdout, so that a crash later loses no line.
+    static func line(_ part: String, _ values: [String: Any]) {
+        var all = values
+        all["part"] = part
+        all["round"] = round
+        let json = try! JSONSerialization.data(withJSONObject: all, options: [.sortedKeys])
+        lock.lock()
+        defer { lock.unlock() }
+        FileHandle.standardOutput.write(Data("probe: ".utf8) + json + Data("\n".utf8))
+    }
+}
+
+/// Ends the program when a part takes more than 20 s.
+final class Watchdog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var part = ""
+    private var end = Double.infinity
+
+    func begin() {
+        Thread.detachNewThread { [self] in
+            while true {
+                Thread.sleep(forTimeInterval: 0.2)
+                lock.lock()
+                let hung = now() > end ? part : nil
+                lock.unlock()
+                if let hung {
+                    Out.line(hung, ["hung": true])
+                    _exit(1)
+                }
+            }
+        }
+    }
+
+    func watch(_ name: String) {
+        lock.lock()
+        part = name
+        end = now() + 20
+        lock.unlock()
+    }
+}
+
+/// What the layer and the system said about the frames of one part.
+final class Tally: @unchecked Sendable {
+    private let lock = NSLock()
+    private var asked = 0
+    private var none = 0
+    private var otherSize = 0
+    private var gpuErrors = 0
+    private var longest = 0.0
+    private var answers: [(step: Int, drawable: Double, shown: Double)] = []
+
+    private func locked<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+
+    func took(_ seconds: Double, none nothing: Bool, otherSize other: Bool) {
+        locked {
+            asked += 1
+            none += nothing ? 1 : 0
+            otherSize += other ? 1 : 0
+            longest = max(longest, seconds)
+        }
+    }
+
+    func gpuError() { locked { gpuErrors += 1 } }
+
+    func answer(_ step: Int, drawable: Double, shown: Double) {
+        locked { answers.append((step, drawable, shown)) }
+    }
+
+    var complete: Bool { locked { answers.count >= asked - none } }
+
+    /// `presentedTime` is 0 for a picture that was never shown.
+    func report() -> [String: Any] {
+        locked {
+            let shown = answers.filter { $0.shown > 0 }.sorted { $0.shown < $1.shown }
+            let gaps = zip(shown.dropFirst(), shown).map { $0.shown - $1.shown }
+            return [
+                "asked": asked,
+                "none": none,
+                "other_size": otherSize,
+                "gpu_errors": gpuErrors,
+                "next_drawable_longest_ms": ms(longest),
+                "shown": Set(shown.map(\.step)).count,
+                "time_0": answers.count - shown.count,
+                "no_answer": asked - none - answers.count,
+                "between_shown_ms": middleAndMost(gaps),
+                "drawable_to_shown_ms": middleAndMost(shown.map { $0.shown - $0.drawable }),
+            ]
+        }
+    }
+}
+
+/// Used on the second thread only.
+final class Renderer: @unchecked Sendable {
+    let layer: CAMetalLayer
+    let queue: MTLCommandQueue
+    private var texture: MTLTexture?
+    private let lock = NSLock()
+    private var last = [0, 0]
+
+    init(layer: CAMetalLayer, queue: MTLCommandQueue) {
+        self.layer = layer
+        self.queue = queue
+    }
+
+    var lastDrawable: [Int] {
+        lock.lock()
+        defer { lock.unlock() }
+        return last
+    }
+
+    /// In the transaction way the caller shows the drawable that comes back.
+    func draw(_ step: Int, _ size: MTLSize, _ tally: Tally, transaction: Bool) -> CAMetalDrawable? {
+        if texture?.width != size.width || texture?.height != size.height {
+            let wanted = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .bgra8Unorm, width: size.width, height: size.height, mipmapped: false)
+            wanted.usage = [.renderTarget, .shaderRead]
+            wanted.storageMode = .private
+            texture = queue.device.makeTexture(descriptor: wanted)
+        }
+        guard let texture, let scene = queue.makeCommandBuffer(), let copy = queue.makeCommandBuffer()
+        else {
+            tally.gpuError()
+            return nil
+        }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0.8, blue: 0, alpha: 1)
+        scene.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
+        scene.addCompletedHandler { if $0.status == .error { tally.gpuError() } }
+        scene.commit()
+
+        let began = now()
+        let next = layer.nextDrawable()
+        let got = now()
+        let target = next?.texture
+        tally.took(
+            got - began, none: next == nil,
+            otherSize: target != nil && (target!.width != size.width || target!.height != size.height))
+        guard let drawable = next, let target else { return nil }
+        lock.lock()
+        last = [target.width, target.height]
+        lock.unlock()
+
+        drawable.addPresentedHandler {
+            tally.answer(step, drawable: got, shown: $0.presentedTime)
+        }
+        let blit = copy.makeBlitCommandEncoder()
+        blit?.copy(
+            from: texture, sourceSlice: 0, sourceLevel: 0,
+            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+            sourceSize: MTLSize(
+                width: min(size.width, target.width), height: min(size.height, target.height),
+                depth: 1),
+            to: target, destinationSlice: 0, destinationLevel: 0,
+            destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
+        blit?.endEncoding()
+        copy.addCompletedHandler { if $0.status == .error { tally.gpuError() } }
+        if transaction {
+            copy.commit()
+            copy.waitUntilScheduled()
+            return drawable
+        }
+        copy.present(drawable)
+        copy.commit()
+        return nil
+    }
+}
+
+/// One frame that the main thread waits for.
+final class Job: @unchecked Sendable {
+    let done = DispatchSemaphore(value: 0)
+    var drawable: CAMetalDrawable?
+    var took = 0.0
+}
+
+@MainActor final class Surface: NSView {
+    let metal = CAMetalLayer()
+    var onSize: (() -> Void)?
+
+    override var isFlipped: Bool { true }
+
+    @objc func frameChanged(_ note: Notification) { onSize?() }
+
+    /// Gives the layer the size and the scale of the view. The result is in pixels.
+    func fit() -> MTLSize {
+        let scale = window?.backingScaleFactor ?? 1
+        let size = CGSize(
+            width: max(1, (bounds.width * scale).rounded()),
+            height: max(1, (bounds.height * scale).rounded()))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        metal.frame = bounds
+        metal.contentsScale = scale
+        metal.drawableSize = size
+        CATransaction.commit()
+        return MTLSize(width: Int(size.width), height: Int(size.height), depth: 1)
+    }
+}
+
+@MainActor final class Probe: NSObject {
+    let app = NSApplication.shared
+    let dog = Watchdog()
+    let thread = DispatchQueue(label: "render", qos: .userInteractive)
+    let view = Surface(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+        styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered,
+        defer: false)
+    var renderer: Renderer!
+    var screen: NSScreen!
+
+    func run(_ parts: [String]) -> Int32 {
+        dog.begin()
+        dog.watch("start")
+        app.setActivationPolicy(.regular)
+        app.finishLaunching()
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+            let first = NSScreen.main
+        else {
+            Out.line("start", ["error": "no Metal device or no screen"])
+            return 1
+        }
+        screen = first
+        open(device, queue)
+        for part in parts {
+            dog.watch(part)
+            autoreleasepool {
+                switch part {
+                case "machine": Out.line(part, machine(device))
+                default: Out.line(part, stream(120, budget: 12))
+                }
+            }
+        }
+        return 0
+    }
+
+    func open(_ device: MTLDevice, _ queue: MTLCommandQueue) {
+        window.isReleasedWhenClosed = false
+        window.backgroundColor = NSColor(red: 1, green: 0, blue: 1, alpha: 1)
+        window.contentView = view
+        view.wantsLayer = true
+        view.metal.device = device
+        view.metal.pixelFormat = .bgra8Unorm
+        view.metal.framebufferOnly = false
+        view.metal.contentsGravity = .topLeft
+        view.metal.isOpaque = false
+        view.layer!.addSublayer(view.metal)
+        view.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            view, selector: #selector(Surface.frameChanged), name: NSView.frameDidChangeNotification,
+            object: view)
+        renderer = Renderer(layer: view.metal, queue: queue)
+        place(400, 300)
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        pump(0.5)
+    }
+
+    /// The size of the content; the upper left corner of the window stays where it is.
+    func place(_ width: CGFloat, _ height: CGFloat) {
+        let size = window.frameRect(
+            forContentRect: NSRect(x: 0, y: 0, width: width, height: height)
+        ).size
+        let free = screen.visibleFrame
+        window.setFrame(
+            NSRect(
+                x: free.minX + 10, y: free.maxY - 10 - size.height, width: size.width,
+                height: size.height), display: true)
+    }
+
+    /// Runs the loop of the app until `done`, or for `seconds`. Says whether it was done.
+    @discardableResult
+    func pump(_ seconds: Double, until done: () -> Bool = { false }) -> Bool {
+        let end = now() + seconds
+        while true {
+            if done() { return true }
+            if now() >= end { return false }
+            autoreleasepool {
+                let slice = Date(timeIntervalSinceNow: min(0.005, max(0, end - now())))
+                if let event = app.nextEvent(
+                    matching: .any, until: slice, inMode: .default, dequeue: true)
+                {
+                    app.sendEvent(event)
+                }
+            }
+        }
+    }
+
+    func machine(_ device: MTLDevice) -> [String: Any] {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let wanted = NSRect(x: 0, y: 0, width: 1024, height: 720)
+        let big = NSWindow(
+            contentRect: wanted, styleMask: window.styleMask, backing: .buffered, defer: false)
+        big.isReleasedWhenClosed = false
+        big.orderFrontRegardless()
+        pump(0.3)
+        let got = big.contentRect(forFrameRect: big.frame).size
+        let title = big.frameRect(forContentRect: wanted).height - wanted.height
+        big.orderOut(nil)
+        return [
+            "device": device.name,
+            "macos": "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)",
+            "screens": NSScreen.screens.count,
+            "scale": Int(screen.backingScaleFactor * 100),
+            "screen": [Int(screen.frame.width), Int(screen.frame.height)],
+            "visible": [Int(screen.visibleFrame.width), Int(screen.visibleFrame.height)],
+            "hz": screen.maximumFramesPerSecond,
+            "title_bar": Int(title),
+            "got_for_1024x720": [Int(got.width), Int(got.height)],
+            "largest_height": Int(screen.visibleFrame.height - title),
+        ]
+    }
+
+    /// Frames on the second thread at the rate of the screen, paced by a timer (D-07).
+    func stream(_ count: Int, budget: Double) -> [String: Any] {
+        let size = view.fit()
+        let tally = Tally()
+        let job = Job()
+        let interval = 1 / Double(max(screen.maximumFramesPerSecond, 1))
+        let renderer = self.renderer!
+        let began = now()
+        thread.async {
+            var due = now()
+            for step in 0..<count where now() - began < budget {
+                autoreleasepool { _ = renderer.draw(step, size, tally, transaction: false) }
+                due = max(due + interval, now())
+                Thread.sleep(forTimeInterval: max(0, due - now()))
+            }
+            job.took = now() - began
+            job.done.signal()
+        }
+        pump(budget + 3) { job.done.wait(timeout: .now()) == .success }
+        pump(0.5) { tally.complete }
+        var report = tally.report()
+        report["frames"] = count
+        report["took_ms"] = ms(job.took)
+        report["visible"] = window.occlusionState.contains(.visible)
+        return report
+    }
+}
+
+let known = ["machine", "frames"]
+var parts: [String] = []
+for word in CommandLine.arguments.dropFirst() {
+    if let round = Int(word) {
+        Out.round = round
+    } else if word == "all" {
+        parts = known
+    } else if known.contains(word) {
+        parts.append(word)
+    } else {
+        print("usage: probe [all | PART...] [ROUND]; the parts are \(known.joined(separator: ", "))")
+        exit(2)
+    }
+}
+if parts.isEmpty { parts = known.filter { $0 != "picture" } }
+let chosen = parts
+exit(MainActor.assumeIsolated { Probe().run(chosen) })
