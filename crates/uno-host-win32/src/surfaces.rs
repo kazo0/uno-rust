@@ -278,10 +278,13 @@ const RESET_STATUS_NAMES: [&CStr; 4] = [
     c"glGetGraphicsResetStatusEXT",
 ];
 
-/// The address of the first name that `lookup` finds. For a name that it does not know,
+/// The first name that `lookup` finds, with its address. For a name that it does not know,
 /// `wglGetProcAddress` answers null and with some drivers 1, 2, 3 or -1, which glutin hands on.
-fn first_address(names: &[&CStr], lookup: impl Fn(&CStr) -> *const c_void) -> Option<*const c_void> {
-    names.iter().map(|name| lookup(name)).find(|address| !(-1..=3).contains(&(*address as isize)))
+fn first_address<'a>(
+    names: &[&'a CStr],
+    lookup: impl Fn(&CStr) -> *const c_void,
+) -> Option<(&'a CStr, *const c_void)> {
+    names.iter().map(|&name| (name, lookup(name))).find(|found| !(-1..=3).contains(&(found.1 as isize)))
 }
 
 /// Reads `GL_VERSION` from the current GL context.
@@ -335,8 +338,8 @@ pub struct GlSurface {
     samples: i32,
     stencil_bits: i32,
     pacer: Option<RenderPacer>,
-    /// Of `context`, and good for this one only. `None`: nobody to ask.
-    reset_status: Option<ResetStatus>,
+    /// Of `context`, and good for this one only, with its name. `None`: nobody to ask.
+    reset_status: Option<(&'static CStr, ResetStatus)>,
 }
 
 impl GlSurface {
@@ -365,14 +368,15 @@ impl GlSurface {
         };
         let display = Box::new(display);
         let (framebuffer, samples, stencil_bits) = query_gl_state(&display);
-        let address = if robust {
+        let found = if robust {
             first_address(&RESET_STATUS_NAMES, |name| display.get_proc_address(name))
         } else {
             None
         };
         // SAFETY: the address belongs to one of the four names, which all have this signature in
         // the GL registry, and was looked up with the context current.
-        let reset_status = address.map(|it| unsafe { std::mem::transmute::<*const c_void, ResetStatus>(it) });
+        let reset_status =
+            found.map(|(name, it)| (name, unsafe { std::mem::transmute::<*const c_void, ResetStatus>(it) }));
         let factory = SkiaDrawingFactory::load_default().map_err(|e| e.to_string())?;
         let gl = factory
             .create_gl_target(gl_proc, display.as_ref() as *const Display as *mut c_void)
@@ -390,6 +394,11 @@ impl GlSurface {
             pacer,
             reset_status,
         })
+    }
+
+    /// The function that tells about a reset of the graphics driver, for the log.
+    pub fn reset_function(&self) -> &'static str {
+        self.reset_status.and_then(|(name, _)| name.to_str().ok()).unwrap_or("none")
     }
 }
 
@@ -436,7 +445,7 @@ impl RenderTarget for GlSurface {
 
     fn reset_status(&mut self) -> u32 {
         // SAFETY: loaded for `context`, which is current on this thread as long as the target lives.
-        let status = self.reset_status.map_or(0, |ask| unsafe { ask() });
+        let status = self.reset_status.map_or(0, |(_, ask)| unsafe { ask() });
         if status != 0 {
             // The context is dead: Skia must not call into it when the target is dropped.
             self.gl.abandon();
@@ -494,11 +503,11 @@ mod tests {
     }
 
     /// A driver that knows the names of `known`, and answers `unknown` for all others.
-    fn found(known: &[(&CStr, usize)], unknown: isize) -> Option<usize> {
+    fn found(known: &[(&CStr, usize)], unknown: isize) -> Option<(&'static CStr, usize)> {
         let lookup = |name: &CStr| {
             known.iter().find(|it| it.0 == name).map_or(unknown as *const c_void, |it| it.1 as *const c_void)
         };
-        first_address(&RESET_STATUS_NAMES, lookup).map(|address| address as usize)
+        first_address(&RESET_STATUS_NAMES, lookup).map(|(name, address)| (name, address as usize))
     }
 
     #[test]
@@ -512,8 +521,8 @@ mod tests {
     fn the_first_name_that_is_found_is_used() {
         let [_, arb, khr, ext] = RESET_STATUS_NAMES;
         for unknown in [0, 1, 2, 3, -1] {
-            assert_eq!(found(&[(khr, 0x3000), (arb, 0x2000)], unknown), Some(0x2000), "{unknown}");
-            assert_eq!(found(&[(ext, 0x4000)], unknown), Some(0x4000), "{unknown}");
+            assert_eq!(found(&[(khr, 0x3000), (arb, 0x2000)], unknown), Some((arb, 0x2000)), "{unknown}");
+            assert_eq!(found(&[(ext, 0x4000)], unknown), Some((ext, 0x4000)), "{unknown}");
         }
     }
 

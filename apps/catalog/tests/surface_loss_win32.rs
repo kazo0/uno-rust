@@ -8,6 +8,9 @@
 //!
 //! `--scenario driver` and `--scenario driver-again` are for a person at a machine with a GPU; the
 //! default run does not start them.
+//!
+//! A scenario with `watch` has no number of frames and does not draw continuously, as the catalog
+//! itself: a helper thread looks at the host and closes the window at the end.
 
 #[cfg(windows)]
 #[path = "../src/pages.rs"]
@@ -41,22 +44,33 @@ mod window {
     use std::rc::Rc;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
-    use std::time::{Duration, Instant};
+    use std::time::{Duration, Instant, SystemTime};
+
+    use std::ffi::c_void;
 
     use uno_composition::FrameSnapshot;
+    use uno_base::Strong;
+    use uno_dispatch::{DispatcherQueue, DispatcherQueueHandle, DispatcherQueuePriority, DispatcherTimer};
     use uno_gfx::DrawingFactory;
     use uno_gfx_skia::SkiaDrawingFactory;
-    use uno_element::InputResult;
+    use uno_element::{FadeInThemeAnimation, InputResult, Storyboard};
     use uno_host_win32::{
         ElementHost, ElementHostOptions, FrameInfo, GlTargetHook, HostConfig, InputEvent, RasterTarget, RenderTarget,
         run_with_input,
     };
-    use windows_sys::Win32::Foundation::HWND;
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_TIMELINE_BEGINTIME, PROP_TIMELINE_REPEATBEHAVIOR};
+    use uno_props::{DependencyObject, StructValue, Value};
+    use uno_types::RepeatBehavior;
+    use windows_sys::Win32::Foundation::{HWND, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLR_INVALID, DIB_RGB_COLORS, GetDC, GetPixel, ReleaseDC,
         SetDIBitsToDevice,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GWLP_WNDPROC, GetWindowLongPtrW, IsWindow};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, GWLP_WNDPROC, GetClientRect, GetWindowLongPtrW, IsIconic, IsWindow, IsWindowVisible,
+        PostMessageW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, ShowWindowAsync, WM_CLOSE,
+    };
 
     use crate::{settings, shell};
 
@@ -79,7 +93,16 @@ mod window {
     /// The host waits at least 16 ms after an empty frame.
     const MIN_PAUSE: Duration = Duration::from_millis(15);
 
+    /// So long without a frame, and the page is at rest.
+    const REST: Duration = Duration::from_millis(500);
+    /// How long a helper thread waits for something that has to come.
+    const PATIENCE: Duration = Duration::from_secs(10);
+    /// The begin of the animation in `delayed_animation`.
+    const DELAY: Duration = Duration::from_millis(500);
+
     type Target = Result<Box<dyn RenderTarget>, String>;
+    /// What a helper thread does while the window is open. It posts work with the handle.
+    type Watch = fn(&DispatcherQueueHandle) -> Result<(), String>;
 
     struct Scenario {
         name: &'static str,
@@ -100,6 +123,9 @@ mod window {
         error: &'static str,
         /// For a person: the window stays open until it is closed, and nothing reads its pixels.
         by_hand: bool,
+        /// Runs on a helper thread from the first frame callback on, and then the window is closed. The
+        /// run has no number of frames, and `watch` reads the window when the page is at rest.
+        watch: Option<Watch>,
         /// Looks at what the run left behind.
         check: fn() -> Result<(), String>,
     }
@@ -115,6 +141,7 @@ mod window {
         bad_capture: false,
         error: "",
         by_hand: false,
+        watch: None,
         check: || Ok(()),
     };
 
@@ -191,6 +218,34 @@ mod window {
         },
     ];
 
+    /// These wait most of their time, so they run at the same time.
+    const WAITING: &[Scenario] = &[
+        Scenario {
+            name: "first_frame_fails",
+            empty: |call| call == 1,
+            continuous: false,
+            watch: Some(watch_first_frame),
+            ..SCENARIO
+        },
+        Scenario {
+            name: "delayed_animation",
+            continuous: false,
+            watch: Some(watch_delayed_animation),
+            ..SCENARIO
+        },
+        Scenario { name: "idle", continuous: false, watch: Some(watch_idle), ..SCENARIO },
+        // With a target that has a display of its own: in a session that nobody is connected to,
+        // Windows shows four pictures in a second, and the scenario needs five.
+        Scenario {
+            name: "idle_minimised",
+            gl_target: Some(own_target),
+            attempts: &[1],
+            continuous: false,
+            watch: Some(watch_minimised),
+            ..SCENARIO
+        },
+    ];
+
     const BY_HAND: &[Scenario] = &[
         Scenario {
             name: "driver",
@@ -218,8 +273,12 @@ mod window {
     static INPUTS: AtomicU32 = AtomicU32::new(0);
     /// The time of each call of the frame callback, and the input events before it.
     static CALLS: Mutex<Vec<(Instant, u32)>> = Mutex::new(Vec::new());
+    /// When the last call of the frame callback ended, and its number (from 1).
+    static ENDED: Mutex<Option<(SystemTime, usize)>> = Mutex::new(None);
     /// The number of the frame in each call of the frame callback.
     static NUMBERS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+    /// What `watch` found, with its reading of the window.
+    static WATCHED: Mutex<Option<Result<Reading, String>>> = Mutex::new(None);
 
     fn creation_fails(attempt: u32, _real: Target) -> Target {
         ATTEMPTS.lock().unwrap().push(attempt);
@@ -244,14 +303,20 @@ mod window {
         if attempt == 1 {
             Ok(Box::new(FailAt { inner: Box::new(RasterTarget::new()?), frame: 0, at: LOST_AT, reset }))
         } else {
-            Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: false }))
+            Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: false, own_pace: false }))
         }
     }
 
     /// Shows the page and notes the window procedure, also in its drop.
     fn close_order(attempt: u32, _real: Target) -> Target {
         ATTEMPTS.lock().unwrap().push(attempt);
-        Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: true }))
+        Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: true, own_pace: false }))
+    }
+
+    /// Shows the page at 60 Hz, whatever the display of Windows does.
+    fn own_target(attempt: u32, _real: Target) -> Target {
+        ATTEMPTS.lock().unwrap().push(attempt);
+        Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: false, own_pace: true }))
     }
 
     /// The window procedure during the last present, and in the drop of the target; 0 when there is
@@ -350,6 +415,8 @@ mod window {
         raster: RasterTarget,
         /// Note the window procedure (see [`close_order`]).
         note: bool,
+        /// Wait 16 ms after a present, and not for the display.
+        own_pace: bool,
     }
 
     impl Drop for WindowTarget {
@@ -412,7 +479,11 @@ mod window {
             if lines == 0 { Err("SetDIBitsToDevice copied nothing".to_string()) } else { Ok(()) }
         }
         fn after_present(&mut self) {
-            self.raster.after_present();
+            if self.own_pace {
+                std::thread::sleep(Duration::from_millis(16));
+            } else {
+                self.raster.after_present();
+            }
         }
         fn encode_png(&self) -> Result<Vec<u8>, String> {
             self.raster.encode_png()
@@ -427,6 +498,7 @@ mod window {
         let name = args.get(flag + 1).map_or("", String::as_str);
         let result = SCENARIOS
             .iter()
+            .chain(WAITING)
             .chain(BY_HAND)
             .find(|scenario| scenario.name == name)
             .ok_or_else(|| format!("unknown scenario {name:?}"))
@@ -443,15 +515,20 @@ mod window {
     /// Runs each scenario in a process of its own.
     fn run_all() -> ExitCode {
         let mut code = ExitCode::SUCCESS;
-        for scenario in SCENARIOS {
-            match run_child(scenario) {
-                Ok(()) => println!("test surface_loss::{} ... ok", scenario.name),
-                Err(error) => {
-                    println!("{error}");
-                    println!("test surface_loss::{} ... FAILED", scenario.name);
-                    code = ExitCode::FAILURE;
-                }
+        let mut report = |scenario: &Scenario, result: Result<(), String>| match result {
+            Ok(()) => println!("test surface_loss::{} ... ok", scenario.name),
+            Err(error) => {
+                println!("{error}");
+                println!("test surface_loss::{} ... FAILED", scenario.name);
+                code = ExitCode::FAILURE;
             }
+        };
+        for scenario in SCENARIOS {
+            report(scenario, run_child(scenario));
+        }
+        let waiting: Vec<_> = WAITING.iter().map(|scenario| std::thread::spawn(|| run_child(scenario))).collect();
+        for (scenario, child) in WAITING.iter().zip(waiting) {
+            report(scenario, child.join().unwrap_or_else(|_| Err("the thread of the scenario panicked".to_string())));
         }
         code
     }
@@ -510,6 +587,8 @@ mod window {
         host: ElementHost,
         title: Vec<u16>,
         empty: fn(u64) -> bool,
+        /// Taken in the first frame callback, when the window is there.
+        watch: Option<(Watch, DispatcherQueueHandle)>,
         frame: u64,
         reading: Rc<RefCell<Option<Reading>>>,
     }
@@ -528,7 +607,7 @@ mod window {
             height: WINDOW.1,
             gl: scenario.gl_target.is_some(),
             gl_target: scenario.gl_target,
-            max_frames: (!scenario.by_hand).then_some(scenario.max_frames),
+            max_frames: (!scenario.by_hand && scenario.watch.is_none()).then_some(scenario.max_frames),
             capture_path: (!scenario.by_hand).then(|| capture.clone()),
             continuous: scenario.continuous,
             // Nobody has asked for the window of an automatic run, so it leaves the focus alone.
@@ -542,7 +621,7 @@ mod window {
             );
         }
         let app_reading = Rc::clone(&reading);
-        let empty = scenario.empty;
+        let (empty, watch) = (scenario.empty, scenario.watch);
         let result = run_with_input(
             move || {
                 let host = ElementHost::new(&ElementHostOptions {
@@ -552,10 +631,12 @@ mod window {
                 host.set_content(shell::startup()?)?;
                 shell::navigate(PAGE)?;
                 settings::apply(&settings::CatalogSettings::DEFAULT);
+                let queue = DispatcherQueue::get_for_current_thread().ok_or("no dispatcher queue")?;
                 Ok(App {
                     host,
                     title: title.encode_utf16().chain(std::iter::once(0)).collect(),
                     empty,
+                    watch: watch.map(|watch| (watch, queue.handle())),
                     frame: 0,
                     reading: app_reading,
                 })
@@ -584,7 +665,12 @@ mod window {
         if scenario.by_hand {
             return Ok(());
         }
-        let png = png.map_err(|e| format!("read the capture: {e}"))?;
+        let png = png.map_err(|e| format!("read the capture: {e}"));
+        if scenario.watch.is_some() {
+            let watched = WATCHED.lock().unwrap().take();
+            return compare(&watched.ok_or("the window was closed by somebody else")??, &png?);
+        }
+        let png = png?;
         if scenario.max_frames < READ_FROM {
             return Ok(());
         }
@@ -606,6 +692,203 @@ mod window {
                 return Err(format!("only {} us after the empty frame {call}", pause.as_micros()));
             }
         }
+        Ok(())
+    }
+
+    fn calls() -> usize {
+        CALLS.lock().unwrap().len()
+    }
+
+    fn wait_for(what: &str, condition: impl Fn() -> bool) -> Result<(), String> {
+        let start = Instant::now();
+        while !condition() {
+            if start.elapsed() >= PATIENCE {
+                return Err(format!("{what}: not within {} s, after {} frames", PATIENCE.as_secs(), calls()));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }
+
+    /// Waits until no frame has come for [`REST`]. A frame counts until the render thread is done with
+    /// it, which takes long in a debug build: it writes the capture before the frame is presented.
+    fn wait_for_rest() -> Result<(), String> {
+        let capture = capture_path(std::process::id());
+        wait_for("the page is at rest", || {
+            let Some((ended, number)) = *ENDED.lock().unwrap() else { return false };
+            let written = std::fs::metadata(&capture).and_then(|file| file.modified());
+            number == calls()
+                // The time of a file is a little behind the clock.
+                && written.is_ok_and(|at| at + Duration::from_millis(50) >= ended && at.elapsed().is_ok_and(|it| it >= REST))
+                && ended.elapsed().is_ok_and(|it| it >= REST)
+        })
+    }
+
+    /// The window when the page is at rest: then it shows the last frame, which is in the capture.
+    fn read_at_rest() -> Result<Reading, String> {
+        wait_for_rest()?;
+        let mut client = RECT::default();
+        // SAFETY: client is a valid out pointer; a window that is gone leaves the size 0.
+        unsafe { GetClientRect(window(), &mut client) };
+        read_window((client.right as u32, client.bottom as u32)).ok_or_else(|| "the window was not read".to_string())
+    }
+
+    /// The app has no picture at its first call. Nobody else asks for a frame then.
+    fn watch_first_frame(_: &DispatcherQueueHandle) -> Result<(), String> {
+        wait_for("the frame after the empty one", || calls() >= 2)?;
+        let pause = {
+            let calls = CALLS.lock().unwrap();
+            calls[1].0 - calls[0].0
+        };
+        println!("{} us from the empty frame to the next", pause.as_micros());
+        if pause < MIN_PAUSE {
+            return Err(format!("only {} us after the empty frame", pause.as_micros()));
+        }
+        Ok(())
+    }
+
+    /// When the animation of `delayed_animation` was started.
+    static STARTED: Mutex<Option<Instant>> = Mutex::new(None);
+
+    extern "C" fn start_delayed(_: *mut c_void) {
+        // 2 s, because a frame takes long in a debug build. At the end the page is opaque, as before.
+        drop(fade_in(RepeatBehavior::Count(12.0), DELAY));
+        *STARTED.lock().unwrap() = Some(Instant::now());
+    }
+
+    /// Fades the page in.
+    fn fade_in(repeat: RepeatBehavior, delay: Duration) -> Strong<DependencyObject> {
+        let page = shell::current_page().expect("page");
+        let fade = FadeInThemeAnimation::create();
+        Storyboard::set_target(&fade, &page).expect("target");
+        let storyboard = Storyboard::create();
+        Storyboard::add_child(&storyboard, &fade).expect("child");
+        let delay = StructValue::TimeSpan(delay.as_nanos() as i64 / 100);
+        for (property, value) in
+            [(PROP_TIMELINE_REPEATBEHAVIOR, StructValue::RepeatBehavior(repeat)), (PROP_TIMELINE_BEGINTIME, delay)]
+        {
+            storyboard.set_value(PropertyIndex(property), Value::Struct(value)).expect("timeline");
+        }
+        Storyboard::begin(&storyboard).expect("begin");
+        storyboard
+    }
+
+    /// An animation that begins later draws from its begin on, and only then.
+    fn watch_delayed_animation(queue: &DispatcherQueueHandle) -> Result<(), String> {
+        wait_for_rest()?;
+        let before = calls();
+        queue.try_enqueue(DispatcherQueuePriority::Normal, start_delayed, std::ptr::null_mut());
+        // One frame starts the clock of the animation.
+        wait_for("three frames of the animation", || calls() >= before + 4)?;
+        wait_for_rest()?;
+        let started = STARTED.lock().unwrap().ok_or("the animation was not started")?;
+        let frames: Vec<u128> = CALLS.lock().unwrap()[before..]
+            .iter()
+            .map(|(at, _)| at.saturating_duration_since(started).as_millis())
+            .collect();
+        println!("frames in ms after the start of the animation: {frames:?}");
+        let early = frames.iter().filter(|&&at| at < DELAY.as_millis()).count();
+        if early > 1 {
+            return Err(format!("{early} frames before the animation began: {frames:?}"));
+        }
+        Ok(())
+    }
+
+    /// The client window of the run.
+    fn window() -> HWND {
+        HWND_OF_RUN.load(Ordering::Relaxed) as HWND
+    }
+
+    /// In 5 s the host draws no frame, and it does not wake itself once.
+    fn sleeps(what: &str) -> Result<(), String> {
+        let count = || (calls(), uno_host_win32::wakes());
+        let before = count();
+        std::thread::sleep(Duration::from_secs(5));
+        let after = count();
+        println!("{what}: (frames, wakes) {before:?}, 5 s later {after:?}");
+        if before == after { Ok(()) } else { Err(format!("{what}: (frames, wakes) {before:?} became {after:?}")) }
+    }
+
+    /// Nobody uses the window, and the page has nothing that goes on.
+    fn watch_idle(_: &DispatcherQueueHandle) -> Result<(), String> {
+        wait_for_rest()?;
+        // SAFETY: both only ask for the state of the window.
+        if unsafe { IsWindowVisible(window()) == 0 || IsIconic(window()) != 0 } {
+            return Err("nobody can see the window".to_string());
+        }
+        sleeps("idle")
+    }
+
+    thread_local! {
+        static ENDLESS: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+        static TIMER: RefCell<Option<DispatcherTimer>> = const { RefCell::new(None) };
+    }
+    static TICKS: AtomicU32 = AtomicU32::new(0);
+
+    extern "C" fn start_endless(_: *mut c_void) {
+        ENDLESS.set(Some(fade_in(RepeatBehavior::Forever, Duration::ZERO)));
+    }
+
+    extern "C" fn stop_endless(_: *mut c_void) {
+        Storyboard::stop(&ENDLESS.take().expect("storyboard")).expect("stop");
+    }
+
+    extern "C" fn tick(_: *mut c_void) {
+        TICKS.fetch_add(1, Ordering::Relaxed);
+    }
+
+    extern "C" fn start_timer(_: *mut c_void) {
+        let timer = DispatcherTimer::new();
+        timer.set_interval(1_000_000).expect("100 ms");
+        timer.add_tick(tick, std::ptr::null_mut());
+        timer.start().expect("start");
+        TIMER.set(Some(timer));
+    }
+
+    extern "C" fn stop_timer(_: *mut c_void) {
+        TIMER.take().expect("timer").stop().expect("stop");
+    }
+
+    /// A minimised window sleeps also when its page has an animation without an end. Only the timers of
+    /// the app go on (D-06).
+    fn watch_minimised(queue: &DispatcherQueueHandle) -> Result<(), String> {
+        let post = |work| queue.try_enqueue(DispatcherQueuePriority::Normal, work, std::ptr::null_mut());
+        // SAFETY: both take no pointers, and the thread of the window does the work.
+        let show = |command| unsafe { ShowWindowAsync(window(), command) };
+        let minimised = || unsafe { IsIconic(window()) != 0 };
+        wait_for_rest()?;
+        let before = calls();
+        post(start_endless);
+        wait_for("a frame of the animation", || calls() > before)?;
+        let before = calls();
+        std::thread::sleep(Duration::from_secs(1));
+        let drawn = calls() - before;
+        println!("{drawn} frames in 1 s while the window is open");
+        if drawn < 5 {
+            return Err(format!("only {drawn} frames in 1 s, so there is nothing to stop"));
+        }
+
+        show(SW_SHOWMINNOACTIVE);
+        std::thread::sleep(Duration::from_secs(1));
+        if !minimised() {
+            return Err("the window is not minimised".to_string());
+        }
+        sleeps("minimised")?;
+
+        let before = calls();
+        post(start_timer);
+        std::thread::sleep(Duration::from_millis(500));
+        wait_for("three ticks of a timer of the app", || TICKS.load(Ordering::Relaxed) >= 3)?;
+        post(stop_timer);
+        println!("{} ticks, {} frames while minimised", TICKS.load(Ordering::Relaxed), calls() - before);
+        if calls() != before {
+            return Err(format!("{} frames while minimised", calls() - before));
+        }
+
+        show(SW_SHOWNOACTIVATE);
+        wait_for("the window is back", || !minimised())?;
+        wait_for("a frame after the window is back", || calls() > before)?;
+        post(stop_endless);
         Ok(())
     }
 
@@ -640,6 +923,13 @@ mod window {
             // SAFETY: `title` ends with NUL; a null class name matches every class.
             let hwnd = unsafe { FindWindowW(std::ptr::null(), app.title.as_ptr()) };
             HWND_OF_RUN.store(hwnd as isize, Ordering::Relaxed);
+            if let Some((watch, queue)) = app.watch.take() {
+                std::thread::spawn(move || {
+                    *WATCHED.lock().unwrap() = Some(watch(&queue).and_then(|()| read_at_rest()));
+                    // SAFETY: a message without pointers; a window that is gone is no fault.
+                    unsafe { PostMessageW(window(), WM_CLOSE, 0, 0) };
+                });
+            }
         }
         if app.frame >= READ_FROM {
             *app.reading.borrow_mut() = read_window(info.size_px);
@@ -647,13 +937,9 @@ mod window {
         if (app.empty)(app.frame) {
             return None;
         }
-        match app.host.frame(info) {
-            Ok(snapshot) => Some(snapshot),
-            Err(error) => {
-                eprintln!("frame: {error}");
-                None
-            }
-        }
+        let snapshot = app.host.frame(info).inspect_err(|error| eprintln!("frame: {error}")).ok();
+        *ENDED.lock().unwrap() = Some((SystemTime::now(), calls()));
+        snapshot
     }
 
     /// The grid points in a client area of `size` pixels, each in the middle of its cell.
