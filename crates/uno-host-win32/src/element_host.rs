@@ -45,7 +45,7 @@ pub struct ElementHostOptions {
     /// that are diffed against goldens. The host starts light, with the default accent and 100 %
     /// text, as the headless host does. An app can still set its own values after
     /// [`ElementHost::new`], with `uno_host_headless::apply_system_settings`; they stay. A later
-    /// host with system fonts on the same thread follows Windows from the next change of a setting.
+    /// host with system fonts in the same run follows Windows from the next change of a setting.
     pub committed_fonts: bool,
     /// Root of the `ms-appx:///` package; `None` = the executable's directory.
     pub package_root: Option<PathBuf>,
