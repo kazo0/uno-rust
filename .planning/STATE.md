@@ -8,7 +8,7 @@ status: executing
 stopped_at: Phase 28, plans 28-01 to 28-05 and 28-07 merged (6 of 10)
 last_updated: "2026-12-31T15:08:36.325Z"
 last_activity: 2027-01-01
-last_activity_desc: Plan 28-07 merged into phase-28/planning
+last_activity_desc: Plans 28-01 to 28-07 are merged into the branch of phase 28
 state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
 progress:
   total_phases: 22

@@ -34,3 +34,4 @@ New reference pictures, a higher size budget and packages outside the set still 
 ## Found on the way
 
 - The items of ListView and GridView draw no look for the pointer over them and none while pressed (13-10, older than phase 13). It is a gap against WinUI. Planned with phase 25.
+- The tests in `surface_loss_win32` compare a window with the screen. Since 2027-01-01, 11:54, no program on the Windows PC can read the screen in the session of the agents: a test run of plan 28-06 on the old code very likely filled the memory, and Windows ended `dwm.exe`. Signing in again or a restart should bring it back. Then run `cargo test -p catalog --test surface_loss_win32` once.
