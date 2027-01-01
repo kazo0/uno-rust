@@ -250,7 +250,7 @@ Plans:
   4. When the display scale changes, all elements are laid out again at the new scale, and the app gets `DisplayInformation.DpiChanged`.
   5. A person uses the catalog on Windows and in the browser, minimises and restores it and changes the display scale, and finds nothing worse than in Phase 12.
   6. The Windows host asks the graphics driver whether the GL context was reset. After a real reset the page comes back, also when neither Skia nor SwapBuffers reported an error (owner, 2026-12-30).
-**Plans**: 8/11 plans executed in 8 waves
+**Plans**: 9/11 plans executed in 8 waves
 
 **Wave 1**
 
@@ -276,7 +276,7 @@ Plans:
 
 **Wave 6**
 
-- [ ] 15-06-PLAN.md - The browser on the driver, the idle case, ten starts on one page (needs 14-02)
+- [x] 15-06-PLAN.md - The browser on the driver, the idle case, ten starts on one page (needs 14-02)
 - [x] 15-07-PLAN.md - Windows on the driver without continuous drawing; CO-73
 
 **Wave 7**
@@ -556,7 +556,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 12.1. Animated Images One Frame at a Time | v2.0 | 6/6 | Complete    | 2026-12-31 |
 | 13. Touch and Scrolling | v2.0 | 11/11 | In Progress | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
-| 15. One Host Driver | v2.0 | 8/11 | In Progress | - |
+| 15. One Host Driver | v2.0 | 9/11 | In Progress | - |
 | 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
 | 18. System Settings, Services and Fonts | v2.0 | 0/TBD | Not started | - |
