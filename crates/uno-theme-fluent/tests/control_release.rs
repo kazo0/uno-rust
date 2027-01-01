@@ -17,10 +17,10 @@ use uno_base::{Strong, Weak};
 use uno_dispatch::DispatcherQueue;
 use uno_element::activation::activate_type;
 use uno_element::range::ProgressBar;
-use uno_element::{ContentRoot, Grid, ItemCollection, ItemsControl, Panel, UIElementCollection, prepare_frame, update_layout};
+use uno_element::{ContentRoot, Grid, ItemCollection, ItemsControl, Panel, TextBlock, UIElementCollection, prepare_frame, update_layout};
 use uno_host::HostCallbacks;
 use uno_meta::metadata_api::{PropertyIndex, type_by_name};
-use uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH;
+use uno_meta::tables::{PROP_FRAMEWORKELEMENT_WIDTH, PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER};
 use uno_props::{DependencyObject, Value};
 use uno_styling::{Application, ResourceDictionary};
 use uno_types::SizeF;
@@ -138,6 +138,42 @@ fn controls_are_released_after_they_leave_the_tree() {
         }
     }
     assert!(kept.is_empty(), "still alive: {kept:#?}");
+}
+
+fn text_block(text: &str) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    TextBlock::set_text(&block, Value::Str(text.into())).expect("Text");
+    block
+}
+
+/// A shown ListBox lets go of its item containers and of their content: the panel that hosts the
+/// items holds its scroll owner weakly (`ScrollData.cpp:40-49`, `m_wrScrollOwner`). The owner
+/// reaches the panel through its template, so a strong pointer back keeps the whole list.
+#[test]
+fn a_list_box_that_is_dropped_frees_its_items() {
+    let mut window = Window::new();
+    let list = activate("ListBox");
+    let contents: Vec<_> = ["one", "two", "three"].map(text_block).into();
+    for content in &contents {
+        ItemCollection::append(&ItemsControl::items(&list), Value::Object(content.clone()));
+    }
+    window.append(&list);
+    window.frames(3);
+    let panel = ItemsControl::items_panel_root(&list).expect("the list is realized");
+    let owner = PropertyIndex(PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER);
+    assert!(matches!(panel.get_value(owner), Value::Object(_)), "ScrollOwner answers the scroll viewer");
+    panel.set_value(owner, panel.get_value(owner)).expect("an app writes the same owner");
+    let mut watched = vec![list.downgrade(), panel.downgrade()];
+    for index in 0..3 {
+        watched.push(ItemsControl::container_from_index(&list, index).expect("container").downgrade());
+    }
+    watched.extend(contents.iter().map(Strong::downgrade));
+
+    assert!(UIElementCollection::remove(&window.children(), &Value::Object(list.clone())), "removed");
+    drop((list, panel, contents));
+    window.frames(40);
+    let kept: Vec<_> = watched.iter().map(|object| object.upgrade().is_some()).collect();
+    assert_eq!(kept, vec![false; 8], "list, panel, three containers, three contents");
 }
 
 /// The endless storyboard of an indeterminate bar leaves the time manager with the bar.
