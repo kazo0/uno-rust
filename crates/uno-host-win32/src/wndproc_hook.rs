@@ -375,6 +375,7 @@ unsafe fn handle_pointer_message(
         pen,
         touch,
         precise_screen_px,
+        is_own_capture_change: crate::host_services::is_own_capture_change(msg),
     };
     let event = pointer_map::map_pointer(&message);
     sink(ctx, &event);

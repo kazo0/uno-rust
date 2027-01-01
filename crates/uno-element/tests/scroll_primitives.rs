@@ -341,6 +341,39 @@ fn a_repeat_button_stops_repeating_when_the_pointer_is_no_longer_over_it() {
     assert_eq!(clicks(), before + 1, "TickCallback stops the timer: pressed but not under the pointer");
 }
 
+/// `RepeatButton::OnPointerMoved` (RepeatButton_Partial.cpp:339-353) leaves out ButtonBase's:
+/// `IsPressed` stays true outside, so the repeats can go on when the pointer is back.
+#[test]
+fn a_held_repeat_button_repeats_again_when_the_pointer_comes_back() {
+    const MS: u64 = 1_000_000;
+    let (root, button) = laid_out_repeat_button();
+    button.set_value(PropertyIndex(PROP_REPEATBUTTON_DELAY), Value::I32(250)).expect("Delay");
+    button.set_value(PropertyIndex(PROP_REPEATBUTTON_INTERVAL), Value::I32(50)).expect("Interval");
+    root.pump_at(0);
+    let before = clicks();
+    let run = |from: u64, to: u64| {
+        for ms in from..=to {
+            root.pump_at(ms * MS);
+        }
+        clicks() - before
+    };
+    send(&root, mouse(InputKind::PointerMove, 50.0, 30.0, false));
+    send(&root, mouse(InputKind::PointerDown, 50.0, 30.0, true));
+    // The press, then 250, 300, 350 and 400 ms.
+    assert_eq!(run(1, 400), 5, "held over the button");
+    send(&root, mouse(InputKind::PointerMove, 190.0, 190.0, true));
+    assert!(ButtonBase::is_pressed(&button), "a RepeatButton stays pressed outside");
+    assert_eq!(run(401, 1000), 5, "held outside");
+    send(&root, mouse(InputKind::PointerMove, 50.0, 30.0, true));
+    assert!(ButtonBase::is_pressed(&button));
+    // The delay again, from 1000 on: 1250, 1300, 1350 and 1400 ms.
+    assert_eq!(run(1001, 1400), 9, "back over the button");
+    send(&root, mouse(InputKind::PointerMove, 190.0, 190.0, true));
+    send(&root, mouse(InputKind::PointerUp, 190.0, 190.0, false));
+    assert!(!ButtonBase::is_pressed(&button));
+    assert_eq!(run(1401, 2400), 9, "a release outside raises no extra Click");
+}
+
 #[test]
 fn repeat_button_focus_states_include_pointer_focused() {
     let (root, button) = laid_out_repeat_button();

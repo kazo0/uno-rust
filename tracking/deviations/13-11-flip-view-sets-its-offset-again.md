@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-element/src/selectors/flip_view.rs
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/FlipView_Partial.cpp:441 (OnScrollViewerViewChanged), :1719 (OnSelectedIndexChanged); uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/FlipView/FlipView.managed.cs:524
+reason: After a final view the port puts the FlipView on the offset of the selected item, whether the index has changed or not. WinUI and Uno do it only when the index changes, out of OnSelectedIndexChanged. So the difference is only the final view with an unchanged index. There the mandatory single snap points have normally put the view on the item already, and the port sets the offset that it has. It matters only when the view ends beside the item without a snap point, for example when an app takes the snap points away: the port goes back to the item, WinUI stays.
+evidence: the upstream lines above, and a trial on 2027-01-01 with this call left out altogether: lists_fluent, control_release, selectors and automation_tier2 stayed green, and each of the more than 130 final views that got there stood exactly on a page. No test shows the difference

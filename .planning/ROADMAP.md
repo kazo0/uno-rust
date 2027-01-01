@@ -163,7 +163,36 @@ Plans:
   3. A Button does not click when the finger or the mouse is let go outside it.
   4. Two fingers zoom a ScrollViewer around the point between them, and the ported upstream tests for scrolling and zoom pass.
   5. A person does check 2 (touch) and tries points 1 to 4 on a Windows touch screen or, if there is none, on a phone in the browser build.
-**Plans**: TBD
+**Plans**: 11/11 plans executed in 7 waves
+
+**Wave 1**
+- [x] 13-01-PLAN.md — A finger moves lists of items in pixels, tracer
+- [x] 13-02-PLAN.md — A click of a finger can be taken back
+
+**Wave 2** *(blocked on Wave 1)*
+- [x] 13-03-PLAN.md — Fling, arrows, track and chaining
+- [x] 13-04-PLAN.md — Two fingers, one manipulation
+
+**Wave 3** *(blocked on Wave 2)*
+- [x] 13-05-PLAN.md — One swipe turns one page
+- [x] 13-06-PLAN.md — Pinch zoom and hit testing in zoomed content
+
+**Wave 4** *(blocked on Wave 3)*
+- [x] 13-07-PLAN.md — The order of the scroll events
+
+**Wave 5** *(blocked on Wave 4)*
+- [x] 13-08-PLAN.md — Zoom snap points and inertia
+- [x] 13-09-PLAN.md — The page "Touch", proof, CI
+
+**Wave 6** *(blocked on Wave 5)*
+- [x] 13-10-PLAN.md — Package for a phone, server for the own network, host tests, the owner's check
+
+**Wave 7** *(closes the gap of the verification)*
+- [x] 13-11-PLAN.md — The release of a finger stops where the finger is kept; nine upstream tests of touch scrolling; three records
+
+**Cross-cutting constraints**
+- No golden, tolerance, policy or budget change; no new crate; no push
+- The state between 13-04 and 13-06 is not shown to anyone: the old zoom maths can be reached there
 
 ### Phase 14: Text, Keys and Theme Animations
 **Goal**: The open rests of text editing, accelerators, theme animations and XAML prefixes are closed, and an input method gets the right caret.
@@ -404,7 +433,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. At 360, 390 and 412 px every catalog page shows its whole title and a menu button that nothing covers.
   2. The narrow pane shows nested items, a click on the expand arrow does not choose the item, and visual states inside an inline UserControl are seen.
-  3. A ComboBox with a long list makes only the items it shows, and a zoomed page makes the right items.
+  3. A ComboBox with a long list makes only the items it shows, and a zoomed page makes the right items. The items of ListView and GridView show that the pointer is over them or pressed (found in phase 13).
   4. CI measures the time to open each catalog page and fails when it is above the number of the owner.
   5. A person goes through all catalog pages in a narrow window.
 **Plans**: TBD
@@ -525,7 +554,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 |-------|-----------|----------------|--------|-----------|
 | 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 10/10 | Complete    | 2026-12-30 |
 | 12.1. Animated Images One Frame at a Time | v2.0 | 6/6 | Complete    | 2026-12-31 |
-| 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
+| 13. Touch and Scrolling | v2.0 | 11/11 | In Progress | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
 | 15. One Host Driver | v2.0 | 7/11 | In Progress | - |
 | 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |

@@ -6,6 +6,7 @@
 //!     (SetPointerCapture :1742, ReleasePointerCapture :1579, ReleaseAllPointerCaptures :1843)
 //!   winui@14364e6c src/dxaml/xcp/core/input/InputServices.cpp
 //!     (CleanPointerElementObject :371)
+//!     (ProcessPointerInput :423-470, a pointer that is taken away)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/PointerCapture.cs
 //! Implements: Microsoft.UI.Xaml.UIElement
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Uno/UI/Xaml/Core/Given_InputManager.cs
@@ -220,6 +221,36 @@ pub(crate) fn release_for_pointer(
         handled = raise_capture_lost(&owner, pointer, point);
     }
     Some(handled)
+}
+
+/// Ends a pointer that is taken from the tree (a cancel, or a finger that starts a pan): drops
+/// its state, releases its capture, and raises `PointerCaptureLost` once. When nothing held the
+/// pointer, the innermost element it was over gets the event all the same: a list row never
+/// captures, and no Released or Exited follows that would end its pressed look.
+///
+/// WinUI PointerInputProcessor.cpp:442-470 (`!bReleasedCapture`); Uno
+/// UIElement.Pointers.cs:1343-1345 (`forceCaptureLostEvent`).
+pub(crate) fn end_taken_pointer(
+    state: &RefCell<RootInputState>,
+    host_window: u64,
+    pointer: Pointer,
+    point: PointerPoint,
+) -> bool {
+    let pointer_id = pointer.pointer_id as u32;
+    // The state goes first, so no handler can capture the pointer again (`pressed` is asked for).
+    let over_chain = state
+        .borrow_mut()
+        .pointers
+        .remove(&pointer_id)
+        .map(|state| state.over_chain)
+        .unwrap_or_default();
+    release_for_pointer(state, host_window, pointer_id, Some(point), true).unwrap_or_else(|| {
+        over_chain
+            .iter()
+            .filter_map(Weak::upgrade)
+            .find(is_live)
+            .is_some_and(|leaf| raise_capture_lost(&leaf, pointer, point))
+    })
 }
 
 /// Captures `pointer` for `element` (the `UIElement::capture_pointer` backing function).

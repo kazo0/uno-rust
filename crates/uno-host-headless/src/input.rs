@@ -156,6 +156,8 @@ pub struct InjectedPointer {
     pointer_id: u32,
     position: Option<(f64, f64)>,
     pressed: bool,
+    /// Not for a finger that was pressed while another one was down, as in the real hosts.
+    is_primary: bool,
 }
 
 /// Synthetic touch source (`InputInjectorExtensions.GetFinger`, default pointer id 42).
@@ -172,11 +174,15 @@ impl InjectedPointer {
             pointer_id,
             position: None,
             pressed: false,
+            is_primary: true,
         }
     }
 
     fn flags(&self) -> u32 {
-        let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        let mut flags = UNO_INPUT_FLAG_IN_RANGE;
+        if self.is_primary {
+            flags |= UNO_INPUT_FLAG_PRIMARY;
+        }
         if self.pressed {
             // A contact of a finger or a pen is the first button too (Uno `Finger.GetPress` and
             // `Pen.GetPress`: `InjectedInputPointerOptions.FirstButton`), as in the real hosts.
@@ -218,6 +224,11 @@ impl InjectedPointer {
         }
         self.pressed = true;
         self.position = Some((x, y));
+        if self.device == PointerDeviceKind::Touch {
+            host.fingers_down.retain(|id| *id != self.pointer_id);
+            self.is_primary = host.fingers_down.is_empty();
+            host.fingers_down.push(self.pointer_id);
+        }
         self.send(host, InputKind::PointerDown, x, y, self.flags(), 0)
     }
 
@@ -237,8 +248,10 @@ impl InjectedPointer {
         let (x, y) = self.position.unwrap_or((0.0, 0.0));
         self.pressed = false;
         self.position = None;
-        let flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
-        self.send(host, InputKind::PointerUp, x, y, flags, 0)
+        if self.device == PointerDeviceKind::Touch {
+            host.fingers_down.retain(|id| *id != self.pointer_id);
+        }
+        self.send(host, InputKind::PointerUp, x, y, self.flags(), 0)
     }
 
     /// Presses and releases at `(x, y)` (Uno `Tap`).
@@ -374,6 +387,11 @@ impl HeadlessHost {
     /// A synthetic touch source (`Finger`, default pointer id 42).
     pub fn finger(&self) -> Finger {
         InjectedPointer::new(PointerDeviceKind::Touch, 42)
+    }
+
+    /// A synthetic touch source with its own pointer id (`GetFinger(id)`), for several fingers at once.
+    pub fn finger_with_id(&self, pointer_id: u32) -> Finger {
+        InjectedPointer::new(PointerDeviceKind::Touch, pointer_id)
     }
 
     /// A synthetic mouse source (`Mouse`, pointer id 1).

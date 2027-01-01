@@ -135,6 +135,7 @@ pub(crate) struct RecognizerState {
     pub(crate) manipulation: Option<Manipulation>,
     pub(crate) last_down_stopped_inertia: bool,
     pub(crate) reports_unquantized_deltas: bool,
+    pub(crate) starts_at_once: bool,
     pub(crate) last_single_tap: LastTap,
     pub(crate) events: Vec<GestureEvent>,
     pub(crate) notify: Option<(NotifyFn, usize)>,
@@ -210,6 +211,7 @@ impl GestureRecognizer {
             manipulation: None,
             last_down_stopped_inertia: false,
             reports_unquantized_deltas: false,
+            starts_at_once: false,
             last_single_tap: LastTap::default(),
             events: Vec::new(),
             notify: None,
@@ -261,6 +263,17 @@ impl GestureRecognizer {
 
     pub fn set_reports_unquantized_deltas(&mut self, reports: bool) {
         self.inner.borrow_mut().reports_unquantized_deltas = reports;
+    }
+
+    /// Whether the next press needs no distance to become a manipulation: its first movement starts
+    /// it, also one to the same place. Not in Uno; the direct manipulation layer hands a finger over
+    /// with it.
+    pub fn starts_at_once(&self) -> bool {
+        self.inner.borrow().starts_at_once
+    }
+
+    pub fn set_starts_at_once(&mut self, starts: bool) {
+        self.inner.borrow_mut().starts_at_once = starts;
     }
 
     fn with_inertia<T>(

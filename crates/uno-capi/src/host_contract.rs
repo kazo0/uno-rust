@@ -76,7 +76,8 @@ pub const UNO_INPUT_DEACTIVATED: u32 = 20;
 pub const UNO_INPUT_FLAG_IN_CONTACT: u32 = 1 << 0;
 /// Pointer is in range of the digitizer (hover).
 pub const UNO_INPUT_FLAG_IN_RANGE: u32 = 1 << 1;
-/// Pointer is the primary pointer.
+/// Pointer is the primary pointer: the first finger (or pen) while no other one is down. A press
+/// with this flag ends every older finger that the core still has.
 pub const UNO_INPUT_FLAG_PRIMARY: u32 = 1 << 2;
 /// Left button is pressed.
 pub const UNO_INPUT_FLAG_LEFT_BUTTON: u32 = 1 << 3;

@@ -549,6 +549,12 @@ pub fn vertical_offset(panel: &DependencyObject) -> f64 {
     st(panel, |state| state.scroll.computed_y).unwrap_or(0.0)
 }
 
+/// The offsets that were asked for last (`m_ScrollData.m_OffsetX`/`m_OffsetY`). The computed ones
+/// above follow them in the next measure.
+pub(crate) fn requested_offsets(panel: &DependencyObject) -> (f64, f64) {
+    st(panel, |state| (state.scroll.offset_x, state.scroll.offset_y)).unwrap_or((0.0, 0.0))
+}
+
 /// `CanHorizontallyScroll` (`:508-517`).
 pub fn can_horizontally_scroll(panel: &DependencyObject) -> bool {
     st(panel, |state| state.can_horizontally_scroll).unwrap_or(false)
@@ -622,10 +628,10 @@ pub(crate) fn reset_scrolling(panel: &DependencyObject) {
     });
 }
 
-/// `GetZoomFactor` (`:4468-4483`): the owner's zoom factor, or 1 when there is no owner.
+/// `GetZoomFactor` (`:4468-4483`): the factor the owner draws with, or 1 when there is no owner.
 pub(crate) fn get_zoom_factor(panel: &DependencyObject) -> f32 {
     match scroll_owner(panel) {
-        Some(owner) => crate::scrolling::scroll_content_presenter_managed::zoom_factor(&owner),
+        Some(owner) => crate::scroll_content_presenter::scroll_state(&owner, |state| state.drawn_zoom),
         None => 1.0,
     }
 }
@@ -987,9 +993,14 @@ pub(crate) fn on_scroll_change(panel: &DependencyObject) {
     let Some(owner) = scroll_owner(panel) else {
         return;
     };
+    // The panel stands at its offset in pixels only after the presenter has arranged it, and a new
+    // offset reaches the panel's measure without the presenter too: by the wheel, a line, a page.
+    UIElement::invalidate_arrange(&owner);
     let Some(scroller) = scroller(&owner) else {
         return;
     };
+    // Its arrange reads the extent and the viewport of the panel.
+    UIElement::invalidate_arrange(&scroller);
     let (horizontal, vertical) =
         st(panel, |state| (state.scroll.computed_x, state.scroll.computed_y)).unwrap_or((0.0, 0.0));
     crate::scrolling::scroll_viewer::publish_provider_offsets(&scroller, horizontal, vertical);
@@ -1156,7 +1167,53 @@ fn realized_item_dimension(panel: &DependencyObject, realized: &[Strong<Dependen
     f64::from(cumulated) / f64::from(count)
 }
 
-/// `TranslateVerticalPixelDeltaToOffset` (`:3092-3251`).
+/// Room below this is none: the rounding of an offset that counts items leaves such rests.
+const PIXEL_ROOM_EPSILON: f64 = 0.01;
+
+/// The part of `delta`, in pixels, that the stacking axis has room for, from the offset that was
+/// requested last. No WinUI counterpart: `Translate*PixelDeltaToOffset` does not tell how much it
+/// used at an edge (`tracking/deviations/13-01-pixel-translation.md`). Walks over the sizes that
+/// the translation uses, one step per item at most.
+pub(crate) fn limit_pixel_delta(panel: &DependencyObject, delta: f64, horizontal: bool) -> f64 {
+    let Some((offset, viewport, count, first_child)) = st(panel, |state| {
+        (
+            if horizontal { state.scroll.offset_x } else { state.scroll.offset_y },
+            f64::from(if horizontal { state.last_set_available_size.width } else { state.last_set_available_size.height }),
+            state.items_count as i32,
+            state.first_visible_child_index - state.visible_start,
+        )
+    }) else {
+        return 0.0;
+    };
+    let zoom_factor = f64::from(get_zoom_factor(panel));
+    let realized = get_realized_children(panel);
+    let size = |item: i32| realized_item_dimension(panel, &realized, first_child + item, horizontal).max(0.0) * zoom_factor;
+
+    let wanted = delta.abs();
+    let enough = wanted.max(PIXEL_ROOM_EPSILON);
+    let mut item = (offset.floor() as i32).clamp(0, count);
+    let before_offset = if fractional(offset) > 0.0 { fractional(offset) * size(item) } else { 0.0 };
+    let room = if delta < 0.0 {
+        let mut room = before_offset;
+        while room < enough && item > 0 {
+            item -= 1;
+            room += size(item);
+        }
+        room
+    } else {
+        let mut room = -before_offset - viewport;
+        while room < enough && item < count {
+            room += size(item);
+            item += 1;
+        }
+        room
+    };
+    if room < PIXEL_ROOM_EPSILON { 0.0 } else { room.min(wanted).copysign(delta) }
+}
+
+/// `TranslateVerticalPixelDeltaToOffset` (`:3092-3251`). Two guards that WinUI does not have, here and
+/// in the horizontal twin: a delta that is not finite moves nothing, and the walk upwards ends at
+/// item 0 (`tracking/deviations/13-01-pixel-translation.md`).
 pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject, delta: &mut f64) -> f64 {
     let zoom_factor = f64::from(get_zoom_factor(panel));
     let (current_offset, items_count, visible_start, first_visible_child_index, items_per_line) = st(panel, |state| {
@@ -1170,7 +1227,10 @@ pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject,
     })
     .unwrap_or((0.0, 0, 0, -1, 1));
     let b_horizontal = physical_orientation(panel) == Orientation::Horizontal;
-    let offset = if !is_virtualizing(panel) || b_horizontal || *delta == 0.0 {
+    let offset = if !delta.is_finite() {
+        *delta = 0.0;
+        current_offset
+    } else if !is_virtualizing(panel) || b_horizontal || *delta == 0.0 {
         current_offset + *delta
     } else {
         let realized = get_realized_children(panel);
@@ -1178,12 +1238,8 @@ pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject,
         let mut current_child_index = first_visible_child_index + logical_offset as i32 - visible_start;
         let mut item_logical_offset = fractional(current_offset);
         if *delta < 0.0 && logical_offset >= 0.0 {
-            while *delta < 0.0 {
+            while *delta < 0.0 && logical_offset >= 0.0 {
                 let item_height = realized_item_dimension(panel, &realized, current_child_index, false) * zoom_factor;
-                if item_height <= 0.0 {
-                    *delta = 0.0;
-                    break;
-                }
                 let mut item_offset_top = item_logical_offset * item_height;
                 item_offset_top += *delta;
                 *delta = item_offset_top.min(0.0);
@@ -1198,10 +1254,6 @@ pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject,
         } else {
             while *delta > 0.0 && logical_offset < f64::from(items_count) {
                 let item_height = realized_item_dimension(panel, &realized, current_child_index, false) * zoom_factor;
-                if item_height <= 0.0 {
-                    *delta = 0.0;
-                    break;
-                }
                 let mut item_offset_bottom = (1.0 - item_logical_offset) * item_height;
                 item_offset_bottom -= *delta;
                 *delta = (-item_offset_bottom).max(0.0);
@@ -1233,7 +1285,10 @@ pub(crate) fn translate_horizontal_pixel_delta_to_offset(panel: &DependencyObjec
     })
     .unwrap_or((0.0, 0, 0, -1));
     let b_vertical = physical_orientation(panel) == Orientation::Vertical;
-    let offset = if !is_virtualizing(panel) || b_vertical || *delta == 0.0 {
+    let offset = if !delta.is_finite() {
+        *delta = 0.0;
+        current_offset
+    } else if !is_virtualizing(panel) || b_vertical || *delta == 0.0 {
         current_offset + *delta
     } else {
         let realized = get_realized_children(panel);
@@ -1243,10 +1298,6 @@ pub(crate) fn translate_horizontal_pixel_delta_to_offset(panel: &DependencyObjec
         if *delta < 0.0 && logical_offset >= 0.0 {
             while *delta < 0.0 && logical_offset >= 0.0 {
                 let item_width = realized_item_dimension(panel, &realized, current_child_index, true) * zoom_factor;
-                if item_width <= 0.0 {
-                    *delta = 0.0;
-                    break;
-                }
                 let mut item_offset_left = item_logical_offset * item_width;
                 item_offset_left += *delta;
                 *delta = item_offset_left.min(0.0);
@@ -1261,10 +1312,6 @@ pub(crate) fn translate_horizontal_pixel_delta_to_offset(panel: &DependencyObjec
         } else {
             while *delta > 0.0 && logical_offset < f64::from(items_count) {
                 let item_width = realized_item_dimension(panel, &realized, current_child_index, true) * zoom_factor;
-                if item_width <= 0.0 {
-                    *delta = 0.0;
-                    break;
-                }
                 let mut item_offset_right = (1.0 - item_logical_offset) * item_width;
                 item_offset_right -= *delta;
                 *delta = (-item_offset_right).max(0.0);
@@ -2437,3 +2484,86 @@ impl OrientedVirtualizingPanel {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION,
+    };
+
+    use super::*;
+    use crate::virtualization::VirtualizingStackPanel;
+
+    /// 1000 items of 30 px in a view of 300 px, the first 15 of them realized, at offset 5.5.
+    fn panel(horizontal: bool) -> Strong<DependencyObject> {
+        let panel = VirtualizingStackPanel::create();
+        panel
+            .set_value(PropertyIndex(PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION), Value::Enum(i64::from(horizontal)))
+            .expect("Orientation");
+        let children = Panel::children(&panel).expect("children");
+        for _ in 0..15 {
+            let child = crate::border::Border::create();
+            for size in [PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_HEIGHT] {
+                child.set_value(PropertyIndex(size), Value::F64(30.0)).expect("size");
+            }
+            UIElementCollection::append(&children, Value::Object(child.clone())).expect("child");
+            UIElement::measure(&child, SizeF { width: 300.0, height: 300.0 });
+        }
+        st_mut(&panel, |state| {
+            state.is_virtualizing = true;
+            state.items_count = 1000;
+            state.visible_start = 0;
+            state.first_visible_child_index = 0;
+            state.visible_count = 15;
+            state.last_set_available_size = SizeF { width: 300.0, height: 300.0 };
+            state.scroll.offset_x = 5.5;
+            state.scroll.offset_y = 5.5;
+        });
+        panel
+    }
+
+    fn translate(panel: &DependencyObject, horizontal: bool, delta: f64) -> f64 {
+        let mut delta = delta;
+        if horizontal {
+            translate_horizontal_pixel_delta_to_offset(panel, &mut delta)
+        } else {
+            translate_vertical_pixel_delta_to_offset(panel, &mut delta)
+        }
+    }
+
+    #[test]
+    fn a_delta_that_is_not_finite_moves_nothing() {
+        for horizontal in [false, true] {
+            let panel = panel(horizontal);
+            assert_eq!(translate(&panel, horizontal, 45.0), 7.0, "a delta that is");
+            for delta in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                assert_eq!(translate(&panel, horizontal, delta), 5.5, "{delta}, horizontal: {horizontal}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_huge_delta_ends_at_the_items() {
+        for horizontal in [true, false] {
+            let panel = panel(horizontal);
+            assert_eq!(translate(&panel, horizontal, 1e300), 1000.0, "horizontal: {horizontal}");
+            assert_eq!(translate(&panel, horizontal, -1e300), 0.0, "horizontal: {horizontal}");
+        }
+    }
+
+    #[test]
+    fn the_room_in_pixels_ends_at_both_ends() {
+        for horizontal in [false, true] {
+            let panel = panel(horizontal);
+            let limit = |delta| limit_pixel_delta(&panel, delta, horizontal);
+            assert_eq!([limit(-30.0), limit(30.0), limit(0.1), limit(0.0)], [-30.0, 30.0, 0.1, 0.0], "it fits");
+            assert_eq!(limit(-1e300), -165.0, "5.5 items to the start");
+            assert_eq!(limit(1e300), 994.5 * 30.0 - 300.0, "to the end, less the view");
+            // Beyond the end there is no way back by a movement forwards.
+            st_mut(&panel, |state| (state.scroll.offset_x, state.scroll.offset_y) = (2000.0, 2000.0));
+            assert_eq!(limit(30.0), 0.0);
+            st_mut(&panel, |state| state.last_set_available_size = SizeF { width: f32::INFINITY, height: f32::INFINITY });
+            assert_eq!(limit(30.0), 0.0, "a view without an end shows all");
+        }
+    }
+}

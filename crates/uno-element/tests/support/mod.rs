@@ -318,6 +318,38 @@ pub fn pointer_event(
     uno_host::input_event::InputEvent::new(kind, timestamp_ns).with_pointer(pointer_id, device, x, y)
 }
 
+/// The fingers that are down: only the first one is the primary pointer, as the hosts say it.
+#[derive(Default)]
+pub struct FingersDown {
+    ids: std::cell::RefCell<Vec<u32>>,
+    primary: std::cell::Cell<Option<u32>>,
+}
+
+impl FingersDown {
+    /// The flag of the next event of the finger `id`.
+    pub fn primary_flag(&self, kind: uno_host::input_event::InputKind, id: u32) -> u32 {
+        use uno_host::input_event::{InputKind, UNO_INPUT_FLAG_PRIMARY};
+        if kind == InputKind::PointerDown {
+            if self.ids.borrow().is_empty() {
+                self.primary.set(Some(id));
+            } else if self.primary.get() == Some(id) && !self.ids.borrow().contains(&id) {
+                // It comes back beside another one.
+                self.primary.set(None);
+            }
+            self.ids.borrow_mut().push(id);
+        }
+        if matches!(kind, InputKind::PointerUp | InputKind::PointerCancel) {
+            self.lift(id);
+        }
+        if self.primary.get() == Some(id) { UNO_INPUT_FLAG_PRIMARY } else { 0 }
+    }
+
+    /// The finger is gone.
+    pub fn lift(&self, id: u32) {
+        self.ids.borrow_mut().retain(|down| *down != id);
+    }
+}
+
 /// Appends `child` to a panel's `Children` collection.
 pub fn append_child(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
     let children = uno_element::Panel::children(parent).expect("panel children");

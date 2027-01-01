@@ -6,11 +6,11 @@
   "tests": [
     {
       "name": "ValidateBasicScrollViewerScenario",
-      "disposition": "awaiting:v2:zoom assertion needs EffectiveViewport divided by the visual zoom scale (deferred-items.md); non-zoom realization rects are covered by validate_items_repeater_scroll_host_scenario; not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateOneScrollViewerScenarioAsync",
-      "disposition": "awaiting:v2:zoom assertion needs EffectiveViewport divided by the visual zoom scale (deferred-items.md); not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateTwoScrollViewerScenarioAsync",

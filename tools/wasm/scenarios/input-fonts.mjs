@@ -5,8 +5,9 @@
 // Cases (all by default):
 //   routing   raster and WebGL2 at DPR 1 and 2, each with the host at its natural rect and then
 //             offset and CSS-scaled: mouse, touch and pen taps click the Fluent Button once each
-//             and paint, capture holds through a drag outside the host and releases, touch
-//             cancellation releases without a click, the wheel scrolls in the DOM direction, Tab
+//             and paint, capture holds through a drag outside the host and releases there without
+//             a click, touch cancellation does too, two fingers arrive as two pointers and do not
+//             zoom the page, the wheel scrolls in the DOM direction, Tab
 //             and Shift+Tab move focus, a repeated key routes, browser shortcuts stay with the
 //             browser, and invalid packets change nothing.
 //   editing   raster and WebGL2: plain text, a typed key, emoji and IME composition insert once;
@@ -141,9 +142,7 @@ async function routingLayout(ctx, report, browser, label, place) {
     await sleep(50);
     const after = await read();
     report.check(`${label}.capture.released_outside`, after.captured.length === 0 && !after.domCapture && after.stats.lost === before.stats.lost, JSON.stringify(after.stats));
-    // Core gap (button.rs, deviation 06-09): IsPressed is not tracked on captured moves, so the
-    // outside release may still click. Recorded, not asserted.
-    report.fact(`${label}.capture.outside_release_clicks`, after.clicks - before.clicks);
+    report.check(`${label}.capture.outside_release_does_not_click`, after.clicks === before.clicks, `${before.clicks} -> ${after.clicks}`);
     await mouse(browser, 'mouseMoved', place({ x: 300, y: 300 }));
   }
 
@@ -157,6 +156,27 @@ async function routingLayout(ctx, report, browser, label, place) {
     const after = await read();
     report.check(`${label}.cancel.releases_without_click`, held.captured.length === 1 && after.captured.length === 0
       && after.clicks === before.clicks && after.stats.releases > held.stats.releases, JSON.stringify({ held: held.captured, after: after.captured, clicks: after.clicks - before.clicks }));
+  }
+
+  // Two fingers at once (13-10): each one is a pointer of its own, and the browser does not zoom its page.
+  {
+    const before = await read();
+    const fingers = (type, way) => browser.send('Input.dispatchTouchEvent', { type, touchPoints: [[-30 - way, 5], [30 + way, 6]]
+      .map(([x, id]) => ({ ...place({ x: BUTTON.x + x, y: BUTTON.y }), id })) });
+    await fingers('touchStart', 0);
+    const held = await read();
+    report.check(`${label}.two_fingers.both_captured`, held.captured.length === 2 && held.stats.captures - before.stats.captures === 2, JSON.stringify(held.captured));
+    for (let way = 15; way <= 120; way += 15) { await fingers('touchMove', way); await sleep(20); }
+    // Both are beside the button now, so the release does not click.
+    await browser.waitFor(`unoHost.input.stats.sent >= ${held.stats.sent + 2}`, 'moves of both fingers');
+    await browser.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(50);
+    const after = await read();
+    const zoom = await browser.evaluate('visualViewport.scale');
+    report.check(`${label}.two_fingers.none_refused`, after.stats.refused === before.stats.refused && after.refused === before.refused, `${before.refused} -> ${after.refused}`);
+    report.check(`${label}.two_fingers.both_released`, after.captured.length === 0 && after.stats.releases - before.stats.releases === 2
+      && after.stats.lost === before.stats.lost && after.clicks === before.clicks, JSON.stringify(after.stats));
+    report.check(`${label}.two_fingers.no_page_zoom`, zoom === 1, `scale=${zoom}`);
   }
 
   // The wheel scrolls in the DOM direction.
