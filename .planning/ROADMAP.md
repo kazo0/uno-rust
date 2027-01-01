@@ -298,7 +298,21 @@ Plans:
   1. Catalog and hello start on Windows from one entry point, and CI builds the same loop and entry point for Linux and macOS without a change to them.
   2. All Windows tests, pictures, limits and size budgets pass unchanged, and the Windows host no longer needs the headless host.
   3. A person does check 1 again on Windows with a real graphics card and moves the window between two monitors with different scales.
-**Plans**: TBD
+**Plans**: 11 plans, one per wave, because `Cargo.lock` and `host.rs` are shared.
+
+- [ ] 16-01-PLAN.md — Smallest loop in `uno-host-winit` opens the Windows window; it compiles on Linux and macOS in CI
+- [ ] 16-02-PLAN.md — The Windows host no longer needs the headless host; new small crate `uno-host-common`
+- [ ] 16-03-PLAN.md — Surfaces, pacer and key map move
+- [ ] 16-04-PLAN.md — Everything that only Windows has goes behind the table
+- [ ] 16-05-PLAN.md — `host.rs` and `element_host.rs` move, nothing else
+- [ ] 16-06-PLAN.md — One entry point on all desktops; the Linux sizes are reported
+- [ ] 16-07-PLAN.md — A run ends in `exiting`; app id and name
+- [ ] 16-08-PLAN.md — Visibility, scale and input
+- [ ] 16-09-PLAN.md — Drawing hooks, report of surface and device, `--software`
+- [ ] 16-10-PLAN.md — "No drawable now"; one frame now with a time limit
+- [ ] 16-11-PLAN.md — Full run, CI and the owner's check
+
+Constraints of all plans: a commit moves code or changes behaviour, never both; 84 pictures byte for byte; the live tests stay as they are; at most 12,000 bytes together; no change to goldens, tolerances, policies or size budgets.
 
 ### Phase 17: Text Contract, Keys and Precise Scrolling
 **Goal**: Any system can ask for text, selection and place and can replace a range, with one rule for all, and shortcuts and trackpads follow the system.

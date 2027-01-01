@@ -20,7 +20,7 @@ Requirement: HOST-04. No carried item. The success criteria are in `.planning/RO
 
 ### Choices (taken by the orchestrator, open for the owner)
 - **D-03:** A new crate `uno-host-winit` holds the loop, the drawing order, the render thread and the surfaces. `uno-host-win32` keeps what only Windows has and fills a table of plain functions, `DesktopPlatform`. No trait with one implementation per system, no stored closures.
-- **D-04:** What the Windows host takes from `uno-host-headless` today (settings, committed fonts, package loader) moves to where both can use it, and the new place does not pull the headless host in.
+- **D-04:** What the Windows host takes from `uno-host-headless` today (settings, committed fonts, package loader) moves to where both can use it, and the new place does not pull the headless host in. That place is a second small crate, `uno-host-common`, as `.planning/research/SUMMARY.md` names it; it has no dependency from outside.
 - **D-05:** Commits either move code or change behaviour, never both.
 - **D-06:** The 29 items of the two lists (section 5 of `20-RESEARCH.md`, section 9 of `22-RESEARCH.md`) are the contract. Each one is either built here with a test, or has its place and name here and the phase that fills it. The plans have a table that says which. Where the two lists differ, the later one (phase 22) counts.
 - **D-07:** Nothing is built here that only a real Linux or macOS window could prove, beyond what compiles and what a test platform can check. Windows is the only system with a real window in this phase. On Linux and macOS, CI builds and links the loop and the entry points and runs the tests that need no window.
