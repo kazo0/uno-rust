@@ -3018,3 +3018,84 @@ fn a_cancel_in_an_event_of_the_list_stops_the_page_too() {
     assert_eq!(CANCELLED.get(), Some(true));
     assert_eq!((ScrollViewer::vertical_offset(&hands.list), hands.offset()), (30.0, 0.0));
 }
+
+// ---- A finger that the system takes away (PointerCancel) ----
+
+thread_local! {
+    static CLICKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+extern "C" fn count_click(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    CLICKS.set(CLICKS.get() + 1);
+}
+
+/// The gesture ends at once. Windows says that typically nothing more comes of such a finger, but not
+/// never: what it still sends scrolls nothing, clicks nothing and begins no gesture.
+#[test]
+fn a_finger_that_was_taken_away_does_nothing_more() {
+    for (what, moves, lifts_first) in [("in a pan", 5, false), ("before a pan", 0, false), ("in the coast after it", 5, true)] {
+        for still_sends in [false, true] {
+            let what = format!("{what}, still sends: {still_sends}");
+            CLICKS.set(0);
+            let button = uno_element::Button::create();
+            let template = ControlTemplate::create_for_target(
+                TypeIndex(uno_meta::tables::TYPE_BUTTON),
+                TemplateFactory::new(|_| tall_border(f64::NAN, f64::NAN)),
+            );
+            Control::set_template(&button, Some(&template)).expect("template");
+            size(&button, 380.0, 60000.0);
+            UIElement::add_handler(&button, EventIndex(uno_meta::tables::EVENT_BUTTONBASE_CLICK), count_click, std::ptr::null_mut(), None, false);
+            let sv = scroll_viewer(400.0, 600.0, &button);
+            let root = load(&sv);
+            watch(&sv);
+            // The first button is the contact: a press without it is no click.
+            let finger = |kind, y: f64, ms: f64| {
+                let event = touch(kind, 200.0, y, ms);
+                let buttons = if kind == InputKind::PointerUp { 0 } else { uno_host::input_event::UNO_INPUT_FLAG_LEFT_BUTTON };
+                send(&root, event.with_flags(event.flags | buttons));
+            };
+            let mut now = 0;
+            let tap = |ms: f64| {
+                finger(InputKind::PointerDown, 300.0, ms);
+                finger(InputKind::PointerUp, 300.0, ms + 50.0);
+                root.pump();
+                CLICKS.take()
+            };
+            assert_eq!(tap(100.0), 1, "{what}: before it");
+            finger(InputKind::PointerDown, 300.0, 1000.0);
+            for step in 1..=moves {
+                finger(InputKind::PointerMove, 300.0 - 10.0 * f64::from(step), 1000.0 + 8.0 * f64::from(step));
+                frames(&root, &mut now, 1);
+            }
+            if lifts_first {
+                finger(InputKind::PointerUp, 250.0, 1048.0);
+            }
+            finger(InputKind::PointerCancel, 250.0, 1056.0);
+            assert_eq!(ScrollViewer::is_fling_running(&sv), lifts_first, "{what}: a coast goes on");
+            let at = ScrollViewer::vertical_offset(&sv);
+            if still_sends {
+                for (kind, y) in [(InputKind::PointerMove, 230.0), (InputKind::PointerMove, 200.0), (InputKind::PointerUp, 200.0)] {
+                    finger(kind, y, 1064.0);
+                }
+                assert_eq!(ScrollViewer::vertical_offset(&sv), at, "{what}");
+            }
+            settle(&root, &mut now, &sv);
+            let order = order(&take(&sv));
+            if moves == 0 {
+                assert_eq!(order, "", "{what}");
+            } else {
+                assert!(is_one_gesture(&order), "{what}: {order}");
+            }
+            assert!(!ScrollViewer::is_in_manipulation(&sv), "{what}");
+            assert_nothing_follows(&root, &mut now, &sv, &what);
+            assert_eq!(CLICKS.get(), 0, "{what}");
+
+            // The next finger has the same id. It taps, and then pans.
+            assert_eq!(tap(5000.0), 1, "{what}: a tap");
+            let at = ScrollViewer::vertical_offset(&sv);
+            finger_goes_up(&root, &mut now, 6000.0);
+            assert_eq!(ScrollViewer::vertical_offset(&sv), at + 40.0, "{what}: a pan");
+            finger(InputKind::PointerUp, 250.0, 8000.0);
+        }
+    }
+}
