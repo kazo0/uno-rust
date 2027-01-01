@@ -1784,7 +1784,7 @@ fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
     if args.is_some_and(|args| args.is_inertial) {
         return;
     }
-    if let Some(args) = args
+    if let Some(args) = args.filter(|args| !args.is_cancelled)
         && live_tree::is_live(&presenter)
     {
         start_zoom_inertia(&presenter, args.timestamp_us);

@@ -172,6 +172,8 @@ pub struct DmCompletedArgs {
     pub velocities: ManipulationVelocities,
     /// Whether the manipulation completed on inertia.
     pub is_inertial: bool,
+    /// Whether the system or the app ended it, and not the fingers. Nothing glides out then.
+    pub is_cancelled: bool,
     /// The input time of the last sample, in microseconds.
     pub timestamp_us: u64,
 }
@@ -452,6 +454,7 @@ pub(crate) struct DirectManipulation {
     recognizer: GestureRecognizer,
     inertia_handler: Option<DmHandlerId>,
     has_started: bool,
+    is_cancelled: bool,
     /// The modes the handlers claimed (`_settings`).
     settings: ManipulationModes,
     /// The input time of the last sample fed to the recogniser, in microseconds.
@@ -489,6 +492,7 @@ impl DirectManipulation {
             recognizer: new_recognizer(key, modes),
             inertia_handler: None,
             has_started: false,
+            is_cancelled: false,
             settings: modes,
             current_timestamp_us: 0,
         }
@@ -635,6 +639,7 @@ impl DirectManipulation {
     fn cancel(&mut self) -> bool {
         let was_active = matches!(self.state, DmState::Interacting | DmState::Inertial);
         self.state = DmState::Cancelled;
+        self.is_cancelled = true;
         was_active
     }
 
@@ -704,6 +709,7 @@ impl DirectManipulation {
 
     /// Uno's `TryProcessCancel`: completes the gesture unless it already completed.
     fn feed_cancel(&mut self) {
+        self.is_cancelled = true;
         if self.state != DmState::Completed {
             self.recognizer.complete_gesture();
         }
@@ -810,6 +816,7 @@ impl DirectManipulation {
                         cumulative,
                         velocities,
                         is_inertial,
+                        is_cancelled: self.is_cancelled,
                         timestamp_us: self.current_timestamp_us,
                     };
                     for (_id, fns, ctx) in snapshot_handlers(&self.handlers) {

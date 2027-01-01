@@ -1484,7 +1484,7 @@ fn a_fast_pinch_glides_out_around_the_last_centre() {
 #[test]
 fn a_pinch_without_speed_stands() {
     type Before = fn(&mut Fingers<'_>);
-    let cases: [(&str, bool, Before); 5] = [
+    let cases: [(&str, bool, Before); 7] = [
         ("200 ms after the last movement", true, |fingers| {
             fingers.up(2, 8.0);
             fingers.up(1, 192.0);
@@ -1513,6 +1513,17 @@ fn a_pinch_without_speed_stands() {
                 fingers.ms += 10.0;
                 fingers.send(InputKind::PointerMove, 1);
             }
+            fingers.up(1, 8.0);
+        }),
+        ("the system takes the fingers away", true, |fingers| {
+            fingers.ms += 8.0;
+            fingers.send(InputKind::PointerCancel, 2);
+            fingers.send(InputKind::PointerCancel, 1);
+        }),
+        ("the app ends the gesture", true, |fingers| {
+            let Value::Object(content) = ContentControl::content(fingers.sv) else { panic!("no content") };
+            assert!(UIElement::cancel_direct_manipulations(&content));
+            fingers.up(2, 8.0);
             fingers.up(1, 8.0);
         }),
     ];

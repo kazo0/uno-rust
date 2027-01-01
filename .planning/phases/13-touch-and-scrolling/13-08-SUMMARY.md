@@ -188,7 +188,7 @@ What differs from WinUI stands in `tracking/deviations/13-08-zoom-inertia.md`, e
 
 ## Open
 
-- A fast pinch that the system cancels glides out like one whose fingers leave (measured from 2.19 to 3.04). The presenter is not told the difference. In `deferred-items.md`, with the place to change.
+- **Repaired at the review:** a fast pinch that the system cancels, or that the app ends with `CancelDirectManipulations`, glided out like one whose fingers leave. `DmCompletedArgs::is_cancelled` (`crates/uno-element/src/direct_manipulation.rs`) now tells the presenter, and two more cases of `a_pinch_without_speed_stands` hold it. Both were red without it.
 - No real finger and no browser with touch was used.
 
 ## For the next plans
