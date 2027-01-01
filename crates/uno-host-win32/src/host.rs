@@ -15,12 +15,16 @@
 //! framework-owned core `Window` to an [`ElementHost`]'s content root, and connects the winit
 //! window to it (title, `Activate` once the HWND exists, `SizeChanged` on resize, `Close` on a
 //! close request; a `Closed` handler that sets `Handled` keeps the window open).
+//!
+//! The run functions can be called again after they returned, on the same thread (D-02). winit gives
+//! one event loop to a process, so the first run makes it and the next ones use it again; [`end_run`]
+//! takes everything else of a run along.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -36,13 +40,15 @@ use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow, KillTimer, SetTimer};
 use winit::application::ApplicationHandler;
+use winit::error::EventLoopError;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use uno_base::Strong;
 use uno_props::DependencyObject;
 use winit::window::{Window, WindowId};
@@ -60,7 +66,7 @@ pub struct FrameInfo {
     /// The number that the frame gets when it is presented, from 1. The next call has the same
     /// number when this frame is not presented, because it was empty or its surface failed.
     pub frame: u64,
-    /// Host clock in nanoseconds, relative to host start.
+    /// Host clock in nanoseconds, since the first run of the process.
     pub now_ns: u64,
     /// Window client size in physical pixels.
     pub size_px: (u32, u32),
@@ -158,7 +164,7 @@ enum HostEvent {
 }
 
 extern "C" fn on_wake(ctx: *mut c_void) {
-    // SAFETY: ctx is the leaked EventLoopProxy created in `run`; it lives for the process.
+    // SAFETY: ctx is the leaked EventLoopProxy of `take_loop`; it lives for the process.
     let proxy = unsafe { &*(ctx as *const EventLoopProxy<HostEvent>) };
     let _ = proxy.send_event(HostEvent::Wake);
 }
@@ -204,12 +210,21 @@ extern "C" fn on_pointer(_: *mut c_void, event: &InputEvent<'_>) {
 }
 
 fn notify_render(ctx: usize, event: RenderEvent) {
-    // SAFETY: ctx is the leaked EventLoopProxy created in `run`; it lives for the process.
+    // SAFETY: ctx is the leaked EventLoopProxy of `take_loop`; it lives for the process.
     let proxy = unsafe { &*(ctx as *const EventLoopProxy<HostEvent>) };
     let _ = proxy.send_event(HostEvent::Rendered(event));
 }
 
+/// The event loop of the process, and the way to it from other threads.
+type Loop = (&'static mut EventLoop<HostEvent>, &'static EventLoopProxy<HostEvent>);
+
+/// When the clock of all runs began. It goes on from one run to the next, so that no time which
+/// something keeps lies in the future.
+static CLOCK: OnceLock<Instant> = OnceLock::new();
+
 thread_local! {
+    /// The loop between two runs; a run has it for itself.
+    static LOOP: Cell<Option<Loop>> = const { Cell::new(None) };
     /// The core `Window` `run_application` bound to this host (APP-01, D-06).
     static BOUND_WINDOW: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
     static CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
@@ -260,6 +275,8 @@ struct Core {
     /// Frames presented on the present surface.
     surface_frames: u64,
     render: Option<RenderThread>,
+    /// The render thread has a job and owes its event.
+    rendering: bool,
     next_frame_id: u64,
     /// The last picture of the app, for a new surface when nothing changed.
     last_snapshot: Option<Arc<FrameSnapshot>>,
@@ -320,7 +337,7 @@ fn repeated(last: &FrameSnapshot, info: FrameInfo) -> FrameSnapshot {
 
 impl Core {
     fn now_ns(&self) -> u64 {
-        self.start.elapsed().as_nanos() as u64
+        since(self.start)
     }
 
     /// Carries out what the driver says. In a modal loop of Windows (drag, resize) winit brings no
@@ -439,6 +456,11 @@ impl Core {
             .with_active(self.config.activate);
         let window = el.create_window(attrs).map_err(|e| format!("create window: {e}"))?;
         let window = Rc::new(window);
+        if let Ok(handle) = window.window_handle()
+            && let RawWindowHandle::Win32(win32) = handle.as_raw()
+        {
+            self.hwnd = Some(win32.hwnd.get() as HWND);
+        }
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));
         self.window = Some(window);
         self.render = Some(RenderThread::spawn(
@@ -449,17 +471,10 @@ impl Core {
         if self.change_surface(if self.config.gl { Step::Gl } else { Step::Software }) {
             return Err(self.failed.take().unwrap_or_default());
         }
-        if let Some(window) = &self.window
-            && let Ok(handle) = window.window_handle()
-            && let RawWindowHandle::Win32(win32) = handle.as_raw()
-        {
-            let hwnd = win32.hwnd.get() as HWND;
+        if let Some(hwnd) = self.hwnd {
             // SAFETY: hwnd is the live window winit created on this UI thread.
             match unsafe { wndproc_hook::install(hwnd, on_pointer, hwnd) } {
-                Ok(()) => {
-                    self.hwnd = Some(hwnd);
-                    host_services::set_host_window(hwnd as usize as u64);
-                }
+                Ok(()) => host_services::set_host_window(hwnd as usize as u64),
                 Err(error) => eprintln!("pointer hook: {error}"),
             }
         }
@@ -557,6 +572,10 @@ impl Core {
 
     /// Draws in software from now on: Skia raster on the render thread, softbuffer here.
     fn attach_software(&mut self) -> Result<(), String> {
+        #[cfg(test)]
+        if tests::REFUSE_SOFTWARE.get() {
+            return Err("no surface (injected)".to_string());
+        }
         let (Some(window), Some(render)) = (&self.window, &self.render) else {
             return Err("the host has no window".to_string());
         };
@@ -622,6 +641,7 @@ impl Core {
             background: uno_styling::framework_theming::root_visual_background(),
             snapshot,
         };
+        self.rendering = true;
         let _ = render.submit(job);
         false
     }
@@ -644,8 +664,12 @@ impl Core {
         true
     }
 
-    /// The render thread is done with the job. `true` when the run is over.
+    /// The render thread is done with the job. `true` when the run is over. An event without a job is the
+    /// last one of the run before, which was not read there.
     fn on_render_event(&mut self, event: RenderEvent) -> bool {
+        if !std::mem::take(&mut self.rendering) {
+            return false;
+        }
         let shown = match event {
             RenderEvent::Presented { frame_id } => self.show_pixels().map(|()| frame_id),
             RenderEvent::PresentedWithoutCapture { frame_id, message } => {
@@ -769,6 +793,8 @@ fn control_flow(start: Instant, now: u64, next_wake_ns: Option<u64>) -> ControlF
 
 #[derive(Default)]
 struct Handler {
+    /// The window of this run.
+    window: Option<WindowId>,
     /// The event of the job in flight, until the core takes it. At most one job is in flight.
     rendered: Option<RenderEvent>,
 }
@@ -781,6 +807,58 @@ impl Handler {
         let rendered = &mut self.rendered;
         with_core(|core| rendered.take().is_some_and(|event| core.on_render_event(event)))
             .unwrap_or(false)
+    }
+
+    /// `true` when the run is over. winit keeps the last events of a window that is gone, and brings them
+    /// in the next run: an old `CloseRequested` would close the new window.
+    fn on_window_event(&mut self, window: WindowId, event: WindowEvent) -> bool {
+        if self.window != Some(window) {
+            return false;
+        }
+        match event {
+            // A bound core `Window` raises `Closed` first; a handler may keep it open.
+            WindowEvent::CloseRequested => return close_bound_window(),
+            WindowEvent::Resized(_) => {
+                with_core(|core| {
+                    // Not the size of the event: while the window is made, winit keeps the events back
+                    // and then tells of sizes that the window has no longer.
+                    let Some(window) = &core.window else { return };
+                    let (size, scale) = (window.inner_size(), window.scale_factor());
+                    if let Some(SurfaceState::Software(soft)) = &mut core.surface {
+                        let _ = soft.resize(size.width, size.height);
+                    }
+                    core.resize(size.into(), scale);
+                });
+            }
+            // The window still has its old size, and nearly always a `Resized` follows. The app hears
+            // of both together, or of the scale alone with the next frame.
+            WindowEvent::ScaleFactorChanged { .. } => on_scale_changed(),
+            WindowEvent::Focused(focused) => {
+                with_core(|core| {
+                    let now = core.now_ns();
+                    if !focused {
+                        for event in key_map::release_all(&mut core.pressed_keys, now) {
+                            core.deliver_input(&event);
+                        }
+                    }
+                    let event = key_map::activation_event(focused, now);
+                    core.deliver_input(&event);
+                });
+            }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                with_core(|core| core.modifiers = modifiers.state());
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                with_core(|core| core.on_keyboard_input(&event));
+            }
+            WindowEvent::RedrawRequested => {
+                // Windows wants the window painted, whatever the driver knows.
+                owe_frame();
+                return with_core(|core| core.redraw()).unwrap_or(false);
+            }
+            _ => {}
+        }
+        false
     }
 
     fn pump(&mut self, el: &ActiveEventLoop) {
@@ -810,7 +888,9 @@ impl Handler {
 
 impl ApplicationHandler<HostEvent> for Handler {
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        match with_core(|core| core.start(el)) {
+        let started = with_core(|core| core.start(el));
+        self.window = with_core(|core| core.window.as_ref().map(|window| window.id())).flatten();
+        match started {
             Some(Err(error)) => {
                 with_core(|core| core.failed = Some(error));
                 el.exit();
@@ -848,56 +928,9 @@ impl ApplicationHandler<HostEvent> for Handler {
         }
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        match event {
-            WindowEvent::CloseRequested => {
-                // A bound core `Window` raises `Closed` first; a handler may keep it open.
-                if close_bound_window() {
-                    el.exit();
-                }
-            }
-            WindowEvent::Resized(_) => {
-                with_core(|core| {
-                    // Not the size of the event: while the window is made, winit keeps the events back
-                    // and then tells of sizes that the window has no longer.
-                    let Some(window) = &core.window else { return };
-                    let (size, scale) = (window.inner_size(), window.scale_factor());
-                    if let Some(SurfaceState::Software(soft)) = &mut core.surface {
-                        let _ = soft.resize(size.width, size.height);
-                    }
-                    core.resize(size.into(), scale);
-                });
-            }
-            // The window still has its old size, and nearly always a `Resized` follows. The app hears
-            // of both together, or of the scale alone with the next frame.
-            WindowEvent::ScaleFactorChanged { .. } => on_scale_changed(),
-            WindowEvent::Focused(focused) => {
-                with_core(|core| {
-                    let now = core.now_ns();
-                    if !focused {
-                        for event in key_map::release_all(&mut core.pressed_keys, now) {
-                            core.deliver_input(&event);
-                        }
-                    }
-                    let event = key_map::activation_event(focused, now);
-                    core.deliver_input(&event);
-                });
-            }
-            WindowEvent::ModifiersChanged(modifiers) => {
-                with_core(|core| core.modifiers = modifiers.state());
-            }
-            WindowEvent::KeyboardInput { event, .. } => {
-                with_core(|core| core.on_keyboard_input(&event));
-            }
-            WindowEvent::RedrawRequested => {
-                // Windows wants the window painted, whatever the driver knows.
-                owe_frame();
-                let over = with_core(|core| core.redraw()).unwrap_or(false);
-                if over {
-                    el.exit();
-                }
-            }
-            _ => {}
+    fn window_event(&mut self, el: &ActiveEventLoop, window: WindowId, event: WindowEvent) {
+        if self.on_window_event(window, event) {
+            el.exit();
         }
     }
 
@@ -905,7 +938,6 @@ impl ApplicationHandler<HostEvent> for Handler {
         self.pump(el);
     }
 }
-
 
 /// Reads the OS theme, high contrast, palette and text scale and applies them through the
 /// shared host path (`uno_host_headless::apply_system_settings`, D-04): once at init and again
@@ -932,8 +964,8 @@ fn apply_settings(
 /// Whether this thread ignores the Windows theme, high contrast, accent colour and text size
 /// (`ElementHostOptions::committed_fonts`). `true` also replaces what the start of the run applied
 /// before the host was made, by what the headless host has: light, the default accent, 100 %.
-/// After that only the app changes the settings. `false` changes nothing by itself: when the
-/// thread ignored Windows before, its values come back with the next `WM_SETTINGCHANGE`.
+/// After that only the app changes the settings. `false` changes nothing by itself: when the run
+/// ignored Windows before, its values come back with the next `WM_SETTINGCHANGE`, or with the next run.
 pub(crate) fn ignore_platform_settings(ignore: bool) {
     IGNORE_SETTINGS.with(|cell| cell.set(ignore));
     if ignore {
@@ -1218,19 +1250,20 @@ pub fn run_application(
     options: ElementHostOptions,
     config: HostConfig,
 ) -> Result<(), String> {
-    let result = run_with_input(
+    run_with_input(
         move || ApplicationHost::launch(create, &options),
         ApplicationHost::frame,
         Some(ApplicationHost::input),
         config,
-    );
-    BOUND_WINDOW.with(|bound| bound.borrow_mut().take());
-    result
+    )
 }
 
 /// Runs the Win32 host until the window closes or `config.max_frames` presented frames arrive.
 /// `make_app` runs on the UI thread once the thread's `DispatcherQueue` exists, so the app may
 /// build an element tree (which needs the queue) before the event loop starts.
+///
+/// When it returns, the app has heard `Window.Closed` and `Unloaded`, and its window is gone. Then it can
+/// be called again, on the same thread; on another one, or from inside a run, it gives an error.
 pub fn run<A: 'static>(
     make_app: impl FnOnce() -> Result<A, String>,
     frame: FrameCallback<A>,
@@ -1251,13 +1284,8 @@ pub fn run_with_input<A: 'static>(
     input: Option<InputCallback<A>>,
     config: HostConfig,
 ) -> Result<(), String> {
-    let mut builder = EventLoop::<HostEvent>::with_user_event();
-    // A unit test does not run on the main thread.
-    #[cfg(test)]
-    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
-    let event_loop = builder.build().map_err(|e| format!("event loop: {e}"))?;
-    // Leaked: lives as long as the process, which is the dispatcher's and render thread's lifetime.
-    let proxy: &'static EventLoopProxy<HostEvent> = Box::leak(Box::new(event_loop.create_proxy()));
+    let (event_loop, proxy) = take_loop()?;
+    let start = *CLOCK.get_or_init(Instant::now);
     let proxy_ctx = proxy as *const EventLoopProxy<HostEvent> as usize;
     let disp = DispatcherQueue::create_on_current_thread(HostCallbacks {
         ctx: proxy_ctx as *mut c_void,
@@ -1271,10 +1299,17 @@ pub fn run_with_input<A: 'static>(
     let driver = Rc::new(HostDriver::new(disp));
     DRIVER.set(Some(Rc::clone(&driver)));
     DRIVER_IS_FREE.set(true);
-    first_metrics(&driver, (config.width, config.height), display_scale_at(POSITION));
-    let app = make_app().inspect_err(|_| release_driver())?;
+    first_metrics(&driver, (config.width, config.height), display_scale_at(POSITION), since(start));
+    let app = match make_app() {
+        Ok(app) => app,
+        Err(error) => {
+            end_run(driver, None);
+            LOOP.set(Some((event_loop, proxy)));
+            return Err(error);
+        }
+    };
     let core = Core {
-        driver,
+        driver: Rc::clone(&driver),
         app: Box::new(AppAdapter {
             state: app,
             frame,
@@ -1282,7 +1317,7 @@ pub fn run_with_input<A: 'static>(
         }),
         config,
         proxy_ctx,
-        start: Instant::now(),
+        start,
         window: None,
         hwnd: None,
         surface: None,
@@ -1290,6 +1325,7 @@ pub fn run_with_input<A: 'static>(
         gl_config: None,
         surface_frames: 0,
         render: None,
+        rendering: false,
         next_frame_id: 0,
         last_snapshot: None,
         presented: 0,
@@ -1303,27 +1339,72 @@ pub fn run_with_input<A: 'static>(
     CORE.with(|cell| *cell.borrow_mut() = Some(core));
     let mut handler = Handler::default();
     let run_result = event_loop
-        .run_app(&mut handler)
+        .run_app_on_demand(&mut handler)
         .map_err(|e| format!("run app: {e}"));
-    let mut core = CORE
-        .with(|cell| cell.borrow_mut().take())
-        .expect("host core");
-    // First, also after an error of the loop: this waits until the render thread has dropped its
-    // target, which draws into the window (Uno: StopRenderThread before DestroyWindow).
-    drop(core.render.take());
-    REDRAW_WINDOW.with(|cell| cell.borrow_mut().take());
-    release_driver();
-    if let Some(hwnd) = core.hwnd {
-        // SAFETY: hwnd was installed by this host on this thread; a destroyed window is a no-op.
-        unsafe { wndproc_hook::remove(hwnd) };
-    }
-    host_services::release_capture_at_exit();
-    host_services::uninstall();
+    let mut core = CORE.take();
+    let failed = core.as_mut().and_then(|core| core.failed.take());
+    end_run(driver, core);
+    LOOP.set(Some((event_loop, proxy)));
     run_result?;
-    match core.failed {
-        Some(error) => Err(error),
-        None => Ok(()),
+    failed.map_or(Ok(()), Err)
+}
+
+/// The event loop: the one of the run before, or for the first run a new one. Leaked, because winit
+/// makes one for a process and the render thread and the dispatcher keep a pointer to the proxy.
+fn take_loop() -> Result<Loop, String> {
+    if let Some(kept) = LOOP.take() {
+        return Ok(kept);
     }
+    let mut builder = EventLoop::<HostEvent>::with_user_event();
+    // A unit test does not run on the main thread.
+    #[cfg(test)]
+    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
+    let event_loop = builder.build().map_err(|error| match error {
+        EventLoopError::RecreationAttempt => {
+            "event loop: a window runs only on the thread of the first run, and one at a time".to_string()
+        }
+        error => format!("event loop: {error}"),
+    })?;
+    let proxy = Box::leak(Box::new(event_loop.create_proxy()));
+    Ok((Box::leak(Box::new(event_loop)), proxy))
+}
+
+/// The time on the host clock that began at `start`, in nanoseconds.
+fn since(start: Instant) -> u64 {
+    start.elapsed().as_nanos() as u64
+}
+
+/// Takes everything of a run away, in this order, also after an error of the loop or of the app; then
+/// there is no `core`. Call it with [`CORE`] empty, because code of the app runs in here.
+fn end_run(driver: Rc<HostDriver>, mut core: Option<Core>) {
+    // This waits until the render thread has dropped its target, which draws into the window (Uno:
+    // StopRenderThread before DestroyWindow).
+    if let Some(core) = &mut core {
+        drop(core.render.take());
+    }
+    driver.end(CLOCK.get().map_or(0, |start| since(*start)));
+    let hwnd = core.as_ref().and_then(|core| core.hwnd);
+    drop(BOUND_WINDOW.take());
+    drop(core);
+    release_driver();
+    drop(driver);
+    // The last one: the surface of the core had one too. winit destroys a window with a message, which
+    // only the next run would read. So the window goes by hand below.
+    drop(REDRAW_WINDOW.take());
+    if let Some(hwnd) = hwnd {
+        // SAFETY: this host made the window on this thread, and nothing uses it any more. Its message
+        // from winit goes with it, and winit frees its own data once, in WM_NCDESTROY.
+        unsafe {
+            wndproc_hook::remove(hwnd);
+            host_services::release_capture_at_exit();
+            DestroyWindow(hwnd);
+        }
+    }
+    // The next run reads the settings of Windows at its start.
+    IGNORE_SETTINGS.set(false);
+    wndproc_hook::take_settings_changed();
+    wndproc_hook::take_display_changed();
+    host_services::uninstall();
 }
 
 /// The window has another scale. See [`Core::set_metrics`] for what the app hears, and when.
@@ -1349,12 +1430,13 @@ fn display_scale_at(point: POINT) -> f64 {
 
 /// Gives the driver the size in DIPs and the scale that the window will have, before the app puts its
 /// content in. Else the first size would be a change for the app, and on a display that is not at 100 %
-/// it would get a `DpiChanged` at its start.
-fn first_metrics(driver: &HostDriver, (width, height): (u32, u32), scale: f64) {
+/// it would get a `DpiChanged` at its start. The queue takes over the time `now`, so that a timer which
+/// the app starts there counts from it.
+fn first_metrics(driver: &HostDriver, (width, height): (u32, u32), scale: f64, now: u64) {
     // As winit does it for the window.
     let pixels: PhysicalSize<u32> = LogicalSize::new(f64::from(width), f64::from(height)).to_physical(scale);
     uno_imaging::set_display_scale(scale);
-    driver.set_metrics(key_map::size_in_dips(pixels.into(), scale as f32), scale as f32, 0);
+    driver.set_metrics(key_map::size_in_dips(pixels.into(), scale as f32), scale as f32, now);
 }
 
 /// The run is over: no timer comes back, and the driver goes with the app.
@@ -1368,8 +1450,10 @@ fn release_driver() {
 mod tests {
     //! The Win32 bind seam without a live window: `ApplicationHost::launch` starts the app through
     //! `Application::start` and binds the core `Window`; the close and resize paths the event loop
-    //! calls are driven directly. One test runs the event loop with a real window: winit allows
-    //! one loop per process.
+    //! calls are driven directly. The tests that run the event loop with a real window do it on one
+    //! thread ([`with_the_loop`]): winit allows one loop per process.
+
+    use std::sync::{LazyLock, Mutex, mpsc};
 
     use super::*;
     use uno_composition::SnapshotItem;
@@ -1387,7 +1471,8 @@ mod tests {
         VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, PostMessageW, SendMessageW, WM_CHAR, WM_KEYDOWN,
+        DispatchMessageW, FindWindowW, IsWindow, MSG, PM_REMOVE, PeekMessageW, PostMessageW, SendMessageW, WM_CHAR,
+        WM_CLOSE, WM_DISPLAYCHANGE, WM_KEYDOWN,
     };
 
     static APP_VTABLE: ClassVTable = ClassVTable {
@@ -1583,6 +1668,7 @@ mod tests {
             gl_config: None,
             surface_frames: 0,
             render: None,
+            rendering: true,
             next_frame_id: 0,
             last_snapshot: None,
             presented: 0,
@@ -1741,7 +1827,7 @@ mod tests {
     #[test]
     fn an_event_of_the_render_thread_waits_while_the_core_is_borrowed() {
         CORE.with(|cell| *cell.borrow_mut() = Some(core_without_window(Some(1))));
-        let mut handler = Handler { rendered: Some(RenderEvent::Presented { frame_id: 1 }) };
+        let mut handler = Handler { rendered: Some(RenderEvent::Presented { frame_id: 1 }), ..Handler::default() };
         CORE.with(|cell| {
             let _borrowed = cell.borrow_mut(); // As under a nested message loop.
             assert!(!handler.deliver());
@@ -1758,6 +1844,7 @@ mod tests {
         core.app = app;
         core.surface = Some(SurfaceState::Gl);
         stop_clock(&mut core);
+        core.rendering = false;
         assert!(!core.finish_frame(Ok(1)));
         assert_eq!(core.driver.next(0), Next::default());
         core
@@ -1962,7 +2049,7 @@ mod tests {
         DRIVER.set(Some(Rc::clone(&core.driver)));
         DRIVER_IS_FREE.set(true);
         DisplayInformation::add_dpi_changed(hear_dpi, std::ptr::null_mut());
-        first_metrics(&core.driver, WINDOW.0, scale);
+        first_metrics(&core.driver, WINDOW.0, scale, 0);
         let options = ElementHostOptions { committed_fonts: true, package_root: None };
         let app = ApplicationHost::launch(|| uno_styling::Application::create_subclass(&APP_VTABLE), &options)
             .expect("launch");
@@ -2353,11 +2440,7 @@ mod tests {
             TextBox::set_text(&app.text_box, "abc").expect("Text");
             TextBox::select(&app.text_box, 3, 0).expect("Select");
             EVENTS.take();
-            let handle = REDRAW_WINDOW.with(|window| {
-                window.borrow().as_ref().expect("window").window_handle().expect("handle").as_raw()
-            });
-            let RawWindowHandle::Win32(win32) = handle else { panic!("{handle:?}") };
-            send_key(win32.hwnd.get() as HWND, press);
+            send_key(native_window(), press);
         }
         Some(app.host.frame(info).expect("frame"))
     }
@@ -2375,6 +2458,10 @@ mod tests {
     /// replaced the text that Ctrl+A had selected.
     #[test]
     fn a_real_window_types_no_letter_for_a_ctrl_key() {
+        with_the_loop(types_no_letter_for_a_ctrl_key);
+    }
+
+    fn types_no_letter_for_a_ctrl_key() {
         let make = || {
             let host = ElementHost::new(&ElementHostOptions { committed_fonts: true, package_root: None })?;
             let text_box = TextBox::create();
@@ -2414,5 +2501,349 @@ mod tests {
         let both = key_map::MODIFIER_CONTROL | key_map::MODIFIER_MENU;
         assert_eq!(results[1].2[0].2, both);
         assert_eq!(results[1].2[1..], [(InputKind::Character, 0, both, "ą".to_owned())]);
+    }
+
+    /// Runs `test` on the one thread of this program that runs windows, and gives its panic on.
+    fn with_the_loop(test: fn()) {
+        type Job = (fn(), mpsc::Sender<std::thread::Result<()>>);
+        static JOBS: LazyLock<Mutex<mpsc::Sender<Job>>> = LazyLock::new(|| {
+            let (sender, jobs) = mpsc::channel::<Job>();
+            std::thread::spawn(move || {
+                for (test, done) in jobs {
+                    let _ = done.send(std::panic::catch_unwind(test));
+                }
+            });
+            Mutex::new(sender)
+        });
+        let (done, result) = mpsc::channel();
+        JOBS.lock().expect("jobs").send((test, done)).expect("the thread of the loop");
+        if let Err(panic) = result.recv().expect("the thread of the loop") {
+            std::panic::resume_unwind(panic);
+        }
+    }
+
+    thread_local! {
+        /// Software drawing is refused, so that a run with a number of frames has no surface at all.
+        pub(super) static REFUSE_SOFTWARE: Cell<bool> = const { Cell::new(false) };
+        /// The window in the last frame of a run.
+        static LAST: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+        static INPUTS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    fn native_window() -> HWND {
+        let handle = REDRAW_WINDOW
+            .with_borrow(|window| window.as_ref().expect("window").window_handle().expect("handle").as_raw());
+        let RawWindowHandle::Win32(win32) = handle else { panic!("{handle:?}") };
+        win32.hwnd.get() as HWND
+    }
+
+    fn exists(window: HWND) -> bool {
+        // SAFETY: a question about a handle, which need not be one of a window.
+        unsafe { IsWindow(window) != 0 }
+    }
+
+    fn small(title: &str) -> HostConfig {
+        HostConfig {
+            title: title.to_string(),
+            width: 200,
+            height: 100,
+            max_frames: Some(1),
+            activate: false,
+            ..HostConfig::default()
+        }
+    }
+
+    fn with_a_border() -> Result<ElementHost, String> {
+        let host = ElementHost::new(&ElementHostOptions { committed_fonts: true, package_root: None })?;
+        host.set_content(uno_element::Border::create())?;
+        Ok(host)
+    }
+
+    fn border_frame(host: &mut ElementHost, info: FrameInfo) -> Option<FrameSnapshot> {
+        LAST.set(native_window());
+        Some(host.frame(info).expect("frame"))
+    }
+
+    fn create_app() -> Strong<DependencyObject> {
+        uno_styling::Application::create_subclass(&APP_VTABLE)
+    }
+
+    fn assert_nothing_is_left(run: &str) {
+        let left = [
+            ("services", uno_host::services::display_information(0).is_some()),
+            ("timer", TIMER_ID.get() != 0),
+            ("hook", wndproc_hook::is_installed(LAST.get())),
+            ("native window", exists(LAST.get())),
+            ("window", REDRAW_WINDOW.take().is_some()),
+            ("bound window", BOUND_WINDOW.take().is_some()),
+            ("core", CORE.take().is_some()),
+            ("driver", DRIVER.take().is_some() || DRIVER_IS_FREE.get()),
+            ("queue", DispatcherQueue::get_for_current_thread().is_some()),
+            ("application", uno_styling::Application::existing().is_some()),
+            ("ignored settings", IGNORE_SETTINGS.get()),
+        ];
+        let left: Vec<_> = left.iter().filter(|(_, is_left)| *is_left).map(|(what, _)| *what).collect();
+        assert_eq!(left, [""; 0], "{run}");
+    }
+
+    fn second_run() -> Result<(), String> {
+        run(with_a_border, border_frame, small("Uno second run"))
+    }
+
+    /// There is one event loop. A run that cannot have it says why, and does nothing to the other one.
+    #[test]
+    fn a_run_on_another_thread_or_inside_of_a_run_is_an_error() {
+        const WHY: &str = "event loop: a window runs only on the thread of the first run, and one at a time";
+        with_the_loop(|| {
+            let make = || {
+                assert_eq!(second_run(), Err(WHY.to_string()));
+                assert!(uno_host::services::display_information(0).is_some());
+                with_a_border()
+            };
+            run(make, border_frame, small("Uno first run")).expect("run");
+            second_run().expect("after the first");
+        });
+        assert_eq!(second_run(), Err(WHY.to_string()));
+    }
+
+    /// The app cannot be made or gives no picture, or its window has no surface: the run ends with the
+    /// error, and nothing of it is in the way of the next one.
+    #[test]
+    fn a_run_that_fails_leaves_nothing() {
+        with_the_loop(|| {
+            let options = ElementHostOptions { committed_fonts: true, package_root: None };
+            let no_app = || ApplicationHost::launch(create_app, &options).and_then(|_| Err("no app (injected)".to_string()));
+            let result = run(no_app, |_: &mut (), _| None, small("Uno no app"));
+            assert_eq!(result, Err("no app (injected)".to_string()));
+            assert_nothing_is_left("no app");
+
+            REFUSE_SOFTWARE.set(true);
+            let result = run(with_a_border, border_frame, small("Uno no surface"));
+            REFUSE_SOFTWARE.set(false);
+            assert_eq!(result, Err("no surface (injected)".to_string()));
+            assert_nothing_is_left("no surface");
+            let title = super::wide("Uno no surface");
+            // SAFETY: `title` ends with NUL; a null class name matches every class.
+            assert!(unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) }.is_null());
+
+            let no_picture = |_: &mut ElementHost, _| {
+                LAST.set(native_window());
+                None
+            };
+            let result = run(with_a_border, no_picture, small("Uno no picture"));
+            assert!(result.is_err_and(|error| error.starts_with("the app gave no picture")));
+            assert_nothing_is_left("no picture");
+
+            let result = run(with_a_border, border_frame, small("Uno a good run"));
+            assert_eq!(result, Ok(()));
+            assert!(!LAST.get().is_null());
+            assert_nothing_is_left("a good run");
+        });
+    }
+
+    /// With committed fonts a run ignores Windows, and its app sets values of its own. The next run
+    /// begins with those of Windows.
+    #[test]
+    fn the_settings_of_windows_come_back() {
+        use uno_styling::framework_theming::{self, FixedSystemSettings};
+
+        with_the_loop(|| {
+            let current = || {
+                (
+                    framework_theming::provider_base_theme(),
+                    framework_theming::high_contrast(),
+                    framework_theming::accent_color(),
+                    uno_text::text_scale_factor(),
+                )
+            };
+            let own_settings = || {
+                let host = with_a_border()?;
+                let pink = uno_types::Color { a: 255, r: 255, g: 0, b: 128 };
+                let own = FixedSystemSettings { accent_color: pink, ..FixedSystemSettings::dark() };
+                uno_host_headless::apply_system_settings(Arc::new(own), 2.0);
+                Ok(host)
+            };
+            run(own_settings, border_frame, small("Uno own settings")).expect("run");
+
+            apply_platform_system_settings();
+            let of_windows = current();
+            assert_ne!(of_windows.2, uno_types::Color { a: 255, r: 255, g: 0, b: 128 });
+            run(own_settings, border_frame, small("Uno own settings")).expect("run");
+            let next = move || {
+                assert_eq!(current(), of_windows);
+                with_a_border()
+            };
+            run(next, border_frame, small("Uno settings of Windows")).expect("run");
+        });
+    }
+
+    extern "C" fn close_by_button(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        // SAFETY: a message without pointers to the live window of this thread.
+        unsafe { PostMessageW(native_window(), WM_CLOSE, 0, 0) };
+    }
+
+    fn launch_and_count(button: bool) {
+        let window = uno_styling::Application::window().expect("window");
+        let content = uno_element::Border::create();
+        if button {
+            let loaded = uno_element::FrameworkElement::LOADED;
+            UIElement::add_handler(&content, loaded, close_by_button, std::ptr::null_mut(), None, false);
+        }
+        uno_element::Window::add_closed_handler(&window, on_closed, std::ptr::null_mut(), None);
+        uno_element::Window::set_content(&window, Some(content)).expect("content");
+    }
+
+    const fn app_vtable(on_launched: fn(&DependencyObject, &mut LaunchActivatedEventArgs)) -> ClassVTable {
+        ClassVTable {
+            type_index: TypeIndex(TYPE_APPLICATION),
+            base: Some(uno_styling::Application::class_vtable()),
+            on_launched: Some(on_launched),
+            ..ClassVTable::EMPTY
+        }
+    }
+
+    static BUTTON_VTABLE: ClassVTable = app_vtable(|_, _| launch_and_count(true));
+    static NO_BUTTON_VTABLE: ClassVTable = app_vtable(|_, _| launch_and_count(false));
+
+    /// The close button and then the end of the run are one `Closed`; an end without the button too.
+    #[test]
+    fn closed_comes_once() {
+        with_the_loop(|| {
+            let options = ElementHostOptions { committed_fonts: true, package_root: None };
+            let with_button = || uno_styling::Application::create_subclass(&BUTTON_VTABLE);
+            let without = || uno_styling::Application::create_subclass(&NO_BUTTON_VTABLE);
+            for (create, max_frames) in [(with_button as fn() -> _, None), (without, Some(1))] {
+                CLOSED.set(0);
+                let config = HostConfig { max_frames, ..small("Uno closed once") };
+                run_application(create, options.clone(), config).expect("run");
+                assert_eq!(CLOSED.get(), 1, "{max_frames:?}");
+                assert_nothing_is_left("closed");
+            }
+        });
+    }
+
+    /// What happened at the end of a run, in order.
+    static ENDED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    /// Notes `what`, and what is still there.
+    fn note_end(what: &str) {
+        let there = [
+            ("window", exists(LAST.get())),
+            ("hook", wndproc_hook::is_installed(LAST.get())),
+            ("services", uno_host::services::display_information(0).is_some()),
+        ];
+        let there: String = there.iter().filter(|(_, there)| *there).map(|(name, _)| format!(" {name}")).collect();
+        ENDED.lock().expect("notes").push(format!("{what}:{there}"));
+    }
+
+    struct NotedTarget;
+
+    impl RenderTarget for NotedTarget {
+        fn resize(&mut self, _: u32, _: u32) -> Result<(), String> {
+            Ok(())
+        }
+        fn replay(&mut self, _: &FrameSnapshot, _: u32) -> Result<(), String> {
+            Ok(())
+        }
+        fn present(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+        fn encode_png(&self) -> Result<Vec<u8>, String> {
+            Err("no picture".to_string())
+        }
+    }
+
+    impl Drop for NotedTarget {
+        fn drop(&mut self) {
+            ENDED.lock().expect("notes").push("target".to_string()); // on the render thread
+        }
+    }
+
+    struct NotedApp(ElementHost);
+
+    impl Drop for NotedApp {
+        fn drop(&mut self) {
+            note_end("dropped");
+            // SAFETY: a message without pointers to the live window of this thread.
+            unsafe { SendMessageW(LAST.get(), WM_DISPLAYCHANGE, 32, 0) };
+        }
+    }
+
+    extern "C" fn note_unloaded(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        note_end("Unloaded");
+    }
+
+    #[test]
+    fn a_run_ends_in_order() {
+        with_the_loop(|| {
+            let make = || {
+                let host = with_a_border()?;
+                let content = host.root().root_visual().expect("content");
+                let unloaded = uno_element::FrameworkElement::UNLOADED;
+                UIElement::add_handler(&content, unloaded, note_unloaded, std::ptr::null_mut(), None, false);
+                Ok(NotedApp(host))
+            };
+            let config =
+                HostConfig { gl: true, gl_target: Some(|_, _| Ok(Box::new(NotedTarget))), ..small("Uno order") };
+            run(make, |app, info| border_frame(&mut app.0, info), config).expect("run");
+            note_end("returned");
+            assert!(!wndproc_hook::take_display_changed(), "the display of the run before");
+            let all = "window hook services";
+            let expected = ["target".to_string(), format!("Unloaded: {all}"), format!("dropped: {all}"), "returned:".to_string()];
+            assert_eq!(*ENDED.lock().expect("notes"), expected);
+        });
+    }
+
+    /// Events of an old window come to the next run. Without a native window `Resized` changes nothing,
+    /// whose window it may be.
+    #[test]
+    fn an_event_of_another_window_is_dropped() {
+        let [ours, other] = [1, 2].map(WindowId::from);
+        let size = PhysicalSize::new(9, 9);
+        for (event, name) in [
+            (WindowEvent::CloseRequested, "CloseRequested"),
+            (WindowEvent::Focused(true), "Focused"),
+            (WindowEvent::Focused(false), "Focused, lost"),
+            (WindowEvent::Resized(size), "Resized"),
+            (WindowEvent::RedrawRequested, "RedrawRequested"),
+        ] {
+            for window in [other, ours] {
+                let count: InputCallback<()> = |_, _, _| {
+                    INPUTS.set(INPUTS.get() + 1);
+                    Ok(InputResult::default())
+                };
+                let core = core_at_rest(Box::new(AppAdapter { state: (), frame: |_, _| None, input: Some(count) }));
+                let driver = Rc::clone(&core.driver);
+                DRIVER.set(Some(Rc::clone(&driver)));
+                CORE.set(Some(core));
+                let mut handler = Handler { window: Some(ours), ..Handler::default() };
+                let over = handler.on_window_event(window, event.clone());
+                let changed = over || INPUTS.take() != 0 || driver.next(0) != Next::default();
+                drop(CORE.take());
+                release_driver();
+                assert_eq!(changed, window == ours && name != "Resized", "{name}, {window:?}");
+            }
+        }
+    }
+
+    /// The render thread of the run before has ended, but its last event still comes. This run has shown
+    /// one frame of two and has given its own render thread nothing to do.
+    #[test]
+    fn a_late_event_of_the_render_thread_is_dropped() {
+        let message = "lost".to_string();
+        for event in [
+            RenderEvent::Presented { frame_id: 7 },
+            RenderEvent::PresentedWithoutCapture { frame_id: 7, message: message.clone() },
+            RenderEvent::Failed { message },
+        ] {
+            let mut core = core_at_rest(ignores(|_, _| None));
+            core.config.max_frames = Some(2);
+            CORE.set(Some(core));
+            let mut handler = Handler { rendered: Some(event.clone()), ..Handler::default() };
+            let over = handler.deliver();
+            let core = CORE.take().expect("core");
+            let state = (over, core.presented, core.driver.failures(), core.failed.as_deref());
+            assert_eq!(state, (false, 1, 0, None), "{event:?}");
+        }
     }
 }

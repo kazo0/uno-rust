@@ -76,8 +76,14 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   pixels of the real window, because a capture is right even when the window stays blank.
 - **`HostConfig::activate`.** `false` opens the window without the focus, for tests and other
   automatic runs.
-- **Closing.** The host first drops the render thread, which waits until the target is dropped. Only
-  then it removes its window hook and lets go of the window.
+- **Closing, and the next run.** `end_run` takes everything of a run along, also when the app or its
+  surface could not be made: the render thread (it waits until the target is dropped), the app
+  (`HostDriver::end`), the thread timer, the window hook and the capture, the window, the flags, the
+  services. winit destroys a window with a message that only its next loop reads, so the host calls
+  `DestroyWindow` itself. Then a run function can be called again, on the same thread: winit makes one
+  event loop in a process, and the host keeps it. winit also keeps the last events of the old window
+  and of the old render thread; the next run drops them, by the `WindowId` and because it waits for no
+  job. The clock goes on over all runs. Scenarios `ten_empty_runs` and `ten_starts`.
 - **Resize.** The size travels in the snapshot (`size_px`); only the render thread resizes its
   target before replay (T-03-26). The UI thread never resizes the GL surface.
 
