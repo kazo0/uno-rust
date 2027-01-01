@@ -1480,6 +1480,62 @@ fn a_fast_pinch_glides_out_around_the_last_centre() {
     }
 }
 
+thread_local! {
+    /// Cancels in this event of the ScrollViewer, when it has come so often.
+    static CANCEL_AT: Cell<u32> = const { Cell::new(0) };
+    static CANCELLED: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+extern "C" fn cancel_in_event(_: *mut c_void, sv: &DependencyObject, _: &mut RoutedEventArgs) {
+    CANCEL_AT.set(CANCEL_AT.get().wrapping_sub(1));
+    if CANCEL_AT.get() == 0 {
+        let Value::Object(content) = ContentControl::content(sv) else { panic!("no content") };
+        CANCELLED.set(Some(UIElement::cancel_direct_manipulations(&content)));
+    }
+}
+
+/// The zoom stands where the event of the cancel was, also when the last movement came with the release.
+#[test]
+fn a_cancel_in_an_event_of_the_pinch_stops_it() {
+    use uno_meta::tables::{EVENT_SCROLLVIEWER_DIRECTMANIPULATIONSTARTED, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_SCROLLVIEWER_VIEWCHANGING};
+    for (name, event, cancel_at) in [
+        ("Started", EVENT_SCROLLVIEWER_DIRECTMANIPULATIONSTARTED, 1),
+        ("ViewChanging", EVENT_SCROLLVIEWER_VIEWCHANGING, 1),
+        ("ViewChanging", EVENT_SCROLLVIEWER_VIEWCHANGING, 9),
+        ("ViewChanged", EVENT_SCROLLVIEWER_VIEWCHANGED, 1),
+        ("ViewChanged", EVENT_SCROLLVIEWER_VIEWCHANGED, 9),
+        ("ViewChanging in the release", EVENT_SCROLLVIEWER_VIEWCHANGING, u32::MAX),
+    ] {
+        let what = format!("{name} {cancel_at}");
+        let (root, sv) = zoomed(0.1, 10.0, 1.8);
+        UIElement::add_handler(&sv, uno_element::EventIndex(event), cancel_in_event, std::ptr::null_mut(), None, false);
+        CANCELLED.set(None);
+        CANCEL_AT.set(cancel_at);
+        watch(&sv);
+        let mut fingers = fast_pinch(&root, &sv, 4.0);
+        if cancel_at == u32::MAX {
+            CANCEL_AT.set(1);
+            fingers.distance += 8.0;
+        } else {
+            let at = ScrollViewer::zoom_factor(&sv);
+            assert_eq!(CANCELLED.get(), Some(true), "{what}");
+            fingers.to(fingers.distance + 40.0, 8.0);
+            assert_eq!(ScrollViewer::zoom_factor(&sv), at, "{what}: the movement after it");
+            assert!(at < 2.0, "{what}: {at}");
+        }
+        fingers.up(2, 8.0);
+        let at = ScrollViewer::zoom_factor(&sv);
+        fingers.up(1, 8.0);
+        let mut now = 0;
+        frames(&root, &mut now, 60);
+        assert_eq!(CANCELLED.get(), Some(true), "{what}");
+        assert_eq!(ScrollViewer::zoom_factor(&sv), at, "{what}: it glides");
+        let order = order(&take(&sv));
+        assert_eq!((order.matches('S').count(), order.matches('C').count()), (1, 1), "{what}: {order}");
+        assert!(order.ends_with("FC"), "{what}: {order}");
+    }
+}
+
 /// Where the fingers leave it, it stays, or goes to its snap point.
 #[test]
 fn a_pinch_without_speed_stands() {

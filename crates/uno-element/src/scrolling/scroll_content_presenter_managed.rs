@@ -42,8 +42,10 @@
 //!   presenter through the 07-13 seam (`register_direct_manipulation_handler`): `OnStarting`
 //!   (touch and pen only, as `TryEnableDirectManipulation` filters) returns the translate, rail
 //!   and inertia modes the ScrollViewer allows; `OnUpdated` moves the offsets by the delta it
-//!   can consume, feeds `ScrollVelocityTracker` with input time and passes the remainder on
-//!   (scroll chaining honours `IsHorizontal/VerticalScrollChainingEnabled`); `OnInertiaStarting`
+//!   can consume and passes the remainder on (scroll chaining honours
+//!   `IsHorizontal/VerticalScrollChainingEnabled`). Uno feeds its `ScrollVelocityTracker` here; the
+//!   manipulation does it instead (`HandlerTrack`), because two of them can move one presenter.
+//!   `OnInertiaStarting`
 //!   applies the release delta, hands out its rest and launches `ScrollFlingSimulation` with the
 //!   fitted velocity on the axes the presenter scrolls; `OnCompleted` ends a gesture without a coast.
 //! - `StartFling`, `StopFling`, `StopFlingAndPublishFinalOffsets`, `OnFlingFrame`
@@ -107,7 +109,7 @@ use crate::direct_manipulation::{
     DirectManipulationHandlerFns, DmCompletedArgs, DmContact, DmDeltaArgs, DmHandlerId, DmInertiaStartingArgs,
     MANIPULATION_MODE_NONE, MANIPULATION_MODE_SCALE, MANIPULATION_MODE_TRANSLATE_INERTIA,
     MANIPULATION_MODE_TRANSLATE_RAILS_X, MANIPULATION_MODE_TRANSLATE_RAILS_Y,
-    MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y, ManipulationModes,
+    MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y, ManipulationModes, is_cancelled,
 };
 use crate::input_manager::{register_direct_manipulation_handler, unregister_direct_manipulation_handler};
 use crate::layout_manager;
@@ -120,7 +122,6 @@ use crate::scroll_content_presenter::{
     space_before, validate_input_offset,
 };
 use crate::scrolling::scroll_fling_simulation::ScrollFlingSimulation;
-use crate::scrolling::scroll_velocity_tracker::ScrollVelocityTracker;
 use crate::scrolling::{scroll_viewer, scroll_viewer_scroll_chaining, scroll_viewer_snap_points};
 use crate::scrolling::scroll_wheel_simulation::ScrollWheelSimulation;
 use crate::ui_element::UIElement;
@@ -151,7 +152,7 @@ pub(crate) struct ScrollAnimation {
 /// `ZoomMode.Disabled` / `ZoomMode.Enabled`.
 const ZOOM_MODE_DISABLED: i64 = 0;
 const ZOOM_MODE_ENABLED: i64 = 1;
-/// [`set`] takes a smaller change of the zoom factor for none.
+/// [`set`] takes a smaller change of the zoom factor for none, see [`is_same_zoom`].
 const ZOOM_EPSILON: f32 = 0.0001;
 /// A last finger that leaves later than this after the movement of two does not let the zoom glide.
 const ZOOM_INERTIA_MAX_REST_MS: f64 = 100.0;
@@ -209,15 +210,6 @@ pub(crate) struct ManagedScrollState {
     is_started: bool,
     /// A motion of an item panel ended inside a layout: the measure that follows has its final view.
     ends_in_measure: bool,
-    /// `_velocityTracker`: the movements of one finger.
-    velocity_tracker: ScrollVelocityTracker,
-    /// The distance of two fingers, as its first coordinate.
-    distance_tracker: ScrollVelocityTracker,
-    /// The modes this presenter claimed at the start of the gesture.
-    claimed_modes: ManipulationModes,
-    /// The fingers of the last movement, and their centre in the window.
-    pointer_count: u32,
-    centre: Point,
     /// The gesture zoomed: where it did last.
     pinch: Option<Pinch>,
     /// The zoom moves on, on the frames of the fling.
@@ -252,11 +244,6 @@ impl Default for ManagedScrollState {
             is_held: false,
             is_started: false,
             ends_in_measure: false,
-            velocity_tracker: ScrollVelocityTracker::default(),
-            distance_tracker: ScrollVelocityTracker::default(),
-            claimed_modes: MANIPULATION_MODE_NONE,
-            pointer_count: 1,
-            centre: Point { x: 0.0, y: 0.0 },
             pinch: None,
             zoom_inertia: None,
             fling_h: ScrollFlingSimulation::default(),
@@ -474,6 +461,12 @@ pub(crate) fn are_close(a: f64, b: f64) -> bool {
     -tolerance < delta && tolerance > delta
 }
 
+/// Whether two zoom factors count as one. Below 1 the difference counts in relation to the factor: at 0.1,
+/// a fixed one would be more than a slow pinch moves the fingers in one step. From 1 on it is Uno's.
+fn is_same_zoom(a: f32, b: f32) -> bool {
+    (a - b).abs() <= ZOOM_EPSILON * a.abs().max(b.abs()).min(1.0)
+}
+
 /// `Set(horizontalOffset, verticalOffset, zoomFactor, options)` (`Managed.cs:321-451`). The zoom
 /// factor is applied first: the scrollable range, and therefore the offset clamping, depends
 /// on it (`Managed.cs:342-345`). Returns `success`: every requested offset and the zoom factor
@@ -496,9 +489,9 @@ pub(crate) fn set(
     if let Some(requested) = zoom {
         let (min, max) = zoom_bounds(presenter);
         let target = requested.clamp(min, max);
-        success &= (target - requested).abs() < ZOOM_EPSILON;
+        success &= is_same_zoom(target, requested);
         let current = zoom_factor(presenter);
-        if (current - target).abs() > ZOOM_EPSILON {
+        if !is_same_zoom(current, target) {
             scroll_state_mut(presenter, |state| state.managed.zoom_factor = target);
             updated = true;
             zoom_updated = true;
@@ -588,7 +581,7 @@ pub(crate) fn scroll_by_pixels(presenter: &DependencyObject, dx: f64, dy: f64, o
     let (h, used_x) = scroll_axis_by_pixels(presenter, true, dx);
     let (v, used_y) = scroll_axis_by_pixels(presenter, false, dy);
     if (used_x != 0.0 || used_y != 0.0) && start_gesture(presenter) {
-        return scroll_by_pixels(presenter, dx, dy, options);
+        return if is_held(presenter) { scroll_by_pixels(presenter, dx, dy, options) } else { (0.0, 0.0) };
     }
     set(presenter, Some(h), Some(v), None, ScrollOptions { is_touch: true, ..options });
     (used_x, used_y)
@@ -640,7 +633,7 @@ fn pinch(presenter: &DependencyObject, centre: Point, pan: Point, scale: f32, op
         return pan;
     };
     if !(to == from.0 && are_close(h, from.1) && are_close(v, from.2)) && start_gesture(presenter) {
-        return pinch(presenter, centre, pan, scale, options);
+        return if is_held(presenter) { pinch(presenter, centre, pan, scale, options) } else { pan };
     }
     // One call, so that no picture has the zoom without the offsets.
     set(presenter, Some(h), Some(v), Some(to), options);
@@ -665,7 +658,7 @@ fn zoomed_view(
     let (min, max) = zoom_bounds(presenter);
     let to = to.clamp(min, max);
     // The offsets belong to the factor that `set` will keep.
-    let to = if (to - from).abs() > ZOOM_EPSILON { to } else { from };
+    let to = if is_same_zoom(to, from) { from } else { to };
     let viewport = scroll_state(presenter, |state| state.viewport);
     let axis = |horizontal: bool, offset: f64, centre: f64, pan: f64, view: f32| {
         let (extent, view) = (scroll_viewer::calculate_extent(presenter, &child, horizontal), f64::from(view));
@@ -715,9 +708,15 @@ fn next_item(offset: f64, velocity: f64) -> f64 {
     }
 }
 
-/// Fingers are on the content.
-pub(crate) fn hold(presenter: &DependencyObject) {
-    scroll_state_mut(presenter, |state| state.managed.is_held = true);
+/// Fingers are on the content. Returns whether some were already.
+pub(crate) fn hold(presenter: &DependencyObject) -> bool {
+    scroll_state_mut(presenter, |state| std::mem::replace(&mut state.managed.is_held, true))
+}
+
+/// False after [`start_gesture`] when a handler took the template or the ScrollViewer away: the gesture has
+/// ended then, and a view of this presenter would come after its end.
+fn is_held(presenter: &DependencyObject) -> bool {
+    scroll_state(presenter, |state| state.managed.is_held)
 }
 
 /// `DirectManipulationStarted`, at the first movement that this presenter takes. True when it was raised:
@@ -737,7 +736,7 @@ fn start_gesture(presenter: &DependencyObject) -> bool {
     starts
 }
 
-/// The fingers left the content. The gesture ends now, where the content stands or on the item that a
+/// The last fingers left the content. The gesture ends now, where the content stands or on the item that a
 /// mandatory kind asks for, unless the content moves on: then its last frame ends the gesture.
 pub(crate) fn lift(presenter: &DependencyObject) {
     let is_open = scroll_state_mut(presenter, |state| {
@@ -1343,7 +1342,7 @@ fn start_zoom_snap(presenter: &DependencyObject, scroller: &DependencyObject) ->
 /// The last finger left: lets the zoom glide out as if the distance of the fingers went on with its
 /// speed. It ends inside the limits, and on a snap point where the kind is mandatory. False when the
 /// fingers had no speed any more, or something else moves the content.
-fn start_zoom_inertia(presenter: &DependencyObject, released_us: u64) -> bool {
+fn start_zoom_inertia(presenter: &DependencyObject, distance_speed: Option<f64>, released_us: u64) -> bool {
     let managed = scroll_state(presenter, |state| state.managed);
     let is_open = managed.is_started
         && managed.fling_token.is_none()
@@ -1361,8 +1360,7 @@ fn start_zoom_inertia(presenter: &DependencyObject, released_us: u64) -> bool {
     }) else {
         return false;
     };
-    // Without the release time: the fingers leave one after the other, and the rest is limited above.
-    let Some((speed, _)) = managed.distance_tracker.velocity(None).filter(|(speed, _)| speed.is_finite()) else {
+    let Some(speed) = distance_speed.filter(|speed| speed.is_finite()) else {
         return false;
     };
     let way = ScrollFlingSimulation::create(0.0, speed * 1000.0);
@@ -1384,7 +1382,7 @@ fn zoom_frame(presenter: &DependencyObject, zoom: ZoomInertia, elapsed: f64) {
     let from = f64::from(zoom.from.0);
     let wanted = (from + (f64::from(zoom.to) - from) * progress.unwrap_or(1.0)) as f32;
     // `set` takes no smaller step than this, and the last one has to be exact.
-    let near = |zoom: f32| (wanted - zoom).abs() <= ZOOM_EPSILON;
+    let near = |zoom: f32| is_same_zoom(wanted, zoom);
     let current = zoom_factor(presenter);
     let wanted = if near(zoom.to) { zoom.to } else if near(current) { current } else { wanted };
     let next = scroller(presenter)
@@ -1526,13 +1524,9 @@ fn dm_on_starting(ctx: usize, _element: &DependencyObject, contact: &DmContact) 
     stop_fling_and_publish_final_offsets(&presenter);
     let modes = accepted_manipulation_modes(&presenter);
     scroll_state_mut(&presenter, |state| {
-        state.managed.velocity_tracker.reset();
-        state.managed.distance_tracker.reset();
-        state.managed.pointer_count = 1;
         if !state.managed.is_started {
             state.managed.pinch = None;
         }
-        state.managed.claimed_modes = modes;
         state.managed.ends_in_measure = false;
     });
     modes
@@ -1574,36 +1568,15 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
     scroll_viewer::clear_offset_intents(&sv);
     // The zoom may be on its way to its point: the fingers take it over.
     stop_fling(&presenter);
-    let (last_count, last_centre, claimed_modes) = scroll_state_mut(&presenter, |state| {
-        let managed = &mut state.managed;
-        managed.is_held = true;
-        // Input time, not dispatch time.
-        let time_ms = args.timestamp_us as f64 / 1000.0;
-        if managed.pointer_count != args.pointer_count {
-            // The position jumps between the one finger and the centre of two.
-            managed.velocity_tracker.reset();
-            if args.pointer_count > 1 {
-                managed.distance_tracker.reset();
-            }
-        } else if args.pointer_count == 1 {
-            managed.velocity_tracker.add_position(time_ms, args.position.x, args.position.y);
-        }
-        if args.pointer_count > 1 {
-            managed.distance_tracker.add_position(time_ms, args.pointer_distance, 0.0);
-        }
-        (
-            std::mem::replace(&mut managed.pointer_count, args.pointer_count),
-            std::mem::replace(&mut managed.centre, args.position),
-            managed.claimed_modes,
-        )
-    });
+    hold(&presenter);
+    let (last_count, last_centre) = args.last;
     let options = ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() };
     let mut pan = remainder.translation;
     if args.pointer_count > 1 && can_zoom(&presenter, &sv) {
         // On an axis that nobody claimed, because the content fitted when the gesture began, the
         // recogniser reports no pan. The content may have grown since, so the centre tells it.
         let unreported = |mode: ManipulationModes, reported: f64, last: f64, now: f64| {
-            if last_count > 1 && claimed_modes & mode == 0 && reported == 0.0 { now - last } else { 0.0 }
+            if last_count > 1 && args.claimed_modes & mode == 0 && reported == 0.0 { now - last } else { 0.0 }
         };
         let previous = args.previous_position;
         let more_x = unreported(MANIPULATION_MODE_TRANSLATE_X, pan.x, last_centre.x, previous.x);
@@ -1647,12 +1620,16 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
     };
     let claims = !is_handled
         && live_tree::is_live(&presenter)
-        && (start_coast(&presenter, args) || start_zoom_inertia(&presenter, args.timestamp_us));
-    lift(&presenter);
+        && (start_coast(&presenter, args)
+            || !args.is_still_held && start_zoom_inertia(&presenter, args.distance_speed, args.timestamp_us));
+    if !args.is_still_held {
+        lift(&presenter);
+    }
     claims
 }
 
-/// The coast of [`dm_on_inertia_starting`]: whether this presenter takes it.
+/// The coast of [`dm_on_inertia_starting`]: whether this presenter takes it. Nothing coasts under a
+/// finger that still holds the content, and no other handler gets that coast.
 fn start_coast(presenter: &Strong<DependencyObject>, args: &DmInertiaStartingArgs) -> bool {
     let Some(sv) = scroller(presenter) else {
         return false;
@@ -1692,9 +1669,7 @@ fn start_coast(presenter: &Strong<DependencyObject>, args: &DmInertiaStartingArg
     let should_snap_vertically = scrollable.vertically() && should_snap(false, linear.y);
 
     // Fitted over the recent gesture; the release time reveals a finger that rested.
-    let fitted = scroll_state(presenter, |state| {
-        state.managed.velocity_tracker.velocity(Some(args.timestamp_us as f64 / 1000.0))
-    });
+    let fitted = args.fitted_velocity;
     let speed =
         fitted.map_or(linear, |(x, y)| window_vector_to_element(presenter, Point { x, y }));
     // Only along the axes the gesture moves this content (a railed axis has a zero velocity).
@@ -1728,10 +1703,14 @@ fn start_coast(presenter: &Strong<DependencyObject>, args: &DmInertiaStartingArg
     if !scroll_state(presenter, |state| state.managed.touch_inertia) {
         return true;
     }
+    if args.is_still_held || is_cancelled(args.manipulation) {
+        scroll_state_mut(presenter, |state| state.managed.touch_inertia = false);
+        return true;
+    }
 
     // The zoom glides out, unless the last finger of a pinch went on with a speed of its own.
     let pans = fitted.is_some() && velocity_x.hypot(velocity_y) >= 1.0;
-    if !pans && start_zoom_inertia(presenter, args.timestamp_us) {
+    if !pans && start_zoom_inertia(presenter, args.distance_speed, args.timestamp_us) {
         return true;
     }
 
@@ -1771,6 +1750,10 @@ fn start_coast(presenter: &Strong<DependencyObject>, args: &DmInertiaStartingArg
         || (is_fling_running(presenter) && scrollable.is_valid(velocity_x, velocity_y))
     {
         start_gesture(presenter);
+        if is_cancelled(args.manipulation) {
+            stop_animation(presenter);
+            stop_fling(presenter);
+        }
     }
     true
 }
@@ -1781,13 +1764,13 @@ fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
     let Some(presenter) = lookup(ctx) else {
         return;
     };
-    if args.is_some_and(|args| args.is_inertial) {
+    if args.is_some_and(|args| args.is_inertial || args.is_still_held) {
         return;
     }
     if let Some(args) = args.filter(|args| !args.is_cancelled)
         && live_tree::is_live(&presenter)
     {
-        start_zoom_inertia(&presenter, args.timestamp_us);
+        start_zoom_inertia(&presenter, args.distance_speed, args.timestamp_us);
     }
     lift(&presenter);
 }
@@ -1801,7 +1784,10 @@ pub(crate) fn on_unloaded(presenter: &DependencyObject) {
         let managed = &mut state.managed;
         managed.is_held = false;
         managed.touch_inertia = false;
-        managed.is_started || managed.wheel_token.is_some() || managed.fling_token.is_some()
+        managed.is_started
+            || managed.wheel_token.is_some()
+            || managed.fling_token.is_some()
+            || managed.animation.is_some()
     });
     stop_wheel_motion(presenter);
     stop_fling(presenter);

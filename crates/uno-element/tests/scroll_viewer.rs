@@ -1350,6 +1350,41 @@ fn when_unloaded_mid_wheel_decay_then_final_offset_is_published() {
     assert!(!ScrollViewer::is_wheel_motion_running(&sv));
 }
 
+/// So does everything that cuts an animated ChangeView short, also one that belongs to no gesture. The view
+/// is where the content stands then. A new template takes the rest of the way in one step, and that is a
+/// final view too.
+#[test]
+fn an_animated_change_view_that_is_cut_short_has_a_final_view() {
+    type Cut = fn(&support::TestRoot, &Strong<DependencyObject>);
+    let cuts: [(&str, &str, Cut); 3] = [
+        ("unload", "gF", |root, _| root.set_content(&Border::create())),
+        ("no template", "gF", |_, sv| Control::set_template(sv, None).expect("template")),
+        ("a new template", "gFgF", |_, sv| {
+            let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(scroll_viewer_template));
+            Control::set_template(sv, Some(&template)).expect("template");
+        }),
+    ];
+    for (what, expected, cut) in cuts {
+        let (root, sv) = flung_fixture();
+        watch(&sv);
+        let mut now = 0;
+        ScrollViewer::change_view(&sv, None, Some(5000.0), None).expect("ChangeView");
+        frames(&root, &mut now, 6);
+        let at = ScrollViewer::vertical_offset(&sv);
+        assert!(at > 0.0 && at < 5000.0, "{what}: {at}");
+        assert_eq!(order(&take(&sv)).replace("gi", ""), "", "{what}: on its way");
+        cut(&root, &sv);
+        root.layout().expect("layout");
+        frames(&root, &mut now, 2);
+        let events = take(&sv);
+        // While it moves, it stands at whole pixels.
+        let first = changing(&events).first().map(|args| args.next_view.vertical_offset);
+        assert!(first.is_some_and(|first| (first - at).abs() < 1.0), "{what}: {first:?}, it stood at {at}");
+        assert_eq!(order(&events), expected, "{what}");
+        assert_nothing_follows(&root, &mut now, &sv, what);
+    }
+}
+
 /// A wheel notch during a fling takes the motion over: the offset never goes backwards.
 #[test]
 fn when_wheel_during_fling_then_offset_never_goes_backwards() {
@@ -2010,7 +2045,7 @@ fn a_motion_that_ends_inside_a_layout_ends_once() {
 
 // ---- The events of a gesture (13-07) ----
 
-use view_events::{ViewEvent, changing, is_one_gesture, order, take, take_unchecked, view, watch};
+use view_events::{ViewEvent, changing, is_one_gesture, order, put_back, take, take_unchecked, view, watch};
 
 /// Two layouts and some frames after the end: nothing follows.
 #[track_caller]
@@ -2482,4 +2517,684 @@ fn a_change_view_with_zoom_raises_once() {
     let next = changing(&events)[0].next_view;
     assert_eq!((next.horizontal_offset, next.vertical_offset, next.zoom_factor), (30.0, 40.0, 2.0));
     assert_nothing_follows(&root, &mut 0, &sv, "zoom");
+}
+
+// ---- Two fingers, one on a list and one on the page around it ----
+
+const LIST: usize = 0;
+const PAGE: usize = 1;
+
+/// A page of 400 x 400 px. Its first item is a list of 200 px height, the others are 100 px each. One
+/// finger starts at y 150 on the list, the other one at y 350 on the page.
+struct Hands {
+    root: support::TestRoot,
+    page: Strong<DependencyObject>,
+    list: Strong<DependencyObject>,
+    frame: u64,
+    ms: f64,
+    y: [f64; 2],
+}
+
+impl Hands {
+    /// The list scrolls by `range` px, and the page has this kind of snap points at its items.
+    fn on(range: f64, snap_points: i64) -> Hands {
+        let list = scroll_viewer(400.0, 200.0, &tall_border(400.0, 200.0 + range));
+        let items: Vec<_> = std::iter::once(list.clone()).chain((0..80).map(|_| tall_border(400.0, 100.0))).collect();
+        let page = scroll_viewer(400.0, 400.0, &stack_panel(false, &items.iter().collect::<Vec<_>>()));
+        set(&page, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, Value::Enum(snap_points));
+        let root = load(&page);
+        watch(&page);
+        Hands { root, page, list, frame: 0, ms: 1000.0, y: [150.0, 350.0] }
+    }
+
+    fn send(&mut self, kind: InputKind, finger: usize) {
+        let event = touch(kind, 200.0, self.y[finger], self.ms).with_pointer(
+            finger as u32 + 1,
+            PointerDeviceKind::Touch,
+            200.0,
+            self.y[finger],
+        );
+        send(&self.root, event);
+        frames(&self.root, &mut self.frame, 1);
+    }
+
+    fn down(&mut self, finger: usize) {
+        self.ms += 4.0;
+        self.send(InputKind::PointerDown, finger);
+    }
+
+    /// `count` movements up by `step` px. The first one of a finger is the start distance.
+    fn up_by(&mut self, finger: usize, step: f64, count: usize) {
+        for _ in 0..count {
+            self.ms += 4.0;
+            self.y[finger] -= step;
+            self.send(InputKind::PointerMove, finger);
+        }
+    }
+
+    fn leave(&mut self, kind: InputKind, finger: usize, after_ms: f64) {
+        self.ms += after_ms;
+        self.send(kind, finger);
+    }
+
+    fn offset(&self) -> f64 {
+        ScrollViewer::vertical_offset(&self.page)
+    }
+
+    /// The gesture of the page has begun and goes on, also when time passes.
+    #[track_caller]
+    fn assert_goes_on(&mut self, what: &str) {
+        let (at, events) = (self.offset(), take(&self.page));
+        frames(&self.root, &mut self.frame, 40);
+        let later = order(&take(&self.page));
+        put_back(&self.page, &events);
+        let events = order(&events);
+        assert!(ScrollViewer::is_in_manipulation(&self.page), "{what}: {events} {later}");
+        assert!(events.starts_with('S') && !events.contains(['F', 'C']), "{what}: {events}");
+        assert_eq!((self.offset(), later.as_str()), (at, ""), "{what}: it moves without a finger");
+    }
+
+    /// The page comes to rest with one gesture behind it, and a scroll of the app is a final view again.
+    #[track_caller]
+    fn assert_ended_once(&mut self, what: &str) {
+        settle(&self.root, &mut self.frame, &self.page);
+        frames(&self.root, &mut self.frame, 40);
+        let events = order(&take(&self.page));
+        let count = |letter| events.matches(letter).count();
+        assert_eq!((count('S'), count('F'), count('C')), (1, 1, 1), "{what}: {events}");
+        assert!(events.starts_with('S') && events.ends_with("FC"), "{what}: {events}");
+        self.assert_is_free(what);
+    }
+
+    #[track_caller]
+    fn assert_is_free(&mut self, what: &str) {
+        assert!(!ScrollViewer::is_in_manipulation(&self.page), "{what}");
+        assert_nothing_follows(&self.root, &mut self.frame, &self.page, what);
+        let to = if self.offset() == 1000.0 { 1100.0 } else { 1000.0 };
+        ScrollViewer::change_view_with_animation(&self.page, None, Some(to), None, true).expect("ChangeView");
+        assert_eq!(order(&take(&self.page)), "gF", "{what}: a scroll of the app");
+    }
+}
+
+/// Every way in which the finger of the list leaves, whether it has moved the page or not. The finger of
+/// the page pans on, so nothing of the page ends, snaps or coasts.
+#[test]
+fn a_finger_that_leaves_the_list_does_not_end_the_gesture_of_the_page() {
+    let mut wrong = Vec::new();
+    for (moves, range) in [("the list follows", 1000.0), ("the list comes to its end", 30.0), ("the list is at its end", 20.0)] {
+        for snap_points in [0, 2, 4] {
+            for (leaves, kind, after_ms, inertia) in [
+                ("fast", InputKind::PointerUp, 4.0, true),
+                ("after a rest", InputKind::PointerUp, 300.0, true),
+                ("without inertia", InputKind::PointerUp, 4.0, false),
+                ("cancelled", InputKind::PointerCancel, 4.0, true),
+            ] {
+                let what = format!("{moves}, snap points {snap_points}, {leaves}");
+                let run = || {
+                    let mut hands = Hands::on(range, snap_points);
+                    for sv in [&hands.page, &hands.list] {
+                        set(sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(inertia));
+                    }
+                    if range == 20.0 {
+                        ScrollViewer::change_view_with_animation(&hands.list, None, Some(20.0), None, true).expect("ChangeView");
+                        frames(&hands.root, &mut hands.frame, 1);
+                    }
+                    hands.down(PAGE);
+                    hands.up_by(PAGE, 10.0, 4);
+                    hands.down(LIST);
+                    hands.up_by(LIST, 12.0, 6);
+                    // The first 12 px are the start distance. What the list cannot take moves the page.
+                    let taken = if range == 20.0 { 0.0 } else { range.min(60.0) };
+                    assert_eq!(hands.offset(), 30.0 + 60.0 - taken, "{what}: two fingers, two manipulations");
+                    hands.leave(kind, LIST, after_ms);
+                    hands.assert_goes_on(&what);
+                    let at = hands.offset();
+                    hands.up_by(PAGE, 10.0, 2);
+                    assert_eq!(hands.offset(), at + 20.0, "{what}: the finger that is left");
+                    hands.leave(InputKind::PointerUp, PAGE, 300.0);
+                    hands.assert_ended_once(&what);
+                };
+                if let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+                    wrong.push(error.downcast_ref::<String>().cloned().unwrap_or(what));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 36: {wrong:#?}", wrong.len());
+}
+
+/// The movement that comes with the release takes the list to its end, and the rest of it goes to the page.
+#[test]
+fn the_last_movement_of_the_list_does_not_end_the_gesture_of_the_page() {
+    let mut hands = Hands::on(60.0, 2);
+    hands.down(PAGE);
+    hands.up_by(PAGE, 10.0, 4);
+    hands.down(LIST);
+    hands.up_by(LIST, 10.0, 6);
+    assert_eq!((ScrollViewer::vertical_offset(&hands.list), hands.offset()), (50.0, 30.0));
+    hands.y[LIST] -= 25.0;
+    hands.leave(InputKind::PointerUp, LIST, 4.0);
+    assert_eq!((ScrollViewer::vertical_offset(&hands.list), hands.offset()), (60.0, 45.0));
+    hands.assert_goes_on("25 px with the release");
+    hands.leave(InputKind::PointerUp, PAGE, 300.0);
+    hands.assert_ended_once("25 px with the release");
+}
+
+/// The page coasts with the speed of the finger that lifts last, whatever the other one did.
+#[test]
+fn the_page_coasts_with_the_speed_of_the_last_finger() {
+    // How far it coasts when a finger on the list has moved by `other` px in each step, and left `after`
+    // movements before the end.
+    let coast = |other: Option<f64>, after: usize| {
+        let mut hands = Hands::on(20.0, 0);
+        hands.down(PAGE);
+        if other.is_some() {
+            hands.down(LIST);
+        } else {
+            hands.ms += 4.0;
+        }
+        let steps = 12;
+        for step in 0..steps {
+            hands.up_by(PAGE, 6.0, 1);
+            let Some(other) = other.filter(|_| step <= steps - after) else {
+                hands.ms += 4.0;
+                continue;
+            };
+            if step == steps - after {
+                hands.leave(InputKind::PointerUp, LIST, 4.0);
+            } else {
+                hands.up_by(LIST, other, 1);
+            }
+        }
+        let release = hands.offset();
+        hands.leave(InputKind::PointerUp, PAGE, 4.0);
+        assert!(ScrollViewer::is_fling_running(&hands.page), "{other:?}, {after}");
+        settle(&hands.root, &mut hands.frame, &hands.page);
+        let distance = hands.offset() - release;
+        hands.assert_ended_once(&format!("{other:?}, {after}"));
+        distance
+    };
+    let alone = coast(None, 0);
+    assert!(alone > 50.0, "{alone}");
+    let mut wrong = Vec::new();
+    for other in [6.0, 14.0, 30.0] {
+        for after in [1, 2, 4, 8] {
+            let distance = coast(Some(other), after);
+            if (distance - alone).abs() > 1.0 {
+                wrong.push(format!("the other one goes {other} px each, and left {after} before: {distance}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "alone {alone} px: {wrong:#?}");
+}
+
+/// Both have moved the page. The one that lifts first, also a fast one, leaves it to the other.
+#[test]
+fn the_page_waits_for_the_finger_that_came_over_from_the_list() {
+    for snap_points in [0, 2, 4] {
+        let what = format!("snap points {snap_points}");
+        let mut hands = Hands::on(20.0, snap_points);
+        hands.down(PAGE);
+        hands.up_by(PAGE, 10.0, 4);
+        hands.down(LIST);
+        hands.up_by(LIST, 12.0, 5);
+        hands.up_by(PAGE, 10.0, 4);
+        hands.leave(InputKind::PointerUp, PAGE, 4.0);
+        hands.assert_goes_on(&what);
+        let at = hands.offset();
+        hands.up_by(LIST, 12.0, 1);
+        assert_eq!(hands.offset(), at + 12.0, "{what}");
+        hands.leave(InputKind::PointerUp, LIST, 300.0);
+        hands.assert_ended_once(&what);
+    }
+}
+
+/// A finger that moves only the list does not hold the page, so the page coasts.
+#[test]
+fn the_page_coasts_while_a_finger_is_on_the_list() {
+    let mut hands = Hands::on(1000.0, 0);
+    hands.down(LIST);
+    hands.up_by(LIST, 10.0, 4);
+    hands.down(PAGE);
+    hands.up_by(PAGE, 10.0, 6);
+    let release = hands.offset();
+    hands.leave(InputKind::PointerUp, PAGE, 4.0);
+    assert!(ScrollViewer::is_fling_running(&hands.page));
+    hands.assert_ended_once("the finger on the list is still down");
+    assert!(hands.offset() > release + 50.0);
+    hands.up_by(LIST, 10.0, 1);
+    hands.leave(InputKind::PointerUp, LIST, 300.0);
+    frames(&hands.root, &mut hands.frame, 5);
+    assert_eq!(order(&take(&hands.page)), "");
+}
+
+/// The app ends the gesture of the first finger, which stays down. A second one pans on. The first one
+/// moves nothing any more, so its end is none for the page, and the second one need not wait for it.
+#[test]
+fn a_cancelled_finger_does_not_end_the_gesture_of_a_new_one() {
+    for cancelled_first in [true, false] {
+        for kind in [InputKind::PointerUp, InputKind::PointerCancel] {
+            let what = format!("the cancelled one leaves first: {cancelled_first}, {kind:?}");
+            let mut hands = Hands::on(1000.0, 0);
+            hands.down(PAGE);
+            hands.up_by(PAGE, 10.0, 4);
+            assert!(UIElement::cancel_direct_manipulations(&hands.list), "{what}");
+            // Not on the list, but the other finger of the two.
+            hands.y[LIST] = 250.0;
+            hands.down(LIST);
+            hands.up_by(LIST, 10.0, 6);
+            let release = hands.offset();
+            if cancelled_first {
+                hands.leave(kind, PAGE, 4.0);
+                hands.assert_goes_on(&what);
+                hands.leave(kind, LIST, 300.0);
+            } else {
+                hands.leave(kind, LIST, 4.0);
+                settle(&hands.root, &mut hands.frame, &hands.page);
+                assert_eq!(hands.offset() > release + 50.0, kind == InputKind::PointerUp, "{what}: the coast");
+                hands.leave(kind, PAGE, 4.0);
+            }
+            hands.assert_ended_once(&what);
+        }
+    }
+}
+
+/// T-13-22: whatever takes the fingers of the page away, it does not stay held. Two fingers hold it; the
+/// one of the list came over.
+#[test]
+fn a_page_never_stays_held() {
+    type End = fn(&mut Hands);
+    fn lift_both(hands: &mut Hands) {
+        hands.leave(InputKind::PointerUp, PAGE, 300.0);
+        hands.leave(InputKind::PointerUp, LIST, 300.0);
+    }
+    fn change_content(hands: &mut Hands) {
+        ContentControl::set_content(&hands.page, Value::Object(tall_border(400.0, 9000.0))).expect("content");
+        hands.root.layout().expect("layout");
+    }
+    // What happens, and how many gestures the page has had then.
+    let ends: [(&str, usize, End); 11] = [
+        ("both lift", 1, lift_both),
+        ("both are cancelled", 1, |hands| {
+            hands.leave(InputKind::PointerCancel, LIST, 4.0);
+            hands.leave(InputKind::PointerCancel, PAGE, 4.0);
+        }),
+        // The host never says that it lifts.
+        ("one is lost", 1, |hands| {
+            hands.leave(InputKind::PointerCaptureLost, LIST, 4.0);
+            hands.leave(InputKind::PointerUp, PAGE, 300.0);
+        }),
+        ("one is lost and comes back", 2, |hands| {
+            hands.leave(InputKind::PointerCaptureLost, LIST, 4.0);
+            hands.leave(InputKind::PointerUp, PAGE, 300.0);
+            hands.up_by(LIST, 10.0, 1);
+            hands.leave(InputKind::PointerUp, LIST, 300.0);
+        }),
+        // The press that comes instead ends the first one like a cancel.
+        ("one is pressed twice", 1, |hands| {
+            hands.down(LIST);
+            hands.leave(InputKind::PointerUp, LIST, 300.0);
+            hands.leave(InputKind::PointerUp, PAGE, 300.0);
+        }),
+        ("the app cancels both", 1, |hands| {
+            assert!(UIElement::cancel_direct_manipulations(&hands.list));
+            lift_both(hands);
+        }),
+        ("the app cancels both and one is lost", 1, |hands| {
+            assert!(UIElement::cancel_direct_manipulations(&hands.list));
+            hands.leave(InputKind::PointerCaptureLost, LIST, 4.0);
+            hands.leave(InputKind::PointerUp, PAGE, 300.0);
+        }),
+        ("out of the tree and back", 1, |hands| {
+            hands.root.set_content(&Border::create());
+            frames(&hands.root, &mut hands.frame, 2);
+            let page = hands.page.clone();
+            hands.root.set_content(&page);
+            frames(&hands.root, &mut hands.frame, 2);
+            lift_both(hands);
+        }),
+        ("out of the tree and back, and they pan on", 2, |hands| {
+            hands.root.set_content(&Border::create());
+            frames(&hands.root, &mut hands.frame, 2);
+            let page = hands.page.clone();
+            hands.root.set_content(&page);
+            frames(&hands.root, &mut hands.frame, 2);
+            hands.up_by(PAGE, 10.0, 2);
+            lift_both(hands);
+        }),
+        ("a new template", 1, |hands| {
+            let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(scroll_viewer_template));
+            Control::set_template(&hands.page, Some(&template)).expect("template");
+            hands.root.layout().expect("layout");
+            hands.up_by(PAGE, 10.0, 1);
+            lift_both(hands);
+        }),
+        ("new content", 1, |hands| {
+            change_content(hands);
+            lift_both(hands);
+        }),
+    ];
+    let mut wrong = Vec::new();
+    for (what, gestures, end) in ends {
+        let run = || {
+            let mut hands = Hands::on(20.0, 0);
+            hands.down(PAGE);
+            hands.up_by(PAGE, 10.0, 4);
+            hands.down(LIST);
+            hands.up_by(LIST, 12.0, 5);
+            hands.assert_goes_on(what);
+            end(&mut hands);
+            settle(&hands.root, &mut hands.frame, &hands.page);
+            let events = order(&take(&hands.page));
+            let count = |letter| events.matches(letter).count();
+            assert_eq!((count('S'), count('C')), (gestures, gestures), "{what}: {events}");
+            assert!(events.ends_with('C'), "{what}: {events}");
+            hands.assert_is_free(what);
+            // And it follows a finger again.
+            hands.y[PAGE] = 350.0;
+            hands.down(PAGE);
+            hands.up_by(PAGE, 10.0, 3);
+            hands.leave(InputKind::PointerUp, PAGE, 300.0);
+            hands.assert_ended_once(what);
+        };
+        if let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+            wrong.push(error.downcast_ref::<String>().cloned().unwrap_or(what.to_string()));
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 11: {wrong:#?}", wrong.len());
+}
+
+/// Both manipulations go with their window and hear of no end.
+#[test]
+fn a_page_that_outlives_its_window_is_not_held() {
+    let mut hands = Hands::on(20.0, 0);
+    hands.down(PAGE);
+    hands.up_by(PAGE, 10.0, 4);
+    hands.down(LIST);
+    hands.up_by(LIST, 12.0, 5);
+    let Hands { root, page, list, mut frame, .. } = hands;
+    root.set_content(&Border::create());
+    frames(&root, &mut frame, 2);
+    drop(root);
+    let root = load(&page);
+    let mut hands = Hands { root, page, list, frame: 0, ms: 1000.0, y: [150.0, 350.0] };
+    frames(&hands.root, &mut hands.frame, 2);
+    take_unchecked(&hands.page);
+    hands.assert_is_free("a new window");
+    hands.down(PAGE);
+    hands.up_by(PAGE, 10.0, 3);
+    hands.leave(InputKind::PointerUp, PAGE, 300.0);
+    hands.assert_ended_once("a new window");
+}
+
+// ---- CancelDirectManipulations in a handler ----
+
+thread_local! {
+    static CONTENT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    /// What the call gave.
+    static CANCELLED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+fn cancel_from_content(_: &DependencyObject) {
+    let content = CONTENT.with_borrow(|content| content.clone()).expect("the content");
+    CANCELLED.set(Some(UIElement::cancel_direct_manipulations(&content)));
+}
+
+/// [`flung_fixture`] that cancels in the next `event`, of the ScrollViewer or of its content.
+fn cancels_in(event: u32) -> (support::TestRoot, Strong<DependencyObject>) {
+    let (root, sv) = flung_fixture();
+    let Value::Object(content) = ContentControl::content(&sv) else { panic!("no content") };
+    act_in(if event == EVENT_UIELEMENT_POINTERCANCELED { &content } else { &sv }, event);
+    CONTENT.set(Some(content));
+    CANCELLED.set(None);
+    watch(&sv);
+    (root, sv)
+}
+
+/// The gesture ended where the content stands, and the next finger pans again.
+#[track_caller]
+fn assert_stands_after_cancel(root: &support::TestRoot, now: &mut u64, sv: &Strong<DependencyObject>, at: f64, what: &str) {
+    assert_eq!(CANCELLED.get(), Some(true), "{what}: what the call gives");
+    assert!(!ScrollViewer::is_fling_running(sv), "{what}: it coasts");
+    frames(root, now, 60);
+    assert_eq!(ScrollViewer::vertical_offset(sv), at, "{what}");
+    assert!(!ScrollViewer::is_in_manipulation(sv), "{what}");
+    let events = order(&take(sv));
+    if at > 0.0 {
+        assert_eq!((events.matches('S').count(), events.matches('C').count()), (1, 1), "{what}: {events}");
+        assert!(events.starts_with('S') && events.ends_with("FC"), "{what}: {events}");
+    } else {
+        // PointerCanceled comes before the content moves, and Started may come with a coast that never was.
+        assert!(["", "SC"].contains(&events.as_str()), "{what}: {events}");
+    }
+    finger_goes_up(root, now, 5000.0);
+    assert_eq!(ScrollViewer::vertical_offset(sv), at + 40.0, "{what}: the next finger");
+    finger_lifts(root, now, 7000.0);
+}
+
+/// The call finds the manipulation whose event is running, and the finger moves nothing more.
+#[test]
+fn a_cancel_in_an_event_of_the_pan_stops_it() {
+    let events = EVENTS_OF_A_GESTURE[..3].iter().chain([&("PointerCanceled", EVENT_UIELEMENT_POINTERCANCELED)]);
+    for (name, event) in events {
+        for first in [true, false] {
+            if !first && ["Started", "PointerCanceled"].contains(name) {
+                // They come with the first movement only.
+                continue;
+            }
+            let what = format!("{name}, in the first movement: {first}");
+            let (root, sv) = cancels_in(*event);
+            let mut now = 0;
+            let mut step = |y: f64, ms: f64| {
+                send(&root, touch(InputKind::PointerMove, 200.0, y, ms));
+                frames(&root, &mut now, 1);
+                ScrollViewer::vertical_offset(&sv)
+            };
+            send(&root, touch(InputKind::PointerDown, 200.0, 300.0, 1000.0));
+            if first {
+                ACT.set(Some(cancel_from_content));
+            }
+            step(290.0, 1008.0);
+            let mut at = step(280.0, 1016.0);
+            if !first {
+                assert_eq!(at, 10.0, "{what}");
+                ACT.set(Some(cancel_from_content));
+                at = step(270.0, 1024.0);
+            }
+            // The movement whose event it was is still made.
+            assert_eq!(step(260.0, 1032.0), at, "{what}: the movement after it");
+            assert_eq!(step(250.0, 1040.0), at, "{what}: the movement after it");
+            send(&root, touch(InputKind::PointerUp, 200.0, 230.0, 1048.0));
+            assert_stands_after_cancel(&root, &mut now, &sv, at, &what);
+        }
+    }
+}
+
+/// The last movement comes with the release, and the coast begins after it.
+#[test]
+fn nothing_coasts_after_a_cancel_in_the_release() {
+    for (name, event) in &EVENTS_OF_A_GESTURE[..2] {
+        for (moves, up_at) in [(5, 230.0), (1, 230.0), (1, 290.0)] {
+            if (moves == 5) == (*name == "Started") || (up_at == 290.0 && *name == "ViewChanging") {
+                // Started comes with the first movement, and ViewChanging needs one.
+                continue;
+            }
+            let what = format!("{name}, {moves} movements, up at {up_at}");
+            let (root, sv) = cancels_in(*event);
+            let mut now = 0;
+            send(&root, touch(InputKind::PointerDown, 200.0, 300.0, 1000.0));
+            for step in 1..=moves {
+                send(&root, touch(InputKind::PointerMove, 200.0, 300.0 - 10.0 * f64::from(step), 1000.0 + 8.0 * f64::from(step)));
+                frames(&root, &mut now, 1);
+            }
+            let last = 300.0 - 10.0 * f64::from(moves);
+            let at = ScrollViewer::vertical_offset(&sv) + last - up_at;
+            ACT.set(Some(cancel_from_content));
+            send(&root, touch(InputKind::PointerUp, 200.0, up_at, 1000.0 + 8.0 * f64::from(moves + 1)));
+            assert_stands_after_cancel(&root, &mut now, &sv, at, &what);
+        }
+    }
+}
+
+/// What the list leaves of a movement does not go on to the page after a cancel.
+#[test]
+fn a_cancel_in_an_event_of_the_list_stops_the_page_too() {
+    let mut hands = Hands::on(30.0, 0);
+    hands.down(LIST);
+    hands.up_by(LIST, 12.0, 3);
+    assert_eq!((ScrollViewer::vertical_offset(&hands.list), hands.offset()), (24.0, 0.0));
+    act_in(&hands.list, EVENTS_OF_A_GESTURE[1].1);
+    let Value::Object(content) = ContentControl::content(&hands.list) else { panic!("no content") };
+    CONTENT.set(Some(content));
+    ACT.set(Some(cancel_from_content));
+    hands.up_by(LIST, 12.0, 3);
+    hands.leave(InputKind::PointerUp, LIST, 4.0);
+    frames(&hands.root, &mut hands.frame, 30);
+    assert_eq!(CANCELLED.get(), Some(true));
+    assert_eq!((ScrollViewer::vertical_offset(&hands.list), hands.offset()), (30.0, 0.0));
+}
+
+// ---- A finger that the system takes away (PointerCancel) ----
+
+thread_local! {
+    static CLICKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+extern "C" fn count_click(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    CLICKS.set(CLICKS.get() + 1);
+}
+
+/// The gesture ends at once. Windows says that typically nothing more comes of such a finger, but not
+/// never: what it still sends scrolls nothing, clicks nothing and begins no gesture.
+#[test]
+fn a_finger_that_was_taken_away_does_nothing_more() {
+    for (what, moves, lifts_first) in [("in a pan", 5, false), ("before a pan", 0, false), ("in the coast after it", 5, true)] {
+        for still_sends in [false, true] {
+            let what = format!("{what}, still sends: {still_sends}");
+            CLICKS.set(0);
+            let button = uno_element::Button::create();
+            let template = ControlTemplate::create_for_target(
+                TypeIndex(uno_meta::tables::TYPE_BUTTON),
+                TemplateFactory::new(|_| tall_border(f64::NAN, f64::NAN)),
+            );
+            Control::set_template(&button, Some(&template)).expect("template");
+            size(&button, 380.0, 60000.0);
+            UIElement::add_handler(&button, EventIndex(uno_meta::tables::EVENT_BUTTONBASE_CLICK), count_click, std::ptr::null_mut(), None, false);
+            let sv = scroll_viewer(400.0, 600.0, &button);
+            let root = load(&sv);
+            watch(&sv);
+            // The first button is the contact: a press without it is no click.
+            let finger = |kind, y: f64, ms: f64| {
+                let event = touch(kind, 200.0, y, ms);
+                let buttons = if kind == InputKind::PointerUp { 0 } else { uno_host::input_event::UNO_INPUT_FLAG_LEFT_BUTTON };
+                send(&root, event.with_flags(event.flags | buttons));
+            };
+            let mut now = 0;
+            let tap = |ms: f64| {
+                finger(InputKind::PointerDown, 300.0, ms);
+                finger(InputKind::PointerUp, 300.0, ms + 50.0);
+                root.pump();
+                CLICKS.take()
+            };
+            assert_eq!(tap(100.0), 1, "{what}: before it");
+            finger(InputKind::PointerDown, 300.0, 1000.0);
+            for step in 1..=moves {
+                finger(InputKind::PointerMove, 300.0 - 10.0 * f64::from(step), 1000.0 + 8.0 * f64::from(step));
+                frames(&root, &mut now, 1);
+            }
+            if lifts_first {
+                finger(InputKind::PointerUp, 250.0, 1048.0);
+            }
+            finger(InputKind::PointerCancel, 250.0, 1056.0);
+            assert_eq!(ScrollViewer::is_fling_running(&sv), lifts_first, "{what}: a coast goes on");
+            let at = ScrollViewer::vertical_offset(&sv);
+            if still_sends {
+                for (kind, y) in [(InputKind::PointerMove, 230.0), (InputKind::PointerMove, 200.0), (InputKind::PointerUp, 200.0)] {
+                    finger(kind, y, 1064.0);
+                }
+                assert_eq!(ScrollViewer::vertical_offset(&sv), at, "{what}");
+            }
+            settle(&root, &mut now, &sv);
+            let order = order(&take(&sv));
+            if moves == 0 {
+                assert_eq!(order, "", "{what}");
+            } else {
+                assert!(is_one_gesture(&order), "{what}: {order}");
+            }
+            assert!(!ScrollViewer::is_in_manipulation(&sv), "{what}");
+            assert_nothing_follows(&root, &mut now, &sv, &what);
+            assert_eq!(CLICKS.get(), 0, "{what}");
+
+            // The next finger has the same id. It taps, and then pans.
+            assert_eq!(tap(5000.0), 1, "{what}: a tap");
+            let at = ScrollViewer::vertical_offset(&sv);
+            finger_goes_up(&root, &mut now, 6000.0);
+            assert_eq!(ScrollViewer::vertical_offset(&sv), at + 40.0, "{what}: a pan");
+            finger(InputKind::PointerUp, 250.0, 8000.0);
+        }
+    }
+}
+
+// ---- A new template in a handler ----
+
+thread_local! {
+    static LAYOUT: RefCell<Option<std::rc::Rc<uno_element::ContentRoot>>> = const { RefCell::new(None) };
+}
+
+fn no_template(sv: &DependencyObject) {
+    Control::set_template(sv, None).expect("template");
+}
+
+fn new_template(sv: &DependencyObject) {
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(scroll_viewer_template));
+    Control::set_template(sv, Some(&template)).expect("template");
+}
+
+fn new_template_with_layout(sv: &DependencyObject) {
+    new_template(sv);
+    let root = LAYOUT.with_borrow(|root| root.clone()).expect("the root");
+    uno_element::update_layout(&root).expect("layout");
+}
+
+/// The presenter goes away with its template, which ends the gesture. The movement whose event it was does
+/// not go on with the old one, so no view follows the end.
+#[test]
+fn a_new_template_in_a_handler_ends_the_gesture() {
+    let mut wrong = Vec::new();
+    for ((name, event), expected) in EVENTS_OF_A_GESTURE[..3].iter().zip(["SC", "SgFC", "SgiFC"]) {
+        for (how, act) in [
+            ("no template", no_template as fn(&DependencyObject)),
+            ("a new one", new_template),
+            ("a new one with a layout", new_template_with_layout),
+        ] {
+            for fingers in [1, 2] {
+                let (root, sv) = flung_fixture();
+                set(&sv, uno_meta::tables::PROP_SCROLLVIEWER_ZOOMMODE, Value::Enum(1));
+                root.layout().expect("layout");
+                LAYOUT.set(Some(root.content_root()));
+                watch(&sv);
+                act_in(&sv, *event);
+                ACT.set(Some(act));
+                let mut now = 0;
+                let all = |kind, way: f64, ms: f64| {
+                    for (id, y) in [(1, 300.0 - way), (2, 400.0 + way)].into_iter().take(fingers) {
+                        send(&root, touch(kind, 200.0, y, ms).with_pointer(id, PointerDeviceKind::Touch, 200.0, y));
+                    }
+                };
+                all(InputKind::PointerDown, 0.0, 1000.0);
+                for step in 1..=5 {
+                    all(InputKind::PointerMove, 10.0 * f64::from(step), 1000.0 + 8.0 * f64::from(step));
+                    frames(&root, &mut now, 1);
+                }
+                all(InputKind::PointerUp, 50.0, 3000.0);
+                frames(&root, &mut now, 30);
+                let order = order(&take(&sv));
+                if order != expected || ScrollViewer::is_in_manipulation(&sv) {
+                    wrong.push(format!("{how} in {name}, {fingers} fingers: {order}"));
+                }
+            }
+        }
+    }
+    LAYOUT.set(None);
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

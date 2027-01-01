@@ -19,7 +19,7 @@ use uno_host::input_event::{
     UNO_INPUT_FLAG_RIGHT_BUTTON, UNO_INPUT_FLAG_X1_BUTTON, UNO_INPUT_FLAG_X2_BUTTON,
 };
 use windows_sys::Win32::UI::Input::Pointer::{
-    POINTER_BUTTON_CHANGE_TYPE, POINTER_CHANGE_FIFTHBUTTON_DOWN, POINTER_CHANGE_FIFTHBUTTON_UP,
+    POINTER_BUTTON_CHANGE_TYPE, POINTER_FLAG_CANCELED, POINTER_CHANGE_FIFTHBUTTON_DOWN, POINTER_CHANGE_FIFTHBUTTON_UP,
     POINTER_CHANGE_FIRSTBUTTON_DOWN, POINTER_CHANGE_FIRSTBUTTON_UP,
     POINTER_CHANGE_FOURTHBUTTON_DOWN, POINTER_CHANGE_FOURTHBUTTON_UP, POINTER_CHANGE_NONE,
     POINTER_CHANGE_SECONDBUTTON_DOWN, POINTER_CHANGE_SECONDBUTTON_UP,
@@ -146,13 +146,15 @@ pub struct PointerMessage {
     pub touch: Option<POINTER_TOUCH_INFO>,
     /// The precise HIMETRIC-mapped screen position for touch and pen, when available.
     pub precise_screen_px: Option<(f64, f64)>,
+    /// The host itself set or released the capture, and a `WM_POINTERCAPTURECHANGED` tells only that.
+    pub is_own_capture_change: bool,
 }
 
 /// Maps one Win32 pointer message to a platform-neutral [`InputEvent`].
 pub fn map_pointer(message: &PointerMessage) -> InputEvent<'static> {
     let info = &message.info;
     let device = device_for(info.pointerType);
-    let kind = kind_for_message(message.message);
+    let kind = kind_for(message, device);
     let is_wheel = matches!(kind, InputKind::PointerWheel | InputKind::PointerHWheel);
     let flags = flags_for(message, device, is_wheel);
     let screen = (info.ptPixelLocation.x as f64, info.ptPixelLocation.y as f64);
@@ -218,8 +220,20 @@ fn device_for(pointer_type: i32) -> PointerDeviceKind {
     }
 }
 
-fn kind_for_message(message: u32) -> InputKind {
-    match message {
+/// The system says in two ways that it took a finger or a pen away: with a release that has
+/// `POINTER_FLAG_CANCELED`, or with a lost capture, after which typically nothing more comes of that
+/// pointer, not even a release. Both are a cancel, as in WinUI (`m_bCanceled`,
+/// PointerInputProcessor.cpp:395). A mouse goes on without its capture.
+fn kind_for(message: &PointerMessage, device: PointerDeviceKind) -> InputKind {
+    let is_taken_away = match message.message {
+        WM_POINTERUP => message.info.pointerFlags & POINTER_FLAG_CANCELED != 0,
+        WM_POINTERCAPTURECHANGED => !message.is_own_capture_change,
+        _ => false,
+    };
+    if is_taken_away && device != PointerDeviceKind::Mouse {
+        return InputKind::PointerCancel;
+    }
+    match message.message {
         WM_POINTERDOWN => InputKind::PointerDown,
         WM_POINTERUP => InputKind::PointerUp,
         WM_POINTERUPDATE => InputKind::PointerMove,
@@ -325,6 +339,7 @@ mod tests {
             pen: None,
             touch: None,
             precise_screen_px: None,
+            is_own_capture_change: false,
         }
     }
 
@@ -354,6 +369,7 @@ mod tests {
             pen: None,
             touch: None,
             precise_screen_px: None,
+            is_own_capture_change: false,
         };
         let event = map_pointer(&message);
         assert_eq!(event.kind, InputKind::PointerDown);
@@ -445,6 +461,29 @@ mod tests {
         assert_eq!(leave.kind, InputKind::PointerLeave);
         let lost = map_pointer(&message(WM_POINTERCAPTURECHANGED, PT_MOUSE));
         assert_eq!(lost.kind, InputKind::PointerCaptureLost);
+    }
+
+    /// A finger or a pen that the system took away is a cancel. Our own change of the capture is none,
+    /// and a mouse keeps what it had.
+    #[test]
+    fn a_pointer_that_the_system_takes_away_is_a_cancel() {
+        let flags = POINTER_FLAG_INRANGE | POINTER_FLAG_PRIMARY;
+        for (what, id, pointer_flags, is_own_capture_change, touch_and_pen, mouse) in [
+            ("a real loss", WM_POINTERCAPTURECHANGED, flags, false, InputKind::PointerCancel, InputKind::PointerCaptureLost),
+            ("our own change", WM_POINTERCAPTURECHANGED, flags, true, InputKind::PointerCaptureLost, InputKind::PointerCaptureLost),
+            ("a cancelled release", WM_POINTERUP, flags | POINTER_FLAG_CANCELED, false, InputKind::PointerCancel, InputKind::PointerUp),
+            ("a release", WM_POINTERUP, flags, false, InputKind::PointerUp, InputKind::PointerUp),
+            ("a movement after our own change", WM_POINTERUPDATE, flags, true, InputKind::PointerMove, InputKind::PointerMove),
+        ] {
+            for (pointer_type, expected) in [(PT_TOUCH, touch_and_pen), (PT_PEN, touch_and_pen), (PT_MOUSE, mouse)] {
+                let mut message = message(id, pointer_type);
+                message.info.pointerFlags = pointer_flags;
+                message.is_own_capture_change = is_own_capture_change;
+                let event = map_pointer(&message);
+                assert_eq!((event.kind, event.pointer_id), (expected, 7), "{what}, pointer type {pointer_type}");
+                assert!(event.validate().is_ok(), "{what}, pointer type {pointer_type}");
+            }
+        }
     }
 
     #[test]

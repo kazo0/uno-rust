@@ -749,25 +749,57 @@ fn the_point_between_the_fingers_stays() {
     assert_eq!((ScrollViewer::zoom_factor(&outer), offsets(&outer)), (1.5, (100.0, 100.0)), "the outer one");
 }
 
-/// Many small steps end where one large step does.
+/// Many small steps end where one large step does, also at the smallest zoom factor.
 #[test]
 fn a_slow_pinch_does_not_drift() {
-    let content = grid(4000.0, 4000.0, &[]);
-    let area = viewer(400.0, 400.0, &content);
-    let root = load(&area);
-    change_view(&area, Some(1800.0), Some(1700.0), None);
-    settle(&root);
-    let hand = Hand::on(&root);
-    hand.start_pinch((180.0, 210.0));
-    let held = hold(&area, (180.0, 210.0));
-    for step in 1..=600 {
-        hand.pinch_to((180.0, 210.0), 120.0 + f64::from(step) * 0.1);
+    for (from, side) in [(1.0, 4000.0), (0.5, 8000.0), (0.1, 40000.0)] {
+        let content = grid(side, side, &[]);
+        let area = viewer(400.0, 400.0, &content);
+        let root = load(&area);
+        change_view(&area, Some(1800.0), Some(1700.0), Some(from));
+        settle(&root);
+        let hand = Hand::on(&root);
+        hand.start_pinch((180.0, 210.0));
+        let held = hold(&area, (180.0, 210.0));
+        for step in 1..=600 {
+            hand.pinch_to((180.0, 210.0), 120.0 + f64::from(step) * 0.1);
+        }
+        settle(&root);
+        let zoom = f64::from(ScrollViewer::zoom_factor(&area)) / f64::from(from);
+        // The gesture starts with the first finger, at 110 px.
+        assert!((zoom - 180.0 / 110.0).abs() < 0.001, "from 110 px to 180 at {from}: {zoom}");
+        assert_near(stands(&area, &content, held), (180.0, 210.0), 0.1, "after 600 steps of 0.1 px");
     }
-    settle(&root);
-    assert_near(stands(&area, &content, held), (180.0, 210.0), 0.1, "after 600 steps of 0.1 px");
-    let zoom = f64::from(ScrollViewer::zoom_factor(&area));
-    // The gesture starts with the first finger, at 110 px.
-    assert!((zoom - 180.0 / 110.0).abs() < 0.001, "from 110 px to 180: {zoom}");
+}
+
+/// From 1 on a change up to 0.0001 counts as none, as in Uno. Below, it counts in relation to the factor.
+#[test]
+fn a_small_change_of_the_zoom_factor_by_the_app() {
+    for (from, to, is_taken) in [
+        (1.0_f32, 1.00005_f32, false),
+        (1.0, 1.0002, true),
+        (4.0, 4.00005, false),
+        (4.0, 4.0002, true),
+        (0.5, 0.50002, false),
+        (0.5, 0.5002, true),
+        (0.1, 0.100005, false),
+        (0.1, 0.10005, true),
+    ] {
+        for by_change_view in [true, false] {
+            let area = viewer(400.0, 400.0, &grid(4000.0, 4000.0, &[]));
+            let root = load(&area);
+            change_view(&area, None, None, Some(from));
+            settle(&root);
+            if by_change_view {
+                change_view(&area, None, None, Some(to));
+            } else {
+                ScrollViewer::zoom_to_factor(&area, to).expect("ZoomToFactor");
+            }
+            settle(&root);
+            let expected = if is_taken { to } else { from };
+            assert_eq!(ScrollViewer::zoom_factor(&area), expected, "{from} to {to}, ChangeView: {by_change_view}");
+        }
+    }
 }
 
 #[test]
