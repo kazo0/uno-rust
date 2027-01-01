@@ -7446,7 +7446,8 @@ mod accelerator_first {
             }
         }
     }
-    /// T-14-21: nothing that is typed into a PasswordBox reaches an accelerator of the app.
+    /// T-14-21: an accelerator beside the box, without Ctrl or Alt. One on an element above the box does
+    /// run, see `an_accelerator_above_a_password_box_runs_for_a_letter`.
     #[test]
     fn letters_and_digits_of_a_password_run_no_accelerator() {
         let beside = StackPanel::create();
@@ -7465,6 +7466,28 @@ mod accelerator_first {
         // The character of the key still arrives.
         tb_type(&root, "x");
         PASSWORD_BOX.assert_is(&password_box, "x", 1, "typed");
+    }
+
+    /// T-14-21: the accelerators of an element above the box come with the key on its way up, and there
+    /// neither WinUI nor Uno asks whether the key is text: `CUIElement::OnKeyDown`
+    /// (uielement.cpp:11926-11970), `Control::ProcessAcceleratorsIfApplicable` (Control_Partial.cpp:481-516) and
+    /// UIElement.mux.cs:642-696. Only the search in the whole window does
+    /// (KeyboardInputProcessor.cpp:181-186). So an app that puts such an accelerator there sees which
+    /// key was typed, as it can with a `KeyDown` handler.
+    #[test]
+    fn an_accelerator_above_a_password_box_runs_for_a_letter() {
+        for field in FIELDS {
+            for handler in [count as Handler, count_and_handle] {
+                let (root, element) = field.beside(&[]);
+                let above = element.parent().expect("the panel");
+                accelerator(&above, TB_VK_A, 0, handler);
+                let handled = std::ptr::fn_addr_eq(handler, count_and_handle as Handler);
+                assert_eq!(press(&root, TB_VK_A, 0), (handled, 1), "{}", field.name);
+                assert_eq!(press(&root, TB_VK_S, 0), (false, 0), "{}: another letter", field.name);
+                tb_type(&root, "a");
+                field.assert_is(&element, "a", 1, "typed");
+            }
+        }
     }
 
     /// The other keys of a PasswordBox stay as they are, also next to an accelerator.
