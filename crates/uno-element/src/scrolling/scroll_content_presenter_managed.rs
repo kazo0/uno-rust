@@ -79,7 +79,8 @@
 //! snap of `Mandatory` types runs in [`updated_view`].
 //!
 //! Zoom snap points follow WinUI; Uno has none (`tracking/deviations/13-08-zoom-inertia.md`). After a
-//! pinch [`updated_view`] sends the zoom to its point, on the frames of the fling.
+//! pinch [`updated_view`] sends the zoom to its point, on the frames of the fling. After a fast one
+//! [`start_zoom_inertia`] lets it glide out first, as WinUI does and Uno does not.
 //!
 //! Deferred: the `ScrollOffsets`/`InvalidateViewport` effective-viewport update in
 //! `UpdateOffsets` to 07-18. The iOS/macOS immediate wheel path
@@ -93,7 +94,7 @@ use uno_input::manipulation_types::ManipulationDelta;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED,
-    PROP_SCROLLVIEWER_ISVERTICALRAILENABLED, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT,
+    PROP_SCROLLVIEWER_ISVERTICALRAILENABLED, PROP_SCROLLVIEWER_ISZOOMINERTIAENABLED, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT,
     PROP_SCROLLVIEWER_SCROLLABLEWIDTH, PROP_SCROLLVIEWER_ZOOMMODE, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, RoutedEventArgs, Value};
@@ -152,6 +153,8 @@ const ZOOM_MODE_DISABLED: i64 = 0;
 const ZOOM_MODE_ENABLED: i64 = 1;
 /// [`set`] takes a smaller change of the zoom factor for none.
 const ZOOM_EPSILON: f32 = 0.0001;
+/// A last finger that leaves later than this after the movement of two does not let the zoom glide.
+const ZOOM_INERTIA_MAX_REST_MS: f64 = 100.0;
 /// How long the zoom takes to its snap point, in seconds.
 const ZOOM_SNAP_DURATION: f64 = 0.25;
 
@@ -163,6 +166,9 @@ type ZoomedView = (f32, f64, f64);
 struct Pinch {
     /// Their centre in the coordinates of the presenter.
     centre: Point,
+    /// Their distance in the window.
+    distance: f64,
+    time_ms: f64,
 }
 
 /// A zoom that moves without fingers, around their last centre.
@@ -171,11 +177,16 @@ struct ZoomInertia {
     from: ZoomedView,
     to: f32,
     centre: Point,
+    /// How the distance of the fingers would go on, and `None` for the short way to a snap point.
+    way: Option<ScrollFlingSimulation>,
 }
 
 impl ZoomInertia {
     /// How much of the way is done after `elapsed` seconds; `None` when all of it is.
     fn progress(&self, elapsed: f64) -> Option<f64> {
+        if let Some(way) = self.way {
+            return (elapsed < way.duration()).then(|| way.position(elapsed) / way.final_position());
+        }
         (elapsed < ZOOM_SNAP_DURATION).then(|| 1.0 - (1.0 - elapsed / ZOOM_SNAP_DURATION).powi(3))
     }
 }
@@ -200,6 +211,8 @@ pub(crate) struct ManagedScrollState {
     ends_in_measure: bool,
     /// `_velocityTracker`: the movements of one finger.
     velocity_tracker: ScrollVelocityTracker,
+    /// The distance of two fingers, as its first coordinate.
+    distance_tracker: ScrollVelocityTracker,
     /// The modes this presenter claimed at the start of the gesture.
     claimed_modes: ManipulationModes,
     /// The fingers of the last movement, and their centre in the window.
@@ -240,6 +253,7 @@ impl Default for ManagedScrollState {
             is_started: false,
             ends_in_measure: false,
             velocity_tracker: ScrollVelocityTracker::default(),
+            distance_tracker: ScrollVelocityTracker::default(),
             claimed_modes: MANIPULATION_MODE_NONE,
             pointer_count: 1,
             centre: Point { x: 0.0, y: 0.0 },
@@ -1296,7 +1310,7 @@ fn on_fling_frame(ctx: usize, rendering_time_ns: u64) {
 // ---- Zoom without fingers ----
 
 /// Lets the zoom move to `to`, or to the limit before it. False when it stands there, or cannot move.
-fn start_zoom(presenter: &DependencyObject, to: f32, centre: Point) -> bool {
+fn start_zoom(presenter: &DependencyObject, to: f32, centre: Point, way: Option<ScrollFlingSimulation>) -> bool {
     let from = current_view(presenter);
     let Some(((to, ..), _)) = zoomed_view(presenter, from, to, centre, Point { x: 0.0, y: 0.0 }) else {
         return false;
@@ -1309,7 +1323,7 @@ fn start_zoom(presenter: &DependencyObject, to: f32, centre: Point) -> bool {
     let key = track(presenter);
     let token = add_rendering_handler(on_fling_frame, key);
     scroll_state_mut(presenter, |state| {
-        state.managed.zoom_inertia = Some(ZoomInertia { from, to, centre });
+        state.managed.zoom_inertia = Some(ZoomInertia { from, to, centre, way });
         state.managed.fling_start_ns = None;
         state.managed.fling_token = Some(token);
     });
@@ -1323,7 +1337,43 @@ fn start_zoom_snap(presenter: &DependencyObject, scroller: &DependencyObject) ->
         return false;
     };
     let to = scroll_viewer_snap_points::adjust_zoom_factor_for_snap_points(scroller, zoom_factor(presenter));
-    start_zoom(presenter, to, pinch.centre)
+    start_zoom(presenter, to, pinch.centre, None)
+}
+
+/// The last finger left: lets the zoom glide out as if the distance of the fingers went on with its
+/// speed. It ends inside the limits, and on a snap point where the kind is mandatory. False when the
+/// fingers had no speed any more, or something else moves the content.
+fn start_zoom_inertia(presenter: &DependencyObject, released_us: u64) -> bool {
+    let managed = scroll_state(presenter, |state| state.managed);
+    let is_open = managed.is_started
+        && managed.fling_token.is_none()
+        && managed.wheel_token.is_none()
+        && managed.animation.is_none();
+    let released_ms = released_us as f64 / 1000.0;
+    let Some(pinch) = managed
+        .pinch
+        .filter(|pinch| is_open && pinch.distance >= 1.0 && released_ms - pinch.time_ms <= ZOOM_INERTIA_MAX_REST_MS)
+    else {
+        return false;
+    };
+    let Some(scroller) = scroller(presenter).filter(|scroller| {
+        can_zoom(presenter, scroller) && get_bool(scroller, PROP_SCROLLVIEWER_ISZOOMINERTIAENABLED)
+    }) else {
+        return false;
+    };
+    // Without the release time: the fingers leave one after the other, and the rest is limited above.
+    let Some((speed, _)) = managed.distance_tracker.velocity(None).filter(|(speed, _)| speed.is_finite()) else {
+        return false;
+    };
+    let way = ScrollFlingSimulation::create(0.0, speed * 1000.0);
+    if way.duration() == 0.0 {
+        return false;
+    }
+    let (min, max) = zoom_bounds(presenter);
+    let scale = (pinch.distance + way.final_position()) / pinch.distance;
+    let to = ((f64::from(managed.zoom_factor) * scale) as f32).clamp(min, max);
+    let to = scroll_viewer_snap_points::adjust_zoom_factor_for_snap_points(&scroller, to);
+    start_zoom(presenter, to, pinch.centre, Some(way))
 }
 
 /// One frame of the zoom, always from where it began, so that the last one is at the view which
@@ -1477,6 +1527,7 @@ fn dm_on_starting(ctx: usize, _element: &DependencyObject, contact: &DmContact) 
     let modes = accepted_manipulation_modes(&presenter);
     scroll_state_mut(&presenter, |state| {
         state.managed.velocity_tracker.reset();
+        state.managed.distance_tracker.reset();
         state.managed.pointer_count = 1;
         if !state.managed.is_started {
             state.managed.pinch = None;
@@ -1526,13 +1577,19 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
     let (last_count, last_centre, claimed_modes) = scroll_state_mut(&presenter, |state| {
         let managed = &mut state.managed;
         managed.is_held = true;
+        // Input time, not dispatch time.
+        let time_ms = args.timestamp_us as f64 / 1000.0;
         if managed.pointer_count != args.pointer_count {
             // The position jumps between the one finger and the centre of two.
             managed.velocity_tracker.reset();
+            if args.pointer_count > 1 {
+                managed.distance_tracker.reset();
+            }
         } else if args.pointer_count == 1 {
-            // Input time, not dispatch time.
-            let time_ms = args.timestamp_us as f64 / 1000.0;
             managed.velocity_tracker.add_position(time_ms, args.position.x, args.position.y);
+        }
+        if args.pointer_count > 1 {
+            managed.distance_tracker.add_position(time_ms, args.pointer_distance, 0.0);
         }
         (
             std::mem::replace(&mut managed.pointer_count, args.pointer_count),
@@ -1554,7 +1611,11 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
         pan = Point { x: pan.x + more_x, y: pan.y + more_y };
         let centre = window_to_element(&presenter, Point { x: previous.x - more_x, y: previous.y - more_y });
         // Not for a ScrollViewer around the one that took the scale.
-        let pinch_now = Pinch { centre: window_to_element(&presenter, args.position) };
+        let pinch_now = Pinch {
+            centre: window_to_element(&presenter, args.position),
+            distance: args.pointer_distance,
+            time_ms: args.timestamp_us as f64 / 1000.0,
+        };
         scroll_state_mut(&presenter, |state| {
             if remainder.scale != 1.0 || state.managed.pinch.is_some() {
                 state.managed.pinch = Some(pinch_now);
@@ -1584,7 +1645,9 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
     let Some(presenter) = lookup(ctx) else {
         return false;
     };
-    let claims = !is_handled && live_tree::is_live(&presenter) && start_coast(&presenter, args);
+    let claims = !is_handled
+        && live_tree::is_live(&presenter)
+        && (start_coast(&presenter, args) || start_zoom_inertia(&presenter, args.timestamp_us));
     lift(&presenter);
     claims
 }
@@ -1666,6 +1729,12 @@ fn start_coast(presenter: &Strong<DependencyObject>, args: &DmInertiaStartingArg
         return true;
     }
 
+    // The zoom glides out, unless the last finger of a pinch went on with a speed of its own.
+    let pans = fitted.is_some() && velocity_x.hypot(velocity_y) >= 1.0;
+    if !pans && start_zoom_inertia(presenter, args.timestamp_us) {
+        return true;
+    }
+
     if should_snap {
         let (h, v) = target_offsets(presenter);
         let is_item_panel = scroll_info_provider(presenter).is_some();
@@ -1712,9 +1781,15 @@ fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
     let Some(presenter) = lookup(ctx) else {
         return;
     };
-    if !args.is_some_and(|args| args.is_inertial) {
-        lift(&presenter);
+    if args.is_some_and(|args| args.is_inertial) {
+        return;
     }
+    if let Some(args) = args
+        && live_tree::is_live(&presenter)
+    {
+        start_zoom_inertia(&presenter, args.timestamp_us);
+    }
+    lift(&presenter);
 }
 
 // ---- Lifetime ----

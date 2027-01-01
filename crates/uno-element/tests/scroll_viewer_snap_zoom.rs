@@ -1445,8 +1445,8 @@ fn a_fast_pinch_glides_out_around_the_last_centre() {
     for ((min, max), step, limit) in [
         ((0.1, 10.0), 4.0, None),
         ((0.1, 10.0), -4.0, None),
-        ((0.1, 2.5), 8.0, Some(2.5)),
-        ((1.25, 10.0), -8.0, Some(1.25)),
+        ((0.1, 3.0), 8.0, Some(3.0)),
+        ((1.1, 10.0), -8.0, Some(1.1)),
     ] {
         let what = format!("{min} to {max}, {step} px");
         let (root, sv) = zoomed(min, max, 2.0);
@@ -1568,7 +1568,7 @@ fn a_gliding_zoom_ends_on_a_snap_point() {
 /// it. The first ViewChanging names the end of that way too.
 #[test]
 fn a_gliding_zoom_that_leaves_the_middle_names_its_end() {
-    for (size, zoom, step) in [(300.0, 1.0, 6.0), (300.0, 1.8, -6.0)] {
+    for (size, zoom, step) in [(300.0, 1.0, 6.0), (300.0, 1.8, -4.0)] {
         let what = format!("{size} px, from {zoom}");
         let sv = zoom_scroll_viewer(&border(size, size), 400.0, 400.0, ZOOM_ENABLED, 0.5, 4.0, true);
         let root = load(&sv);
@@ -1723,4 +1723,47 @@ fn only_the_inner_scroll_viewer_zooms_on() {
     frames(&root, &mut 0, 60);
     assert!(ScrollViewer::zoom_factor(&inner) > release * 1.05);
     assert_eq!(ScrollViewer::zoom_factor(&outer), 1.0);
+}
+
+/// The last finger may leave up to 100 ms after the last movement of both. When it moves on with a speed of
+/// its own, the content coasts and the zoom stands.
+#[test]
+fn the_last_finger_decides_whether_the_zoom_glides() {
+    type Lift = fn(&mut Fingers<'_>);
+    let cases: [(&str, Lift, bool, bool); 4] = [
+        ("after 95 ms", |fingers| fingers.up(1, 87.0), true, false),
+        ("after 105 ms", |fingers| fingers.up(1, 97.0), false, false),
+        ("with two short movements", |fingers| {
+            for _ in 0..2 {
+                fingers.centre.1 -= 2.0;
+                fingers.ms += 8.0;
+                fingers.send(InputKind::PointerMove, 1);
+            }
+            fingers.up(1, 8.0);
+        }, true, false),
+        ("with a flick", |fingers| {
+            for _ in 0..8 {
+                fingers.centre.1 -= 8.0;
+                fingers.ms += 8.0;
+                fingers.send(InputKind::PointerMove, 1);
+            }
+            fingers.up(1, 8.0);
+        }, false, true),
+    ];
+    for (what, lift, zooms, pans) in cases {
+        let (root, sv) = zoomed(0.1, 10.0, 2.0);
+        set(&sv, uno_meta::tables::PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(true));
+        watch(&sv);
+        let mut fingers = fast_pinch(&root, &sv, 4.0);
+        fingers.up(2, 8.0);
+        lift(&mut fingers);
+        let (release, held) = (view_events::view(&sv), fingers.held());
+        frames(&root, &mut 0, 240);
+        let end = view_events::view(&sv);
+        assert_eq!(end.zoom_factor > release.zoom_factor * 1.05, zooms, "{what}: {release:?}, then {end:?}");
+        assert_eq!(end.zoom_factor == release.zoom_factor, !zooms, "{what}: {release:?}, then {end:?}");
+        assert_eq!((fingers.held().1 - held.1).abs() > 50.0, pans, "{what}: {release:?}, then {end:?}");
+        let events = order(&take(&sv));
+        assert!(is_one_gesture(&coalesced(&events)), "{what}: {events}");
+    }
 }
