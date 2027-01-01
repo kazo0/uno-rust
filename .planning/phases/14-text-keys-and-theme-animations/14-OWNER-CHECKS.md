@@ -129,10 +129,10 @@ Nothing to try here; only an answer. "Keep" is the recommendation for 1 to 3.
 
 | Question | Answer | Date |
 |---|---|---|
-| 1. Alt with the access key of a Button clicks it also when it is behind an open ContentDialog. WinUI's code does the same. Keep it, or block it? | TO FILL | TO FILL |
-| 2. With Ctrl+C, X, V and Insert in a text box the box acts, and a shortcut of the app on the same key runs as well. Uno does the same. Keep it, or only the box? | TO FILL | TO FILL |
-| 3. The bar of a ProgressBar slides to its length for 200 ms each time its page opens, as in WinUI. Keep it, or show it at its length at once? | TO FILL | TO FILL |
-| 4. 17 rules of the kind "must not" have no test; the verifier read the code for each and found it kept. Two fixes of the review cannot be seen in the catalog: a pressed element keeps its middle when another animation takes over (WR-02), and a state change whose animation cannot begin still ends (T-14-14). Agreed? | TO FILL | TO FILL |
+| 1. Alt with the access key of a Button clicks it also when it is behind an open ContentDialog. WinUI's code does the same. Keep it, or block it? | Keep | 2027-01-01 |
+| 2. With Ctrl+C, X, V and Insert in a text box the box acts, and a shortcut of the app on the same key runs as well. Uno does the same. Keep it, or only the box? | Keep | 2027-01-01 |
+| 3. The bar of a ProgressBar slides to its length for 200 ms each time its page opens, as in WinUI. Keep it, or show it at its length at once? | Keep | 2027-01-01 |
+| 4. 17 rules of the kind "must not" have no test; the verifier read the code for each and found it kept. Two fixes of the review cannot be seen in the catalog: a pressed element keeps its middle when another animation takes over (WR-02), and a state change whose animation cannot begin still ends (T-14-14). Agreed? | Agreed | 2027-01-01 |
 
 ## Results
 

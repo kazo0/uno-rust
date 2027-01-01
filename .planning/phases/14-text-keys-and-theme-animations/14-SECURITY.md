@@ -12,9 +12,9 @@ created: "2026-12-31"
 
 > Threat register, accepted risks and audit trail for the text input, the keys and the theme animations.
 
-The gsd-security-auditor wrote this register on 2026-12-31. It holds 31 threats: 28 closed, 0 accepted, 2 pending and 1 open, T-14-30 (medium). None is open at the blocking severity (high). T-14-09, T-14-14 and T-14-21 were open in the audit; the fixes of 14-REVIEW-FIX.md closed them on the same day. The two pending ones belong to plan 14-09, the owner's checks, which has not run.
+The gsd-security-auditor wrote this register on 2026-12-31. It holds 31 threats: 28 closed, 1 accepted (T-14-30, medium, by the owner on 2027-01-01), 2 pending and 0 open. None is open at the blocking severity (high). T-14-09, T-14-14 and T-14-21 were open in the audit; the fixes of 14-REVIEW-FIX.md closed them on the same day. The two pending ones belong to plan 14-09, the owner's checks, which has not run.
 
-**T-14-30 needs an answer of the owner, and 14-09-PLAN.md does not ask for it.** That plan has not run, so the question can still go in.
+**T-14-30 is accepted:** the owner keeps the behaviour of WinUI's code (2027-01-01, 14-OWNER-CHECKS.md, question 1).
 
 ## Scope and method
 
@@ -77,7 +77,7 @@ Category: S spoofing, T tampering, R repudiation, I information disclosure, D de
 | T-14-15 | 14-10 | D | offset that is not finite | medium | mitigate | `el/src/theme_animations.rs` 104-109 reads every offset and length, and gives 0 when the value is not finite as `f32`. `el/tests/templates.rs` 963 (NaN, both infinities, 1e300) | closed |
 | T-14-28 | 14-10 | D | popup stays open, or a handler opens it again in a close | medium | mitigate | `tool_tip.rs` 314-325 (the app leaves the state), 330 (nothing will end it), 790-815 (looks last, because a handler may open it again). `el/tests/tool_tip.rs` 3012, 3133, 3157, 3190, 3220, 3238 | closed |
 | T-14-SC | all ten | T | package installs | high | mitigate | `Cargo.lock`, every `Cargo.toml`, every `package.json` and `.github` are identical to `6f9894a0`. The lines added to the scripts load nothing. Look again after 14-09 | closed |
-| T-14-30 | added by the audit | E | access key clicks a Button behind an open dialog | medium | mitigate | See new threats | **open (non-blocking)** |
+| T-14-30 | added by the audit | E | access key clicks a Button behind an open dialog | medium | mitigate | See new threats | accepted by the owner, 2027-01-01 |
 
 ## Open threats, and those that the fixes closed
 
@@ -91,7 +91,7 @@ Category: S spoofing, T tampering, R repudiation, I information disclosure, D de
   - **Why open.** The fault is older, for plain animations. But before the phase a theme animation was no timeline for the port (`anim/src/timeline.rs`, `is_timeline`, at `6f9894a0`) and got into no storyboard, so the phase added a new way to it. The row names just this result. 14-05-SUMMARY and 14-10-SUMMARY say the same under "Doubtful"; only the tooltip gets over it (`tool_tip.rs` 330).
   - **Why not more than medium.** It needs a mistake in the markup of the app, and the next state ends it.
   - **Now.** A begin that fails counts as completed, once. WinUI does not enter such a state at all (`VisualStateManagerActuator.cpp:195-219`); the difference is in `tracking/deviations/14-failed-transition-begin.md`.
-- **T-14-30,** below. **Open.**
+- **T-14-30,** below. Accepted by the owner, 2027-01-01.
 
 **Low:**
 
@@ -114,7 +114,7 @@ Category: S spoofing, T tampering, R repudiation, I information disclosure, D de
 | Point | State |
 |---|---|
 | Order of accelerators and the text box | Decided (D-03, D-11, and the list of keys on 2026-12-31), in `tracking/deviations/14-07-accelerator-before-text-box.md` |
-| T-14-30, a Button behind a dialog | **Not decided.** `deferred-items.md` says "a question for the owner in 14-09"; 14-09-PLAN.md does not have it |
+| T-14-30, a Button behind a dialog | Accepted by the owner on 2027-01-01: keep it, as in WinUI's code |
 | T-14-09, T-14-14 and T-14-21 | Closed by the fixes, see 14-REVIEW-FIX.md. No decision of the owner is recorded |
 
 The decisions are taken from these documents. The audit cannot prove who gave them.
