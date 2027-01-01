@@ -54,6 +54,9 @@ fn the_page_loads_at_both_sizes() {
             let place = owner.place(name);
             assert!(place.width > 0.0 && place.height > 0.0, "{size:?}: {name} has no size: {place:?}");
         }
+        let hold = owner.place("TouchHoldPlain");
+        let pixel = 4 * ((hold.y as usize + 4) * size.0 as usize + hold.x as usize + 4);
+        assert_eq!(owner.host.pixels()[pixel..pixel + 4], [176, 196, 222, 255], "{size:?}: LightSteelBlue is drawn");
         // Nothing but the picture is wider than the window.
         for name in ["TouchHoldPlain", "TouchStatus", "TouchList", "TouchFlip", "TouchButton", "TouchZoom", "TouchHoldInside"] {
             let place = owner.place(name);

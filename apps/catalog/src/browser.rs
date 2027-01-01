@@ -1,6 +1,6 @@
 //! The browser entry (ADR 0002 path A, 10-05): verifies and installs the committed package fonts,
 //! creates the retained `uno-host-wasm` host over the statically linked Skia, sets the same Fluent
-//! catalog shell the Desktop hosts show (`shell::startup`, then `shell::navigate(FAMILIES[0])`)
+//! catalog shell the Desktop hosts show (`shell::startup`, then `shell::navigate(FIRST_PAGE)`)
 //! and returns to the page with the runtime alive. The page drives frames, wakes and input
 //! through the exported contract (`apps/catalog/web/index.html`).
 //!
@@ -22,6 +22,10 @@ const BUILD_ID: &str = match option_env!("UNO_WASM_BUILD_ID") {
     Some(id) => id,
     None => "unset",
 };
+
+/// The page the shell opens on: a phone that gets the page "Touch" has no command line to ask for it.
+const FIRST_PAGE: &str =
+    if cfg!(all(feature = "touch-page", not(feature = "compiled"))) { "Touch" } else { pages::FAMILIES[0] };
 
 /// What the module shows.
 #[derive(Debug, PartialEq)]
@@ -108,7 +112,7 @@ fn start(args: &[String]) -> Result<(), String> {
     match args.mode {
         Mode::Shell => {
             host.set_content(shell::startup()?).map_err(|e| e.to_string())?;
-            shell::navigate(pages::FAMILIES[0])?;
+            shell::navigate(FIRST_PAGE)?;
         }
         #[cfg(feature = "browser-diagnostic")]
         Mode::Diagnostic => host.set_content(diagnostic::scene()?).map_err(|e| e.to_string())?,
