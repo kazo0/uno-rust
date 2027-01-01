@@ -17,11 +17,11 @@ provides:
 affects: [14, 28]
 
 actuals:
-  tokens: 24472
+  tokens: 24497
   tasks: 4
-  commits: 7
+  commits: 9
   plan_head_before: 724fb8ce502f7dab0abca86f3b0b36980ac6c9f6
-  plan_head_after: 4533835e815bebab4c8e76a045b33d2813d1a558
+  plan_head_after: cba312d9615505bda1daac0f87701721fd4ef3e4
 
 tech-stack:
   added: []
@@ -151,8 +151,8 @@ that the earlier finger is gone. The injector of Uno marks none. Now only the fi
 
 Each claim was read in the sources. Two were not quite right:
 
-- **The last movement.** It is lost not only with `IsScrollInertiaEnabled` false, but also when the finger lifts too slowly to coast. Uno loses it in both cases, and WinUI cannot be read there. So it is no small fix that matches one of them, and it has a record and a test.
-- **FlipView.** WinUI sets the offset too, out of `OnSelectedIndexChanged`, when the index changes. The difference is only a view with an unchanged index. With the call left out there, all tests of FlipView stay green, and each of the more than 130 such views stood on its item. So the call could go; that was not asked and is not done.
+- **The last movement.** It is lost not only with `IsScrollInertiaEnabled` false, but also when the finger lifts too slowly to coast, at no more than 15 px per second, which is rare. Uno loses it in both cases, and WinUI cannot be read there. So it is no small fix that matches one of them, and it has a record and a test.
+- **FlipView.** WinUI sets the offset too, out of `OnSelectedIndexChanged`, when the index changes. The difference is only a view with an unchanged index. No test shows it. In a trial with the call left out altogether, `lists_fluent`, `control_release`, `selectors` and `automation_tier2` stayed green, and each of the more than 130 final views stood exactly on a page. So the call could go, and the port would be as WinUI and Uno; that was not asked and is not done.
 - **Regular snap points with Far** are as the report says: over 850 px with 100 px between the points, WinUI goes from 170 to 150, the port to 200.
 
 ## Commits
@@ -166,6 +166,10 @@ Each claim was read in the sources. Two were not quite right:
 | `e46f5213` | Task 2: names and asserts that `port-status` looks for |
 | `5f8f9a94` | Task 4: the list for the owner and 13-VALIDATION.md |
 | `4533835e` | Task 4: one sentence of 13-VALIDATION.md |
+| `7f5188d8` | The first version of this summary |
+| `cba312d9` | Two records and one row said more exactly |
+
+The commit with the last version of this summary comes after these.
 
 ## Checks
 
@@ -175,8 +179,8 @@ Each claim was read in the sources. Two were not quite right:
 | `cargo clippy` of the workspace, with `touch-page`, and for Linux | clean |
 | `port-status`, `stub-gate`, `core-purity`, `skia-gate`, `xaml-check`, `size-report --check` | pass |
 | `uno-theme-fluent` and `catalog` with `compiled` | 552 and 112 passed |
-| `image-diff --all` | 83 pass; all 84 drawn files are byte for byte those of the run on `6271a6dd` |
-| `cargo xtask size` | 7,011,840 bytes before and after; the limit is 7,119,974 |
+| `image-diff --all` | 83 pass; all 84 drawn files are byte for byte those in the folder of the earlier full run, which was for `6271a6dd` |
+| `cargo xtask size` | 7,011,840 bytes, as in the log of that earlier run; the limit is 7,119,974 |
 | `touch_page` with its feature | 3 passed |
 | `build.ps1 -Mode Adapter`, then `input-fonts` | `routing` 215, `editing` 69, `page` 50 checks, all pass |
 | `build.ps1 -Mode Touch` and `-Mode Release`, `serve-lan.mjs --check` | pass, 103 cases; `TouchPageRoot` is only in the package Touch |
@@ -189,7 +193,7 @@ tests, clippy, the gates and the pictures ran again after it. `compiled` and `si
 
 **1. [Rule 1 - Bug] The walk of a release starts at the presenter.** The plan names elements between the two areas and the inner area. A template part around the presenter can keep a finger too, and the start of a manipulation already stops there. Without this, the release would have gone past it. Commit `4f93e20e`.
 
-**2. [Rule 3 - Blocking] Test files outside the list of the plan:** `scroll_viewer.rs` and `scroll_viewer_snap_zoom.rs` got one test each, as evidence for two records. And `port-status` wanted other names, see above.
+**2. [Rule 3 - Blocking] Test files outside the list of the plan:** `scroll_viewer.rs` and `scroll_viewer_snap_zoom.rs` got one test each, as evidence for two records. The three new records are not in the list by name either, only in its truths. And `port-status` wanted other names, see above.
 
 ## For the merge
 
