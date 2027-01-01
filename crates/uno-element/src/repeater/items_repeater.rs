@@ -322,7 +322,7 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
     // The `LayoutUpdated` subscription (ItemsRepeater.cpp:40). `OnLoaded`/`OnUnloaded`
     // (ItemsRepeater.cpp:38-39) are the live-tree enter/leave hooks below: subscribing them as
     // `Loaded`/`Unloaded` event handlers made an unpumped Unloaded raise retain the repeater.
-    UIElement::add_handler(
+    UIElement::add_framework_handler(
         &object,
         FrameworkElement::LAYOUT_UPDATED,
         on_layout_updated,

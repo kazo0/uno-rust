@@ -50,7 +50,7 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
-    EVENT_TOOLTIP_CLOSED, EVENT_TOOLTIP_OPENED, PROP_CONTROL_TEMPLATE,
+    EVENT_TOOLTIP_CLOSED, EVENT_TOOLTIP_OPENED, EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED, PROP_CONTROL_TEMPLATE,
     PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_TOOLTIP_HORIZONTALOFFSET, PROP_TOOLTIP_ISOPEN, PROP_TOOLTIP_PLACEMENT,
@@ -210,7 +210,7 @@ fn create_tool_tip(type_index: TypeIndex) -> Strong<DependencyObject> {
         Value::Object(ToolTipTemplateSettings::create()),
     );
     // `ToolTip::Initialize` (ToolTip_Partial.cpp:95-107).
-    events::add_handler_record(
+    events::add_framework_handler_record(
         &tooltip,
         EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
         on_tool_tip_size_changed,
@@ -280,11 +280,13 @@ fn closed_state(
 /// tells when a transition to `Closed` is over, for a state without a storyboard that runs.
 fn tool_tip_on_apply_template(tooltip: &Strong<DependencyObject>) {
     if let Some((group, state)) = closed_state(tooltip) {
-        VisualStateGroup::add_current_state_changed(
+        crate::event_manager::add_handler_record(
             &group,
+            EventIndex(EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED),
             on_closed_group_changed,
             hook_tool_tip(tooltip),
             Some(release_closed_hook),
+            false,
         );
         if let Some(storyboard) = VisualState::storyboard(&state) {
             uno_anim::register_completed_callback(
@@ -711,7 +713,7 @@ fn follow_owner_theme(tooltip: &DependencyObject) {
         let event = EventIndex(EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED);
         let handler = on_owner_theme_changed;
         let token =
-            events::add_handler_record(&owner, event, handler, std::ptr::null_mut(), None, false);
+            events::add_framework_handler_record(&owner, event, handler, std::ptr::null_mut(), None, false);
         with_data_mut(tooltip, |data| data.theme_source = Some((owner.downgrade(), token)));
     }
 }

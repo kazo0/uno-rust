@@ -295,7 +295,7 @@ fn update_size_changed_subscription(scroll_viewer: &DependencyObject) {
     if let Value::Object(content) = ContentControl::content(scroll_viewer)
         && is_framework_element(&content)
     {
-        let token = UIElement::add_handler(
+        let token = UIElement::add_framework_handler(
             &content,
             EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
             on_content_size_changed,

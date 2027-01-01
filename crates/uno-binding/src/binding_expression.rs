@@ -308,7 +308,7 @@ impl BindingExpression {
                 return false;
             }
             // `handled_events_too`: WinUI's LostFocus args have no `Handled`.
-            self.lost_focus_token.set(Some(events::add_handler_record(
+            self.lost_focus_token.set(Some(events::add_framework_handler_record(
                 target,
                 EventIndex(EVENT_UIELEMENT_LOSTFOCUS),
                 target_lost_focus,

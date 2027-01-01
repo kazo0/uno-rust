@@ -493,7 +493,7 @@ fn tab_view_on_apply_template(tab_view: &Strong<DependencyObject>) {
         data.add_button = add_button.as_ref().map(Strong::downgrade);
     });
     if let Some(button) = add_button {
-        let token = UIElement::add_handler(
+        let token = UIElement::add_framework_handler(
             &button,
             EventIndex(EVENT_BUTTONBASE_CLICK),
             on_add_button_click,
@@ -504,7 +504,7 @@ fn tab_view_on_apply_template(tab_view: &Strong<DependencyObject>) {
         with_data(tab_view, |data| data.add_button_token = Some(token));
     }
     if let Some(grid) = container_grid {
-        let enter = UIElement::add_handler(
+        let enter = UIElement::add_framework_handler(
             &grid,
             EventIndex(EVENT_UIELEMENT_POINTERENTERED),
             on_grid_pointer_entered,
@@ -512,7 +512,7 @@ fn tab_view_on_apply_template(tab_view: &Strong<DependencyObject>) {
             None,
             false,
         );
-        let exit = UIElement::add_handler(
+        let exit = UIElement::add_framework_handler(
             &grid,
             EventIndex(EVENT_UIELEMENT_POINTEREXITED),
             on_grid_pointer_exited,

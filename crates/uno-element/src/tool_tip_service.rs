@@ -847,7 +847,7 @@ fn register_tool_tip(owner: &Strong<DependencyObject>, tooltip: &Strong<Dependen
     ]
     .map(|(property, callback)| {
         let index = PropertyIndex(property);
-        (index, owner.register_property_changed_callback(index, callback, ctx))
+        (index, owner.register_framework_callback(index, callback, ctx))
     });
     let registration = Registration {
         owner: owner.downgrade(),

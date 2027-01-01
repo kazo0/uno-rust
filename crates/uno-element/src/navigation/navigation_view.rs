@@ -81,7 +81,7 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
-    EVENT_ITEMSREPEATER_ELEMENTPREPARED,
+    EVENT_ITEMSREPEATER_ELEMENTPREPARED, EVENT_MENUFLYOUTITEM_CLICK,
     EVENT_NAVIGATIONVIEW_BACKREQUESTED, EVENT_UIELEMENT_GETTINGFOCUS,
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_PREVIEWKEYDOWN, PROP_UIELEMENT_ISTABSTOP, EVENT_NAVIGATIONVIEW_COLLAPSED,
     EVENT_NAVIGATIONVIEW_DISPLAYMODECHANGED, EVENT_NAVIGATIONVIEW_EXPANDING,
@@ -1607,7 +1607,8 @@ fn update_top_overflow_menu(nav: &DependencyObject) {
         let menu_item = MenuFlyoutItem::create();
         let _ = MenuFlyoutItem::set_text(&menu_item, &text);
         let _ = menu_item.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), item);
-        MenuFlyoutItem::add_click_handler(&menu_item, on_overflow_menu_item_click, link_ctx(link), None);
+        let click = EventIndex(EVENT_MENUFLYOUTITEM_CLICK);
+        add_handler_record(&menu_item, click, on_overflow_menu_item_click, link_ctx(link), None, false);
         ItemCollection::append(&items, Value::Object(menu_item));
     }
 }
