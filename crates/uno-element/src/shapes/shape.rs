@@ -163,6 +163,8 @@ pub(crate) struct ShapeRender {
 pub(crate) struct ShapeData {
     pub(crate) self_weak: Weak<DependencyObject>,
     pub(crate) render: Option<ShapeRender>,
+    /// The drawn line width for `render`. Another display scale can change it alone.
+    stroke: f32,
 }
 
 /// Allocates a shape with its [`ShapeData`].
@@ -171,6 +173,7 @@ pub(crate) fn create_shape(type_index: TypeIndex, vtable: &'static ClassVTable) 
     object.set_class_data(ShapeData {
         self_weak: object.downgrade(),
         render: None,
+        stroke: 0.0,
     });
     object
 }
@@ -268,10 +271,12 @@ fn actual_stroke_thickness(shape: &DependencyObject) -> f32 {
 
 /// Stores what to draw and repaints the shape (Uno `Shape.Render`).
 pub(crate) fn set_render(shape: &DependencyObject, render: Option<ShapeRender>) {
+    let stroke = actual_stroke_thickness(shape);
     let changed = shape
         .class_data_mut::<ShapeData, _>(|data| {
-            let changed = data.render != render;
+            let changed = data.render != render || data.stroke != stroke;
             data.render = render;
+            data.stroke = stroke;
             changed
         })
         .unwrap_or(false);
