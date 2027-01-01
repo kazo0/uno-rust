@@ -11,6 +11,8 @@ use std::ffi::c_void;
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use uno_anim::{DoubleAnimation, Storyboard};
@@ -25,11 +27,14 @@ use uno_element::window::install_window_factory;
 use uno_element::xaml_root::{XamlRoot, XamlRootChangedEventArgs};
 use uno_element::{
     Border, Button, Canvas, ContentControl, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex,
-    FocusState, FrameworkElement, Image, ItemCollection, ItemsControl, Page, PointerRoutedEventArgs, Popup,
+    FocusState, FontIcon, FrameworkElement, Image, ItemCollection, ItemsControl, Page, PointerRoutedEventArgs, Popup,
     RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, Window, activate_type, is_live,
     register_foreign_vtable, set_live_tree_observer, update_layout, window_input,
 };
-use uno_gfx::DrawingFactory;
+use uno_gfx::{
+    DrawingFactory, Font, FontFace, FontProvider, FontStretch, FontStyle, FontWeight, GfxError, ImageEncoderDecoder,
+    ImageFrames,
+};
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_host::HostCallbacks;
 use uno_host::input_event::{
@@ -41,13 +46,16 @@ use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_POPUP_CLOSED, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST, EVENT_UIELEMENT_POINTERPRESSED,
-    PROP_BITMAPIMAGE_CREATEOPTIONS, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_DATACONTEXT,
+    PROP_BITMAPIMAGE_CREATEOPTIONS, PROP_BORDER_BACKGROUND, PROP_FONTICON_FONTFAMILY, PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_IMAGE_SOURCE, PROP_POPUP_ISOPEN, PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT,
-    PROP_USERCONTROL_CONTENT, TYPE_BUTTON, TYPE_CONTENTCONTROL,
+    PROP_USERCONTROL_CONTENT, TYPE_BORDER, TYPE_BUTTON, TYPE_CONTENTCONTROL,
+    PROP_FLAG_ATTACHED, VALUE_KIND_OBJECT,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, SolidColorBrush, Value};
-use uno_styling::Application;
-use uno_types::SizeF;
+use uno_props::{
+    ClassVTable, DependencyObject, DependencyProperty, PropertyChange, PropertyMetadata, SolidColorBrush, Theme, Value,
+};
+use uno_styling::{Application, ResourceDictionary, ResourceKey, SystemSettingsProvider};
+use uno_types::{Color, SizeF};
 
 type Element = Strong<DependencyObject>;
 
@@ -187,7 +195,7 @@ type Scenario = (&'static str, fn(first: bool));
 
 /// The ends of a thread. `ends_main.rs` tries them on the main thread,
 /// which the test harness gives to no test.
-pub const SCENARIOS: [Scenario; 7] = [
+pub const SCENARIOS: [Scenario; 8] = [
     ("a_thread_that_ends_with_events_that_wait_ends_well", with_events_that_wait),
     ("an_app_that_never_ended_ends_well", with_an_app_that_never_ended),
     ("handlers_of_an_app_that_never_ended_end_well", with_handlers_to_release),
@@ -195,6 +203,7 @@ pub const SCENARIOS: [Scenario; 7] = [
     ("a_table_with_the_last_reference_ends_well", with_a_table_that_holds_an_item),
     ("an_image_of_an_app_that_never_ended_ends_well", with_an_image),
     ("an_image_that_goes_after_its_table_ends_well", with_an_image_of_the_app),
+    ("an_image_that_still_loads_ends_well", with_an_image_that_loads),
 ];
 
 /// Runs this program again as a child process for `scenario`, with the thread-locals of the app made
@@ -284,6 +293,11 @@ fn an_image_of_an_app_that_never_ended_ends_well() {
 #[test]
 fn an_image_that_goes_after_its_table_ends_well() {
     assert_ends_well_on_a_second_thread("an_image_that_goes_after_its_table_ends_well");
+}
+
+#[test]
+fn an_image_that_still_loads_ends_well() {
+    assert_ends_well_on_a_second_thread("an_image_that_still_loads_ends_well");
 }
 
 /// A process that aborts ends at once, without a window that waits for a click.
@@ -492,10 +506,14 @@ extern "C" fn load_asset(_: *mut c_void, request: u64, _: *const u8, _: usize) {
 
 /// An image file whose decoded data is not in the cache, so it waits when nothing shows it any more.
 fn image_source() -> Element {
-    const IGNORE_IMAGE_CACHE: i64 = 8;
     let factory = SkiaDrawingFactory::load_default().expect("load skia");
     uno_imaging::install_image_decoder(factory.create_image_decoder());
     uno_imaging::install_asset_loader(uno_imaging::AssetLoader::new(std::ptr::null_mut(), load_asset));
+    image_of_the_package()
+}
+
+fn image_of_the_package() -> Element {
+    const IGNORE_IMAGE_CACHE: i64 = 8;
     let source = BitmapImage::create();
     source.set_value(PropertyIndex(PROP_BITMAPIMAGE_CREATEOPTIONS), Value::Enum(IGNORE_IMAGE_CACHE)).expect("options");
     BitmapImage::set_uri_source_from_string(&source, Some("ms-appx:///Assets/square100.png"));
@@ -517,20 +535,196 @@ fn with_an_image(first: bool) {
 
 extern "C" fn ignore_data(_: *mut c_void, _: &DependencyObject, _: &ImageData) {}
 
-/// The same with an image that the app has in a thread-local of its own.
-fn with_an_image_of_the_app(first: bool) {
-    thread_local! {
-        static SHOWN: RefCell<Option<(Subscription, Element)>> = const { RefCell::new(None) };
-    }
-    if first {
-        pending_image_releases::pending_bytes();
-    }
-    let _queue = queue();
+thread_local! {
+    /// An image that the app has in a thread-local of its own.
+    static SHOWN: RefCell<Option<(Subscription, Element)>> = const { RefCell::new(None) };
+}
+
+fn show_an_image_of_the_app() {
     let source = image_source();
     let shown = subscribe(&source, ignore_data, std::ptr::null_mut(), None, None, true);
     assert!(BitmapImage::is_opened(&source));
     SHOWN.set(Some((shown, source)));
+}
+
+/// The same with an image that the app has in a thread-local of its own.
+fn with_an_image_of_the_app(first: bool) {
+    if first {
+        pending_image_releases::pending_bytes();
+    }
+    let _queue = queue();
+    show_an_image_of_the_app();
     pending_image_releases::pending_bytes();
+}
+
+extern "C" fn never_load(_: *mut c_void, _: u64, _: *const u8, _: usize) {}
+
+extern "C" fn on_image_opened(_: *mut c_void, _: &DependencyObject) {}
+
+/// Only the request that nobody has answered still has the image.
+fn with_an_image_that_loads(first: bool) {
+    if first {
+        OF_THE_APP.with(|_| ());
+    }
+    uno_imaging::install_asset_loader(uno_imaging::AssetLoader::new(std::ptr::null_mut(), never_load));
+    let source = image_of_the_package();
+    BitmapImage::add_image_opened_handler(&source, on_image_opened, std::ptr::null_mut(), Some(release));
+    let _shown = subscribe(&source, ignore_data, std::ptr::null_mut(), None, None, true);
+    assert!(!BitmapImage::is_opened(&source));
+    let kept = source.downgrade();
+    drop(source);
+    assert!(kept.upgrade().is_some(), "the request has the image");
+    OF_THE_APP.with(|_| ());
+}
+
+// What the app has put into an object that the thread keeps, also after a good end of the app.
+
+/// Runs `fill` on a thread that then ends, with an element that only `fill` can keep. Says how often
+/// the release function of the element ran: a thread-local of the app could be gone by then.
+fn releases_at_the_end(fill: fn(Element)) -> u32 {
+    extern "C" fn count(released: *mut c_void) {
+        // SAFETY: the counter below, which is leaked.
+        unsafe { &*released.cast::<AtomicU32>() }.fetch_add(1, Ordering::Relaxed);
+    }
+    let released: &AtomicU32 = Box::leak(Box::new(AtomicU32::new(0)));
+    let run = move || {
+        let element = Border::create();
+        let ctx = std::ptr::from_ref(released).cast_mut().cast();
+        UIElement::add_handler(&element, FrameworkElement::UNLOADED, on_event, ctx, Some(count), false);
+        fill(element);
+        assert_eq!(released.load(Ordering::Relaxed), 0, "the thread keeps the element");
+    };
+    std::thread::spawn(run).join().expect("the thread ends");
+    released.load(Ordering::Relaxed)
+}
+
+/// Gives `object` the element as the value of an attached property of the app.
+fn hang_on(object: &Element, element: Element) {
+    let owner = TypeIndex(TYPE_BORDER);
+    let flags = PROP_FLAG_ATTACHED;
+    let kept = DependencyProperty::register(owner, "Kept", VALUE_KIND_OBJECT, PropertyMetadata::default(), flags);
+    object.set_value(kept.expect("a property"), Value::Object(element)).expect("Kept");
+}
+
+#[test]
+fn a_thread_that_ends_keeps_the_default_styles() {
+    let library = |element| {
+        let dictionary = ResourceDictionary::create();
+        ResourceDictionary::insert(&dictionary, ResourceKey::string("Kept"), Value::Object(element));
+        assert!(uno_styling::register_library_generic("App.Ends", &dictionary));
+    };
+    let framework = |element| {
+        let dictionary = uno_styling::default_styles::framework_generic();
+        ResourceDictionary::insert(&dictionary, ResourceKey::string("Kept"), Value::Object(element));
+    };
+    assert_eq!([library, framework].map(releases_at_the_end), [0, 0], "of a library and of the framework");
+}
+
+#[test]
+fn a_thread_that_ends_keeps_the_default_of_a_property() {
+    let fill = |element| {
+        let metadata = PropertyMetadata { default: Value::Object(element), ..PropertyMetadata::default() };
+        DependencyProperty::register(TypeIndex(TYPE_BORDER), "Default", VALUE_KIND_OBJECT, metadata, 0).expect("a property");
+    };
+    assert_eq!(releases_at_the_end(fill), 0);
+}
+
+#[test]
+fn a_thread_that_ends_keeps_the_system_brushes() {
+    let fill = |element| {
+        let key = ResourceKey::string("SystemControlTransparentBrush");
+        let brush = uno_styling::lookup(&Border::create(), &key, Theme::Light, false);
+        let Some(Value::Object(brush)) = brush else { panic!("{brush:?}") };
+        hang_on(&brush, element);
+    };
+    assert_eq!(releases_at_the_end(fill), 0);
+}
+
+#[test]
+fn a_thread_that_ends_keeps_the_symbol_font() {
+    let fill = |element| {
+        let family = FontIcon::create().get_value(PropertyIndex(PROP_FONTICON_FONTFAMILY));
+        let Value::Object(family) = family else { panic!("{family:?}") };
+        hang_on(&family, element);
+    };
+    assert_eq!(releases_at_the_end(fill), 0);
+}
+
+#[test]
+fn a_thread_that_ends_keeps_a_frozen_foreground() {
+    let fill = |element| {
+        let brush = SolidColorBrush::create();
+        hang_on(&brush, element);
+        uno_props::text_formatting::freeze_foreground(&Border::create(), Value::Object(brush));
+    };
+    assert_eq!(releases_at_the_end(fill), 0);
+}
+
+#[cfg(feature = "sample-edit")]
+#[test]
+fn a_thread_that_ends_keeps_the_sample_edits() {
+    let fill = |element| hang_on(&uno_element::SampleEdit::new().element(), element);
+    assert_eq!(releases_at_the_end(fill), 0);
+}
+
+/// What an app or its host installs for the thread, with something of the app in it.
+struct Installed(#[allow(dead_code)] Element);
+
+impl SystemSettingsProvider for Installed {
+    fn base_theme(&self) -> Theme {
+        Theme::Light
+    }
+    fn high_contrast(&self) -> bool {
+        false
+    }
+    fn accent_color(&self) -> Color {
+        Color::default()
+    }
+}
+
+impl ImageEncoderDecoder for Installed {
+    fn decode(&self, _: &[u8]) -> Result<ImageFrames, GfxError> {
+        Err(GfxError::Decode)
+    }
+    fn decode_header(&self, _: &[u8]) -> Result<(u32, u32, u32), GfxError> {
+        Err(GfxError::Decode)
+    }
+    fn encode_png(&self, _: &dyn uno_gfx::Image) -> Result<Vec<u8>, GfxError> {
+        Err(GfxError::PngEncode)
+    }
+}
+
+impl FontProvider for Installed {
+    fn create_face(
+        &self,
+        _: Arc<[u8]>,
+        _: Option<&str>,
+        _: FontWeight,
+        _: FontStretch,
+        _: FontStyle,
+    ) -> Option<Arc<dyn FontFace>> {
+        None
+    }
+    fn create_font(
+        &self,
+        _: Arc<[u8]>,
+        _: Option<&str>,
+        _: FontWeight,
+        _: FontStretch,
+        _: FontStyle,
+        _: f32,
+    ) -> Option<Arc<dyn Font>> {
+        None
+    }
+}
+
+#[test]
+#[allow(clippy::arc_with_non_send_sync)] // the functions take an `Arc`, and it stays on its thread
+fn a_thread_that_ends_keeps_what_was_installed() {
+    let settings = |element| uno_styling::install_system_settings(Arc::new(Installed(element)));
+    let decoder = |element| uno_imaging::install_image_decoder(Box::new(Installed(element)));
+    let fonts = |element| uno_text::install_font_provider(Arc::new(Installed(element)));
+    assert_eq!([settings, decoder, fonts].map(releases_at_the_end), [0, 0, 0], "settings, decoder and fonts");
 }
 
 // ---- A root without a queue ---------------------------------------------------------------------

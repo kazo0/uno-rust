@@ -1650,6 +1650,26 @@ fn a_release_that_leaves_a_dead_entry_does_not_hang_the_end() {
     LEFT.set(1_000); // the one that is still there goes with the next use of the table
 }
 
+/// The brush that the theme of a subtree gave to an element of the old app.
+#[test]
+fn a_frozen_foreground_ends_with_its_element() {
+    let host = Host::empty();
+    let (gone, kept) = (Canvas::create(), Canvas::create());
+    let [brush, kept_brush] = [0; 2].map(|_| SolidColorBrush::create());
+    for (element, brush) in [(&gone, &brush), (&kept, &kept_brush)] {
+        uno_props::text_formatting::freeze_foreground(element, Value::Object(brush.clone()));
+    }
+    start_app(&host, &gone);
+    let weak = (gone.downgrade(), brush.downgrade());
+    drop((gone, brush));
+    let (gone, brush) = weak;
+    host.driver.end(0);
+    assert!(gone.upgrade().is_none(), "the app has ended");
+    assert!(brush.upgrade().is_none(), "the brush of an element that is gone");
+    let frozen = uno_props::text_formatting::frozen_foreground(&kept);
+    assert_eq!(frozen, Some(Value::Object(kept_brush)), "an element that lives on keeps its own");
+}
+
 /// What an element starts after it left the tree, in a handler that took it out, is not left either.
 #[test]
 fn nothing_runs_for_an_element_that_went_in_its_handler() {

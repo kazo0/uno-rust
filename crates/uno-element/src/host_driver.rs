@@ -425,6 +425,7 @@ impl HostDriver {
                 break;
             }
         }
+        uno_props::text_formatting::drop_dead_foregrounds();
     }
 
     /// Takes the content out and runs what that posts, a few times at most: work can post itself.
