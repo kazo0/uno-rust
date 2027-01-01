@@ -28,9 +28,9 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAME_NAVIGATED,
     EVENT_FRAME_NAVIGATING, EVENT_FRAME_NAVIGATIONFAILED, EVENT_FRAME_NAVIGATIONSTOPPED,
-    PROP_FRAMEWORKELEMENT_NAME, TYPE_CONTENTCONTROL, TYPE_PAGE, TYPE_PANEL,
+    PROP_FRAMEWORKELEMENT_NAME, PROP_PAGE_FRAME, TYPE_CONTENTCONTROL, TYPE_PAGE, TYPE_PANEL,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyError, Value};
+use uno_props::{ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, Value};
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_types::SizeF;
 
@@ -1674,4 +1674,83 @@ fn when_page_loaded_navigates_without_yield() {
             format!("navigated:{}:0:Null", second.0),
         ]
     );
+}
+
+extern "C" fn on_page_frame_changed(
+    _ctx: *mut c_void,
+    _sender: *const DependencyObject,
+    change: *const PropertyChange,
+) {
+    let change = unsafe { &*change };
+    let side = |value: &Value| if *value == Value::Null { "null" } else { "frame" };
+    log(format!("frame:{}->{}", side(&change.old_value), side(&change.new_value)));
+}
+
+/// A page does not keep its frame: WinUI stores `Page.Frame` weakly
+/// (`CDependencyObject::IsDependencyPropertyWeakRef`, PropertySystem.cpp:128-162), and Uno gives
+/// the property `WeakStorage`. The frame keeps its page, its cache and its history.
+#[test]
+fn when_frame_is_dropped_its_pages_go_with_it() {
+    reset();
+    let other = register_page_subclass("Uno.Element.FrameTests.DropOther", &SOURCE_TYPE_OVERRIDES);
+    for (name, created) in [
+        ("Uno.Element.FrameTests.DropDisabled", None),
+        ("Uno.Element.FrameTests.DropRequired", Some(created_required as fn(&Strong<DependencyObject>))),
+        ("Uno.Element.FrameTests.DropEnabled", Some(created_enabled)),
+    ] {
+        let page = register_page_subclass_with(name, &SOURCE_TYPE_OVERRIDES, created);
+        let steps: [&[&str]; 2] = [&["page"], &["page", "other", "back", "forward", "back", "page", "other"]];
+        for steps in steps {
+            let frame = Frame::create();
+            let mut watched = vec![frame.downgrade()];
+            for step in steps {
+                match *step {
+                    "back" => Frame::go_back(&frame).expect("back"),
+                    "forward" => Frame::go_forward(&frame).expect("forward"),
+                    target => {
+                        Frame::navigate(&frame, if target == "page" { page } else { other }, None).expect("navigate");
+                    }
+                }
+                let content = page_content(&frame);
+                assert!(Page::frame(&content).is_some_and(|found| found.ptr_eq(&frame)), "{name}: {step}");
+                watched.push(content.downgrade());
+            }
+            drop(frame);
+            let alive = watched.iter().filter(|object| object.upgrade().is_some()).count();
+            assert_eq!(alive, 0, "{name} after {steps:?}: a frame or a page is still there");
+        }
+    }
+}
+
+/// The other way round: a page that the app holds longer than its frame answers null.
+#[test]
+fn when_page_outlives_its_frame_then_frame_is_null() {
+    reset();
+    let ty = register_page_subclass("Uno.Element.FrameTests.Outlives", &NO_OVERRIDES);
+    let frame = Frame::create();
+    Frame::navigate(&frame, ty, None).expect("navigate");
+    let page = page_content(&frame);
+    drop(frame);
+    assert!(Page::frame(&page).is_none());
+    assert_eq!(page.get_value(PropertyIndex(PROP_PAGE_FRAME)), Value::Null);
+    let next = Frame::create();
+    Page::set_frame(&page, Some(&next)).expect("another frame");
+    assert!(Page::frame(&page).is_some_and(|found| found.ptr_eq(&next)));
+}
+
+#[test]
+fn when_page_frame_changes_then_each_change_is_heard_once() {
+    reset();
+    let page = Page::create();
+    let property = PropertyIndex(PROP_PAGE_FRAME);
+    page.register_property_changed_callback(property, on_page_frame_changed, std::ptr::null_mut());
+    let (one, two) = (Frame::create(), Frame::create());
+    for frame in [Some(&one), Some(&one), Some(&two), None] {
+        Page::set_frame(&page, frame).expect("Frame");
+    }
+    assert_eq!(events(), ["frame:null->frame", "frame:frame->frame", "frame:frame->null"]);
+    Page::set_frame(&page, Some(&one)).expect("Frame");
+    assert!(matches!(page.read_local_value(property), LocalValue::Value(Value::Object(found)) if found.ptr_eq(&one)));
+    page.clear_value(property).expect("clear");
+    assert!(Page::frame(&page).is_none());
 }

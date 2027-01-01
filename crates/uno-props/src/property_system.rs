@@ -43,7 +43,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER, PROP_PAGE_FRAME,
     PROP_TIMELINE_BEGINTIME, PROP_TOGGLEBUTTON_ISCHECKED, PropInfo,
     TypeKind, VALUE_KIND_BOOL,
     VALUE_KIND_ENUM, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT,
@@ -74,11 +74,11 @@ pub struct EffectiveValueCoercion {
 /// `FrameworkPropertyMetadataOptions.WeakStorage`): it points back at an object that holds the
 /// owner, so a strong pointer would keep both for good. It reads as null once the object is gone.
 ///
-/// - The properties of WinUI's list are strong here.
+/// - `Page.Frame`: the first property of WinUI's list. The other ones of the list are strong here.
 /// - `OrientedVirtualizingPanel.ScrollOwner`: no dependency property in WinUI, which holds the
 ///   owner weakly in `ScrollData` (ScrollData.cpp:40-49, `m_wrScrollOwner`, `ctl::AsWeak`).
 fn is_weak_ref(property: PropertyIndex) -> bool {
-    property.0 == PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER
+    matches!(property.0, PROP_PAGE_FRAME | PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER)
 }
 
 /// A local value as the store holds it. A style or animation value has no weak form: its setter
