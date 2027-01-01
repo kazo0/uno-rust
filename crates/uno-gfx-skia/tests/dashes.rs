@@ -199,7 +199,7 @@ fn slow_cases() -> Vec<Overlap> {
         case("12,500 dashes on 5,000 px", rows(1, 5000.0), 0.2, 4.0, Round, Square),
         case("16,667 dashes on 1,000 px", rows(1, 1000.0), 0.03, 4.0, Round, Square),
         // Few dashes, but each lies over most of the others.
-        case("400 dashes of a thick line", rows(1, 8.0), 0.01, 40.0, Square, Butt),
+        case("80 dashes of a thick line", rows(1, 8.0), 0.05, 40.0, Square, Butt),
         case("50,000 triangles", rows(1, 1000.0), 0.01, 4.0, Triangle, Butt),
         // Ordinary dashes, but a great many of them.
         case("62,500 dashes on a very long line", rows(1, 1_000_000.0), 8.0, 2.0, Round, Square),
@@ -207,7 +207,7 @@ fn slow_cases() -> Vec<Overlap> {
         case("2,000 figures", rows(2_000, 200.0), 4.0, 2.0, Round, Square),
         case("one dash that crosses itself", scribble, 1e9, 2.0, Round, Square),
         // Skia refuses so many dashes, but the walk to the end is made for each figure.
-        case("tiny dashes on 20,000 figures", rows(20_000, 10.0), 2e-6, 2.0, Round, Square),
+        case("tiny dashes on 20,000 figures", rows(20_000, 10.0), 2e-6, 0.001, Round, Square),
     ]
 }
 
@@ -247,4 +247,50 @@ fn a_cap_over_the_dashes_leaves_no_hole() {
     let pixels = draw_in_time(&[0.5, 0.5], 0.0, StrokeCap::Square).expect("in time");
     let holes: Vec<usize> = (8..1010).filter(|x| !is_painted(&pixels, *x)).collect();
     assert!(holes.is_empty(), "no paint at {holes:?}");
+}
+
+/// A thick slanted line on a target of 1016 x 400.
+fn draw_thick(dash_array: Vec<f32>, thickness: f32, cap: StrokeCap) -> Vec<u8> {
+    let path = uno_skia_sys::locate_library().expect("libSkiaSharp must be fetchable for the test");
+    let factory = SkiaDrawingFactory::load(&path).expect("libSkiaSharp loads");
+    let mut builder = factory.geometry_factory().create_path_builder().expect("path builder");
+    builder.move_to(PointF { x: 8.0, y: 100.0 });
+    builder.line_to(PointF { x: 1000.0, y: 300.0 });
+    let stroke = builder.build().get_stroke_fill_geometry(&StrokeStyle {
+        thickness,
+        start_cap: cap,
+        end_cap: cap,
+        dash_cap: cap,
+        line_join: StrokeJoin::Miter,
+        miter_limit: 4.0,
+        dash_array,
+        dash_offset: 0.0,
+        trim_start: 0.0,
+        trim_end: 0.0,
+    });
+    let mut target = factory.create_software_target(1016, 400).expect("target");
+    target.session().draw_path(stroke.as_ref(), 0xFF00_0000);
+    target.read_pixels()
+}
+
+#[test]
+fn dashes_too_fine_to_see_give_a_solid_line() {
+    // Each pattern is below a thousandth of the thickness, and Skia needs many seconds to fill the
+    // thick ones. For the last it makes no dashes at all, so a line with flat caps was gone.
+    let mut failures = Vec::new();
+    for (dash, thickness) in [(0.01, 200.0), (0.005, 40.0), (4e-4, 4.0)] {
+        for cap in [StrokeCap::Butt, StrokeCap::Square, StrokeCap::Round] {
+            let (sender, receiver) = mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(draw_thick(vec![dash, dash], thickness, cap));
+            });
+            let name = format!("[{dash}, {dash}] with thickness {thickness} and {cap:?}");
+            match receiver.recv_timeout(LIMIT) {
+                Ok(pixels) if pixels == draw_thick(Vec::new(), thickness, cap) => {}
+                Ok(_) => failures.push(format!("{name} is not the solid line")),
+                Err(_) => failures.push(format!("{name} did not end within {LIMIT:?}")),
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

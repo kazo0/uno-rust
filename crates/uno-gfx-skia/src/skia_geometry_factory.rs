@@ -211,10 +211,14 @@ impl Geometry for SkiaGeometry {
         let mut dash: Option<SkPathEffect> = None;
         let mut dash_values: Vec<f32> = Vec::new();
         // Numbers that are not finite make no pattern: the line is solid. Test them before
-        // `max(0.0)` below, which turns NaN into 0.
+        // `max(0.0)` below, which turns NaN into 0. So is a line whose dashes and gaps are on average
+        // below a thousandth of its thickness: nobody sees them, and Skia can need minutes to fill them.
+        let count = style.dash_array.len() as f32;
+        let total: f32 = style.dash_array.iter().map(|v| v.max(0.0)).sum();
         if !style.dash_array.is_empty()
             && style.dash_offset.is_finite()
             && style.dash_array.iter().all(|v| v.is_finite())
+            && (total == 0.0 || total >= style.thickness * 0.001 * count)
         {
             // SAFETY: paint is live; dash caps apply to each dash.
             unsafe {
