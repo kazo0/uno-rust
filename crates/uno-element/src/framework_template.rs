@@ -378,15 +378,17 @@ pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Str
             // found no parent yet; resolve it now.
             uno_binding::resolve_templated_parent_bindings(&element);
         }
-        // A visual state's key frames are template members too: the Fluent ProgressBar
-        // `Indeterminate` key frames bind `Value` to `RelativeSource TemplatedParent`
-        // `TemplateSettings.ContainerAnimationStartPosition`. They never lead to outside
-        // content, so they are walked even under a marked member.
+        // The timelines and key frames of a visual state are template members too: the Fluent
+        // ProgressBar binds them to `RelativeSource TemplatedParent` `TemplateSettings`. They never
+        // lead to outside content, so they are walked even under a marked member.
         stack.extend(animation_members(&element).into_iter().map(|member| (member, fresh)));
         if !fresh && !unmarked {
             continue;
         }
         stack.extend(crate::live_tree::children_of(&element).into_iter().map(|child| (child, fresh)));
+        // A group without a name is not in the namescope, and its transitions have none at all.
+        let groups = crate::VisualStateManager::visual_state_groups(&element);
+        stack.extend(groups.into_iter().map(|group| (group, fresh)));
         // A member's `Clip` geometry is instantiated with the template too (the Fluent CommandBar
         // `LayoutRoot.Clip` binds `RelativeSource TemplatedParent` `TemplateSettings.ClipRect`).
         if let Value::Object(clip) = element.get_value(PropertyIndex(PROP_UIELEMENT_CLIP)) {
@@ -409,10 +411,12 @@ pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Str
     }
 }
 
-/// The key frames of the storyboards `element` owns outside the live tree (a visual state, or
-/// every state and transition of a visual state group: the Fluent CommandBar binds the end of its
-/// opening transitions to `CommandBarTemplateSettings`). Only the key frames are returned: the storyboard and its
-/// timelines take their templated parent when the state starts them (`start_storyboard`).
+/// The key frames of the storyboards that `element` owns outside the live tree (a visual state, or
+/// every state and transition of a visual state group), and their timelines that have a binding:
+/// the Fluent CommandBar binds the end of its opening transitions to `CommandBarTemplateSettings`,
+/// and ToggleSwitch the offset of its theme animations. The other timelines take their templated
+/// parent when the state starts them. The caller only marks the members and resolves their
+/// bindings; the storyboard keeps them.
 fn animation_members(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
     let mut timelines: Vec<_> = if crate::VisualStateGroup::is_visual_state_group(element) {
         let states = crate::VisualStateGroup::states(element);
@@ -425,16 +429,24 @@ fn animation_members(element: &DependencyObject) -> Vec<Strong<DependencyObject>
     } else {
         return Vec::new();
     };
-    let mut frames = Vec::new();
+    let mut members = Vec::new();
     while let Some(timeline) = timelines.pop() {
         let collection = uno_anim::DoubleAnimationUsingKeyFrames::key_frames(&timeline)
             .or_else(|| uno_anim::ColorAnimationUsingKeyFrames::key_frames(&timeline))
             .or_else(|| uno_anim::PointAnimationUsingKeyFrames::key_frames(&timeline))
             .or_else(|| uno_anim::ObjectAnimationUsingKeyFrames::key_frames(&timeline));
         if let Some(collection) = collection {
-            frames.extend(uno_anim::key_frame_collection::frames(&collection));
+            members.extend(uno_anim::key_frame_collection::frames(&collection));
         }
-        timelines.extend(uno_anim::Storyboard::children(&timeline));
+        // What a theme animation makes while it plays is no part of the template.
+        if !uno_anim::DynamicTimeline::is_dynamic_timeline(&timeline) {
+            timelines.extend(uno_anim::Storyboard::children(&timeline));
+        }
+        // The namescope walks all members on each call, and a theme has some hundred timelines for
+        // each control: one without a binding waits for `set_storyboard_scope`.
+        if timeline.expression_count() > 0 {
+            members.push(timeline);
+        }
     }
-    frames
+    members
 }

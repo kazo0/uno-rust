@@ -11,7 +11,8 @@
 //             animating and Buttons, visited after every page, must not draw at all. The Release run proves
 //             visible changes only (no test hooks exist there); the Diagnostic run confirms page
 //             registry and shell::current_page identities, selection and focus after every
-//             transition. A blank or disconnected shell, or a public build exposing diagnostic
+//             transition, and that a page with platform prefixes shows its `wasm:` part and not its
+//             `desktop:` part. A blank or disconnected shell, or a public build exposing diagnostic
 //             exports, fails.
 //   artifacts Offline (no builds, browsers or downloads): the real Windows-reference transfer
 //             validator accepts a valid miniature inventory and rejects, each on its own copy, a
@@ -227,6 +228,11 @@ async function liveRun(ctx, report, pkg, backend, diag, points) {
   const exportsSeen = await browser.evaluate('Object.keys(Module).filter((k) => /^_uno_(diag|probe|shell|case)/.test(k) || k === "_uno_diagnostic_build")');
   if (diag) report.check(`${label}.shell_exports`, exportsSeen.includes('_uno_shell_page'), exportsSeen.join(','));
   else report.check(`${label}.no_test_exports`, exportsSeen.length === 0, exportsSeen.join(','));
+  if (diag && backend === 'raster') {
+    // 1: the loader has the `wasm:` part, 4: the compiled page has it. 2 and 8 would be `desktop:` parts.
+    const parts = await browser.evaluate('Module._uno_diag_platform()');
+    report.check(`${label}.platform_parts`, parts === 5, `parts=${parts}`);
+  }
   await quiet(browser, 0);
   let shot = await screenshot(ctx, browser);
   report.check(`${label}.start.nonblank`, colors(shot) >= 16, `colors=${colors(shot)}`);

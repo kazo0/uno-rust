@@ -16,11 +16,12 @@ use uno_base::{Strong, Weak};
 use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_COLORANIMATION_ENABLEDEPENDENTANIMATION, PROP_COLORANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
-    PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION,
+    PROP_COLORANIMATION_ENABLEDEPENDENTANIMATION, PROP_COLORANIMATION_FROM, PROP_COLORANIMATION_TO,
+    PROP_COLORANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
+    PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION, PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO,
     PROP_DOUBLEANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
     PROP_OBJECTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
-    PROP_POINTANIMATION_ENABLEDEPENDENTANIMATION,
+    PROP_POINTANIMATION_ENABLEDEPENDENTANIMATION, PROP_POINTANIMATION_FROM, PROP_POINTANIMATION_TO,
     PROP_POINTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION, PROP_STORYBOARD_TARGETNAME,
     PROP_STORYBOARD_TARGETPROPERTY, TYPE_COLOR, TYPE_DOUBLEANIMATION,
     TYPE_OBJECTANIMATIONUSINGKEYFRAMES, TYPE_POINT, TYPE_SOLIDCOLORBRUSH, TYPE_UIELEMENT,
@@ -87,7 +88,7 @@ impl AnimValue {
                 _ => None,
             },
             TimelineKind::ObjectAnimationUsingKeyFrames => Some(AnimValue::Object(value.clone())),
-            TimelineKind::Storyboard => None,
+            TimelineKind::Storyboard | TimelineKind::Dynamic => None,
         }
     }
 }
@@ -162,57 +163,61 @@ fn string_property(object: &DependencyObject, property: u32) -> Option<String> {
     }
 }
 
-/// `CTimeline::ResolveLocalTarget`: the manual target, else `TargetName` (this timeline's or
-/// the nearest group's) resolved through the namescope from this timeline; then the property
-/// from the manual property or the `TargetProperty` path.
+/// The first half of `CTimeline::ResolveLocalTarget`: the manual target of `timeline` or of the
+/// nearest group, else the target name of the same, found in the namescope from `timeline`.
+/// `own_name` comes before the attached `Storyboard.TargetName`: a theme animation has a property
+/// `TargetName` of its own. `None` when nothing names a target.
+pub fn resolve_target_object(
+    timeline: &Strong<DependencyObject>,
+    own_name: Option<String>,
+) -> Result<Option<Strong<DependencyObject>>, StoryboardError> {
+    let mut name = own_name;
+    let mut current = Some(timeline.clone());
+    while let Some(member) = current {
+        if let Some(target) = with_state(&member, |s| s.manual_target.as_ref().and_then(Weak::upgrade)) {
+            return Ok(Some(target));
+        }
+        if name.is_none() {
+            name = string_property(&member, PROP_STORYBOARD_TARGETNAME);
+        }
+        current = timeline::timing_parent(&member);
+    }
+    let Some(name) = name else {
+        return Ok(None);
+    };
+    if let Some(found) = namescope::find_name(timeline, &name) {
+        return Ok(Some(found));
+    }
+    diagnostics::record(
+        DiagnosticKind::StoryboardTargetUnresolved,
+        timeline,
+        None,
+        &name,
+        "Storyboard.TargetName did not resolve in the namescope",
+    );
+    Err(StoryboardError::InvalidTarget(name))
+}
+
+/// `CTimeline::ResolveLocalTarget`: the target object, then the property from the manual property
+/// or the `TargetProperty` path.
 fn resolve_local_target(animation: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
     with_state(animation, |s| {
         s.target = None;
         s.target_property = None;
         s.animation.brush_owner = None;
     });
-    let (mut target, mut property) = with_state(animation, |s| {
-        (
-            s.manual_target.as_ref().and_then(Weak::upgrade),
-            s.manual_target_property,
-        )
-    });
-    let mut name = string_property(animation, PROP_STORYBOARD_TARGETNAME);
+    let Some(mut target) = resolve_target_object(animation, None)? else {
+        return Ok(());
+    };
+    let mut property = with_state(animation, |s| s.manual_target_property);
     let mut path = string_property(animation, PROP_STORYBOARD_TARGETPROPERTY);
     let mut parent = timeline::timing_parent(animation);
     while let Some(group) = parent {
-        if name.is_none() {
-            name = string_property(&group, PROP_STORYBOARD_TARGETNAME);
-        }
         if path.is_none() {
             path = string_property(&group, PROP_STORYBOARD_TARGETPROPERTY);
         }
-        if target.is_none() {
-            target = with_state(&group, |s| s.manual_target.as_ref().and_then(Weak::upgrade));
-        }
         parent = timeline::timing_parent(&group);
     }
-    let mut target = match target {
-        Some(target) => target,
-        None => {
-            let Some(name) = name else {
-                return Ok(());
-            };
-            match namescope::find_name(animation, &name) {
-                Some(found) => found,
-                None => {
-                    diagnostics::record(
-                        DiagnosticKind::StoryboardTargetUnresolved,
-                        animation,
-                        None,
-                        &name,
-                        "Storyboard.TargetName did not resolve in the namescope",
-                    );
-                    return Err(StoryboardError::InvalidTarget(name));
-                }
-            }
-        }
-    };
     if property.is_none() {
         let Some(path) = path else {
             return Ok(());
@@ -401,7 +406,7 @@ fn resolve_local_target_checked(
                     kind == Some(VALUE_KIND_STRUCT) && value_type == Some(TYPE_POINT)
                 }
                 TimelineKind::ObjectAnimationUsingKeyFrames => true,
-                TimelineKind::Storyboard => false,
+                TimelineKind::Storyboard | TimelineKind::Dynamic => false,
             };
             if !compatible {
                 return Err(StoryboardError::IncompatibleType);
@@ -573,8 +578,16 @@ fn follow_replaced_brush(animation: &Strong<DependencyObject>) {
     if let Some(old) = old {
         let _ = old.clear_animated_value(target_property);
     }
-    with_state(animation, |s| s.target = Some(copy.downgrade()));
+    let start = with_state(animation, |s| {
+        s.target = Some(copy.downgrade());
+        s.animation.base_value.clone()
+    });
     read_base_values_from_target_or_handoff(animation, &copy, target_property, None, None);
+    // The color where it started stays; only the one to go back to is that of the new theme.
+    with_state(animation, |s| s.animation.base_value = start);
+    if !timeline::kind(animation).uses_key_frames() {
+        initialize_from_to(animation);
+    }
     time_manager::set_animation_on_property(&copy, target_property, animation);
 }
 
@@ -665,10 +678,35 @@ fn write_current_value(
         key_frame_collection::update_animation_using_key_frames(animation, object, property);
         return;
     }
+    read_explicit_from_to(animation);
     let value = interpolate_current_value(animation);
     // A write the target refuses (validation) is dropped like WinUI's
     // `AG_E_PARSER_INVALID_ATTR_VALUE` origination: the tick continues.
     let _ = object.set_animated_value(property, value);
+}
+
+/// A `From` and a `To` that are set are the fields that WinUI interpolates (`m_vFrom` and `m_vTo`,
+/// DoubleAnimation.cpp:36-46), so a new value counts from the next tick on, also while the
+/// animation fills. Without one the value of the begin stays, and so does the sum with `By`.
+fn read_explicit_from_to(animation: &DependencyObject) {
+    let kind = timeline::kind(animation);
+    let (from, to) = match kind {
+        TimelineKind::DoubleAnimation => (PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO),
+        TimelineKind::ColorAnimation => (PROP_COLORANIMATION_FROM, PROP_COLORANIMATION_TO),
+        TimelineKind::PointAnimation => (PROP_POINTANIMATION_FROM, PROP_POINTANIMATION_TO),
+        _ => return,
+    };
+    let [from, to] = [from, to].map(|property| {
+        AnimValue::from_property_value(kind, &animation.get_value(PropertyIndex(property)))
+    });
+    with_state(animation, |s| {
+        if let Some(from) = from {
+            s.animation.from = from;
+        }
+        if let Some(to) = to {
+            s.animation.to = to;
+        }
+    });
 }
 
 /// `InterpolateCurrentValue` (virtual) for the linear From/To/By animation kinds.
@@ -836,7 +874,7 @@ fn enable_dependent_animation(animation: &DependencyObject) -> bool {
         TimelineKind::ObjectAnimationUsingKeyFrames => {
             PROP_OBJECTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION
         }
-        TimelineKind::Storyboard => return false,
+        TimelineKind::Storyboard | TimelineKind::Dynamic => return false,
     };
     matches!(
         animation.get_value(PropertyIndex(property)),

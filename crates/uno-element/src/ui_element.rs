@@ -58,6 +58,7 @@ use crate::event_manager::{add_handler_record, remove_handler_record};
 use crate::keyboard_accelerator::{KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs};
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
+use crate::theme_layer;
 use crate::transform::{IDENTITY_3X2, Transform, mat3x2_mul};
 
 pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
@@ -65,6 +66,7 @@ pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     validate_set: Some(ui_element_validate_set),
     on_property_changed: Some(ui_element_property_changed),
+    default_value: Some(|_, property| theme_layer::default_value(property)),
     ..ClassVTable::EMPTY
 };
 
@@ -198,7 +200,9 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
         }
         UIElement::on_render_transform_changed(object);
     }
-    if change.property == PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN) {
+    if change.property == PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN)
+        || theme_layer::is_transform_origin(change.property)
+    {
         UIElement::on_render_transform_changed(object);
     }
     // Uno `OnFlowDirectionChanged`: the element-level mirror transform is part of the visual
@@ -325,6 +329,8 @@ pub(crate) struct ElementRenderState {
     /// `(brush property, brush address)` pairs the visual sync registered this element as an
     /// owner of (`brush_paint::sync_brush_owners`).
     pub(crate) registered_brushes: Vec<(u32, usize)>,
+    /// The hidden opacity, transform and clip of the generated animations, once there was one.
+    pub(crate) theme_layer: Option<Box<theme_layer::ThemeLayer>>,
 }
 
 /// The geometry inputs a `UIElement.Clip` composition clip was built from, so the sync rebuilds
@@ -1271,11 +1277,13 @@ fn shared_compositor() -> Compositor {
     crate::composition_target::shared_compositor()
 }
 
+/// `CUIElement::GetOpacityCombined`: the opacity of the element times that of its theme layer.
 fn element_opacity(element: &DependencyObject) -> f32 {
-    match element.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)) {
+    let opacity = match element.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)) {
         Value::F64(value) => value as f32,
         _ => 1.0,
-    }
+    };
+    opacity * theme_layer::opacity(element)
 }
 
 /// The element's visual, created on first access (`UIElement.Visual` getter).
@@ -1307,9 +1315,11 @@ pub(crate) struct VisualState {
     pub(crate) offset: PointF,
     pub(crate) size: SizeF,
     pub(crate) visible: bool,
-    /// Uno `UpdateOpacity`: `Visual.Opacity = Visibility == Visible ? Opacity : 0`.
+    /// Uno `UpdateOpacity`: `Visual.Opacity = Visibility == Visible ? Opacity : 0`, times the
+    /// opacity of the theme layer.
     pub(crate) opacity: f32,
-    /// RenderTransform (about RenderTransformOrigin) followed by the FlowDirection mirror and
+    /// RenderTransform (about RenderTransformOrigin) and the transform of the theme layer (about
+    /// its own origin), followed by the FlowDirection mirror and
     /// the layout transform (Viewbox's child scale); the visual's own local matrix appends the
     /// arrange offset after it (`Visual.LocalMatrix`).
     pub(crate) matrix: [f32; 6],
@@ -1541,7 +1551,7 @@ pub(crate) fn element_local_matrix(element: &DependencyObject) -> [f32; 6] {
 
 /// Inverts a row-vector 3x2 matrix; a singular or non-finite matrix becomes identity (WinUI
 /// `CMatrixTransform` reverse mapping `matTransform.SetToIdentity()`, T-03-42).
-fn invert_or_identity(m: &[f32; 6]) -> [f32; 6] {
+pub(crate) fn invert_or_identity(m: &[f32; 6]) -> [f32; 6] {
     let det = m[0] * m[3] - m[1] * m[2];
     if det == 0.0 || !det.is_finite() {
         return IDENTITY_3X2;
@@ -1678,11 +1688,15 @@ fn render_transform_matrix(element: &DependencyObject) -> [f32; 6] {
     )
 }
 
-/// The element's local 3x2 transform: `RenderTransform` (about its origin), then the
-/// FlowDirection mirror (`XamlLocalTransformBuilder::ApplyFlowDirection`), then the layout
-/// transform (Viewbox's child scale). The visual's local matrix appends the arrange offset.
+/// The element's local 3x2 transform: `RenderTransform` (about its origin), then the transform of
+/// the theme layer (`CUIElement::GetLocalTransformHelper`), then the FlowDirection mirror
+/// (`XamlLocalTransformBuilder::ApplyFlowDirection`), then the layout transform (Viewbox's child
+/// scale). The visual's local matrix appends the arrange offset.
 pub(crate) fn element_transform_matrix(element: &DependencyObject) -> [f32; 6] {
-    let render = render_transform_matrix(element);
+    let mut render = render_transform_matrix(element);
+    if let Some(layer) = theme_layer::matrix(element) {
+        render = mat3x2_mul(&render, &layer);
+    }
     let flow = flow_direction_transform(element);
     let layout = UIElement::layout_transform(element).unwrap_or(IDENTITY_3X2);
     mat3x2_mul(&mat3x2_mul(&render, &flow), &layout)
@@ -1958,7 +1972,7 @@ fn unidimensional_bring_into_view_distance(
 }
 
 /// Bounds of `rect` mapped through the row-vector matrix `m` (`CGeneralTransform::TransformRect`).
-fn transform_rect_bounds(m: &[f32; 6], rect: RectF) -> RectF {
+pub(crate) fn transform_rect_bounds(m: &[f32; 6], rect: RectF) -> RectF {
     let corners = [
         (rect.x, rect.y),
         (rect.x + rect.width, rect.y),

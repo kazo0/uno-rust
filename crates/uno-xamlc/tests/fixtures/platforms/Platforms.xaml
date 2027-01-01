@@ -1,0 +1,15 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:desktop="http://uno.ui/desktop" xmlns:wasm="http://uno.ui/wasm"
+      xmlns:android="http://uno.ui/android" xmlns:ios="http://uno.ui/ios"
+      xmlns:not_wasm="http://uno.ui/not_wasm"
+      mc:Ignorable="desktop wasm android ios not_wasm"
+      x:Class="fixtures.PlatformsPage">
+    <StackPanel x:Name="Parts" desktop:Tag="desktop" wasm:Tag="wasm" android:Tag="android" ios:Tag="ios">
+        <desktop:TextBlock x:Name="Desktop" Text="desktop"/>
+        <wasm:TextBlock x:Name="Wasm" Text="wasm"/>
+        <not_wasm:TextBlock x:Name="NotWasm" Text="not wasm"/>
+        <TextBlock x:Name="Everywhere" Text="everywhere"/>
+    </StackPanel>
+</Page>

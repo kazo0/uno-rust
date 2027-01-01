@@ -58,9 +58,9 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
     EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
-    EVENT_UIELEMENT_POINTERRELEASED, PROP_CONTROL_FOREGROUND,
+    EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, PROP_CONTROL_FOREGROUND,
     PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_PASSWORDBOX_CANPASTECLIPBOARDCONTENT,
     PROP_PASSWORDBOX_HEADER, PROP_PASSWORDBOX_HEADERTEMPLATE, PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED,
     PROP_PASSWORDBOX_MAXLENGTH, PROP_PASSWORDBOX_PASSWORD, PROP_PASSWORDBOX_PASSWORDCHAR,
@@ -73,9 +73,8 @@ use uno_meta::tables::{
 use uno_props::events::raise_direct_event;
 use uno_props::{
     ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, RoutedEventArgs,
-    SolidColorBrush, StructValue, Value,
+    SolidColorBrush, Value,
 };
-use uno_types::Thickness;
 
 use super::TextEditModel;
 use super::password_box_automation_peer;
@@ -93,7 +92,7 @@ use crate::grid::Grid;
 use crate::keyboard::{CharacterReceivedRoutedEventArgs, KeyRoutedEventArgs};
 use crate::panel::Panel;
 use crate::routed_event::{EventIndex, HandlerToken, RoutedEventHandlerFn};
-use crate::text_block::{self, TextBlock};
+use crate::text_block::TextBlock;
 use crate::text_input::{
     INPUT_SCOPE_PASSWORD, TextInputClient, notify_caret_changed, register_client, unregister_client,
 };
@@ -146,6 +145,8 @@ const DEFAULT_SELECTION_HIGHLIGHT: &str = "#FF0078D4";
 struct PasswordBoxData {
     model: TextEditModel,
     drag: Option<super::PointerDrag>,
+    /// The text or the selection changed: the next frame scrolls to the caret.
+    follow_caret: bool,
     pending_high: Option<u16>,
     is_pointer_over: bool,
     /// `_isButtonEnabled` (Uno PasswordBox.cs).
@@ -170,6 +171,7 @@ impl Default for PasswordBoxData {
         PasswordBoxData {
             model: TextEditModel::new(),
             drag: None,
+            follow_caret: false,
             pending_high: None,
             is_pointer_over: false,
             is_button_enabled: true,
@@ -438,6 +440,10 @@ fn create_password_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
+        (
+            EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
+            super::on_process_keyboard_accelerators as RoutedEventHandlerFn,
+        ),
     ] {
         add_handler_record(&password_box, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
@@ -487,7 +493,7 @@ fn after_password_changed(password_box: &Strong<DependencyObject>) {
     raise_direct_event(password_box, EventIndex(EVENT_PASSWORDBOX_PASSWORDCHANGED), &mut args);
     sync_ui(password_box);
     update_visual_state(password_box);
-    notify_caret_changed(password_box);
+    super::caret_moved::<PasswordBox>(password_box);
 }
 
 /// Runs `op` on a scratch copy of the model; on a change commits it and syncs `Password`.
@@ -522,7 +528,7 @@ fn apply_model_op(
         after_password_changed(password_box);
     } else {
         sync_ui(password_box);
-        notify_caret_changed(password_box);
+        super::caret_moved::<PasswordBox>(password_box);
     }
     true
 }
@@ -598,7 +604,6 @@ struct UiSnapshot {
     start: u32,
     length: u32,
     editor: Option<Strong<DependencyObject>>,
-    caret: Option<Strong<DependencyObject>>,
     placeholder: Option<Strong<DependencyObject>>,
     highlighter: Option<Strong<DependencyObject>>,
     caret_visible: bool,
@@ -612,7 +617,6 @@ fn snapshot(password_box: &DependencyObject) -> Option<UiSnapshot> {
         start: data.model.selection_start(),
         length: data.model.selection_length(),
         editor: data.editor.as_ref().and_then(Weak::upgrade),
-        caret: data.caret.as_ref().and_then(Weak::upgrade),
         placeholder: data.placeholder.as_ref().and_then(Weak::upgrade),
         highlighter: data.highlighter.as_ref().and_then(Weak::upgrade),
         caret_visible: data.caret_visible,
@@ -644,31 +648,7 @@ fn sync_ui(password_box: &Strong<DependencyObject>) {
             Value::Enum(if snap.empty { VISIBLE } else { COLLAPSED }),
         );
     }
-    if let Some(caret) = &snap.caret {
-        let show = is_focused(password_box) && is_enabled(password_box) && snap.caret_visible;
-        if show {
-            super::refresh_caret_brush(password_box, caret);
-            let (x, y, height) = snap
-                .editor
-                .as_ref()
-                .and_then(|editor| text_block::text_block_caret_position(editor, snap.start))
-                .unwrap_or((0.0, 0.0, 16.0));
-            let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(f64::from(height)));
-            let _ = caret.set_value(
-                PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN),
-                Value::Struct(StructValue::Thickness(Thickness {
-                    left: f64::from(x),
-                    top: f64::from(y),
-                    right: 0.0,
-                    bottom: 0.0,
-                })),
-            );
-        }
-        let _ = caret.set_value(
-            PropertyIndex(PROP_UIELEMENT_VISIBILITY),
-            Value::Enum(if show { VISIBLE } else { COLLAPSED }),
-        );
-    }
+    super::show_caret::<PasswordBox>(password_box, snap.caret_visible);
 }
 
 /// `UpdateVisualState`: `CommonStates` as TextBox, `ButtonStates` from `CanShowButton &&
@@ -720,7 +700,6 @@ fn password_box_on_apply_template(password_box: &Strong<DependencyObject>) {
         let collection = TextBlock::text_highlighters(&editor);
         let _ = TextHighlighterCollection::append(&collection, &highlighter);
         let caret = Border::create();
-        super::refresh_caret_brush(password_box, &caret);
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(1.0));
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(16.0));
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT), Value::Enum(0));
@@ -871,6 +850,14 @@ impl super::PointerEditor for PasswordBox {
         with_data(owner, |d| f(&d.model, &mut d.drag)).unwrap_or_default()
     }
 
+    fn caret(owner: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        data(owner, |d| d.caret.as_ref().and_then(Weak::upgrade))
+    }
+
+    fn follow(owner: &DependencyObject, follow: bool) -> bool {
+        with_data(owner, |d| std::mem::replace(&mut d.follow_caret, follow)).unwrap_or(false)
+    }
+
     fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool {
         if PasswordBox::selection(owner) == (start, length) {
             return true;
@@ -892,7 +879,7 @@ fn move_selection(password_box: &Strong<DependencyObject>, op: impl FnOnce(&mut 
     let moved = with_data(password_box, |data| op(&mut data.model)).unwrap_or(false);
     if moved {
         sync_ui(password_box);
-        notify_caret_changed(password_box);
+        super::caret_moved::<PasswordBox>(password_box);
     }
     moved
 }
@@ -908,6 +895,9 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
         return;
     };
     if !is_enabled(&password_box) {
+        return;
+    }
+    if crate::keyboard_accelerator_utility::run_accelerator_before_text_input(&password_box, args) {
         return;
     }
     let key = key_args.key();
@@ -960,7 +950,7 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
         VK_A if ctrl => {
             with_data(&password_box, |data| data.model.select_all());
             sync_ui(&password_box);
-            notify_caret_changed(&password_box);
+            super::caret_moved::<PasswordBox>(&password_box);
             true
         }
         // A password never reaches the clipboard (Uno `CopySelectionToClipboard`/
@@ -1126,7 +1116,7 @@ impl PasswordBox {
     pub fn select_all(password_box: &Strong<DependencyObject>) {
         with_data(password_box, |data| data.model.select_all());
         sync_ui(password_box);
-        notify_caret_changed(password_box);
+        super::caret_moved::<PasswordBox>(password_box);
     }
 
     /// The internal `TextBoxCore.Select(start, length)` (WinUI exposes no selection API on
@@ -1136,7 +1126,7 @@ impl PasswordBox {
             .unwrap_or(Ok(()))
             .map_err(|_| PropertyError::InvalidValue)?;
         sync_ui(password_box);
-        notify_caret_changed(password_box);
+        super::caret_moved::<PasswordBox>(password_box);
         Ok(())
     }
 

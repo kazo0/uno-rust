@@ -802,3 +802,25 @@ mod animation {
         })
     }
 }
+
+/// Diagnostic packages only (14-02): the fixture page with a part for each platform.
+#[cfg(feature = "browser-diagnostic")]
+#[path = "../../../crates/uno-xamlc/tests/generated/platforms/mod.rs"]
+mod platforms;
+
+/// The platform parts that this build shows: bit 0 the loader has the `wasm:` part, bit 1 the
+/// `desktop:` part, bits 2 and 3 the same for the compiled page. `-1` when the loader fails, `-2` when
+/// the compiled page fails.
+#[cfg(feature = "browser-diagnostic")]
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_diag_platform() -> i32 {
+    let parts = |page: &uno_props::DependencyObject| {
+        let has = |name| i32::from(uno_element::FrameworkElement::find_name(page, name).is_some());
+        has("Wasm") | has("Desktop") << 1
+    };
+    let xaml = include_str!("../../../crates/uno-xamlc/tests/fixtures/platforms/Platforms.xaml");
+    let Ok(loaded) = uno_xaml::XamlReader::load(xaml, None) else { return -1 };
+    platforms::register_all();
+    let Ok(compiled) = uno_element::activate_type(platforms::platforms::register()) else { return -2 };
+    parts(&loaded) | parts(&compiled) << 2
+}

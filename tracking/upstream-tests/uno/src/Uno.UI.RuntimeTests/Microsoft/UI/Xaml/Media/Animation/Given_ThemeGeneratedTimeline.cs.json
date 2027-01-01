@@ -17,11 +17,11 @@
       "name": "When_Non_Owner_Stops_Value_Is_Kept"
     },
     {
-      "disposition": "n/a:Uno-specific IsThemeGenerated flag and Binding dispatch are not in the API model",
+      "disposition": "ported",
       "name": "When_Not_Theme_Generated_Begin_Is_Dispatched"
     },
     {
-      "disposition": "n/a:the 04-03 engine refuses Storyboard.SetTarget while the timeline is filling",
+      "disposition": "n/a:the port refuses Storyboard.SetTarget until the storyboard is stopped, as WinUI does (winui@14364e6c src/dxaml/xcp/core/animation/Timeline.cpp:1116); Uno has no such check",
       "name": "When_Retargeted_Old_Registration_Is_Removed"
     },
     {

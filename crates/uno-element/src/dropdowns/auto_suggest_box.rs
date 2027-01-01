@@ -910,6 +910,10 @@ fn owning_auto_suggest_box(element: &DependencyObject) -> Option<Strong<Dependen
 /// (AutoSuggestBox_Partial.cpp:993-1176). Registered with `handled_events_too`: the embedded
 /// TextBox runs first and may mark Enter handled.
 extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    // It ran in place of the key (14-07).
+    if args.handled() && crate::keyboard::accelerator_ran(args) {
+        return;
+    }
     let Some(control) = Weak::from_ref(sender).upgrade() else {
         return;
     };

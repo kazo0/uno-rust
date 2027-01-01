@@ -4,10 +4,10 @@ milestone: v2.0
 milestone_name: Every platform
 current_phase: 13
 current_phase_name: Touch and Scrolling
-status: planning
+status: executing
 stopped_at: Phase 13, plans 13-01 to 13-09 merged (9 of 10)
 last_updated: "2026-12-31T15:08:36.325Z"
-last_activity: 2026-12-31
+last_activity: 2027-01-01
 last_activity_desc: Plan 13-09 merged into phase-13/planning
 state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
 progress:
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 12.1 — Animated Images One Frame at a Time
+**Current focus:** Phases 13, 14, 15 and 28, side by side on own branches
 
 ## Current Position
 
-Phase: 13 — Touch and Scrolling
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-31 — Phase 12.1 complete, transitioned to Phase 13
+Phase: 14 — Text, Keys and Theme Animations
+Plan: 9 of 10 done; 14-09 waits for the checks of the owner
+Status: Merged when CI is green, checks by hand open
+Last activity: 2027-01-01 — What the owner approved and has to check is in OWNER-RETURN.md
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 

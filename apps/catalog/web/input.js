@@ -12,8 +12,9 @@
 // is the only source of text. A non-composed `beforeinput` insertText becomes one Character;
 // compositionstart/update/end become CompositionStart/Update and exactly one Commit or Cancel
 // (the trailing `input` event is ignored, so either final event order commits once). Blur
-// cancels an open composition. Text crosses as UTF-16 through one owned staging buffer, at
-// most 1 MiB, and is scrubbed after the call.
+// cancels an open composition. When the core ends one itself (it turned the IME off), the
+// browser's composition ends too and nothing more of it is sent. Text crosses as UTF-16 through
+// one owned staging buffer, at most 1 MiB, and is scrubbed after the call.
 //
 // Clipboard (10-04-2): Ctrl+C/X/V, Ctrl+Insert, Shift+Insert and Shift+Delete are not sent to the
 // core; the trusted copy, cut and paste events that follow run the command inside a one-event
@@ -22,7 +23,7 @@
 // to its own older clipboard; a cut first checks that the event can be written. Untrusted
 // events are ignored. Counts are kept; payloads are never logged.
 //
-// Loaded after surface.js and pump.js; wraps start and teardown.
+// Loaded after surface.js and pump.js; wraps start, frame and teardown.
 (function (host) {
   'use strict';
   var K = {
@@ -81,6 +82,7 @@
     listeners: [],
     composing: false,
     imeGeneration: -1,
+    imeOffs: -1,
   };
 
   function modifiers(e) {
@@ -125,10 +127,40 @@
     if (generation === input.imeGeneration) return;
     input.imeGeneration = generation;
     input.stats.imeMoves++;
+    var offs = Module._uno_ime_state(7);
+    if (offs !== input.imeOffs) {
+      input.imeOffs = offs;
+      if (input.composing) dropComposition();
+    }
     if (Module._uno_ime_state(0) !== 1) return;
     sink.style.left = Module._uno_ime_state(1) + 'px';
     sink.style.top = Module._uno_ime_state(2) + 'px';
     sink.style.height = Math.max(1, Module._uno_ime_state(4)) + 'px';
+  }
+
+  // The core ended the composition and told its control. From here on the handlers send nothing of it,
+  // whatever the browser still says. A blur ends it in the browser, but not inside of a composition
+  // event: the browser would go on with the update it is in the middle of.
+  var inComposition = false;
+  function dropComposition() {
+    input.composing = false;
+    input.stats.cancels++;
+    if (inComposition) setTimeout(endInBrowser, 0);
+    else endInBrowser();
+  }
+  function endInBrowser() {
+    if (input.composing || document.activeElement !== sink) return; // another one began, or a blur was first
+    sink.blur(); // onSinkBlur clears the textarea
+    sink.focus({ preventScroll: true });
+  }
+  // A timer of the app can have ended the composition since the page last looked, so look first.
+  function composition(handler) {
+    return function (e) {
+      inComposition = true;
+      placeIme();
+      handler(e);
+      inComposition = false;
+    };
   }
 
   // At rest the textarea holds one selected space, so the browser always has a selection to
@@ -318,6 +350,7 @@
   input.listen = listen;
   input.after = after;
 
+  var frame = host.frame;
   var start = host.start;
   host.start = function () {
     if (host.started) return;
@@ -337,14 +370,19 @@
     listen(window, 'blur', onBlur);
     listen(sink, 'beforeinput', onBeforeInput);
     listen(sink, 'input', onInput);
-    listen(sink, 'compositionstart', onCompositionStart);
-    listen(sink, 'compositionupdate', onCompositionUpdate);
-    listen(sink, 'compositionend', onCompositionEnd);
-    listen(sink, 'blur', onSinkBlur);
+    listen(sink, 'compositionstart', composition(onCompositionStart));
+    listen(sink, 'compositionupdate', composition(onCompositionUpdate));
+    listen(sink, 'compositionend', composition(onCompositionEnd));
+    listen(sink, 'blur', composition(onSinkBlur));
     listen(sink, 'copy', onCopy);
     listen(sink, 'cut', onCut);
     listen(sink, 'paste', onPaste);
     rest();
+    // The core reports the caret after the layout of a frame, so a frame moves the textarea too.
+    host.frame = function (now) {
+      frame(now);
+      placeIme();
+    };
     start();
     // The keyboard works before the first click: the textarea takes the keys, and a page that
     // already has focus gets no window focus event, so the core is activated here.
@@ -357,6 +395,7 @@
     input.listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
     input.listeners = [];
     captured.clear();
+    host.frame = frame;
     teardown();
   };
 })(unoHost);
