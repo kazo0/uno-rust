@@ -220,6 +220,21 @@ fn when_string_matches_winui_grid_length_from_string() {
     assert!(!negative.is_valid());
 }
 
+/// A length is a float in WinUI, so a number that is too large for one is infinity (D-03).
+#[test]
+fn grid_length_is_valid_as_a_float() {
+    for (value, is_valid) in [
+        (f64::NAN, false),
+        (f64::INFINITY, false),
+        (1e300, false),
+        (-1.0, false),
+        (-0.0, true),
+        (f64::from(f32::MAX), true),
+    ] {
+        assert_eq!(GridLength { value, unit: GridUnitType::Star }.is_valid(), is_valid, "{value}");
+    }
+}
+
 fn assert_eq_grid_length(actual: GridLength, value: f64, unit: GridUnitType) {
     assert_eq!(actual.value, value);
     assert_eq!(actual.unit, unit);

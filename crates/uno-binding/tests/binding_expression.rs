@@ -19,7 +19,8 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_LOSTFOCUS, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_UIELEMENT_FOCUSSTATE,
+    EVENT_UIELEMENT_LOSTFOCUS, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_UIELEMENT_FOCUSSTATE, PROP_UIELEMENT_OPACITY,
 };
 use uno_props::diagnostics::{DiagnosticKind, take_records};
 use uno_props::inherited_properties::CHILD_DATA_CONTEXT;
@@ -688,4 +689,34 @@ fn flags_enum_strings_combine_comma_separated_members() {
     assert_eq!(convert(&Value::Str("TranslateX, TranslateY".into()), VALUE_KIND_ENUM, TYPE_MANIPULATIONMODES), Ok(Value::Enum(3)));
     assert!(convert(&Value::Str(",TranslateX".into()), VALUE_KIND_ENUM, TYPE_MANIPULATIONMODES).is_err());
     assert!(convert(&Value::Str("Left,Right".into()), VALUE_KIND_ENUM, TYPE_HORIZONTALALIGNMENT).is_err(), "not a flags enum");
+}
+
+/// A number that the target refuses (D-03) is a failed write for every property, as it always was
+/// for `Width`: the value from before stays, the app finds a record, and the binding goes on.
+#[test]
+fn a_refused_number_keeps_the_target_and_the_binding() {
+    for (name, property) in [
+        ("Uno.Binding.Tests.Refused.Width", PROP_FRAMEWORKELEMENT_WIDTH),
+        ("Uno.Binding.Tests.Refused.Opacity", PROP_UIELEMENT_OPACITY),
+    ] {
+        let (element, _) = framework_element(name);
+        let target = PropertyIndex(property);
+        let vm = ViewModel::new();
+        vm.set_field("Number", Value::F64(0.25));
+        element
+            .set_value(data_context(), Value::Object(ExternalObjectReference::wrap(vm.clone())))
+            .unwrap();
+        set_binding(&element, target, &Binding::with_path("Number"));
+        take_records();
+
+        for number in [f64::INFINITY, 1e300] {
+            vm.set_field("Number", Value::F64(number));
+            assert_eq!(element.get_value(target), Value::F64(0.25), "{name}, {number}");
+            let records = take_records();
+            assert_eq!(records.len(), 1, "{name}: {records:?}");
+            assert_eq!(records[0].kind, DiagnosticKind::BindingSetterFailed);
+        }
+        vm.set_field("Number", Value::F64(0.5));
+        assert_eq!(element.get_value(target), Value::F64(0.5));
+    }
 }
