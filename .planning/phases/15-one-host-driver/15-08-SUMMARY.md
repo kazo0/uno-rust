@@ -19,11 +19,11 @@ provides:
 affects: [15-09, 16]
 
 actuals:
-  tokens: 18406
+  tokens: 18413
   tasks: 2
-  commits: 4
+  commits: 6
   plan_head_before: 88f7dccea2af23b0504cc9d8f26e1c9e2f0dd4f8
-  plan_head_after: 92122887955e7d74c62bf496f8c705499c137b4a
+  plan_head_after: 53707267da67dd76e65b8a6d3e118cc18e377ddf
 
 tech-stack:
   added: []
@@ -48,7 +48,7 @@ key-decisions:
 
 requirements-completed: []
 
-duration: 115 min
+duration: 130 min
 completed: 2027-01-01
 status: complete
 ---
@@ -72,6 +72,9 @@ No expectation of an upstream test changed. No golden, limit or budget changed.
 | 2 | 35804519 | feat: nothing of an old run reaches the next one |
 | 2 | af427630 | test: a run without a picture leaves nothing either |
 | 2 | 92122887 | test: a scenario names what its helper thread found first |
+| 2 | 53707267 | test: a thread left by each run is found for sure |
+
+The sixth commit is the first version of this summary.
 
 ## How a run ends
 
@@ -96,7 +99,7 @@ No expectation of an upstream test changed. No golden, limit or budget changed.
 | **`COMPOSITION_OPEN` of ime.rs** | **was left open when a window went in the middle of a composition; then no key of the next window gave a character. Repaired.** |
 | events of the old window in winit | dropped by the `WindowId` |
 | the last event of the old render thread | dropped, because the new run waits for no job |
-| `WAKES`, a count for tests; `touch_page::STATE` of the catalog, a weak pointer; `DM_RECORDS` of uno-element, which go with their content root | stay; they do no harm |
+| `WAKES`, a count for tests; `ENABLE_MOUSE`, done once for a process; `touch_page::STATE` of the catalog, a weak pointer; `DM_RECORDS` of uno-element, which go with their content root | stay; they do no harm |
 
 `host_services.rs`, `wndproc_hook.rs` and `surfaces.rs` are in the list of the plan and needed no change.
 
@@ -115,7 +118,7 @@ No expectation of an upstream test changed. No golden, limit or budget changed.
 
 Never red against the old code: `a_run_ends_in_order` and `a_run_on_another_thread_or_inside_of_a_run_is_an_error` (written after Task 1), ten starts in place of two (right with Task 1), and the case "no picture".
 
-**Then one thing at a time was made wrong in `host.rs`.** 15 of 16 were found:
+**Then one thing at a time was made wrong in `host.rs`.** 16 of 17 were found:
 
 | Wrong | Found by |
 | --- | --- |
@@ -127,6 +130,7 @@ Never red against the old code: `a_run_ends_in_order` and `a_run_on_another_thre
 | a new clock for each run; first time 0 | only `ten_empty_runs`: `run 2: the clock went back from 69350300 to 119600` |
 | no look at the window; no look at the job | the two tests with that name |
 | the render thread is not stopped at all | `ten_starts`, 10 of 10: `the window does not show the captured page`, in run 4 or 5 |
+| a thread more stays after each run | `ten_starts`: `(threads, windows, objects of the GDI) (11, 3, 10) became (18, 3, 10)` |
 | the hook is not taken off by hand | **nothing**: it takes itself off in `WM_NCDESTROY`, so the call is only the order of the plan |
 
 The case with the render thread is probably its late event, taken for the answer to a job of the next run. I did not follow it to the end. The host waits for the thread, so it does not happen there.
@@ -140,20 +144,20 @@ After each of ten starts: the page Toggles, the window compared with its capture
 | after run 3 | 7 or 8 | 3 | 10 |
 | after run 10 | the same | 3 | 10 |
 
-It ran 14 times one after the other, and 18 times with six at the same time: 32 of 32 green.
+It ran 14 times one after the other, and 18 times with six at the same time: 32 of 32 green. With the lower limit for the threads it ran 11 times more, all green.
 
 **The time of ten_starts.** 20.8, 24.5 and 26.1 s alone with other builds on the PC (55 to 100 % load); up to 32 s at 100 % load. Each start needs 1 to 1.5 s for its first frame in a debug build. `DwmFlush` takes about 250 ms in a session that nobody is connected to, so 100 ms of rest, as the plan has it, would end before the second frame. 350 ms is what this scenario waits. I took a second wait out of each run; a smaller window did not help. On a PC that only does this, with a person at it, it should be under 20 s, but I have not seen that.
 
 ## Checks
 
-The checks of the workspace ran on `35804519`. After it only test code changed, and the last column of the table says what ran again on `92122887`.
+The checks of the workspace ran on `35804519`. After it only test code changed, and the last column of the table says what ran again on `53707267`.
 
 | Check | Result | Again at the end |
 | --- | --- | --- |
-| `cargo test --workspace --no-fail-fast` without the injection test | 6640 passed, 0 failed, 1 ignored (BASE: 6632, 0, 1) | uno-host-win32: 109 of 109 unit tests |
+| `cargo test --workspace --no-fail-fast` without the injection test | 6640 passed, 0 failed, 1 ignored (BASE: 6632, 0, 1) | uno-host-win32: 131 of 131, with the injection test |
 | `surface_loss_win32` | 15 of 15; BASE had 13 | 15 of 15 |
 | the injection test alone | passes, but prints `SKIPPED: touch: InjectSyntheticPointerInput failed: Access is denied.` | |
-| `cargo clippy --workspace --all-targets -- -D warnings` | one complaint about a type in a new test; repaired in af427630, then clean | uno-host-win32 and catalog clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | one complaint about a type in a new test; repaired in af427630, then clean | clean |
 | the same for x86_64-unknown-linux-gnu | clean | clean |
 | `port-status --check` with the test log and phases 1 to 9 closed | exit 0 | |
 | stub-gate, core-purity, skia-gate | exit 0 | |
@@ -172,7 +176,7 @@ The checks of the workspace ran on `35804519`. After it only test code changed, 
 
 **2. Three more files:** `README.md` of the host says how a run ends; one comment in `element_host.rs` was no longer true; `apps/catalog/Cargo.toml` turns on two more features of `windows-sys` for the test, to count threads and GDI objects. Cargo.lock did not change.
 
-**3. The number of threads may differ by less than 7** between run 3 and run 10. The plan wants the same number. Windows starts and ends threads of its own, and one time a count went from 8 to 7 by itself. One thread left by each run would be 7 more. Windows and GDI objects must be equal.
+**3. The number of threads may grow by 2** between run 3 and run 10. The plan wants the same number. Windows starts and ends threads of its own, and one time a count went from 8 to 7 by itself. One thread left by each run is 7 more. Windows and GDI objects must be equal.
 
 **4. Rest is 350 ms, not 100 ms**, and the time is over 20 s here; see above.
 
@@ -201,4 +205,4 @@ No record in `tracking/deviations/` was needed: nothing here differs from WinUI 
 
 ## Self-Check: PASSED
 
-The four commits exist, no process of a test is left, and each check of the plan ran with the result above. The one wish of the plan that is not met is the 20 s of `ten_starts`.
+The commits exist, no process of a test is left, and each check of the plan ran with the result above. The one wish of the plan that is not met is the 20 s of `ten_starts`.
