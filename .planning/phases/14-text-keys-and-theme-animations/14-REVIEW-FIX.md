@@ -13,12 +13,12 @@ status: partial
 
 **Source review:** 14-REVIEW.md (WR-01, WR-02, IN-01) and 14-SECURITY.md (T-14-09, T-14-14, T-14-21, T-14-30)
 **Summary:** 7 points in scope, 6 done. T-14-30 is a question for the owner and was only looked up.
-**Where it was checked:** in the isolated worktree of the fix, on Windows, on `ecc75613`, the last commit that changes the program or a record. The
-base is `db64f0e0`.
+**Where it was checked:** in the isolated worktree of the fix, on Windows, on `49dc3797`, the last commit that changes the program; the compiled pages and
+the pictures as well. The base is `db64f0e0`.
 
 | Finding | Commit | Status |
 |---|---|---|
-| WR-01 | `21172f21` | fixed: requires human verification (a real input method) |
+| WR-01 | `21172f21`, browser `49dc3797` | fixed: requires human verification (a real input method) |
 | WR-02 | `5cc8e0c2` | fixed, in another place than planned: requires human verification (the picture of a pressed element) |
 | IN-01 | `f9813c13` | fixed |
 | T-14-14 | `900bea36`, `ecc75613` | fixed, with a recorded deviation: requires human verification (WinUI does not enter the state) |
@@ -50,6 +50,22 @@ function and the constants are in the feature of `windows-sys` that the crate ha
 `off_ends_the_open_composition_of_the_window_once`: `off: once, before the context goes`, left `[]`, right `[(1, [])]`. With only the part for the messages
 that come back switched off, left `[(1, [Update { text: "か", .. }, Commit { text: "か" }])]`; with only the part for the late string switched off, left
 `[Update { text: "", .. }]`, right `[]`.
+
+**The browser host had the same fault** and is fixed in `49dc3797`. It kept only the last state of a call, so an "off" with an "on" behind it changed nothing.
+
+- `ImeState` counts the offs, and `uno_ime_state` gives the count as field 7. There is no new export.
+- When `input.js` sees another count during a composition, it counts a cancel, sends nothing more of it, and ends it in the browser with a blur and a focus of
+  the hidden text field. Chrome then sends `compositionend` with the whole text; that and a later one stay in the page.
+- Inside of a composition event the blur waits for the end of the event. Chrome goes on with its update after the handler, so an earlier blur would come
+  before the text, and nothing would end what follows.
+- Each composition event looks at the count before it does anything. A timer of the app can have ended the composition since the page last looked; without
+  this its next update would open one in the core that nobody ends, and an old "off" would end a new composition.
+
+**Red before the change.** `an_off_shows_behind_the_on_that_follows_it`: the count stays 0. In the browser 12 checks of `input-fonts --case page`, among them
+`page.boxes.next_box.ends_the_composition` (packets `[13,14,14,15]`, so an update and a commit went to the next box, want `[13,14]`) and
+`page.boxes.next_box.next_one_commits_once` (3 characters, want 1). With parts of the change switched off: without the wait `page.composition.inside_start`
+and `inside_update`; without the blur `page.composition.button`, `text_by_code` and the two of `page.boxes`; without the look before each event
+`page.composition.text_by_a_timer` and `off_before_the_start`.
 
 ### WR-02: A pressed element scales about its corner in a later theme animation
 
@@ -130,12 +146,12 @@ The comment of `letters_and_digits_of_a_password_run_no_accelerator` says now th
 
 ## Checks
 
-On `ecc75613`, all in the worktree of the fix; what comes after it is documents. The base was run with the same commands.
+On `49dc3797`, all in the worktree of the fix; what comes after it is documents. The base was run with the same commands.
 
 | Check | Result |
 |---|---|
 | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
-| `cargo test --workspace --no-fail-fast` | exit 0; 6231 passed, 0 failed, 1 ignored, 1 skipped. Base: 6222 passed, 0 failed, 1 ignored, 1 skipped. The 9 more are the 8 new tests, one of them with both themes |
+| `cargo test --workspace --no-fail-fast` | exit 0; 6232 passed, 0 failed, 1 ignored, 1 skipped. Base: 6222 passed, 0 failed, 1 ignored, 1 skipped. The 10 more are the 9 new tests, one of them with both themes |
 | skipped in both | `synthetic_touch_and_pen_streams_arrive_as_input_events`: it takes the focus of the desktop, and is fixed on another branch |
 | `cargo xtask port-status --check` with the log and phases 1 to 9 closed | exit 0 |
 | `stub-gate`, `core-purity`, `skia-gate`, `xaml-check`, `template-contract --check` | exit 0 |
@@ -145,19 +161,26 @@ On `ecc75613`, all in the worktree of the fix; what comes after it is documents.
 | `cargo test -p uno-theme-fluent --features compiled` | exit 0; 540 passed |
 | `cargo test -p catalog --features compiled` | exit 0; 110 passed |
 | `tools/wasm/build.ps1 -Mode Adapter` | exit 0, `ADAPTER_SMOKE_OK groups=5` |
-| `input-fonts --case editing` and `--case page` (headless Chrome, compositions) | exit 0; 69 and 27 checks. They show that the browser is as before, not the fix. `input-fonts` has no case `surface` |
+| `input-fonts --case editing`, `--case page` and `--case routing` (headless Chrome) | exit 0; 69, 50 and 175 checks. 23 of `page` are new and show the fix in the browser |
+| `catalog --case live` (headless Chrome, Release and Diagnostic) | exit 0; 345 checks |
 
 No golden, reference, tolerance, limit or size budget changed, no expectation of an existing test changed, and no crate was added.
 
 ## What is left
 
-- **Only a real input method can show:**
+- **On Windows, only a real input method can show:**
   - that `CPS_CANCEL` ends the word in Microsoft's Japanese, Chinese and Korean input methods and that the next box starts empty;
   - that the candidate window closes, and that the input method is ready after off and on in one call;
   - what comes back, and when. Inside of the call everything is left out; the tests play it with messages of their own, and not through the window
     procedure. An end that comes only after the next composition began would cancel that one, and a result that comes late would go into the next box.
-- **The browser host has the same fault, from reading.** It keeps only the last state, and `input.js` only moves the text field, so "off" and "on"
-  in one call end nothing there. This was known: point 8 of `tracking/deviations/11-10-text-composition-events.md`.
+- **Only a real input method in a real browser can show:**
+  - that the blur and the focus end the word in the input method too, and close its candidate window. In headless Chrome the scenario plays the input method;
+  - what the input method sends after that. A late `compositionend` stays in the page, but text that comes as a plain insertion looks like typing and would
+    go into the new box;
+  - what a press with the mouse does. Chrome may commit the word itself before the page gets the press; then it stays in the old box;
+  - that the keyboard of a phone stays open over the blur and the focus.
+- **A composition that began on an element without text** (a Button has the focus) is unknown to the core, so no "off" comes, and in the browser it goes on in
+  the text box that gets the focus. It was so before, and this is from reading, not from a test. Point 8 of `tracking/deviations/11-10-text-composition-events.md` says so.
 - **A commit with a new composition in one message** gives two events. When a handler of the first moves the focus, the second still goes to the new
   element. It was so before, and there is no test.
 - **A `CurrentStateChanging` handler that goes to another state** while the change takes no time: the outer state is the current one at the end. Seen
