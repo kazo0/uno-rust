@@ -355,7 +355,20 @@ Plans:
   2. The trackpad scrolls the content one to one, and the window can change its size and go to full screen and back without a blank or stretched frame.
   3. The app menu has Quit, Close and Hide, Cmd shortcuts work in the controls, and tooltips show the names of the Mac keys.
   4. A person uses the catalog on the Mac with trackpad and keyboard and checks points 1 to 3.
-**Plans**: TBD
+**Plans**: 10 plans in 5 waves. 22-01, 22-02, 22-03 and 22-05 need nothing of phase 16; the rest wait until it is merged.
+
+- [ ] 22-01-PLAN.md — Wave 1: accelerator texts and tooltips (CO-108); after phases 15 and 28
+- [ ] 22-02-PLAN.md — Wave 1: Skia on a Metal texture, proven without a window; after phase 28
+- [ ] 22-03-PLAN.md — Wave 1: probe of the hosted Mac, 20 runs; needs no other phase
+- [ ] 22-10-PLAN.md — Wave 1: key of the layout, and a row at the end of a resize; after phase 16, best after 20-04
+- [ ] 22-04-PLAN.md — Wave 2: new crate `uno-host-macos`; hello and catalog open with Metal; after phases 16, 17 and 18
+- [ ] 22-05-PLAN.md — Wave 2: Mac key names; after 17-05 and 17-09
+- [ ] 22-06-PLAN.md — Wave 3: pace, resize in both ways, full screen, hidden window
+- [ ] 22-07-PLAN.md — Wave 3: menu, Quit, trackpad, Cmd keys; after 20-04
+- [ ] 22-08-PLAN.md — Wave 4: lane with all pages, 26 candidate pictures, size
+- [ ] 22-09-PLAN.md — Wave 5: the owner's pictures and check, closes CO-108 and CO-152
+
+Constraints of all plans: no change to goldens, tolerances, policies or size budgets; crates only from `research/STACK.md`; a Mac result only with the number of its run or the date; live windows never open in a required job; at most 9,800 bytes together on Windows. 20-04 and 22-10 change the same three files and are not built at the same time.
 
 ### Phase 23: macOS Typing, Services and VoiceOver
 **Goal**: Accents, input methods, system settings, clipboard and VoiceOver work on the Mac.
