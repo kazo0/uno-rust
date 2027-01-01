@@ -80,6 +80,7 @@ struct State {
 }
 
 thread_local! {
+    // Thread end: the waits go without their release, so only pictures, weak references and the timer do.
     static STATE: RefCell<State> = const {
         RefCell::new(State {
             waits: BTreeMap::new(),

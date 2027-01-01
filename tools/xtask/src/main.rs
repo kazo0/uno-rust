@@ -21,6 +21,7 @@ mod size_report;
 mod skia_gate;
 mod stub_gate;
 mod template_contract;
+mod thread_locals;
 mod xaml_gen;
 mod xaml_strict;
 

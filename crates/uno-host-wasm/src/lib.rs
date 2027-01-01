@@ -831,6 +831,7 @@ pub mod page {
     type Slot = Option<(BrowserHost, fn())>;
 
     thread_local! {
+        // Thread end: the thread of a page does not end (`-sEXIT_RUNTIME=0`).
         static HOST: RefCell<Slot> = const { RefCell::new(None) };
     }
 

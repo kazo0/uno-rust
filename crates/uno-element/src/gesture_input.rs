@@ -183,6 +183,7 @@ struct Registry {
 }
 
 thread_local! {
+    // Thread end: recognizers, their timers and weak references go, which ask for their tables with `try_with`.
     static REGISTRY: RefCell<Registry> = RefCell::new(Registry::default());
 }
 

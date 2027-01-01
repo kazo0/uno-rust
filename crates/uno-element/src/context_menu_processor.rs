@@ -103,6 +103,7 @@ pub(crate) struct DelayedRequest {
 thread_local! {
     // ponytail: one hold per thread, not per window as in WinUI. Only fingers on two windows at
     // the same time see the difference; move both to `GestureRootState` if that matters.
+    // Thread end: a timer and weak references go. A timer asks for its table with `try_with`.
     static DELAYED: RefCell<Option<DelayedRequest>> = const { RefCell::new(None) };
     /// `m_isContextMenuOnHolding`: the request of the current hold was handled.
     static ANSWERED: Cell<bool> = const { Cell::new(false) };
