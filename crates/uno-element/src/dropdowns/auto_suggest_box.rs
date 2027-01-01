@@ -52,7 +52,7 @@ use uno_meta::tables::{
     PROP_AUTOSUGGESTBOX_TEXT, PROP_AUTOSUGGESTBOX_TEXTMEMBERPATH,
     PROP_AUTOSUGGESTBOX_UPDATETEXTONSELECT, PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_ISLIGHTDISMISSENABLED, PROP_POPUP_PLACEMENTTARGET,
+    PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS, PROP_TEXTBOX_HEADER, PROP_TEXTBOX_PLACEHOLDERTEXT,
     TYPE_AUTOSUGGESTBOX, TYPE_LISTVIEW, TYPE_POPUP,
     TYPE_TEXTBOX,
@@ -176,11 +176,6 @@ fn create_auto_suggest_box(type_index: TypeIndex) -> Strong<DependencyObject> {
 thread_local! {
     static AUTO_SUGGEST_BOXES: RefCell<Vec<(Weak<DependencyObject>, AutoSuggestBoxData)>> =
         const { RefCell::new(Vec::new()) };
-}
-
-/// Adds the popup of every control to `popups`.
-pub(crate) fn add_popups(popups: &mut Vec<Strong<DependencyObject>>) {
-    AUTO_SUGGEST_BOXES.with_borrow(|list| popups.extend(list.iter().filter_map(|(_, data)| data.popup.clone())));
 }
 
 /// Drops the parts of controls that are gone, and says whether there was one.
@@ -340,10 +335,7 @@ fn on_apply_template(control: &Strong<DependencyObject>) {
         .and_then(|text_box| Control::get_template_child(text_box, "QueryButton"));
 
     if let Some(popup) = &popup_part {
-        let _ = popup.set_value(
-            PropertyIndex(PROP_POPUP_PLACEMENTTARGET),
-            Value::Object(control.clone()),
-        );
+        popup::set_owner(popup, control);
         let _ = popup.set_value(
             PropertyIndex(PROP_POPUP_DESIREDPLACEMENT),
             Value::Enum(SUGGESTIONS_PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT),
@@ -693,10 +685,6 @@ fn on_is_suggestion_list_open_changed(control: &Strong<DependencyObject>, open: 
         return;
     };
     if open {
-        let _ = popup_part.set_value(
-            PropertyIndex(PROP_POPUP_PLACEMENTTARGET),
-            Value::Object(control.clone()),
-        );
         let _ = popup_part.set_value(
             PropertyIndex(PROP_POPUP_DESIREDPLACEMENT),
             Value::Enum(SUGGESTIONS_PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT),

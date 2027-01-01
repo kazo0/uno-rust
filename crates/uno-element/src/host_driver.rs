@@ -396,14 +396,6 @@ impl HostDriver {
         data_template::clear_pools();
         recycle_pool_factory::clear();
         asset_loader::drop_image_requests();
-        // The popup in the template of these holds its control, so neither would go. The control sets
-        // the target again when it opens the popup.
-        let mut popups = Vec::new();
-        combo_box::add_popups(&mut popups);
-        auto_suggest_box::add_popups(&mut popups);
-        for popup in popups {
-            let _ = popup::Popup::set_placement_target(&popup, None);
-        }
         // An entry can hold the owner of another one.
         while drop_dead_owners() {}
     }
