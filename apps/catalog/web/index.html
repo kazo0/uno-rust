@@ -79,6 +79,12 @@
       canvas.getContext('2d').putImageData(image, 0, 0);
       unoHost.presented++;
     },
+    // A change of the size carries no time, so the module hears the time first: a timer that a
+    // handler of the app starts counts from now and not from the last call, which can be long ago.
+    resize: function (width, height, scale) {
+      Module._uno_next(performance.now());
+      return Module._uno_resize(width, height, scale);
+    },
     onVisibility: function (visible) {
       Module._uno_visibility(visible ? 1 : 0);
       unoHost.dispatchSignals();

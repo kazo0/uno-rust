@@ -60,7 +60,7 @@ export function checkPostTrace(turns, burst, nested) {
 function hostModel() {
   const m = {
     now: 0, signals: 0, queue: [], timers: new Map(), ran: [], calls: [], frames: 0, visible: true,
-    nested: null, dirty: false,
+    nested: null, dirty: false, asked: -1, resizes: [],
     post(id) {
       const wasEmpty = m.queue.length === 0;
       m.queue.push(id);
@@ -108,6 +108,14 @@ function hostModel() {
       if (m.dirty) { m.dirty = false; m.signals |= 2; }
       return m.delay();
     },
+    _uno_next(t) {
+      if (!valid(t)) return -2;
+      m.asked = t;
+      if (m.dirty) m.signals |= 2;
+      const due = m.next();
+      if (due === null) return -1;
+      return due <= t ? 0 : due - t;
+    },
     _uno_frame(t) {
       if (!valid(t)) return -1;
       const ids = m.pump(t);
@@ -121,7 +129,7 @@ function hostModel() {
       if (v && !m.visible) m.signals |= 3;
       m.visible = Boolean(v);
     },
-    _uno_resize() { m.signals |= 2; return 0; },
+    _uno_resize() { m.resizes.push({ asked: m.asked }); m.signals |= 2; return 0; },
     _uno_teardown() {},
   };
   return m;
@@ -199,7 +207,7 @@ function loadPage(repo) {
     v.hidden = hidden;
     for (const l of v.listeners) if (l.type === 'visibilitychange') l.fn();
   };
-  return { v, model, host, setHidden };
+  return { v, model, host, setHidden, canvas };
 }
 
 function caseUnit(ctx, report) {
@@ -322,9 +330,29 @@ function caseUnit(ctx, report) {
     `visible=${ticksVisible} late=${lateTicks} first=${resumed[0]?.kind}`);
   report.check('unit.resume_one_frame', model.frames === hiddenMark.frames + 1 && host.timerMs === 100 && stats.resumes === 1,
     `frames=${model.frames - hiddenMark.frames} armed=${host.timerMs}`);
+  unitIdleMinutes(ctx, report);
   report.check('unit.no_console_errors', v.errors.length === 0, v.errors.join(' | '));
   facts.final = { ...stats };
   report.fact('unit', facts);
+}
+
+// Calls that carry no time, on a page that has been idle for nine minutes.
+function unitIdleMinutes(ctx, report) {
+  const { v, model, host, setHidden, canvas } = loadPage(ctx.repo);
+  host.start();
+  v.settle();
+  host.drain();
+  model.addTimer(1, 600_000, false);
+  host.dispatchSignals();
+  const armed = host.timerMs;
+  v.time = 540_000;
+  host.dispatchSignals();
+  report.check('unit.recheck_uses_the_clock', armed === 600_000 && host.timerMs === 60_000 && model.ran.length === 0,
+    `armed=${armed}->${host.timerMs}`);
+  setHidden(true);
+  canvas.clientWidth = 800;
+  setHidden(false);
+  report.check('unit.resize_hears_the_clock', model.resizes.length === 1 && model.resizes[0].asked === 540_000, JSON.stringify(model.resizes));
 }
 
 // ---------------------------------------------------------------------------------------------

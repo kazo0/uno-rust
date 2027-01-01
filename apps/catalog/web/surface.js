@@ -119,7 +119,7 @@
     if (!w || !h) return; // not laid out yet; the observer's next callback resizes
     if (dpr !== s.dpr || w !== s.width || h !== s.height) {
       s.dpr = dpr; s.width = w; s.height = h;
-      if (Module._uno_resize(w, h, dpr) !== 0) note('resize-rejected');
+      if (host.resize(w, h, dpr) !== 0) note('resize-rejected');
       else note('resize');
       host.dispatchSignals();
     }

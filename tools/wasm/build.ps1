@@ -298,6 +298,8 @@ $BrowserExports = @(
     '_uno_resize', '_uno_pixels_ptr', '_uno_pixels_len', '_uno_frame_width', '_uno_frame_height',
     '_uno_teardown'
 )
+# 15-06: what is due next, without running it.
+$BrowserExports += @('_uno_next')
 # 10-02 presentation exports (surface.js): backend selection, loss/restore, capture and GL facts.
 $BrowserExports += @(
     '_uno_surface_set_backend', '_uno_surface_backend', '_uno_surface_generation', '_uno_surface_lost',
