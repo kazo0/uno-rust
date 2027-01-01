@@ -84,6 +84,8 @@ struct State {
     calls_after_stop: Cell<u32>,
     /// The cause that the app hears of when the outermost handler has returned.
     pending: Cell<Option<Raised>>,
+    /// [`Quiet`] values that live.
+    quiet: Cell<u32>,
     /// The app is hearing of a stop right now.
     reporting: Cell<bool>,
     reporter: Cell<Option<Reporter>>,
@@ -101,6 +103,7 @@ thread_local! {
             stopped: Cell::new(false),
             calls_after_stop: Cell::new(0),
             pending: Cell::new(None),
+            quiet: Cell::new(0),
             reporting: Cell::new(false),
             reporter: Cell::new(None),
             stops: Cell::new(0),
@@ -173,6 +176,9 @@ pub fn enter(
     listener: Listener,
 ) -> Option<Nested> {
     STATE.with(|state| {
+        if listener == Listener::App && state.quiet.get() > 0 {
+            return None;
+        }
         let used = state.stack_used();
         let level = state.level.get();
         let key = key(handler, ctx, sender);
@@ -235,6 +241,32 @@ pub fn loop_stopped(target: Option<&DependencyObject>, raised: Raised) {
     }
 }
 
+/// While it lives, no listener of the app is called on this thread and the app hears of no stop.
+#[must_use = "the app is called again when this value is dropped"]
+#[derive(Debug)]
+pub struct Quiet {
+    _not_send: PhantomData<*const ()>,
+}
+
+/// For the end of a loop that gave up: its last change reaches bindings and built-in classes, and
+/// no listener of the app can answer with another one.
+pub fn without_app_listeners() -> Quiet {
+    STATE.with(|state| state.quiet.set(state.quiet.get() + 1));
+    Quiet { _not_send: PhantomData }
+}
+
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        let outermost = STATE.with(|state| {
+            state.quiet.set(state.quiet.get() - 1);
+            state.level.get() == 0
+        });
+        if outermost {
+            report();
+        }
+    }
+}
+
 /// Tells the app of the stop that waits. No handler is running, so the stack is free and no
 /// control is in the middle of a change.
 #[cold]
@@ -245,7 +277,9 @@ fn report() {
             STATE.with(|state| state.reporting.set(false));
         }
     }
-    let Some(raised) = STATE.with(|state| state.pending.take()) else { return };
+    // In the quiet state the cause waits; the end of that state comes here again.
+    let pending = STATE.with(|state| if state.quiet.get() == 0 { state.pending.take() } else { None });
+    let Some(raised) = pending else { return };
     if std::thread::panicking() {
         return;
     }
@@ -352,5 +386,39 @@ mod tests {
         assert_eq!((stops(), REPORTS.get()), (2, 1), "the outermost handler still runs");
         drop(outer);
         assert_eq!((stops(), REPORTS.get()), (2, 2));
+    }
+
+    #[test]
+    fn runaway_loop_in_the_quiet_state_is_reported_once_at_its_end() {
+        set_reporter(count);
+        let enters = |listener| enter(LOOP, 1, 0, None, listener).is_some();
+        let outer = without_app_listeners();
+        assert!(!enters(Listener::App));
+        assert!(enters(Listener::Framework));
+        loop_stopped(None, LOOP);
+        let inner = without_app_listeners();
+        loop_stopped(None, LOOP);
+        drop(inner);
+        assert!(!enters(Listener::App), "the outer one still lives");
+        // A listener of the port that returns does not bring the report either.
+        assert!(enters(Listener::Framework));
+        assert_eq!((stops(), REPORTS.get()), (2, 0));
+        drop(outer);
+        assert_eq!((stops(), REPORTS.get()), (2, 1));
+        assert!(enters(Listener::App));
+    }
+
+    #[test]
+    fn runaway_loop_with_a_panic_in_the_quiet_state_ends_that_state() {
+        set_reporter(count);
+        let result = std::panic::catch_unwind(|| {
+            let _quiet = without_app_listeners();
+            loop_stopped(None, LOOP);
+            panic!("below the last transfer");
+        });
+        assert!(result.is_err());
+        assert_eq!(REPORTS.get(), 0, "nothing is reported while the thread panics");
+        assert!(enter(LOOP, 1, 0, None, Listener::App).is_some());
+        assert_eq!(REPORTS.get(), 0, "and not later either");
     }
 }

@@ -423,3 +423,38 @@ fn forty_nested_controls_with_a_data_context_are_no_fault() {
     println!("40 controls: deepest {:?}", handler_nesting::deepest());
     assert_eq!(handler_nesting::stops(), 0);
 }
+
+// ---- a binding that is part of the chain ----
+
+/// A binding from `a` to `b`, and an observer of the app on `b` that makes `a` wider.
+fn chain_with_a_binding(mode: BindingMode) {
+    extern "C" fn observe(ctx: *mut c_void, sender: *const DependencyObject, change: *const PropertyChange) {
+        if CALLS.get() == 10_000 {
+            // SAFETY: as in `make_other_wider`.
+            let (b, a) = unsafe { (&*sender, &*ctx.cast::<DependencyObject>().cast_const()) };
+            panic!(
+                "10,000 calls: this does not end; source {}, target {}, level {}, stops {}",
+                width(a), width(b), handler_nesting::deepest().0, handler_nesting::stops()
+            );
+        }
+        make_other_wider(ctx, sender, change);
+    }
+    Application::add_unhandled_exception(keep_report, null_mut());
+    let (a, b) = (Border::create(), Border::create());
+    set_width(&a, 1.0);
+    bind(&b, WIDTH, &a, "Width", mode);
+    b.register_property_changed_callback(WIDTH, observe, other_is(&a));
+    set_width(&a, 2.0);
+    assert_eq!(width(&b), width(&a), "target and source");
+    assert_one_report("Border.Width");
+}
+
+#[test]
+fn runaway_with_a_binding_in_the_chain() {
+    chain_with_a_binding(BindingMode::OneWay);
+}
+
+#[test]
+fn runaway_with_a_two_way_binding_in_the_chain() {
+    chain_with_a_binding(BindingMode::TwoWay);
+}
