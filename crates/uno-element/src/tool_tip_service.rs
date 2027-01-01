@@ -154,6 +154,13 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// Lets go of the open tooltip and of the timers, which stop as they drop ([`HostDriver::end`]).
+///
+/// [`HostDriver::end`]: crate::host_driver::HostDriver::end
+pub(crate) fn reset() {
+    drop(SERVICE.take());
+}
+
 fn stop_timer(kind: TimerKind) {
     let timer = SERVICE.with(|service| {
         let mut state = service.borrow_mut();

@@ -105,6 +105,7 @@ use crate::dropdowns::combo_box_item::ComboBoxItem;
 use crate::event_manager::{add_handler_record, raise_routed_event};
 use crate::focus_events::{FocusInputDeviceKind, FocusState};
 use crate::focus_manager::focus_state_of;
+use crate::host_driver::drop_dead;
 use crate::items_control::{ItemsControl, ItemsControlOverrides};
 use crate::keyboard::{CharacterReceivedRoutedEventArgs, KeyRoutedEventArgs};
 use crate::pointer::PointerRoutedEventArgs;
@@ -273,6 +274,16 @@ thread_local! {
     static COMBO_BOXES: RefCell<Vec<(Weak<DependencyObject>, ComboBoxData)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Adds the popup of every control to `popups`.
+pub(crate) fn add_popups(popups: &mut Vec<Strong<DependencyObject>>) {
+    COMBO_BOXES.with_borrow(|list| popups.extend(list.iter().filter_map(|(_, data)| data.popup.clone())));
+}
+
+/// Drops the parts of controls that are gone, and says whether there was one.
+pub(crate) fn drop_dead_data() -> bool {
+    COMBO_BOXES.with(|list| drop_dead(list, |(control, _)| control))
+}
+
 fn register_data(control: &Strong<DependencyObject>) {
     COMBO_BOXES.with(|list| {
         list.borrow_mut().push((control.downgrade(), ComboBoxData::default()));
@@ -280,9 +291,9 @@ fn register_data(control: &Strong<DependencyObject>) {
 }
 
 fn with_data<R>(control: &DependencyObject, f: impl FnOnce(&ComboBoxData) -> R) -> Option<R> {
+    drop_dead_data();
     COMBO_BOXES.with(|list| {
-        let mut list = list.borrow_mut();
-        list.retain(|(weak, _)| weak.upgrade().is_some());
+        let list = list.borrow();
         let (_, data) = list
             .iter()
             .find(|(weak, _)| weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, control)))?;
@@ -291,9 +302,9 @@ fn with_data<R>(control: &DependencyObject, f: impl FnOnce(&ComboBoxData) -> R) 
 }
 
 fn with_data_mut<R>(control: &DependencyObject, f: impl FnOnce(&mut ComboBoxData) -> R) -> Option<R> {
+    drop_dead_data();
     COMBO_BOXES.with(|list| {
         let mut list = list.borrow_mut();
-        list.retain(|(weak, _)| weak.upgrade().is_some());
         let (_, data) = list
             .iter_mut()
             .find(|(weak, _)| weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, control)))?;

@@ -61,6 +61,7 @@ use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
 use crate::automation::FrameworkElementAutomationPeer;
+use crate::host_driver::drop_dead;
 use crate::icons::symbol_icon::SymbolIcon;
 use crate::control::Control;
 use crate::dropdowns::auto_suggest_box_automation_peer;
@@ -177,6 +178,16 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
 }
 
+/// Adds the popup of every control to `popups`.
+pub(crate) fn add_popups(popups: &mut Vec<Strong<DependencyObject>>) {
+    AUTO_SUGGEST_BOXES.with_borrow(|list| popups.extend(list.iter().filter_map(|(_, data)| data.popup.clone())));
+}
+
+/// Drops the parts of controls that are gone, and says whether there was one.
+pub(crate) fn drop_dead_data() -> bool {
+    AUTO_SUGGEST_BOXES.with(|list| drop_dead(list, |(control, _)| control))
+}
+
 fn register_data(control: &Strong<DependencyObject>) {
     AUTO_SUGGEST_BOXES.with(|list| {
         list.borrow_mut().push((control.downgrade(), AutoSuggestBoxData::default()));
@@ -184,9 +195,9 @@ fn register_data(control: &Strong<DependencyObject>) {
 }
 
 fn with_data<R>(control: &DependencyObject, f: impl FnOnce(&AutoSuggestBoxData) -> R) -> Option<R> {
+    drop_dead_data();
     AUTO_SUGGEST_BOXES.with(|list| {
-        let mut list = list.borrow_mut();
-        list.retain(|(weak, _)| weak.upgrade().is_some());
+        let list = list.borrow();
         let (_, data) = list
             .iter()
             .find(|(weak, _)| weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, control)))?;
@@ -198,9 +209,9 @@ fn with_data_mut<R>(
     control: &DependencyObject,
     f: impl FnOnce(&mut AutoSuggestBoxData) -> R,
 ) -> Option<R> {
+    drop_dead_data();
     AUTO_SUGGEST_BOXES.with(|list| {
         let mut list = list.borrow_mut();
-        list.retain(|(weak, _)| weak.upgrade().is_some());
         let (_, data) = list
             .iter_mut()
             .find(|(weak, _)| weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, control)))?;
