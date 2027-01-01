@@ -135,12 +135,15 @@ macro_rules! skia_functions {
         fn sk_path_compute_tight_bounds(arg1: *const sys::sk_path_t, arg2: *mut sys::sk_rect_t);
         fn sk_path_contains(cpath: *const sys::sk_path_t, x: f32, y: f32) -> bool;
         fn sk_path_count_verbs(cpath: *const sys::sk_path_t) -> ::std::os::raw::c_int;
+        fn sk_path_create_iter(cpath: *mut sys::sk_path_t, forceClose: ::std::os::raw::c_int) -> *mut sys::sk_path_iterator_t;
         fn sk_path_delete(arg1: *mut sys::sk_path_t);
         fn sk_path_effect_create_compose(outer: *mut sys::sk_path_effect_t, inner: *mut sys::sk_path_effect_t) -> *mut sys::sk_path_effect_t;
         fn sk_path_effect_create_dash(intervals: *const f32, count: ::std::os::raw::c_int, phase: f32) -> *mut sys::sk_path_effect_t;
         fn sk_path_effect_create_trim(start: f32, stop: f32, mode: sys::sk_path_effect_trim_mode_t) -> *mut sys::sk_path_effect_t;
         fn sk_path_effect_unref(t: *mut sys::sk_path_effect_t);
         fn sk_path_get_filltype(arg1: *mut sys::sk_path_t) -> sys::sk_path_filltype_t;
+        fn sk_path_iter_destroy(iterator: *mut sys::sk_path_iterator_t);
+        fn sk_path_iter_next(iterator: *mut sys::sk_path_iterator_t, points: *mut sys::sk_point_t) -> sys::sk_path_verb_t;
         fn sk_path_new() -> *mut sys::sk_path_t;
         fn sk_path_transform_to_dest(cpath: *const sys::sk_path_t, cmatrix: *const sys::sk_matrix_t, destination: *mut sys::sk_path_t);
         fn sk_pathbuilder_add_arc(builder: *mut sys::sk_pathbuilder_t, rect: *const sys::sk_rect_t, startAngle: f32, sweepAngle: f32);

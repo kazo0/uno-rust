@@ -5,9 +5,9 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/SkiaGeometrySource2D.Stroke.cs
 
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use uno_gfx::{DrawingFactory, PointF, StrokeCap, StrokeJoin, StrokeStyle};
+use uno_gfx::{DrawingFactory, GeometryCombineMode, PointF, StrokeCap, StrokeJoin, StrokeStyle};
 use uno_gfx_skia::SkiaDrawingFactory;
 
 /// The length of the line in every test.
@@ -112,4 +112,139 @@ fn a_pattern_that_is_not_finite_draws_the_line_without_dashes() {
         })
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Figures of straight lines, and dashes whose cap is not the cap at the end of each figure.
+struct Overlap {
+    name: &'static str,
+    figures: Vec<Vec<PointF>>,
+    dash: f32,
+    thickness: f32,
+    dash_cap: StrokeCap,
+    end_cap: StrokeCap,
+}
+
+/// Strokes the figures. With `unite` the result is the union of two strokes, which a trim that goes
+/// over the end of a figure asks for. Returns the time and the share of the line that is painted.
+fn stroke(case: &Overlap, unite: bool) -> (Duration, f32) {
+    let path = uno_skia_sys::locate_library().expect("libSkiaSharp must be fetchable for the test");
+    let factory = SkiaDrawingFactory::load(&path).expect("libSkiaSharp loads");
+    let mut builder = factory.geometry_factory().create_path_builder().expect("path builder");
+    for figure in &case.figures {
+        builder.move_to(figure[0]);
+        for point in &figure[1..] {
+            builder.line_to(*point);
+        }
+    }
+    let geometry = builder.build();
+    // For the union the strokes have the cap of the dashes at their ends, so that only it is slow.
+    let end_cap = if unite { case.dash_cap } else { case.end_cap };
+    let style = |trim_start, trim_end| StrokeStyle {
+        thickness: case.thickness,
+        start_cap: end_cap,
+        end_cap,
+        dash_cap: case.dash_cap,
+        line_join: StrokeJoin::Miter,
+        miter_limit: 4.0,
+        dash_array: vec![case.dash, case.dash],
+        dash_offset: 0.0,
+        trim_start,
+        trim_end,
+    };
+    let start = Instant::now();
+    let stroke = if unite {
+        let tail = geometry.get_stroke_fill_geometry(&style(0.5, 1.0));
+        let head = geometry.get_stroke_fill_geometry(&style(0.0, 0.6));
+        tail.combine(head.as_ref(), GeometryCombineMode::Union)
+    } else {
+        geometry.get_stroke_fill_geometry(&style(0.0, 0.0))
+    };
+    let time = start.elapsed();
+    let mut target = factory.create_software_target(1016, 16).expect("target");
+    target.session().draw_path(stroke.as_ref(), 0xFF00_0000);
+    let pixels = target.read_pixels();
+    (time, (8..1008).filter(|x| is_painted(&pixels, *x)).count() as f32 / 1000.0)
+}
+
+/// Lines beside each other, 20 px apart.
+fn rows(count: usize, length: f32) -> Vec<Vec<PointF>> {
+    (0..count)
+        .map(|row| {
+            let y = 8.0 + 20.0 * row as f32;
+            vec![PointF { x: 8.0, y }, PointF { x: 8.0 + length, y }]
+        })
+        .collect()
+}
+
+fn slow_cases() -> Vec<Overlap> {
+    use StrokeCap::{Butt, Round, Square, Triangle};
+    let case = |name, figures, dash, thickness, dash_cap, end_cap| Overlap {
+        name,
+        figures,
+        dash,
+        thickness,
+        dash_cap,
+        end_cap,
+    };
+    let scribble = vec![
+        (0..5000)
+            .map(|i| {
+                let (sin, cos) = (i as f32 * 2.5).sin_cos();
+                PointF { x: 100.0 + 90.0 * cos, y: 100.0 + 90.0 * sin }
+            })
+            .collect(),
+    ];
+    vec![
+        case("5,000 dashes on 200 px", rows(1, 200.0), 0.02, 4.0, Round, Square),
+        case("12,500 dashes on 5,000 px", rows(1, 5000.0), 0.2, 4.0, Round, Square),
+        case("16,667 dashes on 1,000 px", rows(1, 1000.0), 0.03, 4.0, Round, Square),
+        // Few dashes, but each lies over most of the others.
+        case("400 dashes of a thick line", rows(1, 8.0), 0.01, 40.0, Square, Butt),
+        case("50,000 triangles", rows(1, 1000.0), 0.01, 4.0, Triangle, Butt),
+        // Ordinary dashes, but a great many of them.
+        case("62,500 dashes on a very long line", rows(1, 1_000_000.0), 8.0, 2.0, Round, Square),
+        // Each figure is small, but the path of all dashes is cut twice for each of them.
+        case("2,000 figures", rows(2_000, 200.0), 4.0, 2.0, Round, Square),
+        case("one dash that crosses itself", scribble, 1e9, 2.0, Round, Square),
+        // Skia refuses so many dashes, but the walk to the end is made for each figure.
+        case("tiny dashes on 20,000 figures", rows(20_000, 10.0), 2e-6, 2.0, Round, Square),
+    ]
+}
+
+/// The names of the cases that are not back in time.
+fn too_slow(unite: bool) -> Vec<&'static str> {
+    let mut slow = Vec::new();
+    for case in slow_cases() {
+        let name = case.name;
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(stroke(&case, unite));
+        });
+        match receiver.recv_timeout(LIMIT) {
+            Ok((time, painted)) => println!("{name}: {time:?}, {painted} painted"),
+            Err(_) => slow.push(name),
+        }
+    }
+    slow
+}
+
+#[test]
+fn a_stroke_with_many_dashes_comes_back() {
+    let slow = too_slow(false);
+    assert!(slow.is_empty(), "not back within {LIMIT:?}: {slow:#?}");
+}
+
+#[test]
+fn the_union_of_two_strokes_with_many_dashes_comes_back() {
+    let slow = too_slow(true);
+    assert!(slow.is_empty(), "not back within {LIMIT:?}: {slow:#?}");
+}
+
+#[test]
+fn a_cap_over_the_dashes_leaves_no_hole() {
+    // 1,000 dashes that lie over each other: too many to cut, so the square caps at the ends are
+    // drawn over the round ones.
+    let pixels = draw_in_time(&[0.5, 0.5], 0.0, StrokeCap::Square).expect("in time");
+    let holes: Vec<usize> = (8..1010).filter(|x| !is_painted(&pixels, *x)).collect();
+    assert!(holes.is_empty(), "no paint at {holes:?}");
 }
