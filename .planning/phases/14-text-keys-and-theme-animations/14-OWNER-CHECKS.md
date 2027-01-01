@@ -49,9 +49,13 @@ The first run builds for some minutes, then a window with the title "uno-rust ca
 3. Press Enter. Expected: 漢字 is there once, and the small window is gone.
 4. Go on at once: type `nihon`, Space twice, Enter. Expected: the small window opens at the second word. The box shows 漢字日本.
 5. Go on at once: type `sushi`, Space twice, Enter. Expected: the same at the third word. The box shows 漢字日本寿司.
-6. Type `neko`, Space twice, and do **not** press Enter. Click into the second text box, **Filled**. Expected: the unfinished word is gone from the
+6. Type `inu`, Space twice, and do **not** press Enter. Press Escape until the word is gone. With Microsoft's Japanese keyboard that is usually twice:
+   the first Escape may only go back to Hiragana (いぬ). A third one can be needed. Expected: the word is gone, the small window is closed, and the
+   box still shows 漢字日本寿司.
+7. Go on at once: type `yama`, Space twice, Enter. Expected: the small window opens at the end of the text, and 山 is there once: 漢字日本寿司山.
+8. Type `neko`, Space twice, and do **not** press Enter. Click into the second text box, **Filled**. Expected: the unfinished word is gone from the
    first box, the small window closes, and "Filled" still shows only "Hello, Uno".
-7. Type `inu`, Space, Enter in "Filled". Expected: 犬 is there once, and nothing of the word from step 6.
+9. Type `inu`, Space, Enter in "Filled". Expected: 犬 is there once, and nothing of the word from step 8.
 
 If Windows offers another spelling than the one here, that is fine. What counts is the place of the small window, and that each word is there once.
 
@@ -69,13 +73,11 @@ and the Rust nightly that the script names. The second command needs Python 3 an
 
 Open `http://127.0.0.1:8124/` in Chrome or Edge.
 
-1. Do steps 1 to 7 of point 1 here. Expected: the same. One thing may differ in step 6: the browser may finish the word itself when you click. Then it
+1. Do steps 1 to 9 of point 1 here. Expected: the same. One thing may differ in step 8: the browser may finish the word itself when you click. Then it
    stands **once** in the first box. Nothing of it may come into "Filled".
-2. Click into "Empty", at the end of the text. Type `neko` and press Space. Press Escape until the word is gone; that can take three presses. Expected:
-   the word is gone, and the rest of the text stays.
-3. Type `kanji`, Space, Enter, and at once press Backspace. Expected: only the last character, 字, is gone.
-4. Press Enter. Expected: nothing changes.
-5. Press Ctrl+Z once. Expected: what you typed last goes away in one step. That can be the whole text, because words typed without a break are one
+2. Click into "Empty", at the end of the text. Type `kanji`, Space, Enter, and at once press Backspace. Expected: only the last character, 字, is gone.
+3. Press Enter. Expected: nothing changes.
+4. Press Ctrl+Z once. Expected: what you typed last goes away in one step. That can be the whole text, because words typed without a break are one
    step. Press Ctrl+Y once. Expected: it comes back, and nothing is there twice.
 
 Leave the page open for point 3. After that, press Ctrl+C in the PowerShell window to stop the small server.
@@ -127,7 +129,7 @@ Result is one of: ok, not ok (with what you saw), not done. Only the owner's ans
 
 | Point | Expected | Result | Date | Device | Commit |
 |---|---|---|---|---|---|
-| 1. Japanese on Windows (TextInput) | The small window opens at each word; each word is there once; the unfinished word is gone and does not come into the second box | TO FILL | TO FILL | TO FILL | TO FILL |
+| 1. Japanese on Windows (TextInput) | The small window opens at each word; each word is there once; the word cancelled with Escape is gone and the text before it is unchanged; the unfinished word is gone and does not come into the second box | TO FILL | TO FILL | TO FILL | TO FILL |
 | 2. Japanese in the browser (TextInput) | The same; the unfinished word is gone, or stands once in the first box; Escape, Backspace, Enter and Ctrl+Z act once; no text is doubled | TO FILL | TO FILL | TO FILL | TO FILL |
 | 3. Tooltip on Windows | It fades in and fades out | TO FILL | TO FILL | TO FILL | TO FILL |
 | 3. Tooltip in the browser | It fades in and fades out | TO FILL | TO FILL | TO FILL | TO FILL |
