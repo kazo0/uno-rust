@@ -55,6 +55,8 @@ uno-composition.workspace = true
 
 # The window test reads pixels of its own window (12-01); the crate is in the workspace already.
 [target.'cfg(windows)'.dev-dependencies]
+# The live test posts work to the thread of the window (workspace crate, D-10).
+uno-dispatch.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
