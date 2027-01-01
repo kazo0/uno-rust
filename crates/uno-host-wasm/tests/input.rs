@@ -18,7 +18,9 @@ use uno_host::input_event::{
 use uno_host_wasm::BrowserHost;
 use uno_host_wasm::input::{PointerPacket, STATE_PRIMARY, key_event, pointer_event, take_capture, window_event};
 use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::{EVENT_BUTTONBASE_CLICK, PROP_SCROLLVIEWER_VERTICALOFFSET};
+use uno_meta::tables::{
+    EVENT_BUTTONBASE_CLICK, PROP_SCROLLVIEWER_VERTICALOFFSET, PROP_SCROLLVIEWER_ZOOMFACTOR, PROP_SCROLLVIEWER_ZOOMMODE,
+};
 use uno_props::{DependencyObject, Value};
 use uno_styling::{Application, ResourceDictionary};
 use uno_xaml::XamlReader;
@@ -102,9 +104,18 @@ impl Scene {
     }
 
     fn offset(&self) -> f64 {
-        match self.named("S").get_value(PropertyIndex(PROP_SCROLLVIEWER_VERTICALOFFSET)) {
+        self.number(PROP_SCROLLVIEWER_VERTICALOFFSET)
+    }
+
+    fn zoom(&self) -> f64 {
+        self.number(PROP_SCROLLVIEWER_ZOOMFACTOR)
+    }
+
+    /// A number of the ScrollViewer.
+    fn number(&self, property: u32) -> f64 {
+        match self.named("S").get_value(PropertyIndex(property)) {
             Value::F64(v) => v,
-            other => panic!("offset {other:?}"),
+            other => panic!("property {property}: {other:?}"),
         }
     }
 }
@@ -230,6 +241,56 @@ fn touch_cancel_releases_capture_without_a_click() {
     scene.frames(2);
     assert_eq!(clicks(), 0);
     assert_eq!(captures(), vec![(7, false)]);
+}
+
+/// 13-10: two fingers with two ids, as `input.js` sends them. Only the first one is primary.
+#[test]
+fn two_touch_packets_zoom_a_scroll_viewer() {
+    const Y: f64 = 95.0; // the middle of the ScrollViewer, 75 DIPs below its top
+    let mut scene = Scene::new();
+    scene.named("S").set_value(PropertyIndex(PROP_SCROLLVIEWER_ZOOMMODE), Value::Enum(1)).expect("ZoomMode Enabled");
+    scene.frames(2);
+    let finger = |kind, id, x, y| {
+        let buttons = u32::from(kind != UNO_INPUT_POINTER_UP && kind != UNO_INPUT_POINTER_CANCEL);
+        let button = if kind == UNO_INPUT_POINTER_DOWN || kind == UNO_INPUT_POINTER_UP { 0 } else { -1 };
+        let primary = if id == 8 { 0 } else { STATE_PRIMARY };
+        PointerPacket { state: buttons | primary, ..packet(kind, 0, id, x, y, buttons, button) }
+    };
+
+    scene.send(finger(UNO_INPUT_POINTER_DOWN, 7, 290.0, Y));
+    scene.send(finger(UNO_INPUT_POINTER_DOWN, 8, 330.0, Y));
+    for step in 1..=8 {
+        let way = f64::from(step) * 5.0;
+        scene.send(finger(UNO_INPUT_POINTER_MOVE, 7, 290.0 - way, Y));
+        scene.send(finger(UNO_INPUT_POINTER_MOVE, 8, 330.0 + way, Y));
+        scene.frames(1);
+    }
+    let zoom = scene.zoom();
+    assert!(zoom > 1.5, "the fingers went from 40 to 120 DIPs apart: {zoom}");
+    let between = (scene.offset() + 75.0) / zoom;
+    assert!((between - 75.0).abs() < 1.0, "the point between the fingers stays: {between}");
+
+    // The browser takes one finger away, the other one lifts.
+    scene.send(finger(UNO_INPUT_POINTER_CANCEL, 8, 370.0, Y));
+    scene.send(finger(UNO_INPUT_POINTER_UP, 7, 250.0, Y));
+    scene.frames(60);
+    let held = captures().into_iter().fold(0, |held, (_, taken)| held + if taken { 1 } else { -1 });
+    assert_eq!(held, 0, "each capture is released");
+
+    // No finger is left: the next one is alone, so it pans, and a tap clicks.
+    let (zoom, offset) = (scene.zoom(), scene.offset());
+    scene.send(finger(UNO_INPUT_POINTER_DOWN, 9, 310.0, 130.0));
+    for step in 1..=8 {
+        scene.send(finger(UNO_INPUT_POINTER_MOVE, 9, 310.0, 130.0 - f64::from(step) * 10.0));
+        scene.frames(1);
+    }
+    assert_eq!(scene.zoom(), zoom, "one finger does not zoom");
+    assert!(scene.offset() > offset + 50.0, "one finger pans: {offset} to {}", scene.offset());
+    scene.send(finger(UNO_INPUT_POINTER_UP, 9, 310.0, 50.0));
+    scene.frames(60);
+    let before = clicks();
+    tap(&mut scene, 0, 10, 100.0, 40.0);
+    assert_eq!(clicks() - before, 1);
 }
 
 #[test]
