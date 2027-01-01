@@ -36,7 +36,7 @@ use uno_props::diagnostics::{DiagnosticKind, set_strict, take_records};
 use uno_props::{
     BaseSource, ClassVTable, DependencyObject, LocalValue, PropertyError, StructValue, Value,
 };
-use uno_styling::{ResourceDictionary, ResourceKey, ResourceScope, Setter, SetterBaseCollection, Style};
+use uno_styling::{ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style};
 use uno_types::{SizeF, Thickness};
 
 thread_local! {
@@ -632,7 +632,7 @@ fn definition_scope_resources_resolve_for_template_parts() {
     let template = ControlTemplate::create_with_scope(
         None,
         TemplateFactory::new(reads_scoped_resource),
-        ResourceScope::from_dictionary(definition),
+        support::scope_of(definition),
     );
     let control = ContentControl::create();
     Control::set_template(&control, Some(&template)).expect("Template");

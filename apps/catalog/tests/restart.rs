@@ -12,7 +12,7 @@ mod settings;
 mod shell;
 
 use settings::CatalogSettings;
-use uno_base::Strong;
+use uno_base::{Strong, live_objects};
 use uno_element::host_driver::Next;
 use uno_element::{FlyoutBase, FocusState, FrameworkElement, Storyboard, UIElement};
 use uno_host_headless::HeadlessHost;
@@ -114,5 +114,23 @@ fn ten_starts_in_one_process() {
         assert!(alive.is_empty(), "start {cycle}, {page}: still alive: {alive:?}");
         assert_eq!(host.driver().queue().next_wake(), None, "{page}: no work and no timer is left");
         assert_eq!(settings::current(), CatalogSettings::DEFAULT);
+    }
+}
+
+/// What an app leaves behind does not add up: a second start ends with as many objects as the first.
+/// These pages have the lists, the drop-downs and most of the templates.
+#[test]
+fn a_second_start_leaves_no_object_more() {
+    for page in ["TextInput", "Lists", "Dropdowns"] {
+        let left: [usize; 2] = std::array::from_fn(|_| {
+            let mut host = HeadlessHost::new(400.0, 300.0, 1.0).expect("host");
+            host.set_content(shell::startup().expect("shell")).expect("content");
+            shell::navigate(page).expect("navigate");
+            run(&mut host);
+            host.end();
+            shell::shutdown();
+            live_objects()
+        });
+        assert_eq!(left[0], left[1], "{page}");
     }
 }

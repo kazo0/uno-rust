@@ -13,7 +13,7 @@ use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_anim::time_manager::has_active_timelines;
-use uno_base::{Strong, Weak};
+use uno_base::{Strong, Weak, live_objects};
 use uno_dispatch::DispatcherQueue;
 use uno_element::activation::activate_type;
 use uno_element::range::ProgressBar;
@@ -145,6 +145,25 @@ fn text_block(text: &str) -> Strong<DependencyObject> {
     let block = TextBlock::create();
     TextBlock::set_text(&block, Value::Str(text.into())).expect("Text");
     block
+}
+
+/// A control takes along what its templates made: the second one of a kind leaves no more objects
+/// behind than the first one did. A template in the resources of an element captures the
+/// dictionary that holds it, weakly as the saved parser stack of WinUI does
+/// (`ObjectWriterRuntime::RemoveObjectReferencesFromStack`, ObjectWriterRuntime.cpp:793-813).
+#[test]
+fn a_control_leaves_no_template_and_no_dictionary_behind() {
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    for name in RELEASED {
+        show_and_drop(&mut window, 3, &|| activate(name));
+        let first = live_objects();
+        show_and_drop(&mut window, 3, &|| activate(name));
+        if live_objects() != first {
+            kept.push(format!("{name}: {first} -> {}", live_objects()));
+        }
+    }
+    assert!(kept.is_empty(), "more objects: {kept:#?}");
 }
 
 /// A shown ListBox lets go of its item containers and of their content: the panel that hosts the
