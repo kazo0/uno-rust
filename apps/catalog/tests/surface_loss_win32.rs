@@ -724,6 +724,11 @@ mod window {
             }
             result => result?,
         }
+        // First, because the looks below say less about what went wrong.
+        let watched = match scenario.watch {
+            Some(_) => WATCHED.lock().unwrap().take().ok_or("the window was closed by somebody else")??,
+            None => None,
+        };
         let attempts = ATTEMPTS.lock().unwrap().clone();
         let expected = if gl_target.is_some() { scenario.attempts } else { &[] };
         if attempts != expected {
@@ -735,7 +740,6 @@ mod window {
         }
         let png = png.map_err(|e| format!("read the capture: {e}"));
         if scenario.watch.is_some() {
-            let watched = WATCHED.lock().unwrap().take().ok_or("the window was closed by somebody else")??;
             return watched.map_or(Ok(()), |reading| compare(&reading, &png?));
         }
         let png = png?;
