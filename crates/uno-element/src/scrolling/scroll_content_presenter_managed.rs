@@ -508,8 +508,10 @@ pub(crate) fn set(
     }
 
     // The touch and wheel drivers publish their final offset with no change at all (`Managed.cs:435`).
+    // What has begun also ends when the content is gone.
+    let has_begun = scroll_state(presenter, |state| state.managed.is_started || state.managed.awaits_final_view);
     if (updated || ends_motion || options.is_touch || options.is_wheel_motion)
-        && hosted_ui_element_content(presenter).is_some()
+        && (has_begun || hosted_ui_element_content(presenter).is_some())
     {
         update(presenter, h, v, options);
     }

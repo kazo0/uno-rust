@@ -2010,7 +2010,7 @@ fn a_motion_that_ends_inside_a_layout_ends_once() {
 
 // ---- The events of a gesture (13-07) ----
 
-use view_events::{changing, is_one_gesture, order, take, watch};
+use view_events::{ViewEvent, changing, is_one_gesture, order, take, take_unchecked, view, watch};
 
 /// Two layouts and some frames after the end: nothing follows.
 #[track_caller]
@@ -2117,7 +2117,7 @@ fn every_end_of_a_gesture_comes_once() {
     }
     type End = fn(&support::TestRoot, &Strong<DependencyObject>);
     // Whether the finger is still down, what happens, and whether the finger still lifts after it.
-    let ends: [(&str, bool, End, bool); 14] = [
+    let ends: [(&str, bool, End, bool); 16] = [
         ("release", true, |_, _| {}, true),
         ("cancel", true, |root, _| send(root, touch(InputKind::PointerCancel, 200.0, 250.0, 1100.0)), false),
         ("unload", true, |root, _| take_out(root), true),
@@ -2141,6 +2141,10 @@ fn every_end_of_a_gesture_comes_once() {
             change_view(sv, ScrollContentPresenter::vertical_offset(&presenter), true);
         }, false),
         ("wheel in the coast", false, |root, _| wheel(root, 200.0, 250.0, -120, 0), false),
+        ("no content", true, |_, sv| ContentControl::set_content(sv, Value::Null).expect("content"), true),
+        ("no content in the coast", false, |_, sv| {
+            ContentControl::set_content(sv, Value::Null).expect("content");
+        }, false),
         ("unload in the coast", false, |root, _| take_out(root), false),
         ("unload in an animated ChangeView in the coast", false, |root, sv| {
             change_view(sv, 500.0, false);
@@ -2181,7 +2185,7 @@ fn every_end_of_a_gesture_comes_once() {
 }
 
 /// The events so far, which stay.
-fn take_keep(sv: &Strong<DependencyObject>) -> Vec<view_events::ViewEvent> {
+fn take_keep(sv: &Strong<DependencyObject>) -> Vec<ViewEvent> {
     let events = take(sv);
     view_events::put_back(sv, &events);
     events
@@ -2409,12 +2413,16 @@ fn a_handler_of_view_changing_can_bring_the_old_view_back() {
         ScrollViewer::change_view_with_animation(sv, None, Some(old), None, true).expect("ChangeView");
     }
     let (root, sv) = flung_fixture();
+    watch(&sv);
     act_in(&sv, uno_meta::tables::EVENT_SCROLLVIEWER_VIEWCHANGING);
     ACT.set(Some(stay));
     ScrollViewer::change_view_with_animation(&sv, None, Some(100.0), None, true).expect("ChangeView");
+    // 100 is announced, then the old view again, which comes as a final one.
+    let events = take_unchecked(&sv);
+    assert_eq!(order(&events), "ggF");
+    assert_eq!(events.last(), Some(&ViewEvent::Changed(view(&sv), false)));
     assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0);
-    frames(&root, &mut 0, 3);
-    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0, "after the layout");
+    assert_nothing_follows(&root, &mut 0, &sv, "the old view");
 }
 
 /// The handler of each event takes the ScrollViewer out of the tree (T-13-20).

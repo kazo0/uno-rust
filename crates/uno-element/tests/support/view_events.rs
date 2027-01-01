@@ -76,14 +76,19 @@ pub fn watch(sv: &Strong<DependencyObject>) {
     }
 }
 
-/// The events of `sv` since [`watch`] or the last call. In ViewChanging the properties still have another
-/// view than the next one, and in ViewChanged the one that ViewChanging named.
-#[track_caller]
-pub fn take(sv: &Strong<DependencyObject>) -> Vec<ViewEvent> {
+/// The events of `sv` since [`watch`] or the last call, as they came.
+pub fn take_unchecked(sv: &Strong<DependencyObject>) -> Vec<ViewEvent> {
     let sender = std::ptr::from_ref::<DependencyObject>(sv) as usize;
     let (own, others): (Vec<_>, Vec<_>) = EVENTS.take().into_iter().partition(|(from, _)| *from == sender);
     EVENTS.set(others);
-    let own: Vec<_> = own.into_iter().map(|(_, event)| event).collect();
+    own.into_iter().map(|(_, event)| event).collect()
+}
+
+/// [`take_unchecked`] with a look at the values. In ViewChanging the properties still have another
+/// view than the next one, and in ViewChanged the one that ViewChanging named.
+#[track_caller]
+pub fn take(sv: &Strong<DependencyObject>) -> Vec<ViewEvent> {
+    let own = take_unchecked(sv);
     let mut next = None;
     for event in &own {
         match event {
