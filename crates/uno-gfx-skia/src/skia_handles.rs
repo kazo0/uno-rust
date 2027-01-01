@@ -181,6 +181,7 @@ macro_rules! skia_functions {
         fn sk_rrect_delete(rrect: *const sys::sk_rrect_t);
         fn sk_rrect_new() -> *mut sys::sk_rrect_t;
         fn sk_rrect_set_rect_radii(rrect: *mut sys::sk_rrect_t, rect: *const sys::sk_rect_t, radii: *const sys::sk_vector_t);
+        fn sk_runtimeeffect_get_uniform_byte_size(effect: *const sys::sk_runtimeeffect_t) -> usize;
         fn sk_runtimeeffect_make_color_filter(effect: *mut sys::sk_runtimeeffect_t, uniforms: *mut sys::sk_data_t, children: *mut *mut sys::sk_flattenable_t, childCount: usize) -> *mut sys::sk_colorfilter_t;
         fn sk_runtimeeffect_make_for_shader(sksl: *mut sys::sk_string_t, error: *mut sys::sk_string_t) -> *mut sys::sk_runtimeeffect_t;
         fn sk_runtimeeffect_unref(effect: *mut sys::sk_runtimeeffect_t);
