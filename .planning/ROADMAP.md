@@ -308,7 +308,18 @@ Plans:
   2. A test shows that no tree is built while no reader is on, and the cost for a list of 1,000 items is measured and written down.
   3. Narrator says each focus change, each announcement and the place of the caret in a text box.
   4. A person reads and operates every catalog page with Narrator, including the flyouts and menus of check 4.
-**Plans**: TBD
+**Plans**: 9 plans
+
+Plans:
+- [ ] 19-01-PLAN.md (wave 1, after phase 15): fast peer lookup; notifications keep their text
+- [ ] 19-02-PLAN.md (wave 1): "3 of 12" for lists, combo, tabs, flip view and command bars
+- [ ] 19-03-PLAN.md (wave 1): crate `uno-accessibility`; every catalog page becomes a checked AccessKit tree
+- [ ] 19-04-PLAN.md (wave 2): all reader actions and their refusals
+- [ ] 19-05-PLAN.md (wave 2): row ids, announcements, build rhythm, cost of 1,000 items
+- [ ] 19-06-PLAN.md (wave 3): text, caret, selection; the proof that no password leaves
+- [ ] 19-07-PLAN.md (wave 4, after phase 16): Windows bridge and the `accessibility` feature
+- [ ] 19-08-PLAN.md (wave 5): PowerShell UI Automation client in CI
+- [ ] 19-09-PLAN.md (wave 6): upstream tests, records, the owner's check
 
 ### Phase 20: Linux Window, Drawing and Input
 **Goal**: The catalog runs on Linux under X11 and Wayland with mouse, touch and keyboard.
