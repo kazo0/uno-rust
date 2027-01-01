@@ -34,6 +34,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use uno_base::Strong;
+use uno_props::handler_nesting::{self, MAX_HANDLER_ROUNDS, Raised};
 use uno_props::{CollectionSource, DependencyObject, Value};
 
 /// The WinRT `CollectionChange` kind and `VectorChanged` callback live in `uno-props` so the
@@ -95,6 +96,48 @@ struct VectorObserver {
 
 thread_local! {
     static NEXT_TOKEN: Cell<u64> = const { Cell::new(1) };
+}
+
+/// Counts the rounds of a queue that code of the app fills again while it is worked off. A round is
+/// all the entries that the round before it brought, so a thousand entries from one handler are one
+/// round.
+#[derive(Default)]
+pub(crate) struct Rounds {
+    rounds: u32,
+    left_in_round: usize,
+    /// The length of the queue if nothing adds to it.
+    expected: usize,
+    /// Entries that were answered with new ones.
+    answered: u32,
+    /// Loops and chains that were stopped on this thread before the first entry.
+    stops: u32,
+}
+
+/// With two new entries for each one the rounds grow so fast that their number alone is no limit. The
+/// number is small because a list reads the whole collection again at each change.
+const MAX_ANSWERED_ENTRIES: u32 = 2_500;
+
+impl Rounds {
+    /// Call it before each entry is taken, with the length of the queue, which is not 0. `false`:
+    /// the limit is reached and the loop has to end.
+    pub(crate) fn go_on(&mut self, waiting: usize) -> bool {
+        if self.rounds == 0 {
+            self.stops = handler_nesting::stops();
+        }
+        if waiting > self.expected {
+            self.answered += 1;
+        }
+        self.expected = waiting - 1;
+        if self.left_in_round == 0 {
+            self.rounds += 1;
+            self.left_in_round = waiting;
+        }
+        self.left_in_round -= 1;
+        // A loop inside of this one that was stopped would start again in each round.
+        self.rounds <= MAX_HANDLER_ROUNDS
+            && self.answered <= MAX_ANSWERED_ENTRIES
+            && handler_nesting::stops() == self.stops
+    }
 }
 
 /// A non-generic observable vector over [`Value`].
@@ -295,25 +338,65 @@ impl ObservableVector {
         if self.dispatching.replace(true) {
             return;
         }
+        let mut rounds = Rounds::default();
         loop {
+            let waiting = self.pending.borrow().len();
+            if waiting == 0 {
+                break;
+            }
+            if !rounds.go_on(waiting) {
+                return self.stop_loop();
+            }
             let Some((change, index)) = self.pending.borrow_mut().pop_front() else {
                 break;
             };
             let snapshot: Vec<VectorObserver> = self.observers.borrow().clone();
-            for observer in snapshot {
-                // An observer removed during an earlier callback of this dispatch does not
-                // receive the notification.
-                let registered = self
-                    .observers
-                    .borrow()
-                    .iter()
-                    .any(|o| o.token == observer.token);
-                if registered {
-                    (observer.callback)(observer.ctx, change, index);
-                }
+            for observer in &snapshot {
+                self.notify(observer, change, index);
             }
         }
         self.dispatching.set(false);
+    }
+
+    /// Returns whether the observer changed the collection.
+    fn notify(&self, observer: &VectorObserver, change: CollectionChange, index: u32) -> bool {
+        // An observer removed during an earlier callback of this dispatch does not receive the
+        // notification.
+        let registered = self.observers.borrow().iter().any(|o| o.token == observer.token);
+        let before = self.pending.borrow().len();
+        if registered {
+            (observer.callback)(observer.ctx, change, index);
+        }
+        self.pending.borrow().len() > before
+    }
+
+    /// Ends a loop of observers that answer each change with another one. One Reset stands for all
+    /// the changes that still wait, and it tells every observer to read the collection again. An
+    /// observer that changes the collection even then does not get another one; all the others get
+    /// it again after that, so the last thing that a list sees is the final state.
+    // ponytail: a list whose own items have an observer that changes this collection counts as such
+    // an observer, so it can miss that last change. Two kinds of observers would end that.
+    fn stop_loop(&self) {
+        let quiet = handler_nesting::without_app_listeners();
+        handler_nesting::loop_stopped(
+            None,
+            Raised::Text(
+                "An observer of a collection changes it again at each change without an end, so the last \
+                 changes came as one reset.",
+            ),
+        );
+        let mut observers: Vec<VectorObserver> = self.observers.borrow().clone();
+        loop {
+            let count = observers.len();
+            observers.retain(|observer| !self.notify(observer, CollectionChange::Reset, 0));
+            if observers.len() == count {
+                break;
+            }
+        }
+        self.pending.borrow_mut().clear();
+        self.dispatching.set(false);
+        // Last, because the app hears of the stop now and may change the collection.
+        drop(quiet);
     }
 }
 
