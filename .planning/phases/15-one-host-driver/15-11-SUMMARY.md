@@ -68,7 +68,7 @@ key-decisions:
   - "The accessors of the tables use drop_dead too: that is what keeps the size under the limit, and it ends the drops inside a borrow"
   - "Requests for raw bytes stay, because the cache of the fonts lives on and knows its request by the number"
   - "Page.Frame and OrientedVirtualizingPanel.ScrollOwner are weak in the property store, not in the class of the page or panel: each way to set and to read them goes through that one place, and it is where WinUI does it"
-  - "The popups of ComboBox and AutoSuggestBox know their control weakly (Popup::SetOwner) and have no PlacementTarget, as in WinUI"
+  - "The popups of ComboBox and AutoSuggestBox know their control weakly. They have no PlacementTarget, as in WinUI; that they are placed against the weak owner is the way of the port"
 
 requirements-completed: []
 
@@ -90,14 +90,14 @@ BASE is `2e11e734`. The first half was finished at `9630ec6f`; the coordinator t
 | A ListBox's `ScrollContentPresenter` and its items panel, through `ScrollOwner` | the presenter, the panel and every realized item | `ScrollData` holds the owner weakly: `m_wrScrollOwner`, `ctl::AsWeak` (ScrollData.cpp:40-49) | weak in the property store. `get_value(ScrollOwner)` answers the owner, also when an app sets it |
 | A `Frame` and its page, through `Page.Frame` | the page shown last and every cached page | the property system wraps the value: `IsDependencyPropertyWeakRef(Page_Frame)` (PropertySystem.cpp:124-162), `ValueWeakReference` at the set (DependencyObject.cpp:1399), unwrapped at the get (:1049, :1149). An older comment in PageStackEntry_Partial.cpp:95-106 still says that the page holds the frame strongly until the content changes | the same, `is_weak_ref`, `Stored::wrap` and `unwrap` in property_system.rs. Null once the frame is gone |
 | A page with `{Binding Frame.X}` that was never shown | the page and its frame | a reference tracker breaks it; Uno holds every step of a path weakly (BindingPath.BindingItem.cs:16) | dependency objects behind the first step are weak; a view-model stays strong |
-| A ComboBox or AutoSuggestBox and the popup of its template, through `PlacementTarget` | the whole control with its template | never sets `PlacementTarget` there. A popup knows its owner weakly: `Popup::SetOwner`, `m_wrOwner` (Popup_Partial.cpp:933-943) | `popup::set_owner`. The popup is placed against it when it has no `PlacementTarget` |
+| A ComboBox or AutoSuggestBox and the popup of its template, through `PlacementTarget` | the whole control with its template | never sets `PlacementTarget` there; the control computes the offsets of its popup. `Popup` has a weak owner (`SetOwner`, `m_wrOwner`, Popup_Partial.cpp:933-943), but only `ToolTip` sets it | `popup::set_owner`, a weak owner too. That the popup is placed against it when it has no `PlacementTarget` is the way of the port |
 | A template and the dictionary that holds it, through the captured resource scope | for each ScrollBar its seven templates and their dictionary; the styles of other controls | the saved parser stack gets "weakrefs", "in order to avoid circular references" (ObjectWriterRuntime.cpp:733, 794-813) | the dictionaries of `ResourceScope` are weak |
 
 The last row is the cause of the templates and styles that added up with each start (8 objects for Buttons, 74 for TextInput). Now the count after the second and third start of each of the ten pages is the count after the first.
 
 **No deviation record:** nothing of this differs from WinUI for an app. Before, a page that the app held longer than its frame kept the frame and answered it, and the popup in the template of a ComboBox answered its control as `PlacementTarget`; WinUI answers null to both.
 
-**What an app still has to let go of:** what it keeps itself, such as its shell in a thread-local, and a strong pointer that it stores from a child to an ancestor. One such pointer comes from markup: `{Binding X, ElementName=Root}` where `Root` is an ancestor. That and four smaller items are in deferred-items.md.
+**What an app still has to let go of:** what it keeps itself, such as its shell in a thread-local, and a strong pointer that it stores from a child to an ancestor. One such pointer comes from markup: `{Binding X, ElementName=Root}` where `Root` is an ancestor. A Frame that is dropped then still leaves that page. `RelativeSource` Self and TemplatedParent are weak already, and `ElementName` would be one line more in `set_source` of uno-binding. **This waits for a decision**, because that file reads neither of the two values. It and four smaller items are in deferred-items.md.
 
 ## Sizes
 
@@ -132,6 +132,7 @@ The accessors are generic, so each call of them had its own copy of the old `ret
 | b5fd2ee4 | fix: a ComboBox and an AutoSuggestBox go when the app drops them |
 | 5227681f | fix: a template does not keep the dictionary that holds it |
 | a1d8f933 | docs: deferred-items.md, two sources |
+| eb61d79b and the one after it | docs: this summary, and the source of the weak owner |
 
 No expectation of an upstream test changed. Sixteen tests made a template over a dictionary that nobody else held, in nine places; they hold it now (`support::scope_of`, and a variable in markup_extensions.rs). What they expect is the same.
 
@@ -284,5 +285,5 @@ None.
 ## Self-Check: PASSED
 
 - The files of `key-files` and all ten commits exist.
-- "After an end no element, flyout, tooltip, peer or image of the old app is alive" holds: `tables_with_dead_owners_are_empty`, `ten_starts_in_one_process` and `a_second_start_leaves_no_object_more`.
-- Each check above ran on `5227681f` or later. `a1d8f933` changes two comments and a planning file.
+- "After an end no element, flyout, tooltip, peer or image of the old app is alive" holds: `tables_with_dead_owners_are_empty`, `ten_starts_in_one_process` and `a_second_start_leaves_no_object_more`. The one known exception is a page with an `ElementName` binding to an ancestor, which no page of the catalog has; see above.
+- Each check above ran on `5227681f` or later. `a1d8f933` and what follows it change comments and planning files.

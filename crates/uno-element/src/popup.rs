@@ -119,9 +119,11 @@ pub(crate) struct PopupState {
     /// The `ToolTip` whose internal popup this is (`CPopup::m_toolTipOwnerWeakRef`'s sibling
     /// link), held weakly; a popup closed outside `ToolTip.IsOpen` syncs the tooltip.
     associated_tool_tip: Option<Weak<DependencyObject>>,
-    /// `Popup::SetOwner` (Popup_Partial.cpp:933-943, `m_wrOwner`, `ctl::AsWeak`): the control whose
-    /// template holds this popup. The popup is placed against it when it has no `PlacementTarget`;
-    /// that property holds its value strongly, and the control holds the popup.
+    /// The control whose template holds this popup (ComboBox, AutoSuggestBox). The popup is placed
+    /// against it when it has no `PlacementTarget`; that property holds its value strongly, and the
+    /// control holds the popup. WinUI sets no target there either, but computes the offsets in the
+    /// control. Its `Popup` has such a weak field (`m_wrOwner`, Popup_Partial.cpp:933-943), which
+    /// only `ToolTip` sets.
     owner: Option<Weak<DependencyObject>>,
     /// `SetShouldTakeFocus` (`CoreImports::Popup_SetShouldTakeFocus`, FlyoutBase_partial.cpp:
     /// 1319): whether a light-dismiss popup moves focus to itself on open (default true).
@@ -287,7 +289,7 @@ pub(crate) fn is_content_dialog(popup: &DependencyObject) -> bool {
         .unwrap_or(false)
 }
 
-/// `Popup::SetOwner` (Popup_Partial.cpp:933-943).
+/// The shape of `Popup::SetOwner` (Popup_Partial.cpp:933-943); see [`PopupState`].
 pub(crate) fn set_owner(popup: &DependencyObject, owner: &Strong<DependencyObject>) {
     popup.class_data_mut::<PopupState, _>(|state| state.owner = Some(owner.downgrade()));
 }
