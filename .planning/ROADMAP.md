@@ -178,7 +178,7 @@ Plans:
   3. An accelerator of the app on Ctrl+Left, Ctrl+Home, Ctrl+Back or Ctrl+Delete runs while a TextBox has the focus, and an access key clicks a Button.
   4. Tooltips and other Fluent parts fade in and out, and a XAML part with a platform prefix shows only on that platform, with the loader and with the compiler.
   5. A person types Japanese on Windows (check 3) and in the browser (the open check of phase 10) and sees a tooltip fade.
-**Plans**: 8/10 plans executed in 6 waves
+**Plans**: 9/10 plans executed in 6 waves
 
 **Wave 1**
 - [x] 14-01-PLAN.md — The input method gets the caret after the edit, and the caret is as tall as the text, tracer (phase 15 needs only this plan)
@@ -197,7 +197,7 @@ Plans:
 - [x] 14-06-PLAN.md — Storyboards accept theme animations, in one step
 
 **Wave 5** *(blocked on Wave 4)*
-- [ ] 14-08-PLAN.md — Proof for each Fluent control, the ComboBox opens with its animation, upstream tests that waited
+- [x] 14-08-PLAN.md — Proof for each Fluent control, the ComboBox opens with its animation, upstream tests that waited
 
 **Wave 6** *(blocked on Wave 5)*
 - [ ] 14-09-PLAN.md — The owner's check
@@ -491,7 +491,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 10/10 | Complete    | 2026-12-30 |
 | 12.1. Animated Images One Frame at a Time | v2.0 | 6/6 | Complete    | 2026-12-31 |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
-| 14. Text, Keys and Theme Animations | v2.0 | 8/10 | In Progress | - |
+| 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |
 | 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
