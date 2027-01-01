@@ -408,10 +408,6 @@ pub struct HeadlessHost {
     target: Option<Box<dyn SoftwareRenderTarget>>,
     size_px: (u32, u32),
     clock_ns: u64,
-    /// Dropped after `driver`, so a dropped host lets its queue go before its content root and runs
-    /// no code of the app, as before the driver. With the root first, leaving the tree posts the
-    /// Loaded work item to a queue that dies with it, and "is scheduled" stays set on this thread.
-    _root: Rc<ContentRoot>,
 }
 
 impl HeadlessHost {
@@ -458,7 +454,6 @@ impl HeadlessHost {
             (f64::from(height_dip) * f64::from(scale)).round().max(1.0) as u32,
         );
         Ok(HeadlessHost {
-            _root: Rc::clone(root),
             driver,
             factory,
             target: None,
@@ -501,6 +496,11 @@ impl HeadlessHost {
     /// Hides or shows the window ([`HostDriver::set_visible`]).
     pub fn set_visible(&self, visible: bool) {
         self.driver.set_visible(visible);
+    }
+
+    /// Ends the app of this host ([`HostDriver::end`]); a new host can start the next one.
+    pub fn end(&mut self) {
+        self.driver.end(self.clock_ns);
     }
 
     /// The same backend used by the window, for offscreen element capture.
@@ -550,7 +550,8 @@ impl HeadlessHost {
         for _ in 0..MAX_FRAMES {
             self.driver.drain(self.clock_ns)?;
             self.draw()?;
-            let pending_work = self.driver.queue().next_wake().is_some();
+            // A timer that never fires is due at `u64::MAX`: no work.
+            let pending_work = self.driver.queue().next_wake().is_some_and(|at| at != u64::MAX);
             // Wait-for-idle also waits for brush transitions (WinUI's
             // m_brushTransitionsCompleteEvent), so a capture never lands mid-fade.
             if !pending_work
@@ -631,5 +632,33 @@ impl HeadlessHost {
         }
         std::fs::write(path, bytes)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uno_dispatch::DispatcherTimer;
+
+    /// The queue answers `u64::MAX` for it, which is no work to wait for.
+    #[test]
+    fn a_timer_that_never_fires_keeps_no_scene_busy() {
+        let mut host = HeadlessHost::new(20.0, 20.0, 1.0).expect("headless host");
+        let timer = DispatcherTimer::new();
+        timer.set_interval(i64::MAX).expect("the longest interval");
+        timer.start().expect("start");
+        host.run_until_idle().expect("idle");
+        assert_eq!(host.driver().next(host.clock_ns), Next::default());
+    }
+
+    #[test]
+    fn a_host_that_ended_has_nothing_to_do() {
+        let mut host = HeadlessHost::new(20.0, 20.0, 1.0).expect("headless host");
+        host.set_content(uno_element::Border::create()).expect("content");
+        host.run_until_idle().expect("idle");
+        host.end();
+        assert!(host.content_root().root_visual().is_none());
+        host.run_until_idle().expect("idle");
+        assert_eq!(host.driver().next(u64::MAX), Next::default());
     }
 }

@@ -394,4 +394,13 @@ impl Application {
             }
         })
     }
+
+    /// Forgets the app that ended on this thread: the application, its window and the handlers of
+    /// `UnhandledException`. The base theme is that of the system again.
+    pub fn reset() {
+        // Dropped at the end, without a borrow: the app may have code that runs then.
+        let _app = (CURRENT.take(), WINDOW.take());
+        UNHANDLED_HANDLERS.with_borrow_mut(|list| list.handlers.clear());
+        uno_props::theming::set_base_theme(framework_theming::effective_base_theme());
+    }
 }

@@ -606,6 +606,11 @@ pub fn has_active_brush_transitions() -> bool {
     BACKGROUND_TRANSITIONS.with(|t| !t.borrow().is_empty())
 }
 
+/// Ends every background transition, for an app that ends.
+pub(crate) fn clear_background_transitions() {
+    BACKGROUND_TRANSITIONS.with_borrow_mut(Vec::clear);
+}
+
 /// `Compositor.TryGetEffectiveBackgroundColor`: the colour an active transition renders for
 /// `element`'s background in place of its brush, or `None` when no transition applies.
 pub fn effective_background_color(element: &DependencyObject) -> Option<Color> {

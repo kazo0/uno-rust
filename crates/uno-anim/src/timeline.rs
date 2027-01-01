@@ -783,11 +783,15 @@ pub(crate) fn has_pending_completed() -> bool {
     PENDING_COMPLETED.with(|p| !p.borrow().is_empty())
 }
 
+/// Takes the timelines whose Completed event is queued.
+pub(crate) fn take_pending_completed() -> Vec<Strong<DependencyObject>> {
+    PENDING_COMPLETED.take()
+}
+
 /// Raises every queued Completed event. The queue is taken first, so a handler that begins or
 /// stops a storyboard never re-enters a borrow.
 pub(crate) fn raise_pending_completed() {
-    let pending = PENDING_COMPLETED.with(|p| std::mem::take(&mut *p.borrow_mut()));
-    for timeline in pending {
+    for timeline in take_pending_completed() {
         let mut args = RoutedEventArgs::new();
         events::raise_direct_event(&timeline, EventIndex(EVENT_TIMELINE_COMPLETED), &mut args);
     }

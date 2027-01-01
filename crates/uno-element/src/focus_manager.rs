@@ -1041,6 +1041,16 @@ fn raise_changing_focus_event(
     (cancelled, final_new)
 }
 
+/// Removes every `FocusManager` static handler, for an app that ends. A release function may add
+/// one again, so no borrow is held.
+pub(crate) fn clear_static_handlers() {
+    for record in STATIC_HANDLERS.take() {
+        if let Some(release) = record.release {
+            release(record.ctx);
+        }
+    }
+}
+
 /// Runs the `FocusManager` static handlers registered for `event`, in registration order, with
 /// no handler-list borrow held (ADR 0003).
 fn raise_static_handlers(event: EventIndex, args: &mut RoutedEventArgs) {

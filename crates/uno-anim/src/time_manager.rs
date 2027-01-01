@@ -198,6 +198,18 @@ pub(crate) fn remove_timeline(timeline: &Strong<DependencyObject>) {
     TIMELINES.with(|t| t.borrow_mut().retain(|x| !x.ptr_eq(timeline)));
 }
 
+/// Forgets the timelines and animations of an app that ends. None of them raises Completed.
+pub fn reset() {
+    let timelines = TIMELINES.take();
+    for timeline in &timelines {
+        with_state(timeline, |s| s.in_time_manager = false);
+    }
+    // Dropped without a borrow, and before the clock: a drop can ask for a frame.
+    drop((timelines, ANIMATIONS.take(), timeline::take_pending_completed()));
+    LAST_TICK_NS.with(|t| t.set(0));
+    NEXT_FRAME_NS.with(|t| t.set(None));
+}
+
 /// `CTimeManager::GetAnimationOnProperty`.
 pub(crate) fn animation_on_property(
     object: &DependencyObject,

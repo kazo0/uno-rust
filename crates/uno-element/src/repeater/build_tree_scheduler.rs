@@ -65,6 +65,12 @@ pub(crate) fn register_work(priority: i32, callback: WorkCallback, ctx: usize) {
     }
 }
 
+/// Forgets the work of an app that ends. The token goes too: with it, [`register_work`] would never
+/// ask for phased work again.
+pub(crate) fn reset() {
+    SCHEDULER.take();
+}
+
 /// `BuildTreeScheduler::ShouldYield()` (`BuildTreeScheduler.cpp:23-26`): whether the current
 /// frame's pump-time budget is spent. Each check charges one work-item quantum.
 pub(crate) fn should_yield() -> bool {

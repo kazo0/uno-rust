@@ -100,6 +100,11 @@ pub fn set_are_key_tips_enabled(value: bool) {
     }
 }
 
+/// Back to the state of a new thread, for an app that ends: no handler, no display mode, KeyTips on.
+pub(crate) fn reset() {
+    STATE.take();
+}
+
 /// Adds a handler for `AccessKeyManager.IsDisplayModeEnabledChanged`; returns its token for
 /// [`remove_is_display_mode_enabled_changed`].
 pub fn add_is_display_mode_enabled_changed(
