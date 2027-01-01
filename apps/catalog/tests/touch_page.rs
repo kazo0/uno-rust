@@ -287,7 +287,7 @@ mod owner {
             assert_eq!(ScrollViewer::vertical_offset(&viewer), rested, "it stands still");
         }
 
-        /// Point 1, on Windows: the arrow moves the list a little, the track by a page.
+        /// Point 1, on Windows: the arrow moves the list by 16 px, the track by a page.
         pub fn the_mouse_clicks_the_scroll_bar(&mut self) {
             self.bring("TouchList");
             let list = self.place("TouchList");
@@ -298,7 +298,7 @@ mod owner {
             };
             let bar = f64::from(list.x + list.width) - 6.0;
             let mut mouse = self.host.mouse();
-            for (name, least, most) in [("VerticalSmallIncrease", 10.0, 60.0), ("VerticalLargeIncrease", 180.0, 240.0)] {
+            for (name, expected) in [("VerticalSmallIncrease", 16.0), ("VerticalLargeIncrease", f64::from(list.height))] {
                 // The bar grows under the mouse before its parts can be hit.
                 mouse.move_to(&mut self.host, bar, center(list).1).expect("move");
                 self.frames(60);
@@ -310,7 +310,7 @@ mod owner {
                 self.rest();
                 let row = ItemsControl::container_from_index(&self.named("TouchList"), row).expect("the row is near");
                 let moved = top - f64::from(place(&row).y);
-                assert!((least..=most).contains(&moved), "{name}: moved by {moved}");
+                assert!((moved - expected).abs() <= 1.0, "{name}: moved by {moved} instead of {expected}");
             }
             mouse.move_to(&mut self.host, 1.0, 1.0).expect("move away");
             self.frames(60);
