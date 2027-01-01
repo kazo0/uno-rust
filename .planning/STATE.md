@@ -5,10 +5,10 @@ milestone_name: Every platform
 current_phase: 14
 current_phase_name: Text, Keys and Theme Animations
 status: executing
-stopped_at: Phase 14 is built, reviewed and verified; its checks by hand are open (14-OWNER-CHECKS.md)
+stopped_at: Phase 28, plan 28-01 merged (1 of 10)
 last_updated: "2026-12-31T15:08:36.325Z"
 last_activity: 2027-01-01
-last_activity_desc: The owner approved seven points before three weeks away (OWNER-RETURN.md)
+last_activity_desc: Plan 28-01 merged into phase-28/planning
 state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
 progress:
   total_phases: 22
