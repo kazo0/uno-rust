@@ -324,7 +324,20 @@ Plans:
   3. The catalog draws on the GPU, and it shows the same pages in software when there is no GPU.
   4. CI runs the catalog on both window systems against pictures of its own that the owner approved, and the size of the app is measured.
   5. A person uses the catalog in a real GNOME and a real KDE session, also hides, shows and closes the window.
-**Plans**: TBD
+**Plans**: 10 plans in 7 waves. 20-01 and 20-02 need no other phase; the rest wait until phase 16 is merged.
+
+- [ ] 20-01-PLAN.md — Wave 1: hand over links, I-beam in text boxes (CO-109)
+- [ ] 20-02-PLAN.md — Wave 1: Xvfb, sway and mutter in CI, with the numbers of 20 starts
+- [ ] 20-04-PLAN.md — Wave 1: shared map for mouse, wheel, touch, cursor and layout keys; after phase 16, 17-01, 17-04 and 17-08
+- [ ] 20-03-PLAN.md — Wave 2: crate `uno-host-linux`, GL then software, both sizes; after phases 16 and 17
+- [ ] 20-05-PLAN.md — Wave 3: input in a real window
+- [ ] 20-06-PLAN.md — Wave 4: hide, show, close, scale, failed frames
+- [ ] 20-07-PLAN.md — Wave 5: all pages on X11 and sway in CI, blocking; the 26 candidate pictures
+- [ ] 20-08-PLAN.md — Wave 5: mutter lane with title bar and touch, reports only
+- [ ] 20-09-PLAN.md — Wave 6: review page, program to download, GL and size numbers (CO-136)
+- [ ] 20-10-PLAN.md — Wave 7: full check, the owner's check, then the approved pictures
+
+Constraints of all plans: no change to goldens, tolerances, policies or size budgets; no new package outside `research/STACK.md`. Linux code runs only in CI, so the branch of each plan is named `phase-20/20-NN`. 20-04 and 22-10 change the same three files and are not built at the same time.
 
 ### Phase 21: Linux Typing, Services and Orca
 **Goal**: Input methods, clipboard, links, system settings and Orca work on GNOME and on KDE.
