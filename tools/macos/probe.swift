@@ -220,8 +220,8 @@ final class Renderer: @unchecked Sendable {
         try? process.run()
     }
 
-    /// Pixels in the middle row and the middle column below `top` that are not of the frame,
-    /// counted from the right and from the lower edge. Nil: no picture, or no frame in it.
+    /// Pixels that are not of the frame, in the middle row and in the middle column below `top`,
+    /// counted from the right, the lower and the upper edge. Nil: no picture, or no frame in it.
     func strips(below top: Int) -> [Int]? {
         defer { try? FileManager.default.removeItem(at: file) }
         if process.isRunning { process.terminate() }
@@ -242,9 +242,10 @@ final class Renderer: @unchecked Sendable {
         let row = (top + height) / 2
         guard row < height,
             let right = (0..<width).first(where: { ofFrame(width - 1 - $0, row) }),
-            let lower = (0..<height - top).first(where: { ofFrame(width / 2, height - 1 - $0) })
+            let lower = (0..<height - top).first(where: { ofFrame(width / 2, height - 1 - $0) }),
+            let upper = (0..<height - top).first(where: { ofFrame(width / 2, top + $0) })
         else { return nil }
-        return [right, lower]
+        return [right, lower, upper]
     }
 }
 
@@ -603,13 +604,38 @@ final class Job: @unchecked Sendable {
                 "at_rest": rest.strips(below: title) as Any? ?? NSNull(), "at_rest_ended": ended,
             ]
         }
+        /// A frame of 300 by 225 in the layer of 400 by 300: at which corner does it lie?
+        func corner(_ gravity: CALayerContentsGravity) -> Any {
+            dog.watch("picture")
+            place(400, 300)
+            pump(0.2)
+            let usual = view.metal.contentsGravity
+            defer { view.metal.contentsGravity = usual }
+            _ = view.fit()
+            let scale = Int(window.backingScaleFactor)
+            let size = MTLSize(width: 300 * scale, height: 225 * scale, depth: 1)
+            view.metal.contentsGravity = gravity
+            view.metal.drawableSize = CGSize(width: size.width, height: size.height)
+            let job = Job()
+            let renderer = self.renderer!
+            thread.async {
+                autoreleasepool { _ = renderer.draw(0, size, Tally(), transaction: false) }
+                job.done.signal()
+            }
+            pump(2) { job.done.wait(timeout: .now()) == .success }
+            pump(0.3)
+            let shot = Shot(options)
+            pump(5) { !shot.running }
+            return shot.strips(below: title) as Any? ?? NSNull()
+        }
+        let corners = ["topLeft": corner(.topLeft), "bottomLeft": corner(.bottomLeft)]
         let pin = pictures(.pin)
         let transaction = pictures(.transaction)
         dog.watch("picture")
         let whole = Shot([])
         pump(5) { !whole.running }
         return [
-            "pin": pin, "transaction": transaction,
+            "pin": pin, "transaction": transaction, "corners": corners,
             "whole_screen": whole.strips(below: 0) != nil,
         ]
     }
