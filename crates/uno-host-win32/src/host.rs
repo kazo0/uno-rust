@@ -21,6 +21,7 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use uno_composition::FrameSnapshot;
@@ -717,7 +718,22 @@ fn arm_timer(now: u64, next_wake: Option<u64>) {
     });
 }
 
+/// How often the host has woken itself: its two timers, a wait that is over at once, and posted work.
+static WAKES: AtomicU64 = AtomicU64::new(0);
+
+/// See [`WAKES`]. Not counted: messages of Windows and events of the render thread. For the test that
+/// an idle window sleeps, from any thread.
+#[doc(hidden)]
+pub fn wakes() -> u64 {
+    WAKES.load(Ordering::Relaxed)
+}
+
+fn count_wake() {
+    WAKES.fetch_add(1, Ordering::Relaxed);
+}
+
 unsafe extern "system" fn timer_proc(_: HWND, _: u32, _: usize, _: u32) {
+    count_wake();
     with_core(|core| {
         core.pump();
     });
@@ -792,13 +808,17 @@ impl ApplicationHandler<HostEvent> for Handler {
 
     fn new_events(&mut self, el: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::ResumeTimeReached { .. } | StartCause::Poll) {
+            count_wake();
             self.pump(el);
         }
     }
 
     fn user_event(&mut self, el: &ActiveEventLoop, event: HostEvent) {
         match event {
-            HostEvent::Wake => self.pump(el),
+            HostEvent::Wake => {
+                count_wake();
+                self.pump(el);
+            }
             HostEvent::Rendered(event) => {
                 self.rendered = Some(event);
                 if self.deliver() {

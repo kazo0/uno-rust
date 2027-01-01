@@ -49,7 +49,8 @@ mod window {
     use std::ffi::c_void;
 
     use uno_composition::FrameSnapshot;
-    use uno_dispatch::{DispatcherQueue, DispatcherQueueHandle, DispatcherQueuePriority};
+    use uno_base::Strong;
+    use uno_dispatch::{DispatcherQueue, DispatcherQueueHandle, DispatcherQueuePriority, DispatcherTimer};
     use uno_gfx::DrawingFactory;
     use uno_gfx_skia::SkiaDrawingFactory;
     use uno_element::{FadeInThemeAnimation, InputResult, Storyboard};
@@ -59,7 +60,7 @@ mod window {
     };
     use uno_meta::metadata_api::PropertyIndex;
     use uno_meta::tables::{PROP_TIMELINE_BEGINTIME, PROP_TIMELINE_REPEATBEHAVIOR};
-    use uno_props::{StructValue, Value};
+    use uno_props::{DependencyObject, StructValue, Value};
     use uno_types::RepeatBehavior;
     use windows_sys::Win32::Foundation::{HWND, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
@@ -67,7 +68,8 @@ mod window {
         SetDIBitsToDevice,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GWLP_WNDPROC, GetClientRect, GetWindowLongPtrW, IsWindow, PostMessageW, WM_CLOSE,
+        FindWindowW, GWLP_WNDPROC, GetClientRect, GetWindowLongPtrW, IsIconic, IsWindow, IsWindowVisible,
+        PostMessageW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, ShowWindowAsync, WM_CLOSE,
     };
 
     use crate::{settings, shell};
@@ -229,6 +231,21 @@ mod window {
         },
     ];
 
+    /// Each of these counts for five seconds, so they run at the same time.
+    const IDLE: &[Scenario] = &[
+        Scenario { name: "idle", continuous: false, watch: Some(watch_idle), ..SCENARIO },
+        // With a target that has a display of its own: in a session that nobody is connected to,
+        // Windows shows four pictures in a second, and the scenario needs five.
+        Scenario {
+            name: "idle_minimised",
+            gl_target: Some(own_target),
+            attempts: &[1],
+            continuous: false,
+            watch: Some(watch_minimised),
+            ..SCENARIO
+        },
+    ];
+
     const BY_HAND: &[Scenario] = &[
         Scenario {
             name: "driver",
@@ -286,14 +303,20 @@ mod window {
         if attempt == 1 {
             Ok(Box::new(FailAt { inner: Box::new(RasterTarget::new()?), frame: 0, at: LOST_AT, reset }))
         } else {
-            Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: false }))
+            Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: false, own_pace: false }))
         }
     }
 
     /// Shows the page and notes the window procedure, also in its drop.
     fn close_order(attempt: u32, _real: Target) -> Target {
         ATTEMPTS.lock().unwrap().push(attempt);
-        Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: true }))
+        Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: true, own_pace: false }))
+    }
+
+    /// Shows the page at 60 Hz, whatever the display of Windows does.
+    fn own_target(attempt: u32, _real: Target) -> Target {
+        ATTEMPTS.lock().unwrap().push(attempt);
+        Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: false, own_pace: true }))
     }
 
     /// The window procedure during the last present, and in the drop of the target; 0 when there is
@@ -392,6 +415,8 @@ mod window {
         raster: RasterTarget,
         /// Note the window procedure (see [`close_order`]).
         note: bool,
+        /// Wait 16 ms after a present, and not for the display.
+        own_pace: bool,
     }
 
     impl Drop for WindowTarget {
@@ -454,7 +479,11 @@ mod window {
             if lines == 0 { Err("SetDIBitsToDevice copied nothing".to_string()) } else { Ok(()) }
         }
         fn after_present(&mut self) {
-            self.raster.after_present();
+            if self.own_pace {
+                std::thread::sleep(Duration::from_millis(16));
+            } else {
+                self.raster.after_present();
+            }
         }
         fn encode_png(&self) -> Result<Vec<u8>, String> {
             self.raster.encode_png()
@@ -469,6 +498,7 @@ mod window {
         let name = args.get(flag + 1).map_or("", String::as_str);
         let result = SCENARIOS
             .iter()
+            .chain(IDLE)
             .chain(BY_HAND)
             .find(|scenario| scenario.name == name)
             .ok_or_else(|| format!("unknown scenario {name:?}"))
@@ -485,15 +515,20 @@ mod window {
     /// Runs each scenario in a process of its own.
     fn run_all() -> ExitCode {
         let mut code = ExitCode::SUCCESS;
-        for scenario in SCENARIOS {
-            match run_child(scenario) {
-                Ok(()) => println!("test surface_loss::{} ... ok", scenario.name),
-                Err(error) => {
-                    println!("{error}");
-                    println!("test surface_loss::{} ... FAILED", scenario.name);
-                    code = ExitCode::FAILURE;
-                }
+        let mut report = |scenario: &Scenario, result: Result<(), String>| match result {
+            Ok(()) => println!("test surface_loss::{} ... ok", scenario.name),
+            Err(error) => {
+                println!("{error}");
+                println!("test surface_loss::{} ... FAILED", scenario.name);
+                code = ExitCode::FAILURE;
             }
+        };
+        for scenario in SCENARIOS {
+            report(scenario, run_child(scenario));
+        }
+        let idle: Vec<_> = IDLE.iter().map(|scenario| std::thread::spawn(|| run_child(scenario))).collect();
+        for (scenario, child) in IDLE.iter().zip(idle) {
+            report(scenario, child.join().unwrap_or_else(|_| Err("the thread of the scenario panicked".to_string())));
         }
         code
     }
@@ -694,7 +729,7 @@ mod window {
         wait_for_rest()?;
         let mut client = RECT::default();
         // SAFETY: client is a valid out pointer; a window that is gone leaves the size 0.
-        unsafe { GetClientRect(HWND_OF_RUN.load(Ordering::Relaxed) as HWND, &mut client) };
+        unsafe { GetClientRect(window(), &mut client) };
         read_window((client.right as u32, client.bottom as u32)).ok_or_else(|| "the window was not read".to_string())
     }
 
@@ -717,12 +752,12 @@ mod window {
 
     extern "C" fn start_delayed(_: *mut c_void) {
         // 2 s, because a frame takes long in a debug build. At the end the page is opaque, as before.
-        fade_in(RepeatBehavior::Count(12.0), DELAY);
+        drop(fade_in(RepeatBehavior::Count(12.0), DELAY));
         *STARTED.lock().unwrap() = Some(Instant::now());
     }
 
     /// Fades the page in.
-    fn fade_in(repeat: RepeatBehavior, delay: Duration) {
+    fn fade_in(repeat: RepeatBehavior, delay: Duration) -> Strong<DependencyObject> {
         let page = shell::current_page().expect("page");
         let fade = FadeInThemeAnimation::create();
         Storyboard::set_target(&fade, &page).expect("target");
@@ -735,6 +770,7 @@ mod window {
             storyboard.set_value(PropertyIndex(property), Value::Struct(value)).expect("timeline");
         }
         Storyboard::begin(&storyboard).expect("begin");
+        storyboard
     }
 
     /// An animation that begins later draws from its begin on, and only then.
@@ -755,6 +791,104 @@ mod window {
         if early > 1 {
             return Err(format!("{early} frames before the animation began: {frames:?}"));
         }
+        Ok(())
+    }
+
+    /// The client window of the run.
+    fn window() -> HWND {
+        HWND_OF_RUN.load(Ordering::Relaxed) as HWND
+    }
+
+    /// In 5 s the host draws no frame, and it does not wake itself once.
+    fn sleeps(what: &str) -> Result<(), String> {
+        let count = || (calls(), uno_host_win32::wakes());
+        let before = count();
+        std::thread::sleep(Duration::from_secs(5));
+        let after = count();
+        println!("{what}: (frames, wakes) {before:?}, 5 s later {after:?}");
+        if before == after { Ok(()) } else { Err(format!("{what}: (frames, wakes) {before:?} became {after:?}")) }
+    }
+
+    /// Nobody uses the window, and the page has nothing that goes on.
+    fn watch_idle(_: &DispatcherQueueHandle) -> Result<(), String> {
+        wait_for_rest()?;
+        // SAFETY: both only ask for the state of the window.
+        if unsafe { IsWindowVisible(window()) == 0 || IsIconic(window()) != 0 } {
+            return Err("nobody can see the window".to_string());
+        }
+        sleeps("idle")
+    }
+
+    thread_local! {
+        static ENDLESS: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+        static TIMER: RefCell<Option<DispatcherTimer>> = const { RefCell::new(None) };
+    }
+    static TICKS: AtomicU32 = AtomicU32::new(0);
+
+    extern "C" fn start_endless(_: *mut c_void) {
+        ENDLESS.set(Some(fade_in(RepeatBehavior::Forever, Duration::ZERO)));
+    }
+
+    extern "C" fn stop_endless(_: *mut c_void) {
+        Storyboard::stop(&ENDLESS.take().expect("storyboard")).expect("stop");
+    }
+
+    extern "C" fn tick(_: *mut c_void) {
+        TICKS.fetch_add(1, Ordering::Relaxed);
+    }
+
+    extern "C" fn start_timer(_: *mut c_void) {
+        let timer = DispatcherTimer::new();
+        timer.set_interval(1_000_000).expect("100 ms");
+        timer.add_tick(tick, std::ptr::null_mut());
+        timer.start().expect("start");
+        TIMER.set(Some(timer));
+    }
+
+    extern "C" fn stop_timer(_: *mut c_void) {
+        TIMER.take().expect("timer").stop().expect("stop");
+    }
+
+    /// A minimised window sleeps also when its page has an animation without an end. Only the timers of
+    /// the app go on (D-06).
+    fn watch_minimised(queue: &DispatcherQueueHandle) -> Result<(), String> {
+        let post = |work| queue.try_enqueue(DispatcherQueuePriority::Normal, work, std::ptr::null_mut());
+        // SAFETY: both take no pointers, and the thread of the window does the work.
+        let show = |command| unsafe { ShowWindowAsync(window(), command) };
+        let minimised = || unsafe { IsIconic(window()) != 0 };
+        wait_for_rest()?;
+        let before = calls();
+        post(start_endless);
+        wait_for("a frame of the animation", || calls() > before)?;
+        let before = calls();
+        std::thread::sleep(Duration::from_secs(1));
+        let drawn = calls() - before;
+        println!("{drawn} frames in 1 s while the window is open");
+        if drawn < 5 {
+            return Err(format!("only {drawn} frames in 1 s, so there is nothing to stop"));
+        }
+
+        show(SW_SHOWMINNOACTIVE);
+        std::thread::sleep(Duration::from_secs(1));
+        if !minimised() {
+            return Err("the window is not minimised".to_string());
+        }
+        sleeps("minimised")?;
+
+        let before = calls();
+        post(start_timer);
+        std::thread::sleep(Duration::from_millis(500));
+        wait_for("three ticks of a timer of the app", || TICKS.load(Ordering::Relaxed) >= 3)?;
+        post(stop_timer);
+        println!("{} ticks, {} frames while minimised", TICKS.load(Ordering::Relaxed), calls() - before);
+        if calls() != before {
+            return Err(format!("{} frames while minimised", calls() - before));
+        }
+
+        show(SW_SHOWNOACTIVATE);
+        wait_for("the window is back", || !minimised())?;
+        wait_for("a frame after the window is back", || calls() > before)?;
+        post(stop_endless);
         Ok(())
     }
 
@@ -793,7 +927,7 @@ mod window {
                 std::thread::spawn(move || {
                     *WATCHED.lock().unwrap() = Some(watch(&queue).and_then(|()| read_at_rest()));
                     // SAFETY: a message without pointers; a window that is gone is no fault.
-                    unsafe { PostMessageW(HWND_OF_RUN.load(Ordering::Relaxed) as HWND, WM_CLOSE, 0, 0) };
+                    unsafe { PostMessageW(window(), WM_CLOSE, 0, 0) };
                 });
             }
         }
