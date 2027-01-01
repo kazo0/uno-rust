@@ -1058,7 +1058,7 @@ mod window {
             return Err("the first page has other pixels than that of the first run".to_string());
         }
         // The first runs make what the process keeps. Windows starts and ends threads of its own in every
-        // process, one or two at a time; a thread left by each run would be seven more.
+        // process, one or two at a time; a thread left by each run would be seven more, or six with one of those gone.
         static KEPT: Mutex<(usize, usize, u32)> = Mutex::new((0, 0, 0));
         let (run, mut kept) = (RUN.load(Ordering::Relaxed), KEPT.lock().unwrap());
         if run == 3 {
@@ -1066,7 +1066,7 @@ mod window {
         } else if run == 10 {
             let now = counts();
             println!("(threads, windows, objects of the GDI) after run 3 {kept:?}, after run 10 {now:?}");
-            if now.0 >= kept.0 + 7 || (now.1, now.2) != (kept.1, kept.2) {
+            if now.0 > kept.0 + 2 || (now.1, now.2) != (kept.1, kept.2) {
                 return Err(format!("(threads, windows, objects of the GDI) {kept:?} became {now:?}"));
             }
         }
