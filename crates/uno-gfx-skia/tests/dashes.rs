@@ -249,6 +249,14 @@ fn a_cap_over_the_dashes_leaves_no_hole() {
     assert!(holes.is_empty(), "no paint at {holes:?}");
 }
 
+#[test]
+fn an_ordinary_line_keeps_the_cut_at_its_end() {
+    // 84 dashes, and the line ends in the last one: its round cap must not show behind a flat end.
+    let pixels = draw_in_time(&[8.0, 4.0], 0.0, StrokeCap::Butt).expect("in time");
+    assert!(is_painted(&pixels, 1007), "the last dash is there");
+    assert_eq!(pixels[(8 * 1016 + 1008) * 4 + 3], 0, "nothing is painted behind the end");
+}
+
 /// A thick slanted line on a target of 1016 x 400.
 fn draw_thick(dash_array: Vec<f32>, thickness: f32, cap: StrokeCap) -> Vec<u8> {
     let path = uno_skia_sys::locate_library().expect("libSkiaSharp must be fetchable for the test");

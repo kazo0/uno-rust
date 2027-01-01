@@ -441,7 +441,8 @@ fn negate(p: PointF) -> PointF {
 /// the larger of two numbers: the sum over the pieces of the cube of the number of pieces that each
 /// one touches (itself too), and the square of the number of pieces, divided by 120. Of 23,000
 /// measured calls with a cost below 5,000, seven took 0.1 to 0.22 seconds and all others less.
-/// 5,000 is 774 dashes that stand apart, 185 that each touch the next, or 8 on one place.
+/// 5,000 is 774 dashes that stand apart, 185 that each touch the next, or 8 on one place. With more
+/// figures in the path the calls share the limit: the worst is 100 figures, 0.2 seconds in all.
 fn path_op_is_fast(lib: &SkiaLibrary, path: &SkPath, times: u64) -> bool {
     // The costs of all calls together: two at 5,000, because a line has two ends.
     const LIMIT: u64 = 10_000;
@@ -909,7 +910,7 @@ mod tests {
                 1 => (random() * 2000.0).round(),
                 _ => random() * 2000.0,
             };
-            let state = endpoint_dash_state(length, &dashes, offset, &mut MAX_DASH_STEPS.clone());
+            let state = endpoint_dash_state(length, &dashes, offset, &mut { MAX_DASH_STEPS });
             assert!(
                 state == old_walk(length, &dashes, offset),
                 "{dashes:?} with offset {offset} on a line of {length}"
