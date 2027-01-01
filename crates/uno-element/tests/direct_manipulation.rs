@@ -1491,6 +1491,42 @@ fn viewer_of(list: &DependencyObject) -> Strong<DependencyObject> {
     Control::template_root(list).expect("ScrollViewer")
 }
 
+/// A row captures nothing, and hears once that its finger is gone: of a pan, and of a finger that the
+/// system takes away. A handler cannot capture the pointer then (PointerInputProcessor.cpp:423-470).
+#[test]
+fn a_row_hears_that_its_finger_was_taken() {
+    extern "C" fn capture(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        let pointer = args.payload::<PointerRoutedEventArgs>().expect("a pointer").pointer();
+        let row = uno_base::Weak::from_ref(sender).upgrade().expect("the row");
+        assert!(!UIElement::capture_pointer(&row, &pointer), "the finger is gone");
+    }
+    for pan in [true, false] {
+        reset();
+        let list = list(100);
+        let root = load(&list);
+        // The finger is over the next row when the pan starts.
+        let rows = [0, 1].map(|index| {
+            templated(ItemsControl::container_from_index(&list, index).expect("a row"), button_template)
+        });
+        root.layout().expect("layout");
+        attach_routed(&rows[0]);
+        UIElement::add_handler(&rows[0], EventIndex(EVENT_UIELEMENT_POINTERCAPTURELOST), capture, std::ptr::null_mut(), None, false);
+        let hand = Hand::on(&root);
+        hand.down(1, (50.0, 25.0));
+        if pan {
+            hand.by(1, 0.0, 20.0);
+            hand.by(1, 0.0, -40.0);
+            hand.up(1);
+        } else {
+            hand.cancel(1);
+        }
+        let heard = routed();
+        assert_eq!(heard.first(), Some(&"Pressed"), "by a pan: {pan}");
+        assert_eq!(heard.iter().filter(|name| **name == "CaptureLost").count(), 1, "by a pan: {pan}: {heard:?}");
+        assert!(!heard.contains(&"Released"), "by a pan: {pan}: {heard:?}");
+    }
+}
+
 #[test]
 fn fingers_on_two_lists_of_one_page_stay_apart() {
     let (left, right) = (list(100), list(100));

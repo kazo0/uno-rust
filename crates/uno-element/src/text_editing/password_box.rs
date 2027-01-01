@@ -438,6 +438,8 @@ fn create_password_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
+        // A finger that is taken away gives no Exited (Uno PasswordBox.cs:539 `OnPointerCaptureLost`).
+        (EVENT_UIELEMENT_POINTERCANCELED, on_pointer_exited as RoutedEventHandlerFn),
     ] {
         add_handler_record(&password_box, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }

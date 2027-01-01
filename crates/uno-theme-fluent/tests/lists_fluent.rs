@@ -18,6 +18,10 @@ use uno_element::selectors::list_view_item::ListViewItem;
 use uno_element::selectors::selector::Selector;
 use uno_element::{ContentControl, ContentPresenter, Control, ItemCollection, ItemsControl, UIElement};
 use uno_element::{Panel, RenderTargetBitmap, StackPanel, UIElementCollection};
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
+};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
@@ -375,6 +379,157 @@ fn a_list_box_in_an_auto_row_leaves_the_rest_to_the_star_row() {
     assert_eq!(vertical(next), (height, 140.0 - height), "the star row gets the rest");
 }
 
+// ---- A finger that is taken from a control (13-10) ----
+
+/// A template that shows its state: the one of the port draws none.
+const HEADER: &str = r#"<ListViewHeaderItem><ListViewHeaderItem.Template><ControlTemplate><Border x:Name="Look" Height="40" Background="White">
+    <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+        <VisualState x:Name="Normal" />
+        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Look.Background" Value="Blue" /></VisualState.Setters></VisualState>
+        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Look.Background" Value="Red" /></VisualState.Setters></VisualState>
+    </VisualStateGroup></VisualStateManager.VisualStateGroups></Border></ControlTemplate></ListViewHeaderItem.Template></ListViewHeaderItem>"#;
+
+/// Each control that looks different under a finger.
+const PRESSED_LOOKS: [(&str, &str); 16] = [
+    ("ListBox", r#"<ListBox><ListBoxItem Content="One" /></ListBox>"#),
+    ("ComboBoxItem", r#"<ComboBoxItem Content="One" />"#),
+    ("ListViewHeaderItem", HEADER),
+    ("Button", r#"<Button Content="One" />"#),
+    ("RepeatButton", r#"<RepeatButton Content="One" />"#),
+    ("CheckBox", r#"<CheckBox Content="One" />"#),
+    ("RadioButton", r#"<RadioButton Content="One" />"#),
+    ("ComboBox", r#"<ComboBox Width="200" />"#),
+    ("ToggleSwitch", r#"<ToggleSwitch />"#),
+    ("Slider", r#"<Slider Width="200" Value="50" HorizontalAlignment="Left" />"#),
+    ("NavigationViewItem", r#"<NavigationViewItem Content="One" />"#),
+    ("TabViewItem", r#"<TabViewItem Header="One" />"#),
+    ("MenuFlyoutItem", r#"<MenuFlyoutItem Text="One" />"#),
+    ("MenuFlyoutSubItem", r#"<MenuFlyoutSubItem Text="One" />"#),
+    ("TextBox", r#"<TextBox Width="200" />"#),
+    ("PasswordBox", r#"<PasswordBox Width="200" />"#),
+];
+
+/// A control on a page that pans, and a pointer.
+struct PannedPage {
+    host: HeadlessHost,
+    viewer: Strong<DependencyObject>,
+    control: Strong<DependencyObject>,
+}
+
+impl PannedPage {
+    fn show(markup: &str) -> PannedPage {
+        let mut host = window_of(300, 200);
+        let viewer = uno_xaml::XamlReader::load(
+            &format!(
+                r#"<ScrollViewer xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" RequestedTheme="Light" Background="White"
+                    VerticalScrollBarVisibility="Hidden"><StackPanel Background="White">{markup}<Border Height="1000" />
+                </StackPanel></ScrollViewer>"#
+            ),
+            None,
+        )
+        .expect("XamlReader.Load");
+        host.set_content(viewer.clone()).expect("content");
+        host.pump_frames(60).expect("frames");
+        let Value::Object(panel) = ContentControl::content(&viewer) else { panic!("no panel") };
+        let control = uno_element::VisualTreeHelper::get_child(&panel, 0).expect("the control");
+        PannedPage { host, viewer, control }
+    }
+
+    fn middle(&self) -> (f64, f64) {
+        let size = UIElement::render_size(&self.control);
+        (f64::from(size.width) / 2.0, f64::from(size.height) / 2.0)
+    }
+
+    fn touch(&mut self, kind: InputKind, x: f64, y: f64) {
+        let now = DispatcherQueue::get_for_current_thread().and_then(|queue| queue.now_ns()).expect("time");
+        let down = UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+        let is_down = matches!(kind, InputKind::PointerDown | InputKind::PointerMove);
+        let event = InputEvent::new(kind, now)
+            .with_pointer(1, PointerDeviceKind::Touch, x, y)
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY | if is_down { down } else { 0 });
+        self.host.input(&event).expect("touch");
+        self.host.pump_frames(12).expect("frames");
+    }
+
+    /// The finger on `x`, `y` is taken from the control: the page pans and comes back, or the system
+    /// takes it away. Returns whether the page moved.
+    fn take_finger(&mut self, x: f64, y: f64, pan: bool) -> bool {
+        let mut moved = false;
+        if pan {
+            for step in 1..=4 {
+                self.touch(InputKind::PointerMove, x, y - 10.0 * f64::from(step));
+            }
+            moved = ScrollViewer::vertical_offset(&self.viewer) > 0.0;
+            self.touch(InputKind::PointerUp, x, y - 40.0);
+            ScrollViewer::scroll_to_vertical_offset(&self.viewer, 0.0).expect("scroll back");
+        } else {
+            self.touch(InputKind::PointerCancel, x, y);
+        }
+        self.host.pump_frames(120).expect("frames");
+        moved
+    }
+}
+
+/// PointerInputProcessor.cpp:423-470: a pointer that is taken away raises PointerCaptureLost also
+/// when nothing had captured it, and the controls end their look there.
+#[test]
+fn a_control_from_which_the_finger_is_taken_looks_at_rest() {
+    for pan in [true, false] {
+        let (mut same, mut stuck) = (Vec::new(), Vec::new());
+        for (name, markup) in PRESSED_LOOKS {
+            let mut page = PannedPage::show(markup);
+            let (middle, y) = page.middle();
+            // The switch is at the left.
+            let x = if name == "ToggleSwitch" { 20.0 } else { middle };
+            let before = page.host.pixels();
+            page.touch(InputKind::PointerDown, x, y);
+            if page.host.pixels() == before {
+                same.push(name);
+            }
+            let moved = page.take_finger(x, y, pan);
+            // A Slider keeps its finger.
+            assert_eq!(moved, pan && name != "Slider", "{name}: the page pans");
+            if page.host.pixels() != before {
+                stuck.push(name);
+            }
+        }
+        assert_eq!(same, [""; 0], "by a pan: {pan}: these do not change under a finger");
+        // As in WinUI: these two end PointerOver at PointerExited only, which does not come (the Thumb
+        // of the Slider, Thumb_Partial.cpp:232-250; CascadingMenuHelper.cpp:194-201).
+        let as_upstream: &[&str] = if pan { &["MenuFlyoutSubItem"] } else { &["Slider", "MenuFlyoutSubItem"] };
+        assert_eq!(stuck, as_upstream, "by a pan: {pan}: these do not go back to rest");
+    }
+}
+
+/// The same for the items of the lists, of which ListView and GridView draw no Pressed: an item that
+/// stays pressed is selected by any release over it, also of a mouse that was pressed elsewhere.
+#[test]
+fn an_item_from_which_the_finger_is_taken_is_not_pressed() {
+    for (list, item) in [("ListView", "ListViewItem"), ("GridView", "GridViewItem"), ("ListBox", "ListBoxItem")] {
+        for pan in [true, false] {
+            let mut page = PannedPage::show(&format!(r#"<{list}><{item} Content="One" /></{list}>"#));
+            let (_, y) = page.middle();
+            page.touch(InputKind::PointerDown, 20.0, y);
+            page.take_finger(20.0, y, pan);
+            let mut mouse = page.host.mouse();
+            mouse.press(&mut page.host, 20.0, 150.0).expect("press");
+            mouse.move_to(&mut page.host, 20.0, y).expect("move");
+            mouse.release(&mut page.host).expect("release");
+            assert_eq!(Selector::selected_index(&page.control), -1, "{list}, by a pan: {pan}");
+
+            // A tap and a click select it as before.
+            page.touch(InputKind::PointerDown, 20.0, y);
+            page.touch(InputKind::PointerUp, 20.0, y);
+            assert_eq!(Selector::selected_index(&page.control), 0, "{list}, by a pan: {pan}: a tap");
+            Selector::set_selected_index(&page.control, -1).expect("SelectedIndex");
+            mouse.press(&mut page.host, 20.0, y).expect("press");
+            mouse.release(&mut page.host).expect("release");
+            assert_eq!(Selector::selected_index(&page.control), 0, "{list}, by a pan: {pan}: a click");
+        }
+    }
+}
+
 // ---- One swipe, one page (13-05) ----
 
 /// The items panel of the FlipView: the one of the default style, which counts pixels, and an item
@@ -437,10 +592,6 @@ impl FlipPages {
     /// `rest_ms` and lifts. With `frames` each event gets its own frame. Returns the pages turned when
     /// it lifts.
     fn follow(&mut self, path: &[f64], step_ms: f64, rest_ms: f64, frames: bool) -> f64 {
-        use uno_host::input_event::{
-            InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
-            UNO_INPUT_FLAG_PRIMARY,
-        };
         const FRAME_MS: f64 = 1000.0 / 60.0;
         let before = self.pages();
         // The input has the time of the host, which a coast runs on.

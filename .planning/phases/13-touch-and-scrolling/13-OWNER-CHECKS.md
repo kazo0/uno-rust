@@ -72,7 +72,6 @@ If you like: a pinch while one finger rests, or a second finger put down while t
 - A slow swipe over less than half of a page turns no page. A drag over more than one page turns more.
 - Button: when you slide up or down instead of to the side, the page moves. That is right.
 - Scroll bar, with the mouse: an arrow stops when the mouse slides off it and keeps its pressed look. That is right.
-- The row where a drag began can stay light grey until the next drag. That is a fault, and it is written down.
 
 ## Results
 

@@ -117,6 +117,7 @@ mod owner {
     pub struct Owner {
         pub host: HeadlessHost,
         page: Element,
+        width: usize,
     }
 
     impl Owner {
@@ -125,7 +126,7 @@ mod owner {
             host.set_content(crate::shell::startup().expect("the shell")).expect("content");
             crate::shell::navigate("Touch").expect("the page Touch");
             host.run_until_idle().expect("the page settles");
-            Owner { host, page: crate::shell::current_page().expect("a page") }
+            Owner { host, page: crate::shell::current_page().expect("a page"), width: width as usize }
         }
 
         pub fn named(&self, name: &str) -> Element {
@@ -250,11 +251,20 @@ mod owner {
                 .expect("a row under the finger")
         }
 
+        /// The color of a row, beside its text.
+        fn color_of(&self, row: u32) -> [u8; 4] {
+            let row = place(&ItemsControl::container_from_index(&self.named("TouchList"), row).expect("the row is near"));
+            let (x, y) = ((row.x + row.width * 0.8) as usize, (row.y + row.height / 2.0) as usize);
+            let at = (y * self.width + x) * 4;
+            self.host.pixels()[at..at + 4].try_into().expect("a pixel")
+        }
+
         /// Point 1: the row stays under the finger.
         pub fn the_list_follows_the_finger(&mut self) {
             self.bring("TouchList");
             let page = ScrollViewer::vertical_offset(&self.named("TouchScroll"));
             let (x, y) = center(self.place("TouchList"));
+            let pressed = self.row_at(y).0;
             let mut finger = self.press((x, y));
             // The first 10 px decide that it is a pan; they move nothing.
             self.slide(&mut finger, (x, y), (x, y - 20.0));
@@ -268,6 +278,8 @@ mod owner {
             }
             self.stop_and_lift(finger);
             assert_eq!(self.row_at(y - 60.0).0, row, "it stays where the finger left it");
+            // The row where the drag began looks like the one below it (the text is at the left).
+            assert_eq!(self.color_of(pressed), self.color_of(pressed + 1), "row {pressed} goes back to rest");
             assert_eq!(ScrollViewer::vertical_offset(&self.named("TouchScroll")), page, "the page stands still");
         }
 
