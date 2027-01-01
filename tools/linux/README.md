@@ -9,7 +9,7 @@ The workflow is `.github/workflows/linux-window.yml`. A push to a branch named `
 | `install.sh LANE` | installs the packages of `x11`, `sway` or `mutter` and prints their versions; CI only |
 | `display.sh LANE SCALE -- COMMAND` | runs one command in Xvfb with openbox (`x11`) or in `sway` |
 | `mutter.sh SCALE -- COMMAND` | runs one command in mutter, the compositor of GNOME, on a private bus; CI only |
-| `mutter_input.py` | mouse, keys and fingers for mutter, as words on its standard input |
+| `mutter_input.py` | mouse, keys and fingers for mutter, as words on its standard input, inside of `mutter.sh` |
 | `sway_pointer.py` | the mouse that sway needs to have one at all, and its wheel |
 | `probe.sh LANE RUNS` | starts a display again and again with a small window in it, and measures |
 | `probe_window.py` | that window: it prints its size, its scale and each event |
@@ -50,11 +50,14 @@ What is easy to get wrong:
   waits for a motion needs a second move.
 - **sway 1.11 does not tell a window that it is hidden.** It only takes the focus away. Ask
   `swaymsg -t get_tree` for `visible`. mutter says "suspended" about 3 seconds after the window was hidden.
-- **mutter makes a device with its first event, and a window misses that event.** `mutter.sh` makes the
-  mouse, the keyboard and the touch screen before it starts the command.
-- **mutter draws a new window smaller for a quarter of a second.** Clicks were lost in that time.
-  `probe.sh` waits until the mouse finds the same point of the window twice.
-- **mutter without GNOME Shell shows a window again at the place 0,0** after it was minimised, because its
+- **One input session for a whole run of mutter.** mutter makes a device with the first event of a session.
+  The first move of a new mouse makes a window hear "enter", "leave" and "enter" within about 20 ms, and a
+  click in between is lost: 40 of 40 starts failed that way in
+  [run 53186096432](https://github.com/kazo0/uno-rust/actions/runs/53186096432). So `mutter.sh` starts
+  `mutter_input.py serve` before the program, and each `mutter_input.py` passes its words on to that one.
+- **Wait for the program after a move, and then click.** mutter answers "ok" before it has moved the mouse.
+- **mutter draws a new window smaller for a quarter of a second,** so a place inside of it moves a little.
+- **mutter without GNOME Shell may show a window again at the place 0,0** after it was minimised, because its
   small built-in effect moves the picture there. A window that was maximised first is not affected.
 - **The interface of mutter has no "cancel" for a finger.** A session that ends with a finger on the screen
   ends mutter 50.1 with a failed assertion; `mutter_input.py` lifts all fingers at its end.
@@ -64,7 +67,7 @@ What is easy to get wrong:
 - `set -euo pipefail`. The X11 display removes `WAYLAND_DISPLAY` and `WAYLAND_SOCKET`, the Wayland ones
   remove `DISPLAY`.
 - Wait for a socket, an answer or a line of the program, for 20 seconds at most. Never a fixed pause.
-- `apt-get` has a limit and three tries. Once a mirror stood still for seven minutes, so the limits are short.
+- `apt-get` has a limit and three tries.
 - One private folder below `RUNNER_TEMP` is the `XDG_RUNTIME_DIR` of the run.
 - A trap ends the display, and the exit code is the one of the command.
 - Software GL: `LIBGL_ALWAYS_SOFTWARE=1`, and sway itself draws with `WLR_RENDERER=pixman`.
@@ -74,34 +77,35 @@ What is easy to get wrong:
 
 ## How often it works
 
-20 starts of each display in
-[run 53184831220](https://github.com/kazo0/uno-rust/actions/runs/53184831220) on 2027-01-01. Each start
-opens the window, waits for the right size and scale, moves the mouse in, clicks, turns the wheel and types
-one letter; x11 and sway also take a picture, mutter also gets a finger. The times count from the start of
-the display; "in all" ends when the display is gone. The first number is the median, the second the longest.
+[Run 53188038906](https://github.com/kazo0/uno-rust/actions/runs/53188038906) on 2027-01-01: 20 starts of
+x11 and of sway, 40 of mutter. Each start opens the window, waits for the right size and scale, moves the
+mouse in, clicks, turns the wheel and types one letter; x11 and sway also take a picture, mutter also gets a
+finger. The times count from the start of the display; "in all" ends when the display is gone. The first
+number is the median, the second the longest.
 
 | x11 (Xvfb 21.1.22, openbox 3.6.1) | worked | first line of the program | in all |
 |---|---|---|---|
-| 100 % | 5 of 5 | 0.3 s (0.3 s) | 0.6 s (0.7 s) |
-| 125 % | 5 of 5 | 0.3 s (0.3 s) | 0.6 s (0.6 s) |
-| 150 % | 5 of 5 | 0.3 s (0.3 s) | 0.6 s (0.7 s) |
-| hide and show | 5 of 5 | 0.3 s (0.3 s) | 0.7 s (0.7 s) |
+| 100 % | 5 of 5 | 0.3 s (0.4 s) | 0.7 s (0.8 s) |
+| 125 % | 5 of 5 | 0.3 s (0.3 s) | 0.7 s (0.7 s) |
+| 150 % | 5 of 5 | 0.3 s (0.4 s) | 0.7 s (0.7 s) |
+| hide and show | 5 of 5 | 0.3 s (0.3 s) | 0.7 s (0.8 s) |
 
 | sway 1.11 | worked | first line of the program | in all |
 |---|---|---|---|
-| 100 % | 5 of 5 | 0.2 s (0.3 s) | 0.4 s (0.4 s) |
-| 125 % | 5 of 5 | 0.2 s (0.2 s) | 0.4 s (0.4 s) |
-| 150 % | 5 of 5 | 0.2 s (0.2 s) | 0.4 s (0.4 s) |
-| hide and show | 5 of 5 | 0.2 s (0.2 s) | 0.4 s (0.4 s) |
+| 100 % | 5 of 5 | 0.3 s (0.4 s) | 0.5 s (0.6 s) |
+| 125 % | 5 of 5 | 0.3 s (0.4 s) | 0.5 s (0.6 s) |
+| 150 % | 5 of 5 | 0.3 s (0.3 s) | 0.5 s (0.5 s) |
+| hide and show | 5 of 5 | 0.3 s (0.3 s) | 0.6 s (0.6 s) |
 
 | mutter 50.1 | worked | first line of the program | in all |
 |---|---|---|---|
-| 100 % | 5 of 5 | 0.9 s (1.0 s) | 1.2 s (1.4 s) |
-| 125 % | 5 of 5 | 0.9 s (0.9 s) | 1.2 s (1.2 s) |
-| 150 % | 5 of 5 | 0.9 s (0.9 s) | 1.2 s (1.2 s) |
-| hide and show | 5 of 5 | 0.9 s (0.9 s) | 4.5 s (4.9 s) |
+| 100 % | 10 of 10 | 0.6 s (0.7 s) | 0.8 s (0.9 s) |
+| 125 % | 10 of 10 | 0.6 s (0.7 s) | 0.8 s (0.8 s) |
+| 150 % | 10 of 10 | 0.6 s (0.7 s) | 0.8 s (0.8 s) |
+| hide and show | 10 of 10 | 0.6 s (0.7 s) | 4.3 s (4.6 s) |
 
-The installation took 14 to 29 seconds.
+The installation took 9 to 30 seconds. In two of 27 the download stood still; the second try worked, after
+4.5 and 8 minutes in all.
 
 ## The kind of GL
 
