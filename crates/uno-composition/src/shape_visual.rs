@@ -144,6 +144,11 @@ impl CompositionViewBox {
         })
     }
 
+    /// The underlying composition object.
+    pub fn composition_object(&self) -> Strong<CompositionObject> {
+        self.object.clone()
+    }
+
     fn with_data<R>(&self, f: impl FnOnce(&ViewBoxData) -> R) -> R {
         let data = self.object.data.borrow();
         match &*data {
@@ -236,7 +241,7 @@ impl ShapeVisual {
             let old = std::mem::replace(&mut v.view_box, new_object.clone());
             Some(old)
         });
-        drop(old);
+        CompositionObject::release_dependent(old.flatten(), None, &self.container.visual.object);
         if let Some(view_box) = view_box {
             view_box.object.add_dependent(&self.container.visual.object);
         }

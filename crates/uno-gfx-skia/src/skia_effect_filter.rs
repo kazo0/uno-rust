@@ -287,7 +287,7 @@ impl SkiaEffectFuser {
                     self.unref_filter(source_filter);
                     return null_mut();
                 };
-                let mut uniforms = Vec::with_capacity(2);
+                let mut uniforms = Vec::with_capacity(4);
                 push_half(&mut uniforms, *contrast);
                 let cf = self.make_runtime_color_filter(effect, &uniforms);
                 if cf.is_null() {
@@ -321,7 +321,7 @@ impl SkiaEffectFuser {
                     self.unref_filter(source_filter);
                     return null_mut();
                 };
-                let mut uniforms = Vec::with_capacity(16);
+                let mut uniforms = Vec::with_capacity(32);
                 for i in 0..4 {
                     push_half(&mut uniforms, offsets[i]);
                     push_half(&mut uniforms, slopes[i]);
@@ -359,7 +359,7 @@ impl SkiaEffectFuser {
                     self.unref_filter(source_filter);
                     return null_mut();
                 };
-                let mut uniforms = Vec::with_capacity(24);
+                let mut uniforms = Vec::with_capacity(48);
                 for i in 0..4 {
                     push_half(&mut uniforms, amplitudes[i]);
                     push_half(&mut uniforms, exponents[i]);
@@ -458,7 +458,7 @@ impl SkiaEffectFuser {
                     self.unref_filter(filter1);
                     return null_mut();
                 };
-                let mut uniforms = Vec::with_capacity(2);
+                let mut uniforms = Vec::with_capacity(4);
                 push_half(&mut uniforms, weight);
                 let cf = self.make_runtime_color_filter(effect, &uniforms);
                 if cf.is_null() {
@@ -510,7 +510,7 @@ impl SkiaEffectFuser {
             }
             let error = sk.sk_string_new_empty();
             let effect = sk.sk_runtimeeffect_make_for_shader(source, error);
-            let message = if !effect.is_null() && !error.is_null() {
+            let message = if effect.is_null() && !error.is_null() {
                 let ptr = sk.sk_string_get_c_str(error);
                 if ptr.is_null() {
                     String::new()
@@ -543,9 +543,19 @@ impl SkiaEffectFuser {
         effect: *mut sys::sk_runtimeeffect_t,
         uniforms: &[u8],
     ) -> *mut sys::sk_colorfilter_t {
-        // SAFETY: effect is live; uniforms is copied into sk_data; children array is valid.
+        // SAFETY: effect is live until its one reference is released; uniforms is copied into
+        // sk_data; children array is valid.
         unsafe {
             let sk = &self.lib.sk;
+            let expected = sk.sk_runtimeeffect_get_uniform_byte_size(effect);
+            if uniforms.len() != expected {
+                sk.sk_runtimeeffect_unref(effect);
+                self.fail(format!(
+                    "an effect shader reads {expected} bytes of numbers, but got {}",
+                    uniforms.len()
+                ));
+                return null_mut();
+            }
             let data = sk.sk_data_new_with_copy(uniforms.as_ptr().cast(), uniforms.len());
             let mut children: [*mut sys::sk_flattenable_t; 1] = [null_mut()];
             let cf = sk.sk_runtimeeffect_make_color_filter(effect, data, children.as_mut_ptr(), 1);
@@ -588,32 +598,9 @@ pub(crate) fn sk_blend_mode(mode: BlendMode) -> sys::sk_blendmode_t {
     }
 }
 
-/// Packs an `f32` as an IEEE-754 binary16 `half` little-endian (SkSL `uniform half`).
+/// Appends one number of a `uniform half`, `half2` or `half4`. Skia keeps each as an `f32`.
 fn push_half(buffer: &mut Vec<u8>, value: f32) {
-    buffer.extend_from_slice(&f32_to_f16_bits(value).to_le_bytes());
-}
-
-fn f32_to_f16_bits(value: f32) -> u16 {
-    let bits = value.to_bits();
-    let sign = ((bits >> 16) & 0x8000) as u16;
-    let exponent = ((bits >> 23) & 0xFF) as i32;
-    let mantissa = bits & 0x007F_FFFF;
-    if exponent == 0xFF {
-        return sign | 0x7C00 | if mantissa != 0 { 0x0200 } else { 0 };
-    }
-    let half_exponent = exponent - 127 + 15;
-    if half_exponent >= 0x1F {
-        return sign | 0x7C00;
-    }
-    if half_exponent <= 0 {
-        if half_exponent < -10 {
-            return sign;
-        }
-        let mantissa = mantissa | 0x0080_0000;
-        let shift = 14 - half_exponent;
-        return sign | ((mantissa >> shift) as u16);
-    }
-    sign | ((half_exponent as u16) << 10) | ((mantissa >> 13) as u16)
+    buffer.extend_from_slice(&value.to_le_bytes());
 }
 
 const CROSSFADE_TEMPLATE: &str = r#"uniform shader input;
@@ -804,4 +791,99 @@ fn channel_sk_sl(
     out = out.replace("__CLAMP_OPEN__", if clamp { "clamp(" } else { "" });
     out = out.replace("__CLAMP_CLOSE__", if clamp { ", 0.0, 1.0)" } else { "" });
     out
+}
+
+#[cfg(all(test, not(target_os = "emscripten")))]
+mod tests {
+    use std::ptr::null_mut;
+    use std::sync::Arc;
+
+    use uno_gfx::{DrawingFactory, RectF};
+
+    use super::{push_half, SkiaEffectFuser};
+    use crate::skia_handles::SkiaLibrary;
+    use crate::skia_shader::SkiaShader;
+    use crate::SkiaDrawingFactory;
+
+    /// A program that compiles, with one uniform of each size. It draws (b.x, b.y, c.z, a).
+    const PROGRAM: &str = "uniform shader source;
+uniform half a;
+uniform half2 b;
+uniform half4 c;
+half4 main(float2 p) { return half4(b.x, b.y, c.z, a); }
+";
+
+    fn fuser() -> SkiaEffectFuser {
+        let path = uno_skia_sys::locate_library().expect("libSkiaSharp must be fetchable for the test");
+        SkiaEffectFuser::new(SkiaLibrary::load(path).expect("libSkiaSharp loads"))
+    }
+
+    fn uniforms() -> Vec<u8> {
+        let mut buffer = Vec::new();
+        for value in [1.0, 0.2, 0.4, 0.0, 0.0, 0.6, 0.0] {
+            push_half(&mut buffer, value);
+        }
+        buffer
+    }
+
+    #[test]
+    fn the_numbers_of_an_effect_have_the_size_that_skia_reads() {
+        let mut fuser = fuser();
+        let effect = fuser.compile_runtime_effect(PROGRAM).expect("the program compiles");
+        let sk = &fuser.lib.sk;
+        // SAFETY: effect is live until the unref.
+        let size = unsafe { sk.sk_runtimeeffect_get_uniform_byte_size(effect) };
+        // SAFETY: the one reference is released once.
+        unsafe { sk.sk_runtimeeffect_unref(effect) };
+        assert_eq!(uniforms().len(), size, "bytes written, and bytes that Skia reads");
+    }
+
+    #[test]
+    fn an_effect_draws_the_colour_it_is_given() {
+        let mut fuser = fuser();
+        let effect = fuser.compile_runtime_effect(PROGRAM).expect("the program compiles");
+        let bytes = uniforms();
+        let lib = Arc::clone(&fuser.lib);
+        // SAFETY: Skia copies the bytes; the effect and the data are released once, after their use.
+        let shader = unsafe {
+            let data = lib.sk.sk_data_new_with_copy(bytes.as_ptr().cast(), bytes.len());
+            let mut children = [null_mut()];
+            let shader = lib.sk.sk_runtimeeffect_make_shader(
+                effect,
+                data,
+                children.as_mut_ptr(),
+                1,
+                std::ptr::null(),
+            );
+            lib.sk.sk_data_unref(data);
+            lib.sk.sk_runtimeeffect_unref(effect);
+            SkiaShader::new(&lib, shader).expect("Skia takes the numbers")
+        };
+        let path = uno_skia_sys::locate_library().expect("libSkiaSharp must be fetchable for the test");
+        let factory = SkiaDrawingFactory::load(path).expect("libSkiaSharp loads");
+        let mut target = factory.create_software_target(4, 4).expect("target");
+        let area = RectF { x: 0.0, y: 0.0, width: 4.0, height: 4.0 };
+        target.session().draw_rect_shader(&area, &shader);
+        let pixels = target.read_pixels();
+        for (channel, expected) in pixels[..4].iter().zip([51, 102, 153, 255]) {
+            assert!(channel.abs_diff(expected) <= 1, "got {:?}", &pixels[..4]);
+        }
+    }
+
+    #[test]
+    fn a_program_that_does_not_compile_says_why() {
+        let mut fuser = fuser();
+        assert!(fuser.compile_runtime_effect("half4 main(float2 p) { return nothing; }").is_err());
+        let reason = fuser.failure_reason().unwrap_or_default();
+        assert!(reason.contains("nothing"), "the message names the fault: {reason:?}");
+    }
+
+    #[test]
+    fn numbers_of_the_wrong_size_make_no_filter() {
+        let mut fuser = fuser();
+        let effect = fuser.compile_runtime_effect(PROGRAM).expect("the program compiles");
+        assert!(fuser.make_runtime_color_filter(effect, &uniforms()[..14]).is_null());
+        let reason = fuser.failure_reason().unwrap_or_default();
+        assert!(reason.contains("14") && reason.contains("28"), "both sizes are named: {reason:?}");
+    }
 }
