@@ -57,7 +57,7 @@ status: complete
 
 **A wrong number is refused at the line of the app that wrote it, for the 63 properties where WinUI refuses it and the port did not. No item size and no span can fill the memory through a VariableSizedWrapGrid any more.**
 
-**One check is red at the end: `surface_loss_win32`, 5 of its 8 tests. It is red on the sources of BASE too at the same time, so this plan did not cause it. Why it is red is not known. See "The red check".**
+**One check is red at the end: `surface_loss_win32`, 5 of its 8 tests. The code of this plan does not cause it: the sources of BASE are red too now. But a test run of this plan very likely does. A red run that was not bounded filled the memory of the PC, and the part of Windows that draws the windows crashed. See "The red check".**
 
 OBJM-10 is not ticked; the orchestrator does that.
 
@@ -117,9 +117,9 @@ No code of the framework itself writes a number that is now refused. A temporary
 | ItemWidth 0.001 in 1,000 px: 1,000,000 rows | 64,001,808 bytes, 655 ms |
 | A span of 100,000 | 2.15 s, `must end in two seconds` |
 
-Not run, from reading: the old code asks for 1,000,000,000 rows for ItemWidth 0.000001 in 1,000 px, and for up to 4,294,967,295 for spans of `i32::MAX`.
+Not measured, from reading: the old code asks for 1,000,000,000 rows for ItemWidth 0.000001 in 1,000 px, and for up to 4,294,967,295 for spans of `i32::MAX`.
 
-The first red run was not bounded as the plan asks: one test with `i32::MAX` was still in it. It was running when the session ended. It was then taken out of the red run, and nothing was left running.
+The first red run was not bounded, although the plan asks for it: one test with `i32::MAX` was still in it, against the old code. It ran from 11:49:42 until the session ended, and it very likely filled the memory of the PC (see "The red check"). It was then taken out of the red run.
 
 **Mutation:** with a line one place too short (`.min(tile_count - 1)`) `ordinary_grids_are_as_before` fails (`item 3 ... left: x 10, y 35 ... right: x 0, y 56`), and so does `nan_item_size_uses_first_child_desired_size`. The code was put back.
 
@@ -131,8 +131,8 @@ The first red run was not bounded as the plan asks: one test with `i32::MAX` was
 | uno-theme-fluent, compiled | 552 passed | 552 passed, 0 failed |
 | catalog, compiled | 112 passed | 112 passed, and the same 5 failed |
 | `panels_vswg` | | 14 passed in 13.40 s; `--release` 14 passed in 0.43 s |
-| clippy, port-status, stub-gate, core-purity, skia-gate | exit 0 | exit 0 |
-| clippy for x86_64-unknown-linux-gnu | | exit 0 |
+| clippy, port-status, stub-gate, core-purity, skia-gate | exit 0 | exit 0, no line with `warning:` |
+| clippy for x86_64-unknown-linux-gnu | | exit 0; one warning of a manifest, an unused dependency `uno-host-headless` in uno-host-win32, which this plan did not touch |
 | image-diff | 83 goldens, 0 failed | 83 goldens, 0 failed, 1 more not rendered |
 | Candidates, byte for byte with BASE | | the same: 84, and 65 compiled |
 | size | 7,027,712 | 7,028,736 (+1,024; the limit is 7,119,974) |
@@ -142,14 +142,26 @@ The first red run was not bounded as the plan asks: one test with `i32::MAX` was
 
 ## The red check
 
-`surface_loss_win32` opens real windows and reads their pixels back with `GetPixel`. `creation_fails`, `lost_then_software`, `lost_then_again`, `empty_frames` and `close_order` now end with `only 0 of 100 points of the window were readable`. The other three pass.
+`surface_loss_win32` opens real windows and reads their pixels back with `GetPixel`. `creation_fails`, `lost_then_software`, `lost_then_again`, `empty_frames` and `close_order` now end with `only 0 of 100 points of the window were readable`. The other three pass. It was so in each of six runs, two of them alone.
 
-- It failed in each of five runs of this code, two of them alone.
-- **Control:** the same test with the sources of BASE (the four changed source files put back, then restored) failed in the same five tests with the same words, a few minutes later.
-- On BASE it was green about two hours before, in the workspace run and in the compiled run.
-- The desktop session was disconnected in both cases, without a change between them, so that alone does not explain it. Between the runs Windows reported that virtual memory was low. Whether that has to do with it is not known.
+**Control:** the same test with the sources of BASE (the four changed source files put back, then restored) fails in the same five tests with the same words.
 
-So two commands of the plan (the catalog tests and the workspace tests) do not end with 0 on this PC now. Run `cargo test -p catalog --test surface_loss_win32` again at the merge, or read it in CI.
+What happened on 2027-01-01, from the files of the runs and the event log of Windows:
+
+| Time | What |
+|---|---|
+| until 11:02 | `surface_loss_win32` is green on BASE, in two runs |
+| 11:49:42 | The red run that was not bounded starts |
+| 11:54:30 | Windows reports that virtual memory is low |
+| 11:54:36 | `dwm.exe`, which draws the windows, ends with c00001ad (memory exhausted), and two other programs of Windows end too |
+| by 11:54:54 | The session of the agents was started again |
+| from 12:00 | `surface_loss_win32` is red, on this code and on BASE |
+
+The desktop session of the tests has no `dwm.exe` since then. That this is why no pixel can be read, and that the red run filled the memory and not another program, is very likely but not proven: nobody measured the memory of the run.
+
+- Every worktree on this PC should see the same red, also 28-05 and 28-07.
+- It was not repaired. Signing in to the desktop session again, or a restart, should bring `dwm.exe` back; that is for the owner.
+- Until then two commands of the plan (the catalog tests and the workspace tests) do not end with 0 here. CI, or this PC after the repair, has to show `surface_loss_win32` green.
 
 ## Deviations from Plan
 
@@ -163,7 +175,7 @@ So two commands of the plan (the catalog tests and the workspace tests) do not e
 8. **The old map is dropped before the new one is made**, so there are never two. WinUI does this too.
 9. **Signatures.** `fill_current_item_rect` is private, `BLOCK_SIZE` is gone, and the getters of `OccupancyBlock` take `&self`.
 10. **The test with tiny sizes turns `UseLayoutRounding` off on its items**, because rounding makes 0.000001 px to 0.
-11. **The first red run of the wrap grid was not bounded** (see above).
+11. **The first red run of the wrap grid was not bounded**, and very likely filled the memory of the PC (see "The red check").
 
 ## How 28-05 and 28-06 meet
 
@@ -191,4 +203,4 @@ So two commands of the plan (the catalog tests and the workspace tests) do not e
 
 - Files named above exist, and both commits are ancestors of HEAD: yes.
 - No golden changed: yes.
-- Every command of the plan ends with 0: **no**, because of `surface_loss_win32`, which is red on BASE too.
+- Every command of the plan ends with 0: **no**, because of `surface_loss_win32`, which is red on BASE too since the memory of the PC ran out.
