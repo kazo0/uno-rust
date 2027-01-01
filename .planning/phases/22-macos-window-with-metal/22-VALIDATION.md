@@ -41,7 +41,7 @@ No summary names a result of a Mac without the number of the run or the date of 
 - **After every task commit:** the quick run, and clippy of the crate
 - **After every push:** `macos-window.yml` of that commit
 - **After every plan:** the full suite, clippy for Windows, Linux and `aarch64-apple-darwin`, `port-status` with the test log, `stub-gate`, `core-purity`, `skia-gate`, `image-diff --all`, `size`; ci.yml green on the pull request. `macos-window.yml` green too; from 22-08 on the one job `metal-pictures` may be red, and only when "criterion 1 open" is written down
-- **Live scenarios:** three runs in a row; the lane five times (22-08), with the fixed clock for window and headless alike
+- **Live scenarios:** three runs in a row; the lane five times (22-08), with the clock of 20-04 and 90 frames for window and headless alike
 - **Before `/gsd:verify-work`:** all of it on one commit (22-09 Task 1), then the owner
 
 ## Per-Task Verification Map
@@ -69,10 +69,10 @@ No summary names a result of a Mac without the number of the run or the date of 
 | 22-07-01 | 07 | 3 | APP-14 | T-22-28, T-22-29 | Quit ends in time and leaves its report | live in CI | scenarios `menu`, `quit`, `quit_twice`, `close`, `hide` | no, Task 1 makes them | pending |
 | 22-07-02 | 07 | 3 | APP-14 | T-22-30, T-22-32 | A wheel value that is not a number is dropped | unit, live in CI | `cargo test -p uno-host-macos --lib input` (5 or more); scenarios `click`, `cursor`; no live wheel | no, Task 2 makes them | pending |
 | 22-07-03 | 07 | 3 | APP-14 | T-22-31, T-22-SC | Nothing is copied from a password box | live in CI, workspace | scenarios `text_box`, `list`, `accelerator`, `held`; the full suite and the gates | no, Task 3 makes them | pending |
-| 22-08-01 | 08 | 4 | APP-14 | T-22-33 | A run without a capture has the real clock | real window here, pictures in CI | two window runs of RangeProgress are the same byte for byte; the page is compared in `metal-pictures` | no, Task 1 makes it | pending |
+| 22-08-01 | 08 | 4 | APP-14 | T-22-33 | Window and headless stop at the same time | real window here, pictures in CI | two runs of RangeProgress with 90 frames are the same byte for byte, in the window and headless; the page is compared in `metal-pictures` | no, Task 1 makes it | pending |
 | 22-08-02 | 08 | 4 | APP-14 | T-22-33, T-22-35, T-22-36, T-22-44 | Software, a missing page or one colour is red; a red comparison is written down | pictures in CI | `bash -n tools/macos/lane.sh`; 26, 15 and 15 pictures in the artifact; all jobs green apart from `metal-pictures`, which needs "criterion 1 open" to be red | no, Task 2 makes it | pending |
 | 22-08-03 | 08 | 4 | APP-14 | T-22-34, T-22-SC | No policy changes | CI | `minos 12.0`, `max=none`; no change against main in tests, policies and budget | yes | pending |
-| 22-09-01 | 09 | 5 | APP-14 | T-22-37, T-22-39, T-22-44, T-22-45 | No name or folder in the paper, no installation | everything on one commit, CI | the check of the paper and of its row in OWNER-RETURN.md; the full suite and the gates; both workflows; the job `downloaded` without a checkout | no, Task 1 makes the paper | pending |
+| 22-09-01 | 09 | 5 | APP-14 | T-22-37, T-22-39, T-22-44, T-22-45 | No name or folder in the paper, no installation | everything on one commit, CI | the check of the paper and of its row in OWNER-RETURN.md; the full suite and the gates; both workflows; the job `downloaded` without a checkout, with the commands of the paper | no, Task 1 makes the paper | pending |
 | 22-09-02 | 09 | 5 | APP-14 | T-22-38 | Only the owner's own answer is recorded | person | none: `checkpoint:human-verify`, gate `blocking-human` | no, Task 1 makes the paper | pending |
 | 22-09-03 | 09 | 5 | APP-14 | T-22-38, T-22-SC | Only approved pictures are references | pictures in CI | manifest with "approved", pictures in LFS; both workflows; no other reference changed | no, Task 3 makes it | pending |
 
@@ -80,7 +80,7 @@ No summary names a result of a Mac without the number of the run or the date of 
 
 | Criterion | On this PC | Hosted Mac | Person |
 |---|---|---|---|
-| 1 every page, Metal, own approved pictures | the fixed clock (22-08 Task 1) | 22-02, 22-04, 22-08, 22-09 Task 3. Open as long as `metal-pictures` is red | 22-09, points 1 and 2 |
+| 1 every page, Metal, own approved pictures | two equal runs (22-08 Task 1) | 22-02, 22-04, 22-08, 22-09 Task 3. Open as long as `metal-pictures` is red | 22-09, points 1 and 2 |
 | 2 trackpad one to one; resize and full screen without a blank or stretched frame | recorded values of a trackpad (22-07), the slot (22-06), `waited` (22-10) | 22-06. No live trackpad | 22-09, points 3, 4, 5, 8 |
 | 3 menu, Cmd shortcuts, names of the keys | 22-01, 22-05, 22-10 | 22-07, the screenshot of 22-08 | 22-09, points 6 and 7 |
 | 4 a person | - | - | 22-09 |

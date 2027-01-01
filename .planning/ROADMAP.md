@@ -365,10 +365,10 @@ Plans:
 - [ ] 22-05-PLAN.md — Wave 2: Mac key names; after 17-05 and 17-09
 - [ ] 22-06-PLAN.md — Wave 3: pace, resize in both ways, full screen, hidden window
 - [ ] 22-07-PLAN.md — Wave 3: menu, Quit, Cmd keys, recorded trackpad values; only after 20-04
-- [ ] 22-08-PLAN.md — Wave 4: lane with all pages, comparison as a job that is not required, 26 candidate pictures, size; needs the fixed clock of phase 20 or makes it
+- [ ] 22-08-PLAN.md — Wave 4: lane with all pages at 90 frames, comparison as a job that is not required, 26 candidate pictures, size; after 20-04, best after 20-03
 - [ ] 22-09-PLAN.md — Wave 5: the owner's pictures and check; merged after Task 1, the phase stays open until the owner answers
 
-Constraints of all plans: no change to goldens, tolerances, policies or size budgets; crates only from `research/STACK.md`; a Mac result only with the number of its run or the date; live windows never open in a required job; at most 11,100 bytes together on Windows. 20-04 and 22-10 change the same three files and are not built at the same time.
+Constraints of all plans: no change to goldens, tolerances, policies or size budgets; crates only from `research/STACK.md`; a Mac result only with the number of its run or the date; live windows never open in a required job; at most 10,800 bytes together on Windows. 20-04 and 22-10 change the same three files and are not built at the same time.
 
 ### Phase 23: macOS Typing, Services and VoiceOver
 **Goal**: Accents, input methods, system settings, clipboard and VoiceOver work on the Mac.
