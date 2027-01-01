@@ -56,6 +56,7 @@ use crate::content_root::rasterization_scale_for;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{add_app_handler_record, add_handler_record, remove_handler_record};
 use crate::keyboard_accelerator::{KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs};
+use crate::layout_manager::Level;
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 use crate::theme_layer;
@@ -446,6 +447,10 @@ impl UIElement {
     /// The inner loop is bounded by [`MAX_LAYOUT_ITERATIONS`], and takes one turn over all children
     /// in a layout that does not come to rest (`layout_manager::one_turn`). No borrow is held across the
     /// class override callout (ADR 0003, T-03-07).
+    ///
+    /// An element that is nested too deep (`layout_manager::enter`) is left out: it measures to 0x0
+    /// and arranges to 0x0, its children are not visited, and it keeps neither a constraint nor a
+    /// slot, so it is laid out as usual when it stands higher in the tree.
     pub fn measure(element: &Strong<DependencyObject>, available: SizeF) {
         let (dirty, dirty_path, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
             (
@@ -471,18 +476,19 @@ impl UIElement {
                     state.on_measure_stack = true;
                 });
                 let previous_desired = Self::desired_size(element);
-                crate::layout_manager::enter_measure();
-                let desired = if is_collapsed(element) || !is_framework_element(element) {
+                let level = crate::layout_manager::enter(Level::Measure);
+                let allowed = level.is_some();
+                let desired = if !allowed || is_collapsed(element) || !is_framework_element(element) {
                     // `CUIElement::MeasureInternal` (uielement.cpp:4065-4078): a collapsed
                     // element is layout-suspended and measures to 0x0 without MeasureCore.
                     SizeF::default()
                 } else {
                     crate::framework_element::measure_core(element, available)
                 };
-                crate::layout_manager::exit_measure();
+                drop(level);
                 element.with_layout_storage::<LayoutStorage, _>(|state| {
                     state.on_measure_stack = false;
-                    state.previous_available_size = Some(available);
+                    state.previous_available_size = allowed.then_some(available);
                     state.desired_size = desired;
                 });
                 // MeasureInternal calls InvalidateArrange (uielement.cpp:4082).
@@ -506,6 +512,11 @@ impl UIElement {
             if crate::popup::is_popup(element) {
                 break;
             }
+            let Some(level) = crate::layout_manager::enter(Level::Path) else {
+                // Left out by the branch above.
+                is_dirty = true;
+                continue;
+            };
             let mut child_changed = false;
             for child in crate::live_tree::children_of(element) {
                 if !Self::requires_measure(&child) {
@@ -524,6 +535,7 @@ impl UIElement {
                     }
                 }
             }
+            drop(level);
             if child_changed && !crate::layout_manager::one_turn() {
                 // A child's desired size changed, which invalidated this element: re-measure it.
                 crate::layout_manager::count_second_turn();
@@ -596,14 +608,18 @@ impl UIElement {
                     state.final_rect = Some(rect);
                 });
                 let old_render_size = Self::render_size(element);
-                if is_collapsed(element) {
+                let level = crate::layout_manager::enter(Level::Arrange);
+                if level.is_none() || is_collapsed(element) {
                     // `CUIElement::ArrangeInternal` (uielement.cpp:4365-4371): layout-suspended
                     // elements record the slot and skip ArrangeCore; RenderSize reads 0x0.
                     element.with_layout_storage::<LayoutStorage, _>(|state| {
                         state.render_size = SizeF::default();
+                        state.final_rect = level.is_some().then_some(rect);
                     });
+                    if level.is_none() {
+                        Self::forget_places_below(element);
+                    }
                 } else {
-                    crate::layout_manager::enter_arrange();
                     if is_framework_element(element) {
                         crate::framework_element::arrange_core(element, rect);
                     } else {
@@ -618,8 +634,8 @@ impl UIElement {
                             };
                         });
                     }
-                    crate::layout_manager::exit_arrange();
                 }
+                drop(level);
                 element.with_layout_storage::<LayoutStorage, _>(|state| {
                     state.on_arrange_stack = false;
                 });
@@ -648,6 +664,11 @@ impl UIElement {
             if crate::popup::is_popup(element) {
                 break;
             }
+            let Some(level) = crate::layout_manager::enter(Level::Path) else {
+                // Left out by the branch above.
+                element.with_layout_storage::<LayoutStorage, _>(|state| state.arrange_dirty = true);
+                continue;
+            };
             for child in crate::live_tree::children_of(element) {
                 if !Self::requires_arrange(&child) {
                     continue;
@@ -658,6 +679,7 @@ impl UIElement {
                     break;
                 }
             }
+            drop(level);
             if Self::requires_measure(element) {
                 // Keep the arrange dirty-path flag so the remaining children arrange next time
                 // (uielement.cpp:4328-4338).
@@ -668,6 +690,30 @@ impl UIElement {
             if crate::layout_manager::one_turn() {
                 Self::leave_arrange_to_the_pass(element);
                 break;
+            }
+        }
+    }
+
+    /// The elements below one that is left out lose the places that they had before they came here,
+    /// so that they are not drawn there.
+    fn forget_places_below(element: &Strong<DependencyObject>) {
+        let mut stack = vec![element.clone()];
+        while let Some(parent) = stack.pop() {
+            if crate::popup::is_popup(&parent) {
+                // The popup root places its child.
+                continue;
+            }
+            for child in crate::live_tree::children_of(&parent) {
+                let had_a_place = child.with_layout_storage::<LayoutStorage, _>(|state| {
+                    state.previous_available_size = None;
+                    state.desired_size = SizeF::default();
+                    state.render_size = SizeF::default();
+                    state.final_rect.take().is_some()
+                });
+                if had_a_place {
+                    visual_sync::mark_self(&child);
+                }
+                stack.push(child);
             }
         }
     }

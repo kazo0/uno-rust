@@ -60,6 +60,10 @@ pub const MAX_LAYOUT_ITERATIONS: u32 = 250;
 /// crash dump. Kept as WinUI's constant; the dump recording is host diagnostic tooling.
 pub const WARNING_LAYOUT_ITERATIONS: u32 = 8;
 
+/// `CLayoutManager::MaxLayoutDepth` (`LayoutManager.h:150`): levels of measures and arranges inside
+/// each other. WinUI fails at the next one; here that element is left out.
+pub const MAX_LAYOUT_DEPTH: u32 = 250;
+
 /// Rounds of a frame in a window whose endless layout the app has heard of, so that it stays quick.
 const ITERATIONS_AFTER_REPORT: u32 = 10;
 
@@ -69,6 +73,9 @@ const MAX_SECOND_TURNS: u32 = 100_000;
 
 const ENDLESS_LAYOUT: Raised =
     Raised::Text("The layout of a window never comes to rest, so the window is drawn with the last places.");
+
+const TOO_DEEP: Raised =
+    Raised::Text("The elements of a window are nested too deep for the layout, so the innermost ones are left out.");
 
 /// Failure of a layout pass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +150,10 @@ struct LayoutState {
     measures_on_stack: u32,
     /// `m_cArrangesOnStack`: arrange callouts currently running (`EnterArrange`).
     arranges_on_stack: u32,
+    /// Elements that only pass the walk along the dirty path on to their children.
+    paths_on_stack: u32,
+    /// An element of this pass was left out, see [`enter`].
+    left_out: bool,
     /// `UIElement::measure` and `arrange` take one turn each, see [`one_turn`].
     one_turn: bool,
     /// Second turns of `UIElement::measure` in this pass.
@@ -168,31 +179,53 @@ fn address(object: &DependencyObject) -> usize {
     object as *const DependencyObject as usize
 }
 
-/// `CLayoutManager::EnterMeasure`: counts an active measure callout so a re-entrant
-/// `UpdateLayout` returns early (`m_cMeasuresOnStack`, LayoutManager.cpp:170-180).
-pub(crate) fn enter_measure() {
-    LAYOUT.with(|layout| layout.borrow_mut().measures_on_stack += 1);
+/// What a level of the layout does.
+#[derive(Clone, Copy)]
+pub(crate) enum Level {
+    /// The element measures itself.
+    Measure,
+    /// The element arranges itself.
+    Arrange,
+    /// The element only passes the walk on to its children.
+    Path,
 }
 
-/// `CLayoutManager::ExitMeasure` (LayoutManager.cpp:188-194).
-pub(crate) fn exit_measure() {
+impl LayoutState {
+    fn on_stack(&mut self, level: Level) -> &mut u32 {
+        match level {
+            Level::Measure => &mut self.measures_on_stack,
+            Level::Arrange => &mut self.arranges_on_stack,
+            Level::Path => &mut self.paths_on_stack,
+        }
+    }
+}
+
+/// A level of the layout that runs. `CLayoutManager::ExitMeasure`/`ExitArrange` when it is dropped.
+#[must_use = "the level counts as running until this value is dropped"]
+pub(crate) struct Entered(Level);
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        LAYOUT.with(|layout| *layout.borrow_mut().on_stack(self.0) -= 1);
+    }
+}
+
+/// `CLayoutManager::EnterMeasure`/`EnterArrange` (LayoutManager.cpp:170-206): counts the callouts
+/// that run, so that a re-entrant `UpdateLayout` returns early. `None` when the tree is nested
+/// deeper than [`MAX_LAYOUT_DEPTH`], or when its levels have used the stack that the code of an app
+/// may use: the caller leaves its element out.
+pub(crate) fn enter(level: Level) -> Option<Entered> {
+    let used = handler_nesting::stack_used();
     LAYOUT.with(|layout| {
         let mut state = layout.borrow_mut();
-        state.measures_on_stack = state.measures_on_stack.saturating_sub(1);
-    });
-}
-
-/// `CLayoutManager::EnterArrange` (LayoutManager.cpp:196-206).
-pub(crate) fn enter_arrange() {
-    LAYOUT.with(|layout| layout.borrow_mut().arranges_on_stack += 1);
-}
-
-/// `CLayoutManager::ExitArrange` (LayoutManager.cpp:208-214).
-pub(crate) fn exit_arrange() {
-    LAYOUT.with(|layout| {
-        let mut state = layout.borrow_mut();
-        state.arranges_on_stack = state.arranges_on_stack.saturating_sub(1);
-    });
+        let depth = state.measures_on_stack + state.arranges_on_stack + state.paths_on_stack;
+        if depth >= MAX_LAYOUT_DEPTH || used > handler_nesting::MAX_HANDLER_STACK_BYTES {
+            state.left_out = true;
+            return None;
+        }
+        *state.on_stack(level) += 1;
+        Some(Entered(level))
+    })
 }
 
 /// Whether an `UpdateLayout` pass or a measure or arrange callout runs on this thread.
@@ -458,13 +491,17 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
 }
 
 fn update_layout_of_root(root: &ContentRootState) -> Result<(), LayoutError> {
-    if let Some((mut pass, _guard)) = Pass::begin(root, false) {
+    if let Some((mut pass, guard)) = Pass::begin(root, false) {
         let at_rest = pass.run(MAX_LAYOUT_ITERATIONS, Hearers::Everyone)?;
         clear_size_changed_queue();
+        if at_rest {
+            pass.finish();
+        }
+        drop(guard);
+        pass.report_depth();
         if !at_rest {
             return Err(LayoutError::Cycle);
         }
-        pass.finish();
     }
     if !is_in_layout() {
         crate::event_manager::schedule_waiting_loaded();
@@ -500,6 +537,7 @@ pub(crate) fn layout_pass(root: &ContentRootState) -> Result<(), LayoutError> {
     if !at_rest && !reported {
         handler_nesting::loop_stopped(Some(&pass.content), ENDLESS_LAYOUT);
     }
+    pass.report_depth();
     Ok(())
 }
 
@@ -546,6 +584,7 @@ impl<'a> Pass<'a> {
             state.in_update_layout = true;
             state.one_turn = one_turn;
             state.second_turns = 0;
+            state.left_out = false;
         });
         let guard = UpdateLayoutGuard;
         // Discard any error left over from a detached measure/arrange call before this pass.
@@ -634,5 +673,17 @@ impl<'a> Pass<'a> {
     /// layout-pass transitions for elements that entered or whose slots moved (Pitfall 7).
     fn finish(&self) {
         crate::layout_transition::finish_layout_pass(&self.content);
+    }
+
+    /// Tells the app that this pass left elements out, once until a pass leaves none out. The
+    /// report is code of the app: call it after the end of the pass.
+    fn report_depth(&self) {
+        let left_out = LAYOUT.with(|layout| layout.borrow().left_out);
+        if left_out && !self.root.is_layout_too_deep() {
+            self.root.set_layout_too_deep(true);
+            handler_nesting::loop_stopped(Some(&self.content), TOO_DEEP);
+        } else if !left_out {
+            self.root.set_layout_too_deep(false);
+        }
     }
 }

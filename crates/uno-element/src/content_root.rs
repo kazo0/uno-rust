@@ -37,6 +37,8 @@ pub(crate) struct ContentRootState {
     previous_layout_size: Cell<Option<SizeF>>,
     /// The last layout did not come to rest, and the app has heard of it.
     layout_endless: Cell<bool>,
+    /// The last layout left out elements that are nested too deep, and the app has heard of it.
+    layout_too_deep: Cell<bool>,
     /// `XamlRoot.Changed` handlers (`XamlRootChangedHandlerList`).
     changed_handlers: RefCell<XamlRootChangedHandlerList>,
     /// The content root's root composition visual (plan 03-12): the root element's visual is its
@@ -108,6 +110,16 @@ impl ContentRootState {
 
     pub(crate) fn set_layout_endless(&self, endless: bool) {
         self.layout_endless.set(endless);
+    }
+
+    /// Whether the last layout left out elements that are nested too deep. The app has heard of it
+    /// then.
+    pub(crate) fn is_layout_too_deep(&self) -> bool {
+        self.layout_too_deep.get()
+    }
+
+    pub(crate) fn set_layout_too_deep(&self, too_deep: bool) {
+        self.layout_too_deep.set(too_deep);
     }
 
     pub(crate) fn changed_handlers(&self) -> &RefCell<XamlRootChangedHandlerList> {
@@ -204,6 +216,7 @@ impl ContentRoot {
                 size: Cell::new(SizeF::default()),
                 previous_layout_size: Cell::new(None),
                 layout_endless: Cell::new(false),
+                layout_too_deep: Cell::new(false),
                 changed_handlers: RefCell::new(XamlRootChangedHandlerList::default()),
                 composition_root: RefCell::new(None),
                 recorded_element_count: Cell::new(0),

@@ -5,6 +5,10 @@
 //! process ends when nobody handles it. See
 //! `tracking/deviations/28-05-a-layout-cycle-does-not-end-the-frame.md`.
 //!
+//! A tree that is nested too deep does not fill the stack either: the innermost elements are left
+//! out. WinUI fails there (`CLayoutManager::EnterMeasure`), see
+//! `tracking/deviations/28-05-elements-below-250-levels.md`.
+//!
 //! Every test that forces a stop begins with `runaway_`, so that the rest of the suite can run
 //! without one.
 
@@ -25,7 +29,7 @@ use uno_element::repeater::{
 use uno_element::scrolling::ScrollViewer;
 use uno_element::{
     Border, Button, ContentControl, Control, ControlTemplate, EventIndex, FrameworkElement, Grid, HandlerToken,
-    ItemCollection, LayoutError, Panel, Popup, RelativePanel, RoutedEventArgs, RoutedEventHandlerFn,
+    ItemCollection, LayoutError, MAX_LAYOUT_DEPTH, Panel, Popup, RelativePanel, RoutedEventArgs, RoutedEventHandlerFn,
     ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, UIElementCollection,
     composition_target, window_input,
 };
@@ -505,7 +509,9 @@ fn for_each_child(panel: &DependencyObject, f: &mut dyn FnMut(&Strong<Dependency
 const PANEL: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_PANEL),
     base: Some(Panel::class_vtable()),
+    // These two are not inherited.
     for_each_child: Some(for_each_child),
+    drain_class_data: Panel::class_vtable().drain_class_data,
     ..ClassVTable::EMPTY
 };
 
@@ -801,4 +807,183 @@ fn runaway_beside_a_repeater() {
     within_a_minute(|| beside_a_repeater(Fault::SizeChanged, false));
     within_a_minute(|| beside_a_repeater(Fault::ActualWidth, true));
     within_a_minute(|| beside_a_repeater(Fault::ActualWidth, false));
+}
+
+// ---- a tree that is nested too deep ----
+
+/// The stack of a main thread on Windows. A test thread has 2 MiB.
+const MAIN_STACK: usize = 1024 * 1024;
+
+fn on_main_stack(test: impl FnOnce() + Send + 'static) {
+    let thread = std::thread::Builder::new().stack_size(MAIN_STACK).spawn(test).expect("thread");
+    thread.join().expect("the test on the small stack");
+}
+
+/// The elements from `root` down to the innermost one, `root` first.
+fn levels(root: &Strong<DependencyObject>) -> Vec<Strong<DependencyObject>> {
+    let mut levels = vec![root.clone()];
+    while let Some(child) = Border::child(levels.last().expect("one level")) {
+        levels.push(child);
+    }
+    levels
+}
+
+fn is_left_out(element: &DependencyObject) -> bool {
+    let zero = SizeF::default();
+    UIElement::layout_slot(element).is_none()
+        && (UIElement::render_size(element), UIElement::desired_size(element)) == (zero, zero)
+}
+
+/// Whether the innermost of `count` nested elements is laid out.
+fn innermost_is_laid_out(count: u32) -> bool {
+    Application::add_unhandled_exception(keep_report, null_mut());
+    let root = TestRoot::new(WINDOW, 1.0);
+    let innermost = block(20.0, 20.0, "#FF00FF00");
+    root.set_content(&nested(count as usize - 1, innermost.clone()));
+    root.layout().expect("layout");
+    !is_left_out(&innermost)
+}
+
+#[test]
+fn the_last_level_of_the_limit_is_laid_out() {
+    on_main_stack(|| {
+        assert!(innermost_is_laid_out(MAX_LAYOUT_DEPTH));
+        assert_eq!(reports(), 0);
+    });
+}
+
+#[test]
+fn runaway_one_level_more_than_the_limit() {
+    on_main_stack(|| {
+        assert!(!innermost_is_laid_out(MAX_LAYOUT_DEPTH + 1));
+        assert_one_report();
+    });
+}
+
+#[test]
+fn two_hundred_levels_with_a_text_are_laid_out() {
+    on_main_stack(|| {
+        support::install_committed_fonts();
+        let text = TextBlock::create();
+        text.set_value(PropertyIndex(PROP_TEXTBLOCK_TEXT), Value::Str(Rc::from("deep"))).expect("Text");
+        let scene = Scene::with(&nested(200, text.clone()));
+        scene.frame();
+        assert!(UIElement::render_size(&text).width > 10.0);
+        assert_eq!(reports(), 0);
+    });
+}
+
+/// 1000 elements inside each other, as `nest` makes them, beside the Button.
+fn deep_tree(nest: fn(usize, Strong<DependencyObject>) -> Strong<DependencyObject>) {
+    let innermost = block(20.0, 20.0, "#FF00FF00");
+    let outer = nest(1_000, innermost.clone());
+    set_width(&outer, 30.0);
+    let scene = Scene::with(&outer);
+    scene.frame();
+    assert_one_report();
+    scene.click();
+    assert_eq!(UIElement::render_size(&outer).width, 30.0);
+    assert!(is_left_out(&innermost));
+
+    for frame in 0..20 {
+        scene.frame();
+        support::set_f64(&scene.button, PROP_FRAMEWORKELEMENT_WIDTH, 80.0 + f64::from(frame));
+        set_width(&innermost, 20.0 + f64::from(frame));
+    }
+    scene.frame();
+    assert_eq!(reports(), 0);
+    assert!(!scene.wants_a_frame());
+}
+
+#[test]
+fn runaway_deep_tree() {
+    on_main_stack(|| deep_tree(nested));
+}
+
+#[test]
+fn runaway_deep_tree_that_moves_up() {
+    on_main_stack(|| {
+        let innermost = block(20.0, 20.0, "#FF00FF00");
+        let outer = nested(300, innermost.clone());
+        let scene = Scene::with(&outer);
+        scene.frame();
+        assert_one_report();
+        let levels = levels(&outer);
+        assert!(!is_left_out(&levels[200]) && is_left_out(&levels[249]));
+
+        // The lower part, as many levels as fit for sure.
+        let (parent, lower) = (&levels[230], &levels[231]);
+        Border::set_child(parent, None).expect("child");
+        support::append_child(&scene.page, lower);
+        scene.frame();
+        let pixels = scene.frame();
+        assert!(!is_left_out(&innermost));
+        assert_eq!(pixel(&pixels, 10, 10), GREEN);
+        assert_eq!(reports(), 0);
+    });
+}
+
+static MEASURES_ITS_CHILD: ClassVTable =
+    ClassVTable { measure_override: Some(measure_child), arrange_override: Some(arrange_child), ..PANEL };
+
+fn measure_child(element: &DependencyObject, size: SizeF) -> SizeF {
+    children(element).first().map_or(SizeF::default(), |child| {
+        UIElement::measure(child, size);
+        UIElement::desired_size(child)
+    })
+}
+
+fn arrange_child(element: &DependencyObject, size: RectF) -> SizeF {
+    children(element).iter().for_each(|child| UIElement::arrange(child, size));
+    SizeF { width: size.width, height: size.height }
+}
+
+#[test]
+fn runaway_deep_tree_of_panels_of_the_app() {
+    on_main_stack(|| {
+        deep_tree(|levels, content| {
+            (0..levels).fold(content, |content, _| {
+                let panel = panel(&MEASURES_ITS_CHILD);
+                support::append_child(&panel, &content);
+                panel
+            })
+        });
+    });
+}
+
+#[test]
+fn runaway_deep_tree_comes_and_goes() {
+    on_main_stack(|| {
+        let scene = Scene::with(&block(20.0, 20.0, "#FF00FF00"));
+        scene.frame();
+        let outer = nested(1_000, block(20.0, 20.0, "#FF00FF00"));
+        support::append_child(&scene.page, &outer);
+        scene.frame();
+        assert_one_report();
+        let children = Panel::children(&scene.page).expect("children");
+        UIElementCollection::remove_at(&children, 1).expect("remove");
+        scene.frame();
+        scene.root.pump_at(scene.now());
+        drop(outer);
+        scene.frame();
+        assert_eq!(reports(), 0);
+    });
+}
+
+#[test]
+fn runaway_laid_out_part_moves_into_the_deep_tree() {
+    on_main_stack(|| {
+        let green = block(40.0, 40.0, "#FF00FF00");
+        let part = nested(3, green.clone());
+        let scene = Scene::with(&part);
+        assert_eq!(pixel(&scene.frame(), 20, 20), GREEN);
+
+        let children = Panel::children(&scene.page).expect("children");
+        UIElementCollection::remove_at(&children, 0).expect("remove");
+        support::append_child(&scene.page, &nested(300, part));
+        let pixels = scene.frame();
+        assert_one_report();
+        assert!(is_left_out(&green));
+        assert_eq!(pixel(&pixels, 20, 20), [0; 4], "nothing is drawn at the old place");
+    });
 }
