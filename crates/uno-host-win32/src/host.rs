@@ -122,7 +122,8 @@ pub struct HostConfig {
     pub gl: bool,
     /// Replaces the result of the GL creation (see [`GlTargetHook`]). Only used with `gl`.
     pub gl_target: Option<GlTargetHook>,
-    /// Print per-frame present timestamps (host clock) like SPIKE-04's pump log.
+    /// Print per-frame present timestamps (host clock) like SPIKE-04's pump log, and once with GL the
+    /// function that tells about a reset of the graphics driver, or "none".
     pub log_presents: bool,
     /// Request the next frame as soon as one presents (the render target paces it), so the scene
     /// redraws continuously.
@@ -536,9 +537,15 @@ impl Core {
             Err(error) => return Err(error),
         };
         let (hook, attempt) = (self.config.gl_target, self.gl_attempts);
+        let log = self.config.log_presents && attempt == 1;
         render.attach(Box::new(move || {
             let target = parts
                 .and_then(GlSurface::new)
+                .inspect(|target| {
+                    if log {
+                        println!("reset of the graphics driver: {}", target.reset_function());
+                    }
+                })
                 .map(|target| Box::new(target) as Box<dyn RenderTarget>);
             match hook {
                 Some(hook) => hook(attempt, target),
