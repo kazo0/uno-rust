@@ -236,6 +236,7 @@ thread_local! {
     /// and Windows ends the other threads of a process before the destructors of the last one run.
     static CORE: ManuallyDrop<RefCell<Option<Core>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     /// The native window, outside `CORE`, so a frame request never needs the core borrow.
+    /// Thread end: after a panic `CORE` has the window too, so it stays.
     static REDRAW_WINDOW: RefCell<Option<Rc<Window>>> = const { RefCell::new(None) };
     /// The driver of the run, outside `CORE` for the same reason.
     /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
