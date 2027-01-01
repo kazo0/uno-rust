@@ -218,7 +218,8 @@ pub(crate) fn canvas_z_index(element: &DependencyObject) -> i32 {
 }
 
 /// The clip checks of `BoundsTestInternalImpl` (uielement.cpp:13226-13280): `UIElement.Clip`,
-/// the layout clip when `needs_clip` is set, and the rounded-corner clip of a `Border`.
+/// the view of a ScrollContentPresenter, the layout clip when `needs_clip` is set, and the
+/// rounded-corner clip of a `Border`.
 fn passes_clips(element: &DependencyObject, target: HitTarget) -> bool {
     if let Value::Object(geometry) = element.get_value(PropertyIndex(PROP_UIELEMENT_CLIP))
         && crate::geometry::Geometry::is_geometry(&geometry)
@@ -227,6 +228,11 @@ fn passes_clips(element: &DependencyObject, target: HitTarget) -> bool {
             .sample_points()
             .into_iter()
             .any(|point| path.fill_contains(point, path.fill_rule))
+    {
+        return false;
+    }
+    if let Some(view) = crate::scroll_content_presenter::view_clip(element)
+        && !target_intersects_rect(target, view)
     {
         return false;
     }

@@ -2017,21 +2017,20 @@ fn validate_basic_scroll_viewer_scenario() {
     {
         let rects = monitor.measure_rects.borrow();
         assert_eq!(rects[0], rectf(0.0, 0.0, 0.0, 0.0), "first measure sees an empty window");
-        assert_eq!(*rects.last().expect("measured"), rectf(0.0, 0.0, 200.0, 300.0));
+        assert_eq!(rects[1], rectf(0.0, 0.0, 200.0, 300.0));
     }
 
-    scroll_to(&root, &sv, 100.0);
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, Some(100.0), Some(1.0), true).expect("finite");
+    idle(&root);
     assert_eq!(*monitor.measure_rects.borrow().last().expect("measured"), rectf(0.0, 100.0, 200.0, 300.0));
 
-    let _ = ScrollViewer::change_view_with_animation(&sv, Some(400.0), Some(100.0), None, true).expect("finite");
+    let _ = ScrollViewer::change_view_with_animation(&sv, Some(400.0), Some(100.0), Some(1.0), true).expect("finite");
     idle(&root);
     assert_eq!(*monitor.measure_rects.borrow().last().expect("measured"), rectf(300.0, 100.0, 200.0, 300.0));
 
-    // Zoom: the port's effective viewport does not yet divide the viewport by the visual zoom
-    // scale (tracked in deferred-items.md); the upstream zoom assertion is deferred with the
-    // `validate_basic_scroll_viewer_scenario` row.
     let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true).expect("finite");
     idle(&root);
+    assert_eq!(*monitor.measure_rects.borrow().last().expect("measured"), rectf(150.0, 50.0, 100.0, 150.0));
 }
 
 #[test]
@@ -2046,14 +2045,15 @@ fn validate_one_scroll_viewer_scenario_async() {
 
     {
         let rects = monitor.measure_rects.borrow();
-        assert!(rects.len() >= 2, "two passes recorded: {rects:?}");
+        assert_eq!(rects.len(), 2, "two passes recorded: {rects:?}");
         assert_eq!(rects[0], rectf(0.0, 0.0, 0.0, 0.0));
         assert_eq!(rects[1], rectf(0.0, 0.0, 200.0, 300.0));
     }
     scroll_to(&root, &sv, 100.0);
     assert_eq!(*monitor.measure_rects.borrow().last().expect("measured"), rectf(0.0, 100.0, 200.0, 300.0));
-    // Zoom assertion deferred with the `validate_one_scroll_viewer_scenario_async` row (see
-    // deferred-items.md: effective viewport does not divide by the visual zoom scale).
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true).expect("finite");
+    idle(&root);
+    assert_eq!(*monitor.measure_rects.borrow().last().expect("measured"), rectf(0.0, 50.0, 100.0, 150.0));
 }
 
 #[test]

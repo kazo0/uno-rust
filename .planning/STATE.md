@@ -2,8 +2,8 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 14
-current_phase_name: Text, Keys and Theme Animations
+current_phase: 28
+current_phase_name: App Faults That End or Hang the App
 status: executing
 stopped_at: Phase 28, plans 28-01 and 28-02 merged (2 of 10)
 last_updated: "2026-12-31T15:08:36.325Z"

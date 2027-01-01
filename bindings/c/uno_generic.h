@@ -193,7 +193,8 @@
 #define UNO_INPUT_FLAG_IN_RANGE (1 << 1)
 
 /**
- * Pointer is the primary pointer.
+ * Pointer is the primary pointer: the first finger (or pen) while no other one is down. A press
+ * with this flag ends every older finger that the core still has.
  */
 #define UNO_INPUT_FLAG_PRIMARY (1 << 2)
 

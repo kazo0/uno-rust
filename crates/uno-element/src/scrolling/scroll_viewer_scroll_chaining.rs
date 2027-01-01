@@ -27,6 +27,7 @@ use uno_meta::tables::{
 };
 use uno_props::{DependencyObject, Value};
 
+use crate::direct_manipulation::keeps_its_fingers;
 use crate::scroll_content_presenter::{can_horizontally_scroll, can_vertically_scroll};
 use crate::scrolling::scroll_content_presenter_managed::{self, ScrollOptions};
 use crate::scrolling::scroll_viewer;
@@ -66,17 +67,24 @@ pub(crate) fn absorb_unchained_remainder(
     }
 }
 
-/// `EnumerateVisualParents(origin)` filtered to ScrollViewers with a presenter.
-fn scroll_viewer_ancestors(origin: &DependencyObject) -> Vec<(Strong<DependencyObject>, Strong<DependencyObject>)> {
+/// A ScrollViewer and its presenter.
+type Scroller = (Strong<DependencyObject>, Strong<DependencyObject>);
+
+/// `EnumerateVisualParents(origin)` filtered to ScrollViewers with a presenter. `of_a_finger` ends
+/// it at the first element that keeps its fingers, `origin` included, as for a press.
+fn scroll_viewer_ancestors(origin: &DependencyObject, of_a_finger: bool) -> Vec<Scroller> {
+    let parent = |element: &DependencyObject| {
+        if of_a_finger && keeps_its_fingers(element) { None } else { VisualTreeHelper::get_parent(element) }
+    };
     let mut ancestors = Vec::new();
-    let mut current = VisualTreeHelper::get_parent(origin);
+    let mut current = parent(origin);
     while let Some(element) = current {
         if is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), element.type_index())
             && let Some(presenter) = scroll_viewer::presenter(&element)
         {
             ancestors.push((element.clone(), presenter));
         }
-        current = VisualTreeHelper::get_parent(&element);
+        current = parent(&element);
     }
     ancestors
 }
@@ -93,6 +101,25 @@ pub(crate) fn chain_scroll_from_descendant(
     is_intermediate: bool,
     is_inertial: bool,
 ) -> ChainedScroll {
+    let ancestors = scroll_viewer_ancestors(origin, false);
+    chain_scroll(ancestors, (horizontal_delta, vertical_delta), is_intermediate, is_inertial, false)
+}
+
+/// What `presenter` leaves of the last movement of a finger that lifts goes to the ScrollViewers
+/// around its own that the finger belongs to. It is the end of the gesture for each that it reaches.
+pub(crate) fn chain_release(presenter: &DependencyObject, horizontal_delta: f64, vertical_delta: f64) {
+    // The first one is the ScrollViewer of `presenter`.
+    let ancestors = scroll_viewer_ancestors(presenter, true).into_iter().skip(1).collect();
+    chain_scroll(ancestors, (horizontal_delta, vertical_delta), true, false, true);
+}
+
+fn chain_scroll(
+    ancestors: Vec<Scroller>,
+    (horizontal_delta, vertical_delta): (f64, f64),
+    is_intermediate: bool,
+    is_inertial: bool,
+    is_release: bool,
+) -> ChainedScroll {
     // Nothing guarantees a delta from a hosted element is finite; a NaN must never reach the
     // presenter's offset validation.
     if !horizontal_delta.is_finite() || !vertical_delta.is_finite() {
@@ -103,7 +130,7 @@ pub(crate) fn chain_scroll_from_descendant(
     remaining.translation.y = vertical_delta;
     let mut did_scroll = false;
 
-    for (scroll_viewer, presenter) in scroll_viewer_ancestors(origin) {
+    for (scroll_viewer, presenter) in ancestors {
         let scrolls_horizontally =
             can_horizontally_scroll(&presenter) && remaining.translation.x.abs() >= SCROLL_CHAINING_RESIDUAL_EPSILON;
         let scrolls_vertically =
@@ -119,20 +146,20 @@ pub(crate) fn chain_scroll_from_descendant(
                 remaining.translation.y = 0.0;
             }
         } else if scrolls_horizontally || scrolls_vertically {
-            let (initial_h, initial_v) = scroll_content_presenter_managed::target_offsets(&presenter);
             // `ChangeView` would arm an offset intent that the post-layout recompute keeps
             // re-applying against the drag; go through the presenter as touch instead.
             scroll_viewer::clear_offset_intents(&scroll_viewer);
-            scroll_content_presenter_managed::set(
+            // Fingers that hold it already end their gesture themselves.
+            let is_end = is_release && !scroll_content_presenter_managed::hold(&presenter);
+            let (consumed_h, consumed_v) = scroll_content_presenter_managed::scroll_by_pixels(
                 &presenter,
-                scrolls_horizontally.then_some(initial_h + remaining.translation.x),
-                scrolls_vertically.then_some(initial_v + remaining.translation.y),
-                None,
-                ScrollOptions { disable_animation: true, is_intermediate, is_touch: true, ..Default::default() },
+                if scrolls_horizontally { remaining.translation.x } else { 0.0 },
+                if scrolls_vertically { remaining.translation.y } else { 0.0 },
+                ScrollOptions { disable_animation: true, is_intermediate, ..Default::default() },
             );
-            // The presenter commits its clamped offsets synchronously; read the residual back.
-            let (h, v) = scroll_content_presenter_managed::target_offsets(&presenter);
-            let (consumed_h, consumed_v) = (h - initial_h, v - initial_v);
+            if is_end {
+                scroll_content_presenter_managed::lift(&presenter);
+            }
             remaining.translation.x -= consumed_h;
             remaining.translation.y -= consumed_v;
             did_scroll |= consumed_h.abs() >= SCROLL_CHAINING_RESIDUAL_EPSILON
@@ -158,7 +185,7 @@ pub(crate) fn chain_scroll_from_descendant(
 /// `CompleteChainedScrollFromDescendant`: re-reports the offsets in place as non-intermediate, so
 /// `ViewChanged` observers see the gesture end.
 pub(crate) fn complete_chained_scroll_from_descendant(origin: &DependencyObject) {
-    for (_, presenter) in scroll_viewer_ancestors(origin) {
+    for (_, presenter) in scroll_viewer_ancestors(origin, false) {
         scroll_content_presenter_managed::set(
             &presenter,
             None,

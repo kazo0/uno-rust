@@ -258,7 +258,9 @@ fn finger_with_pressure(
     pressure: f32,
 ) {
     pump_to(root, at);
-    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    // Only the first finger is the primary pointer.
+    let primary = if ![2, 22].contains(&id) { UNO_INPUT_FLAG_PRIMARY } else { 0 };
+    let mut flags = UNO_INPUT_FLAG_IN_RANGE | primary;
     let contact = kind != InputKind::PointerUp;
     if contact {
         flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;

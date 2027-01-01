@@ -399,6 +399,8 @@ pub struct HeadlessHost {
     target: Option<Box<dyn SoftwareRenderTarget>>,
     size_px: (u32, u32),
     clock_ns: u64,
+    /// The ids of the synthetic fingers that are pressed: only the first one is primary.
+    pub(crate) fingers_down: Vec<u32>,
 }
 
 impl HeadlessHost {
@@ -450,6 +452,7 @@ impl HeadlessHost {
             target: None,
             size_px,
             clock_ns: 0,
+            fingers_down: Vec::new(),
         })
     }
 

@@ -3,7 +3,7 @@
 //! A plain Win32 window is subclassed with the `WM_POINTER` hook; `CreateSyntheticPointerDevice`
 //! and `InjectSyntheticPointerInput` inject a down, two updates and an up for touch and for pen,
 //! and the recorded `InputEvent` stream is asserted per device (device kind, down/move/up order,
-//! in-contact flags, pen pressure).
+//! in-contact flags, pen pressure). Two touch contacts at once come with two ids (13-10).
 //!
 //! Where the session has no interactive desktop or lacks the injection privilege, the test
 //! prints one `SKIPPED:` line naming the Win32 error and returns; that is a stated gap (D-03),
@@ -32,17 +32,18 @@ use windows_sys::Win32::UI::Input::Pointer::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GA_ROOT, GetAncestor,
-    HWND_TOPMOST, MSG, PEN_MASK_PRESSURE, PEN_MASK_ROTATION, PEN_MASK_TILT_X, PEN_MASK_TILT_Y,
-    PM_REMOVE, PT_PEN, PT_TOUCH, PeekMessageW, RegisterClassW, SW_SHOW, SWP_SHOWWINDOW,
-    SetForegroundWindow, SetWindowPos, ShowWindow, TOUCH_MASK_CONTACTAREA, TOUCH_MASK_PRESSURE,
-    TranslateMessage, UnregisterClassW, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
-    WindowFromPoint,
+    GetForegroundWindow, HWND_TOPMOST, MSG, PEN_MASK_PRESSURE, PEN_MASK_ROTATION, PEN_MASK_TILT_X,
+    PEN_MASK_TILT_Y, PM_REMOVE, PT_PEN, PT_TOUCH, PeekMessageW, RegisterClassW, SWP_NOACTIVATE,
+    SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, SetWindowPos, ShowWindow, TOUCH_MASK_CONTACTAREA,
+    TOUCH_MASK_PRESSURE, TranslateMessage, UnregisterClassW, WNDCLASSW, WS_EX_NOACTIVATE,
+    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WindowFromPoint,
 };
 
 #[derive(Clone, Copy, Debug)]
 struct Recorded {
     kind: InputKind,
     device: PointerDeviceKind,
+    id: u32,
     flags: u32,
     pressure: f32,
 }
@@ -56,6 +57,7 @@ extern "C" fn record(_ctx: *mut c_void, event: &InputEvent<'_>) {
         events.borrow_mut().push(Recorded {
             kind: event.kind,
             device: event.device,
+            id: event.pointer_id,
             flags: event.flags,
             pressure: event.pressure,
         });
@@ -105,7 +107,9 @@ impl TestWindow {
         // SAFETY: class_name and title are NUL-terminated wide strings.
         let hwnd = unsafe {
             CreateWindowExW(
-                0,
+                // The person at the PC keeps the focus: injected input goes to the window on top,
+                // active or not.
+                WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                 class_name.as_ptr(),
                 title.as_ptr(),
                 WS_OVERLAPPEDWINDOW | WS_VISIBLE,
@@ -124,7 +128,7 @@ impl TestWindow {
         }
         // SAFETY: hwnd is a live window created on this thread.
         unsafe {
-            ShowWindow(hwnd, SW_SHOW);
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             SetWindowPos(
                 hwnd,
                 HWND_TOPMOST,
@@ -132,9 +136,8 @@ impl TestWindow {
                 100,
                 400,
                 300,
-                SWP_SHOWWINDOW,
+                SWP_SHOWWINDOW | SWP_NOACTIVATE,
             );
-            SetForegroundWindow(hwnd);
         }
         Ok(TestWindow {
             hwnd,
@@ -154,9 +157,8 @@ impl TestWindow {
                 100,
                 400,
                 300,
-                SWP_SHOWWINDOW,
+                SWP_SHOWWINDOW | SWP_NOACTIVATE,
             );
-            SetForegroundWindow(self.hwnd);
         }
     }
 
@@ -195,9 +197,9 @@ impl Drop for TestWindow {
 struct SyntheticDevice(HSYNTHETICPOINTERDEVICE);
 
 impl SyntheticDevice {
-    fn create(pointer_type: i32, label: &str) -> Result<SyntheticDevice, String> {
+    fn create(pointer_type: i32, contacts: u32, label: &str) -> Result<SyntheticDevice, String> {
         // SAFETY: CreateSyntheticPointerDevice takes a pointer type, a max count and a mode.
-        let device = unsafe { CreateSyntheticPointerDevice(pointer_type, 1, POINTER_FEEDBACK_NONE) };
+        let device = unsafe { CreateSyntheticPointerDevice(pointer_type, contacts, POINTER_FEEDBACK_NONE) };
         if device.is_null() {
             Err(format!(
                 "{label}: CreateSyntheticPointerDevice failed: {}",
@@ -218,9 +220,9 @@ impl Drop for SyntheticDevice {
     }
 }
 
-fn inject(device: HSYNTHETICPOINTERDEVICE, info: &POINTER_TYPE_INFO, label: &str) -> Result<(), String> {
-    // SAFETY: device is a live synthetic device and info points to one POINTER_TYPE_INFO.
-    let ok = unsafe { InjectSyntheticPointerInput(device, info, 1) };
+fn inject(device: HSYNTHETICPOINTERDEVICE, contacts: &[POINTER_TYPE_INFO], label: &str) -> Result<(), String> {
+    // SAFETY: device is a live synthetic device and contacts is that many POINTER_TYPE_INFO.
+    let ok = unsafe { InjectSyntheticPointerInput(device, contacts.as_ptr(), contacts.len() as u32) };
     if ok == 0 {
         Err(format!("{label}: InjectSyntheticPointerInput failed: {}", last_error()))
     } else {
@@ -271,6 +273,46 @@ fn stream_flags(stage: u32) -> u32 {
     }
 }
 
+fn touch_contact(id: u32, (x, y): (i32, i32), flags: u32) -> POINTER_TYPE_INFO {
+    POINTER_TYPE_INFO {
+        r#type: PT_TOUCH,
+        Anonymous: POINTER_TYPE_INFO_0 {
+            touchInfo: POINTER_TOUCH_INFO {
+                pointerInfo: POINTER_INFO {
+                    pointerType: PT_TOUCH,
+                    pointerId: id,
+                    pointerFlags: flags,
+                    ptPixelLocation: POINT { x, y },
+                    ..Default::default()
+                },
+                touchMask: TOUCH_MASK_CONTACTAREA | TOUCH_MASK_PRESSURE,
+                rcContact: RECT {
+                    left: x - 2,
+                    top: y - 2,
+                    right: x + 2,
+                    bottom: y + 2,
+                },
+                pressure: 512,
+                ..Default::default()
+            },
+        },
+    }
+}
+
+/// Two contacts that go down, move apart twice and lift together. Only the first one is primary.
+fn inject_two_touches(device: HSYNTHETICPOINTERDEVICE, base: (i32, i32)) -> Result<(), String> {
+    for (way, stage) in [(0, 0), (10, 1), (20, 1), (20, 2)] {
+        let flags = stream_flags(stage);
+        let contacts = [
+            touch_contact(0, (base.0 - 20 - way, base.1), flags),
+            touch_contact(1, (base.0 + 20 + way, base.1), flags & !POINTER_FLAG_PRIMARY),
+        ];
+        inject(device, &contacts, "two touches")?;
+        pump_messages(200);
+    }
+    Ok(())
+}
+
 fn inject_touch_stream(device: HSYNTHETICPOINTERDEVICE, base: (i32, i32)) -> Result<(), String> {
     let points = [
         (base.0, base.1, stream_flags(0)),
@@ -279,30 +321,7 @@ fn inject_touch_stream(device: HSYNTHETICPOINTERDEVICE, base: (i32, i32)) -> Res
         (base.0 + 20, base.1, stream_flags(2)),
     ];
     for (x, y, flags) in points {
-        let info = POINTER_TYPE_INFO {
-            r#type: PT_TOUCH,
-            Anonymous: POINTER_TYPE_INFO_0 {
-                touchInfo: POINTER_TOUCH_INFO {
-                    pointerInfo: POINTER_INFO {
-                        pointerType: PT_TOUCH,
-                        pointerId: 0,
-                        pointerFlags: flags,
-                        ptPixelLocation: POINT { x, y },
-                        ..Default::default()
-                    },
-                    touchMask: TOUCH_MASK_CONTACTAREA | TOUCH_MASK_PRESSURE,
-                    rcContact: RECT {
-                        left: x - 2,
-                        top: y - 2,
-                        right: x + 2,
-                        bottom: y + 2,
-                    },
-                    pressure: 512,
-                    ..Default::default()
-                },
-            },
-        };
-        inject(device, &info, "touch")?;
+        inject(device, &[touch_contact(0, (x, y), flags)], "touch")?;
         pump_messages(200);
     }
     Ok(())
@@ -339,7 +358,7 @@ fn inject_pen_stream(device: HSYNTHETICPOINTERDEVICE, base: (i32, i32)) -> Resul
                 },
             },
         };
-        inject(device, &info, "pen")?;
+        inject(device, &[info], "pen")?;
         pump_messages(200);
     }
     Ok(())
@@ -386,6 +405,24 @@ fn assert_stream(events: &[Recorded], device: PointerDeviceKind, expect_pressure
     }
 }
 
+/// Two ids that are down at the same time, each with a whole stream, and no contact after the release.
+fn assert_two_contacts(events: &[Recorded]) {
+    let events: Vec<Recorded> = events.iter().filter(|e| e.device == PointerDeviceKind::Touch).copied().collect();
+    let at = |kind| -> Vec<usize> { (0..events.len()).filter(|&i| events[i].kind == kind).collect() };
+    let (downs, ups) = (at(InputKind::PointerDown), at(InputKind::PointerUp));
+    assert_eq!((downs.len(), ups.len()), (2, 2), "two contacts go down and up: {events:?}");
+    assert_ne!(events[downs[0]].id, events[downs[1]].id, "each contact has its own id: {events:?}");
+    assert!(downs[1] < ups[0], "both are down together: {events:?}");
+    for down in downs {
+        let id = events[down].id;
+        let mine: Vec<Recorded> = events.iter().filter(|e| e.id == id).copied().collect();
+        assert_stream(&mine, PointerDeviceKind::Touch, false);
+        let up = mine.iter().position(|e| e.kind == InputKind::PointerUp).expect("checked above");
+        let after = &mine[up + 1..];
+        assert!(after.iter().all(|e| e.flags & UNO_INPUT_FLAG_IN_CONTACT == 0), "contact {id} is gone: {mine:?}");
+    }
+}
+
 #[test]
 fn synthetic_touch_and_pen_streams_arrive_as_input_events() {
     let window = TestWindow::create().unwrap_or_else(|error| panic!("test window: {error}"));
@@ -420,7 +457,7 @@ fn synthetic_touch_and_pen_streams_arrive_as_input_events() {
         return;
     }
 
-    let touch = match SyntheticDevice::create(PT_TOUCH, "touch") {
+    let touch = match SyntheticDevice::create(PT_TOUCH, 1, "touch") {
         Ok(device) => device,
         Err(reason) => {
             println!("SKIPPED: {reason}");
@@ -439,7 +476,25 @@ fn synthetic_touch_and_pen_streams_arrive_as_input_events() {
     assert_stream(&touch_events, PointerDeviceKind::Touch, false);
     drop(touch);
 
-    let pen = match SyntheticDevice::create(PT_PEN, "pen") {
+    let two = match SyntheticDevice::create(PT_TOUCH, 2, "two touches") {
+        Ok(device) => device,
+        Err(reason) => {
+            println!("SKIPPED: {reason}");
+            // SAFETY: the hook was installed on this thread's live window.
+            unsafe { wndproc_hook::remove(window.hwnd) };
+            return;
+        }
+    };
+    if let Err(reason) = inject_two_touches(two.0, base) {
+        println!("SKIPPED: {reason}");
+        // SAFETY: the hook was installed on this thread's live window.
+        unsafe { wndproc_hook::remove(window.hwnd) };
+        return;
+    }
+    assert_two_contacts(&take_events());
+    drop(two);
+
+    let pen = match SyntheticDevice::create(PT_PEN, 1, "pen") {
         Ok(device) => device,
         Err(reason) => {
             println!("SKIPPED: {reason}");
@@ -456,6 +511,9 @@ fn synthetic_touch_and_pen_streams_arrive_as_input_events() {
     }
     let pen_events = take_events();
     assert_stream(&pen_events, PointerDeviceKind::Pen, true);
+    // SAFETY: takes nothing and returns a handle.
+    let foreground = unsafe { GetForegroundWindow() };
+    assert_ne!(foreground, window.hwnd, "the window took the focus");
 
     // SAFETY: the hook was installed on this thread's live window.
     unsafe { wndproc_hook::remove(window.hwnd) };

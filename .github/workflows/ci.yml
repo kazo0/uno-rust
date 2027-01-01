@@ -117,7 +117,7 @@ jobs:
         if: always()
         run: df -h .
 
-      # The six checks from here on also run when the step `Tests` failed, and the job stays red.
+      # The seven checks from here on also run when the step `Tests` failed, and the job stays red.
       # Without this condition one failing test would hide their results.
 
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
@@ -135,6 +135,11 @@ jobs:
       - name: Catalog pages and accessibility suites
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: cargo test -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32
+
+      # Its page is behind a feature, so the workspace run does not have it.
+      - name: Catalog touch page
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        run: cargo test -p catalog --features touch-page --test touch_page
 
       - name: Automation peer patterns and high contrast
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}

@@ -1,0 +1,12 @@
+{
+  "blob": "b7f962403ed4a3e596286ab3ce4cda8eef32b7bd",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_FlipView.StackPanelItemsPanel_13944.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_FlipView_Has_StackPanel_ItemsPanel_13944"
+    }
+  ]
+}

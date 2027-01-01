@@ -1,0 +1,91 @@
+<!-- The page for the checks of phase 13 with a real finger. It is in the catalog only with the cargo
+     feature `touch-page` (D-06), so it does not stand in pages/. touch_page.rs adds the rows, the
+     numbers and the handlers. -->
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid x:Name="TouchPageRoot">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid MaxWidth="480" Margin="12" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="TouchHoldPlain" Background="LightSteelBlue" Padding="12" MinHeight="64">
+                <Border.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="First (plain page)" />
+                        <MenuFlyoutItem Text="Second (plain page)" />
+                    </MenuFlyout>
+                </Border.ContextFlyout>
+                <TextBlock Text="Hold me (plain page)" Foreground="Black" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock x:Name="TouchStatus" Grid.Column="1" Text="Nothing yet" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </Grid>
+
+        <ScrollViewer x:Name="TouchScroll" Grid.Row="1">
+            <StackPanel MaxWidth="480" Margin="12,0,12,12" Spacing="8">
+                <TextBlock Text="List: drag it, then flick it" />
+                <ListBox x:Name="TouchList" AutomationProperties.Name="A thousand rows" Height="240" />
+
+                <TextBlock Text="Pages: swipe slowly, then fast" />
+                <FlipView x:Name="TouchFlip" AutomationProperties.Name="Five pages" Height="160">
+                    <Border Background="LightSteelBlue"><TextBlock Text="1" FontSize="48" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                    <Border Background="LightSalmon"><TextBlock Text="2" FontSize="48" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                    <Border Background="LightGreen"><TextBlock Text="3" FontSize="48" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                    <Border Background="Khaki"><TextBlock Text="4" FontSize="48" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                    <Border Background="Plum"><TextBlock Text="5" FontSize="48" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                </FlipView>
+
+                <TextBlock Text="Button: press it, slide off to the side, let go" TextWrapping="Wrap" />
+                <!-- Narrower than the page: the finger needs room beside it. -->
+                <Button x:Name="TouchButton" Content="Clicked 0 times" HorizontalAlignment="Left" />
+
+                <TextBlock Text="Zoom: two fingers on a number" />
+                <ScrollViewer
+                    x:Name="TouchZoom"
+                    AutomationProperties.Name="Picture to zoom"
+                    Height="260"
+                    ZoomMode="Enabled"
+                    MinZoomFactor="0.5"
+                    MaxZoomFactor="4"
+                    HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollBarVisibility="Auto">
+                    <Grid Width="600" Height="400" Background="Ivory">
+                        <ItemsControl x:Name="TouchNumbers">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VariableSizedWrapGrid Orientation="Horizontal" ItemWidth="100" ItemHeight="100" MaximumRowsOrColumns="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="100" Height="100" BorderBrush="Gray" BorderThickness="0,0,1,1">
+                                        <TextBlock Text="{Binding}" FontSize="28" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button x:Name="TouchButtonA" Content="Button A" Background="LightSalmon" Foreground="Black" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                        <Button x:Name="TouchButtonB" Content="Button B" Background="LightGreen" Foreground="Black" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                        <Button x:Name="TouchButtonC" Content="Button C" Background="LightSteelBlue" Foreground="Black" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                    </Grid>
+                </ScrollViewer>
+
+                <Border x:Name="TouchHoldInside" Background="LightSalmon" Padding="12" MinHeight="64">
+                    <Border.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="First (inside)" />
+                            <MenuFlyoutItem Text="Second (inside)" />
+                        </MenuFlyout>
+                    </Border.ContextFlyout>
+                    <TextBlock Text="Hold me (inside a ScrollViewer)" Foreground="Black" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

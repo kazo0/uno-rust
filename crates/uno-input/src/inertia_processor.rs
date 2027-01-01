@@ -21,6 +21,7 @@ use uno_dispatch::{DispatcherQueue, DispatcherTimer, EventToken};
 use uno_types::Point;
 
 use crate::gesture_recognizer::recognizer_state;
+use crate::manipulation::SMALLEST_DISTANCE;
 use crate::manipulation_types::{ManipulationDelta, ManipulationVelocities, point_f32};
 
 /// Uno's `DispatcherInertiaProcessorTimer.DefaultFramePerSeconds`.
@@ -366,7 +367,7 @@ impl InertiaProcessor {
                 t,
             )
         {
-            if self.origins_distance > 0.0 {
+            if self.origins_distance >= SMALLEST_DISTANCE {
                 cumulative.scale =
                     (self.origins_distance + cumulative.expansion) / self.origins_distance;
             }

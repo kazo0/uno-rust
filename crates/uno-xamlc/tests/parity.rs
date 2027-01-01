@@ -615,6 +615,7 @@ fn content_and_collections_compile() {
         "<Polyline><Polyline.Points><Point>1,2</Point><Point>3,4</Point></Polyline.Points></Polyline>",
         "<Polygon><Polygon.Points><Point>1,2</Point><Point>3,4</Point></Polygon.Points></Polygon>",
         "<Rectangle><Rectangle.StrokeDashArray><DoubleCollection><x:Double>2</x:Double><x:Double>1</x:Double></DoubleCollection></Rectangle.StrokeDashArray></Rectangle>",
+        "<ScrollViewer><ScrollViewer.ZoomSnapPoints><x:Double>1</x:Double><x:Double>2</x:Double></ScrollViewer.ZoomSnapPoints></ScrollViewer>",
         // PointCollection and DoubleCollection as text
         r#"<Polygon Points="0,0 10,10 0,10" StrokeDashArray="2,1"/>"#,
         "<Polygon><Polygon.Points>0,0 10,10 0,10</Polygon.Points><Polygon.StrokeDashArray>2 1</Polygon.StrokeDashArray></Polygon>",

@@ -1,0 +1,52 @@
+{
+  "blob": "0770d210962925a48b904c82ea86f8005c8f9463",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Input/Given_ScrollVelocityTracker.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_AcceleratingMotion_Then_VelocityIsTheInstantaneousOneAtTheNewestSample"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DuplicateTimestamps_Then_NoVelocity"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GapLongerThanAssumeStopped_Then_OlderSamplesAreIgnored"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_LessThanMinSamples_Then_NoVelocity"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_LinearMotion_Then_VelocityIsTheSlope"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PointerRestsBeforeTheNewestSample_Then_VelocityIsZero"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ReleaseLongAfterTheLastMove_Then_VelocityIsZero"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ReleaseShortlyAfterTheLastMove_Then_VelocityIsTheMotionSlope"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Reset_Then_NoVelocity"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SamplesOlderThanTheHorizon_Then_TheyAreIgnored"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ShortFlickReleasedShortlyAfterTheLastMove_Then_VelocityKeepsItsDirection"
+    }
+  ]
+}

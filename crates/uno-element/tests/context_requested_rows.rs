@@ -275,8 +275,10 @@ fn press_key(root: &support::TestRoot, element: &Element, key: u32, modifiers: u
 fn press_finger(root: &support::TestRoot, id: u32, element: &Element, at: u64) {
     pump_to(root, at);
     let (x, y) = center(element);
+    // Only the first finger is the primary pointer.
+    let primary = if id == 1 { UNO_INPUT_FLAG_PRIMARY } else { 0 };
     let flags = UNO_INPUT_FLAG_IN_RANGE
-        | UNO_INPUT_FLAG_PRIMARY
+        | primary
         | UNO_INPUT_FLAG_IN_CONTACT
         | UNO_INPUT_FLAG_LEFT_BUTTON;
     let touch = PointerDeviceKind::Touch;
