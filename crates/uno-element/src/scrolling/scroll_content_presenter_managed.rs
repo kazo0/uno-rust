@@ -109,7 +109,7 @@ use crate::direct_manipulation::{
     DirectManipulationHandlerFns, DmCompletedArgs, DmContact, DmDeltaArgs, DmHandlerId, DmInertiaStartingArgs,
     MANIPULATION_MODE_NONE, MANIPULATION_MODE_SCALE, MANIPULATION_MODE_TRANSLATE_INERTIA,
     MANIPULATION_MODE_TRANSLATE_RAILS_X, MANIPULATION_MODE_TRANSLATE_RAILS_Y,
-    MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y, ManipulationModes,
+    MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y, ManipulationModes, is_cancelled,
 };
 use crate::input_manager::{register_direct_manipulation_handler, unregister_direct_manipulation_handler};
 use crate::layout_manager;
@@ -1691,7 +1691,7 @@ fn start_coast(presenter: &Strong<DependencyObject>, args: &DmInertiaStartingArg
     if !scroll_state(presenter, |state| state.managed.touch_inertia) {
         return true;
     }
-    if args.is_still_held {
+    if args.is_still_held || is_cancelled(args.manipulation) {
         scroll_state_mut(presenter, |state| state.managed.touch_inertia = false);
         return true;
     }
@@ -1738,6 +1738,10 @@ fn start_coast(presenter: &Strong<DependencyObject>, args: &DmInertiaStartingArg
         || (is_fling_running(presenter) && scrollable.is_valid(velocity_x, velocity_y))
     {
         start_gesture(presenter);
+        if is_cancelled(args.manipulation) {
+            stop_animation(presenter);
+            stop_fling(presenter);
+        }
     }
     true
 }

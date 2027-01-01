@@ -2891,3 +2891,130 @@ fn a_page_that_outlives_its_window_is_not_held() {
     hands.leave(InputKind::PointerUp, PAGE, 300.0);
     hands.assert_ended_once("a new window");
 }
+
+// ---- CancelDirectManipulations in a handler ----
+
+thread_local! {
+    static CONTENT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    /// What the call gave.
+    static CANCELLED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+fn cancel_from_content(_: &DependencyObject) {
+    let content = CONTENT.with_borrow(|content| content.clone()).expect("the content");
+    CANCELLED.set(Some(UIElement::cancel_direct_manipulations(&content)));
+}
+
+/// [`flung_fixture`] that cancels in the next `event`, of the ScrollViewer or of its content.
+fn cancels_in(event: u32) -> (support::TestRoot, Strong<DependencyObject>) {
+    let (root, sv) = flung_fixture();
+    let Value::Object(content) = ContentControl::content(&sv) else { panic!("no content") };
+    act_in(if event == EVENT_UIELEMENT_POINTERCANCELED { &content } else { &sv }, event);
+    CONTENT.set(Some(content));
+    CANCELLED.set(None);
+    watch(&sv);
+    (root, sv)
+}
+
+/// The gesture ended where the content stands, and the next finger pans again.
+#[track_caller]
+fn assert_stands_after_cancel(root: &support::TestRoot, now: &mut u64, sv: &Strong<DependencyObject>, at: f64, what: &str) {
+    assert_eq!(CANCELLED.get(), Some(true), "{what}: what the call gives");
+    assert!(!ScrollViewer::is_fling_running(sv), "{what}: it coasts");
+    frames(root, now, 60);
+    assert_eq!(ScrollViewer::vertical_offset(sv), at, "{what}");
+    assert!(!ScrollViewer::is_in_manipulation(sv), "{what}");
+    let events = order(&take(sv));
+    if at > 0.0 {
+        assert_eq!((events.matches('S').count(), events.matches('C').count()), (1, 1), "{what}: {events}");
+        assert!(events.starts_with('S') && events.ends_with("FC"), "{what}: {events}");
+    } else {
+        // PointerCanceled comes before the content moves, and Started may come with a coast that never was.
+        assert!(["", "SC"].contains(&events.as_str()), "{what}: {events}");
+    }
+    finger_goes_up(root, now, 5000.0);
+    assert_eq!(ScrollViewer::vertical_offset(sv), at + 40.0, "{what}: the next finger");
+    finger_lifts(root, now, 7000.0);
+}
+
+/// The call finds the manipulation whose event is running, and the finger moves nothing more.
+#[test]
+fn a_cancel_in_an_event_of_the_pan_stops_it() {
+    let events = EVENTS_OF_A_GESTURE[..3].iter().chain([&("PointerCanceled", EVENT_UIELEMENT_POINTERCANCELED)]);
+    for (name, event) in events {
+        for first in [true, false] {
+            if !first && ["Started", "PointerCanceled"].contains(name) {
+                // They come with the first movement only.
+                continue;
+            }
+            let what = format!("{name}, in the first movement: {first}");
+            let (root, sv) = cancels_in(*event);
+            let mut now = 0;
+            let mut step = |y: f64, ms: f64| {
+                send(&root, touch(InputKind::PointerMove, 200.0, y, ms));
+                frames(&root, &mut now, 1);
+                ScrollViewer::vertical_offset(&sv)
+            };
+            send(&root, touch(InputKind::PointerDown, 200.0, 300.0, 1000.0));
+            if first {
+                ACT.set(Some(cancel_from_content));
+            }
+            step(290.0, 1008.0);
+            let mut at = step(280.0, 1016.0);
+            if !first {
+                assert_eq!(at, 10.0, "{what}");
+                ACT.set(Some(cancel_from_content));
+                at = step(270.0, 1024.0);
+            }
+            // The movement whose event it was is still made.
+            assert_eq!(step(260.0, 1032.0), at, "{what}: the movement after it");
+            assert_eq!(step(250.0, 1040.0), at, "{what}: the movement after it");
+            send(&root, touch(InputKind::PointerUp, 200.0, 230.0, 1048.0));
+            assert_stands_after_cancel(&root, &mut now, &sv, at, &what);
+        }
+    }
+}
+
+/// The last movement comes with the release, and the coast begins after it.
+#[test]
+fn nothing_coasts_after_a_cancel_in_the_release() {
+    for (name, event) in &EVENTS_OF_A_GESTURE[..2] {
+        for (moves, up_at) in [(5, 230.0), (1, 230.0), (1, 290.0)] {
+            if (moves == 5) == (*name == "Started") || (up_at == 290.0 && *name == "ViewChanging") {
+                // Started comes with the first movement, and ViewChanging needs one.
+                continue;
+            }
+            let what = format!("{name}, {moves} movements, up at {up_at}");
+            let (root, sv) = cancels_in(*event);
+            let mut now = 0;
+            send(&root, touch(InputKind::PointerDown, 200.0, 300.0, 1000.0));
+            for step in 1..=moves {
+                send(&root, touch(InputKind::PointerMove, 200.0, 300.0 - 10.0 * f64::from(step), 1000.0 + 8.0 * f64::from(step)));
+                frames(&root, &mut now, 1);
+            }
+            let last = 300.0 - 10.0 * f64::from(moves);
+            let at = ScrollViewer::vertical_offset(&sv) + last - up_at;
+            ACT.set(Some(cancel_from_content));
+            send(&root, touch(InputKind::PointerUp, 200.0, up_at, 1000.0 + 8.0 * f64::from(moves + 1)));
+            assert_stands_after_cancel(&root, &mut now, &sv, at, &what);
+        }
+    }
+}
+
+/// What the list leaves of a movement does not go on to the page after a cancel.
+#[test]
+fn a_cancel_in_an_event_of_the_list_stops_the_page_too() {
+    let mut hands = Hands::on(30.0, 0);
+    hands.down(LIST);
+    hands.up_by(LIST, 12.0, 3);
+    assert_eq!((ScrollViewer::vertical_offset(&hands.list), hands.offset()), (24.0, 0.0));
+    act_in(&hands.list, EVENTS_OF_A_GESTURE[1].1);
+    let Value::Object(content) = ContentControl::content(&hands.list) else { panic!("no content") };
+    CONTENT.set(Some(content));
+    ACT.set(Some(cancel_from_content));
+    hands.up_by(LIST, 12.0, 3);
+    hands.leave(InputKind::PointerUp, LIST, 4.0);
+    frames(&hands.root, &mut hands.frame, 30);
+    assert_eq!(CANCELLED.get(), Some(true));
+    assert_eq!((ScrollViewer::vertical_offset(&hands.list), hands.offset()), (30.0, 0.0));
+}

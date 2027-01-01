@@ -46,7 +46,7 @@
 //! root's input state is held while a handler runs. Events arrive through `window_input`, which
 //! validates them first (`InputEvent::validate`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
 use std::rc::{Rc, Weak as RcWeak};
@@ -168,6 +168,8 @@ pub struct DmInertiaStartingArgs {
     pub velocities: ManipulationVelocities,
     /// The release's input time, in microseconds (`Manipulation.CurrentTimestampInMicroseconds`).
     pub timestamp_us: u64,
+    /// The manipulation, for [`is_cancelled`].
+    pub(crate) manipulation: usize,
     /// The speed of the last finger, fitted over the movements that this handler got, in pixels per
     /// millisecond of the window. `None` when they were too few to tell.
     pub(crate) fitted_velocity: Option<(f64, f64)>,
@@ -232,9 +234,8 @@ static NEXT_DM_KEY: AtomicUsize = AtomicUsize::new(1);
 thread_local! {
     /// Registered handlers, in registration order.
     static HANDLERS: RefCell<Vec<HandlerEntry>> = const { RefCell::new(Vec::new()) };
-    /// Active direct-manipulation key -> the content root that owns it (for the timer notify).
-    static DM_ROOTS: RefCell<HashMap<usize, RcWeak<ContentRootState>>> =
-        RefCell::new(HashMap::new());
+    /// Every manipulation by its key, also the one whose handlers run.
+    static DM_RECORDS: RefCell<HashMap<usize, Rc<DmRecord>>> = RefCell::new(HashMap::new());
     /// Keys whose dispatcher work item is already queued.
     static NOTIFY_QUEUED: RefCell<HashSet<usize>> = RefCell::new(HashSet::new());
 }
@@ -409,6 +410,59 @@ enum DmState {
     Completed,
 }
 
+/// What a manipulation is, apart from its fingers. A call from inside an event of the gesture finds it
+/// too, while the manipulation is out of its collection.
+struct DmRecord {
+    root: RcWeak<ContentRootState>,
+    handlers: Vec<DmHandlerId>,
+    /// The modes the handlers claimed (`_settings`).
+    settings: ManipulationModes,
+    state: Cell<DmState>,
+    is_cancelled: Cell<bool>,
+}
+
+impl DmRecord {
+    /// `Cancel`: stops processing the pointer; returns whether the manipulation was active.
+    fn cancel(&self) -> bool {
+        let state = self.state.get();
+        if state != DmState::Completed {
+            self.state.set(DmState::Cancelled);
+            self.is_cancelled.set(true);
+        }
+        matches!(state, DmState::Interacting | DmState::Inertial)
+    }
+
+    /// Uno's `ConflictsWithRequester`: whether cancelling from an element with `requester_modes`
+    /// conflicts with this manipulation's in-chain handlers.
+    fn conflicts_with(&self, requester_modes: ManipulationModes, chain: &[usize]) -> bool {
+        let in_chain = self.handlers.iter().any(|id| {
+            handler_owner_address(*id).is_some_and(|address| chain.contains(&address))
+        });
+        if !in_chain {
+            return false;
+        }
+        let requester_x =
+            requester_modes & (MANIPULATION_MODE_TRANSLATE_X | MANIPULATION_MODE_TRANSLATE_RAILS_X)
+                != 0;
+        let requester_y =
+            requester_modes & (MANIPULATION_MODE_TRANSLATE_Y | MANIPULATION_MODE_TRANSLATE_RAILS_Y)
+                != 0;
+        let requester_multi =
+            requester_modes & (MANIPULATION_MODE_SCALE | MANIPULATION_MODE_ROTATE) != 0;
+        if !requester_x && !requester_y && !requester_multi {
+            return true;
+        }
+        if requester_multi {
+            return true;
+        }
+        if self.settings & (MANIPULATION_MODE_SCALE | MANIPULATION_MODE_ROTATE) != 0 {
+            return true;
+        }
+        (requester_x && self.settings & MANIPULATION_MODE_TRANSLATE_X != 0)
+            || (requester_y && self.settings & MANIPULATION_MODE_TRANSLATE_Y != 0)
+    }
+}
+
 /// The movements that one handler got from one manipulation (Uno `_velocityTracker`, which the
 /// ScrollContentPresenter has there). Two manipulations that move one handler have one each.
 struct HandlerTrack {
@@ -475,20 +529,16 @@ const MAX_CONTACTS: usize = 2;
 /// Uno's `DirectManipulation`: the claimed contacts driven by a private `GestureRecognizer`.
 pub(crate) struct DirectManipulation {
     key: usize,
+    record: Rc<DmRecord>,
     /// The fingers, in the order of their presses; empty once the last one left.
     contacts: Vec<Contact>,
     /// The distance between the two fingers when the second one was pressed.
     distance_at_join: f64,
-    state: DmState,
-    handlers: Vec<DmHandlerId>,
     /// The handlers that its fingers have moved, or tried to.
     moved: Vec<HandlerTrack>,
     recognizer: GestureRecognizer,
     inertia_handler: Option<DmHandlerId>,
     has_started: bool,
-    is_cancelled: bool,
-    /// The modes the handlers claimed (`_settings`).
-    settings: ManipulationModes,
     /// The input time of the last sample fed to the recogniser, in microseconds.
     current_timestamp_us: u64,
 }
@@ -510,23 +560,23 @@ impl DirectManipulation {
         modes: ManipulationModes,
         root_state: &Rc<ContentRootState>,
     ) -> DirectManipulation {
-        DM_ROOTS.with(|roots| {
-            roots
-                .borrow_mut()
-                .insert(key, Rc::downgrade(root_state));
+        let record = Rc::new(DmRecord {
+            root: Rc::downgrade(root_state),
+            handlers,
+            settings: modes,
+            state: Cell::new(DmState::Preparing),
+            is_cancelled: Cell::new(false),
         });
+        DM_RECORDS.with(|records| records.borrow_mut().insert(key, Rc::clone(&record)));
         DirectManipulation {
             key,
+            record,
             contacts: vec![contact],
             distance_at_join: 0.0,
-            state: DmState::Preparing,
-            handlers,
             moved: Vec::new(),
             recognizer: new_recognizer(key, modes),
             inertia_handler: None,
             has_started: false,
-            is_cancelled: false,
-            settings: modes,
             current_timestamp_us: 0,
         }
     }
@@ -535,27 +585,36 @@ impl DirectManipulation {
         self.key
     }
 
+    fn state(&self) -> DmState {
+        self.record.state.get()
+    }
+
     fn is_completed(&self) -> bool {
-        self.state == DmState::Completed
+        self.state() == DmState::Completed
     }
 
     fn is_inertial(&self) -> bool {
-        self.state == DmState::Inertial
+        self.state() == DmState::Inertial
     }
 
     fn has_handler(&self, handler: DmHandlerId) -> bool {
-        self.handlers.contains(&handler)
+        self.record.handlers.contains(&handler)
+    }
+
+    /// The app stopped it, maybe just now in an event of the gesture.
+    fn is_cancelled(&self) -> bool {
+        self.state() == DmState::Cancelled
     }
 
     fn is_live(&self) -> bool {
-        matches!(self.state, DmState::Preparing | DmState::Interacting)
+        matches!(self.state(), DmState::Preparing | DmState::Interacting)
     }
 
     /// Whether `handler` is the innermost one of a manipulation by touch that still runs: a new
     /// finger over it takes part, or is one too many.
     fn is_held_by(&self, handler: DmHandlerId) -> bool {
         self.is_live()
-            && self.handlers.first() == Some(&handler)
+            && self.record.handlers.first() == Some(&handler)
             && self
                 .contacts
                 .iter()
@@ -603,7 +662,7 @@ impl DirectManipulation {
     /// Whether its fingers are on the content of `handler` and can move it further. One that was
     /// cancelled cannot, nor can a finger of which the host may never say again that it lifts.
     fn holds(&self, handler: DmHandlerId) -> bool {
-        self.state == DmState::Interacting
+        self.state() == DmState::Interacting
             && self.track(handler).is_some()
             && self.contacts.iter().any(|contact| !contact.is_lost)
     }
@@ -624,7 +683,7 @@ impl DirectManipulation {
     /// Whether a finger drags a control: a second one would start the manipulation, which takes
     /// the pointer away from the control.
     fn is_dragging_control(&self) -> bool {
-        self.state == DmState::Preparing
+        self.state() == DmState::Preparing
             && self.contacts.iter().any(|contact| contact.is_on_dragged_control)
     }
 
@@ -644,7 +703,7 @@ impl DirectManipulation {
     /// Whether one of two fingers, or the distance between them, went as far as one finger goes
     /// to start.
     fn has_reached_start(&self) -> bool {
-        let claims = |mode| self.settings & mode != 0;
+        let claims = |mode| self.record.settings & mode != 0;
         self.contacts.iter().any(|Contact { press, last, .. }| {
             (claims(MANIPULATION_MODE_TRANSLATE_X)
                 && (last.x - press.x).abs() >= START_TOUCH.translate_x)
@@ -660,7 +719,7 @@ impl DirectManipulation {
     /// Without rails: a start without a movement has no direction, and the recogniser would lock
     /// the pan to the vertical axis.
     fn restart(&mut self, now_ns: u64) {
-        let modes = self.settings
+        let modes = self.record.settings
             & !(MANIPULATION_MODE_TRANSLATE_RAILS_X | MANIPULATION_MODE_TRANSLATE_RAILS_Y);
         self.recognizer = new_recognizer(self.key, modes);
         self.recognizer.set_starts_at_once(true);
@@ -687,19 +746,19 @@ impl DirectManipulation {
         else {
             return;
         };
-        if event.kind == InputKind::PointerUp && self.state == DmState::Interacting {
+        if event.kind == InputKind::PointerUp && self.state() == DmState::Interacting {
             // The last movement, which comes with the release.
             self.contacts[index].follow(event);
             let last = sample_from_event(&self.contacts[index].last);
             self.feed_and_process(DmFeed::Move, last);
         }
         let gone = self.contacts.remove(index);
-        if self.state == DmState::Interacting {
+        if self.state() == DmState::Interacting {
             self.restart(event.timestamp_ns);
-        } else if self.state == DmState::Preparing && !gone.is_held {
+        } else if self.state() == DmState::Preparing && !gone.is_held {
             // The one that was held is an ordinary first finger now, from its own press on.
             self.contacts[0].is_held = false;
-            self.recognizer = new_recognizer(self.key, self.settings);
+            self.recognizer = new_recognizer(self.key, self.record.settings);
             let press = sample_from_event(&self.contacts[0].press);
             self.feed_and_process(DmFeed::Down, press);
         }
@@ -709,8 +768,8 @@ impl DirectManipulation {
     /// without a word.
     fn remove_last_contact(&mut self) {
         self.contacts.clear();
-        if self.state != DmState::Inertial {
-            self.state = DmState::Completed;
+        if self.state() != DmState::Inertial {
+            self.record.state.set(DmState::Completed);
         }
     }
 
@@ -718,17 +777,9 @@ impl DirectManipulation {
     fn is_tracking(&self, pointer_id: u32) -> bool {
         self.contacts.iter().any(|contact| contact.id() == pointer_id)
             && matches!(
-                self.state,
+                self.state(),
                 DmState::Preparing | DmState::Interacting | DmState::Cancelled
             )
-    }
-
-    /// `Cancel`: stops processing the pointer; returns whether the manipulation was active.
-    fn cancel(&mut self) -> bool {
-        let was_active = matches!(self.state, DmState::Interacting | DmState::Inertial);
-        self.state = DmState::Cancelled;
-        self.is_cancelled = true;
-        was_active
     }
 
     /// `ForceComplete`: completes the recognizer and notifies the handlers (`CompleteInertialForHandler`).
@@ -737,36 +788,6 @@ impl DirectManipulation {
         let mut events = Vec::new();
         self.recognizer.drain_events(&mut events);
         self.process_events(events);
-    }
-
-    /// Uno's `ConflictsWithRequester`: whether cancelling from an element with `requester_modes`
-    /// conflicts with this manipulation's in-chain handlers.
-    fn conflicts_with(&self, requester_modes: ManipulationModes, chain: &[usize]) -> bool {
-        let in_chain = self.handlers.iter().any(|id| {
-            handler_owner_address(*id).is_some_and(|address| chain.contains(&address))
-        });
-        if !in_chain {
-            return false;
-        }
-        let requester_x =
-            requester_modes & (MANIPULATION_MODE_TRANSLATE_X | MANIPULATION_MODE_TRANSLATE_RAILS_X)
-                != 0;
-        let requester_y =
-            requester_modes & (MANIPULATION_MODE_TRANSLATE_Y | MANIPULATION_MODE_TRANSLATE_RAILS_Y)
-                != 0;
-        let requester_multi =
-            requester_modes & (MANIPULATION_MODE_SCALE | MANIPULATION_MODE_ROTATE) != 0;
-        if !requester_x && !requester_y && !requester_multi {
-            return true;
-        }
-        if requester_multi {
-            return true;
-        }
-        if self.settings & (MANIPULATION_MODE_SCALE | MANIPULATION_MODE_ROTATE) != 0 {
-            return true;
-        }
-        (requester_x && self.settings & MANIPULATION_MODE_TRANSLATE_X != 0)
-            || (requester_y && self.settings & MANIPULATION_MODE_TRANSLATE_Y != 0)
     }
 
     fn feed_and_process(&mut self, kind: DmFeed, sample: PointerSample) {
@@ -784,9 +805,9 @@ impl DirectManipulation {
     /// live state completes the gesture directly (no pointer is tracked once inertia starts).
     fn feed_up(&mut self, sample: PointerSample) {
         self.current_timestamp_us = sample.timestamp_us;
-        if self.state == DmState::Interacting {
+        if self.state() == DmState::Interacting {
             self.recognizer.process_up_event(sample);
-        } else if self.state != DmState::Completed {
+        } else if self.state() != DmState::Completed {
             self.recognizer.complete_gesture();
         }
         let mut events = Vec::new();
@@ -797,8 +818,8 @@ impl DirectManipulation {
 
     /// Uno's `TryProcessCancel`: completes the gesture unless it already completed.
     fn feed_cancel(&mut self) {
-        self.is_cancelled = true;
-        if self.state != DmState::Completed {
+        self.record.is_cancelled.set(true);
+        if self.state() != DmState::Completed {
             self.recognizer.complete_gesture();
         }
         let mut events = Vec::new();
@@ -809,12 +830,14 @@ impl DirectManipulation {
 
     fn apply_event_state(&mut self, event: &GestureEvent) {
         match event {
-            GestureEvent::ManipulationStarted { .. } if self.state == DmState::Preparing => {
-                self.state = DmState::Interacting;
+            GestureEvent::ManipulationStarted { .. } if self.state() == DmState::Preparing => {
+                self.record.state.set(DmState::Interacting);
                 self.has_started = true;
             }
-            GestureEvent::ManipulationInertiaStarting { .. } => self.state = DmState::Inertial,
-            GestureEvent::ManipulationCompleted { .. } => self.state = DmState::Completed,
+            GestureEvent::ManipulationInertiaStarting { .. } if !self.is_cancelled() => {
+                self.record.state.set(DmState::Inertial);
+            }
+            GestureEvent::ManipulationCompleted { .. } => self.record.state.set(DmState::Completed),
             _ => {}
         }
     }
@@ -826,6 +849,7 @@ impl DirectManipulation {
         while let Some(event) = queue.pop_front() {
             self.apply_event_state(&event);
             match event {
+                GestureEvent::ManipulationUpdated { .. } if self.is_cancelled() => {}
                 GestureEvent::ManipulationUpdated {
                     position,
                     delta,
@@ -848,7 +872,7 @@ impl DirectManipulation {
                             y: position.y - delta.translation.y,
                         },
                         last: (1, position),
-                        claimed_modes: self.settings,
+                        claimed_modes: self.record.settings,
                     };
                     if is_inertial {
                         // Once inertia starts only the handler that claimed it receives updates.
@@ -859,11 +883,14 @@ impl DirectManipulation {
                         }
                     } else {
                         // Each handler consumes part of the delta; the remainder passes up.
-                        for (id, fns, ctx) in snapshot_handlers(&self.handlers) {
+                        for (id, fns, ctx) in snapshot_handlers(&self.record.handlers) {
                             if !args.delta.is_empty() {
                                 args.last = self.follow_for(id, &args);
                             }
                             args.delta = (fns.on_delta)(ctx, &args);
+                            if self.is_cancelled() {
+                                break;
+                            }
                         }
                     }
                 }
@@ -874,14 +901,16 @@ impl DirectManipulation {
                     velocities,
                     ..
                 } => {
-                    let mut is_handled = false;
-                    for (id, fns, ctx) in snapshot_handlers(&self.handlers) {
+                    // Nothing coasts after a cancel, but every handler hears that the fingers left.
+                    let mut is_handled = self.is_cancelled();
+                    for (id, fns, ctx) in snapshot_handlers(&self.record.handlers) {
                         let args = DmInertiaStartingArgs {
                             position,
                             delta,
                             cumulative,
                             velocities,
                             timestamp_us: self.current_timestamp_us,
+                            manipulation: self.key,
                             fitted_velocity: self.track(id).and_then(|track| {
                                 track.velocity.velocity(Some(self.current_timestamp_us as f64 / 1000.0))
                             }),
@@ -892,8 +921,9 @@ impl DirectManipulation {
                             self.inertia_handler.get_or_insert(id);
                             is_handled = true;
                         }
+                        is_handled |= self.is_cancelled();
                     }
-                    if !is_handled {
+                    if self.inertia_handler.is_none() || self.is_cancelled() {
                         // No handler claimed the inertia: complete now so the recogniser's
                         // inertia processor does not fire unclaimed inertial updates.
                         self.recognizer.complete_gesture();
@@ -909,13 +939,13 @@ impl DirectManipulation {
                     is_inertial,
                     ..
                 } => {
-                    for (id, fns, ctx) in snapshot_handlers(&self.handlers) {
+                    for (id, fns, ctx) in snapshot_handlers(&self.record.handlers) {
                         let args = DmCompletedArgs {
                             position,
                             cumulative,
                             velocities,
                             is_inertial,
-                            is_cancelled: self.is_cancelled,
+                            is_cancelled: self.record.is_cancelled.get(),
                             timestamp_us: self.current_timestamp_us,
                             distance_speed: self.distance_speed(id),
                             is_still_held: self.is_still_held(id),
@@ -932,9 +962,7 @@ impl DirectManipulation {
 impl Drop for DirectManipulation {
     fn drop(&mut self) {
         let key = self.key;
-        let _ = DM_ROOTS.try_with(|roots| {
-            roots.borrow_mut().remove(&key);
-        });
+        let _ = DM_RECORDS.try_with(|records| records.borrow_mut().remove(&key));
     }
 }
 
@@ -958,7 +986,7 @@ fn put_dm(root_state: &ContentRootState, manipulation: DirectManipulation) {
 }
 
 fn dm_root(key: usize) -> Option<Rc<ContentRootState>> {
-    DM_ROOTS.with(|roots| roots.borrow().get(&key).and_then(RcWeak::upgrade))
+    DM_RECORDS.with(|records| records.borrow().get(&key).and_then(|record| record.root.upgrade()))
 }
 
 /// The recogniser notify hook (inertia timer ticks): requests a frame while coasting and queues
@@ -1176,7 +1204,7 @@ fn join(root: &ContentRoot, key: usize, event: &InputEvent<'_>, is_swallowed: bo
         return is_swallowed;
     }
     let mut contact = Contact::new(event, is_swallowed, false);
-    contact.is_held = manipulation.state == DmState::Preparing;
+    contact.is_held = manipulation.state() == DmState::Preparing;
     manipulation.contacts.push(contact);
     manipulation.distance_at_join = manipulation.pointer_distance();
     let is_unrouted = !contact.is_held || is_swallowed;
@@ -1339,7 +1367,7 @@ fn handle_move(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResult
         if contact.is_some_and(|contact| !contact.is_held) {
             manipulation.feed_and_process(DmFeed::Move, sample_from_event(event));
         }
-        if has_held && (manipulation.has_started || manipulation.has_reached_start()) {
+        if manipulation.is_live() && has_held && (manipulation.has_started || manipulation.has_reached_start()) {
             manipulation.restart(event.timestamp_ns);
         }
     }
@@ -1432,14 +1460,19 @@ pub(crate) fn cancel_direct_manipulations(element: &Strong<DependencyObject>) ->
         chain.push(element_address(&node));
         current = node.parent();
     }
-    let input = root_state.input_state();
-    let mut state = input.borrow_mut();
-    state.direct_manipulations.scavenge();
+    let records: Vec<_> = DM_RECORDS.with(|records| records.borrow().values().cloned().collect());
     let mut cancelled = false;
-    for manipulation in state.direct_manipulations.instances_mut() {
-        if manipulation.conflicts_with(requester_modes, &chain) {
-            cancelled |= manipulation.cancel();
+    for record in records {
+        if std::ptr::eq(record.root.as_ptr(), Rc::as_ptr(&root_state)) && record.conflicts_with(requester_modes, &chain) {
+            cancelled |= record.cancel();
         }
     }
     cancelled
+}
+
+/// Whether the app stopped `manipulation`. A handler asks it after an event of its own.
+pub(crate) fn is_cancelled(manipulation: usize) -> bool {
+    DM_RECORDS.with(|records| {
+        records.borrow().get(&manipulation).is_some_and(|record| record.state.get() == DmState::Cancelled)
+    })
 }
