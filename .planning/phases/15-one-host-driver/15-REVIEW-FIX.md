@@ -134,13 +134,14 @@ list changed after it. Tests, pictures and size of the base were measured with t
 | `surface` (headless Chrome, Diagnostic) | exit 0; 168 checks, 28 s |
 
 **`surface_loss_win32` is not confirmed in full on the final commit.** Eleven scenarios failed with "only 0 of 100 points of the window were readable": the test reads
-the pixels of its window from the screen, and the session of the desktop is disconnected.
+the pixels of its window from the screen. No program could read the screen then: a pixel of the screen itself gives "not valid" too. Why is not known. The session
+of the desktop has been disconnected since the day before, and the test could read its window in that state in the morning.
 
 - The code of the base, built from an export, fails now in the same 11 scenarios with the same message. It passed all 15 earlier on the same day.
 - The final code passed all 15 in a scratch copy of the test that leaves out the comparison with the screen when no point is readable. `ten_starts` counted 8
   threads, 3 windows and 15 GDI objects after run 3 and after run 10. This copy is not in the repository.
-- So what is open is only whether the window on the screen shows the captured page. `cargo test -p catalog --test surface_loss_win32` has to run once in a
-  connected session.
+- So what is open is only whether the window on the screen shows the captured page. `cargo test -p catalog --test surface_loss_win32` has to run once when
+  the screen can be read.
 
 An earlier run of `pump` failed at `post.heartbeat_responsive` (a gap of 1,938 ms) while two Rust builds ran on the same PC. An earlier build of the package stopped
 because a document changed during it. Both were run again with nothing changed in the program. An earlier run of the workspace tests stopped with "memory allocation
@@ -149,11 +150,17 @@ run above.
 
 Not run here, because a full run follows on the merged state: the `compiled` suites, `catalog --case pairs`, and the other browser scenarios.
 
-No golden, reference, tolerance or size budget changed, no expectation of an existing test changed, `Cargo.lock` is the same, and no crate was added.
+No golden, reference, tolerance or size budget changed, no expectation of a test from upstream changed, `Cargo.lock` is the same, and no crate was added.
+
+**One expectation of an existing test of the port changed:** `unit.a_failed_start_shows_the_message` in `pump.mjs` wanted the message and `role=alert` on the canvas
+itself. That was the fault of WR-03. It wants them beside the canvas now, and the canvas still in the page.
+
+T-15-36 is a difference from Uno and has the record `tracking/deviations/15-36-skia-hears-no-lost-context.md`. The leak of T-15-09 has none, like the one of
+`PENDING` from 15-10: no API of WinUI behaves otherwise because of it.
 
 ## What is left
 
-- **`surface_loss_win32`** has to run once in a connected session, see the checks.
+- **`surface_loss_win32`** has to run once when the screen can be read, see the checks.
 - **T-15-09:** a root or an element that the app keeps in a thread-local of its own goes with that, in the destructor of the app.
 - **T-15-11** is the accepted leak. It is the whole app now, when nobody ended it, and not only its waiting events. No decision of the owner is recorded for it.
 - **T-15-36:** whether a real driver answers 0x0507 for good is not known, and the loop in Skia was not run with it.
