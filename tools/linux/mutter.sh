@@ -86,6 +86,11 @@ wait_for "the monitor" gdctl show
 monitor=$(gdctl show | grep -oE 'Meta-[0-9]+' | sort -u)
 gdctl set --logical-monitor --primary --scale "$scale" --monitor "$monitor"
 
+# The devices are there before the program, as on a desktop.
+/usr/bin/python3 "$here/mutter_input.py" hold >> "$log" 2>&1 &
+seat_is_ready() { [[ $(wayland-info -i wl_seat) == *pointer*keyboard*touch* ]]; }
+wait_for "the mouse, the keyboard and the touch screen" seat_is_ready
+
 code=0
 "$@" || code=$?
 exit "$code"
