@@ -74,7 +74,8 @@ final class Tally: @unchecked Sendable {
     private var none = 0
     private var otherSize = 0
     private var gpuErrors = 0
-    private var longest = 0.0
+    private var waits: [Double] = []
+    private var draws: [Double] = []
     private var answers: [(step: Int, drawable: Double, shown: Double)] = []
 
     private func locked<T>(_ body: () -> T) -> T {
@@ -88,9 +89,11 @@ final class Tally: @unchecked Sendable {
             asked += 1
             none += nothing ? 1 : 0
             otherSize += other ? 1 : 0
-            longest = max(longest, seconds)
+            waits.append(seconds)
         }
     }
+
+    func drew(_ seconds: Double) { locked { draws.append(seconds) } }
 
     func gpuError() { locked { gpuErrors += 1 } }
 
@@ -110,7 +113,8 @@ final class Tally: @unchecked Sendable {
                 "none": none,
                 "other_size": otherSize,
                 "gpu_errors": gpuErrors,
-                "next_drawable_longest_ms": ms(longest),
+                "next_drawable_ms": middleAndMost(waits),
+                "draw_ms": middleAndMost(draws),
                 "shown": Set(shown.map(\.step)).count,
                 "time_0": answers.count - shown.count,
                 "no_answer": asked - none - answers.count,
@@ -200,18 +204,70 @@ final class Renderer: @unchecked Sendable {
     }
 }
 
+/// One run of `screencapture`. Nothing of the picture leaves the program but sizes of strips.
+@MainActor final class Shot {
+    private let process = Process()
+    private let file: URL
+    var running: Bool { process.isRunning }
+
+    init(_ options: [String]) {
+        file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("probe-\(UUID().uuidString).png")
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = ["-x"] + options + [file.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+    }
+
+    /// Pixels in the middle row and the middle column below `top` that are not of the frame,
+    /// counted from the right and from the lower edge. Nil: no picture, or no frame in it.
+    func strips(below top: Int) -> [Int]? {
+        defer { try? FileManager.default.removeItem(at: file) }
+        if process.isRunning { process.terminate() }
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+            let context = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        let (width, height) = (image.width, image.height)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
+        func ofFrame(_ x: Int, _ y: Int) -> Bool {
+            let pixel = bytes + y * context.bytesPerRow + x * 4
+            return Int(pixel[1]) > Int(pixel[0]) + 40 && Int(pixel[1]) > Int(pixel[2]) + 40
+        }
+        let row = (top + height) / 2
+        guard row < height,
+            let right = (0..<width).first(where: { ofFrame(width - 1 - $0, row) }),
+            let lower = (0..<height - top).first(where: { ofFrame(width / 2, height - 1 - $0) })
+        else { return nil }
+        return [right, lower]
+    }
+}
+
+enum Way { case pin, transaction }
+
 /// One frame that the main thread waits for.
 final class Job: @unchecked Sendable {
     let done = DispatchSemaphore(value: 0)
     var drawable: CAMetalDrawable?
     var took = 0.0
+    var late = false
 }
 
 @MainActor final class Surface: NSView {
     let metal = CAMetalLayer()
     var onSize: (() -> Void)?
 
+    var keys = 0
+
     override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) { keys += event.characters == "a" ? 1 : 0 }
 
     @objc func frameChanged(_ note: Notification) { onSize?() }
 
@@ -231,7 +287,7 @@ final class Job: @unchecked Sendable {
     }
 }
 
-@MainActor final class Probe: NSObject {
+@MainActor final class Probe: NSObject, NSWindowDelegate {
     let app = NSApplication.shared
     let dog = Watchdog()
     let thread = DispatchQueue(label: "render", qos: .userInteractive)
@@ -242,11 +298,26 @@ final class Job: @unchecked Sendable {
         defer: false)
     var renderer: Renderer!
     var screen: NSScreen!
+    var menuHits = 0
+    var keysTaken = 0
+    var changes = 0
+
+    @objc func menuHit(_ sender: Any?) { menuHits += 1 }
+    func windowDidEnterFullScreen(_ note: Notification) { changes += 1 }
+    func windowDidExitFullScreen(_ note: Notification) { changes += 1 }
 
     func run(_ parts: [String]) -> Int32 {
         dog.begin()
         dog.watch("start")
         app.setActivationPolicy(.regular)
+        let menu = NSMenu()
+        let item = NSMenuItem(title: "Probe", action: nil, keyEquivalent: "")
+        item.submenu = NSMenu(title: "Probe")
+        item.submenu!.addItem(
+            withTitle: "Hit", action: #selector(menuHit), keyEquivalent: "j"
+        ).target = self
+        menu.addItem(item)
+        app.mainMenu = menu
         app.finishLaunching()
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
             let first = NSScreen.main
@@ -261,7 +332,13 @@ final class Job: @unchecked Sendable {
             autoreleasepool {
                 switch part {
                 case "machine": Out.line(part, machine(device))
-                default: Out.line(part, stream(120, budget: 12))
+                case "frames": Out.line(part, stream(120, budget: 12))
+                case "covered": Out.line(part, covered())
+                case "queue": Out.line(part, self.queue())
+                case "pin": Out.line(part, resize(.pin))
+                case "transaction": Out.line(part, resize(.transaction))
+                case "picture": Out.line(part, picture())
+                default: Out.line(part, fullscreen())
                 }
             }
         }
@@ -271,6 +348,8 @@ final class Job: @unchecked Sendable {
     func open(_ device: MTLDevice, _ queue: MTLCommandQueue) {
         window.isReleasedWhenClosed = false
         window.backgroundColor = NSColor(red: 1, green: 0, blue: 1, alpha: 1)
+        window.collectionBehavior = .fullScreenPrimary
+        window.delegate = self
         window.contentView = view
         view.wantsLayer = true
         view.metal.device = device
@@ -285,6 +364,7 @@ final class Job: @unchecked Sendable {
             object: view)
         renderer = Renderer(layer: view.metal, queue: queue)
         place(400, 300)
+        window.makeFirstResponder(view)
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
         pump(0.5)
@@ -314,6 +394,7 @@ final class Job: @unchecked Sendable {
                 if let event = app.nextEvent(
                     matching: .any, until: slice, inMode: .default, dequeue: true)
                 {
+                    keysTaken += event.type == .keyDown ? 1 : 0
                     app.sendEvent(event)
                 }
             }
@@ -356,7 +437,9 @@ final class Job: @unchecked Sendable {
         thread.async {
             var due = now()
             for step in 0..<count where now() - began < budget {
+                let start = now()
                 autoreleasepool { _ = renderer.draw(step, size, tally, transaction: false) }
+                tally.drew(now() - start)
                 due = max(due + interval, now())
                 Thread.sleep(forTimeInterval: max(0, due - now()))
             }
@@ -371,9 +454,178 @@ final class Job: @unchecked Sendable {
         report["visible"] = window.occlusionState.contains(.visible)
         return report
     }
+
+    func covered() -> [String: Any] {
+        let cover = NSWindow(
+            contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        cover.isReleasedWhenClosed = false
+        cover.backgroundColor = .black
+        cover.level = .floating
+        cover.orderFrontRegardless()
+        pump(1) { !window.occlusionState.contains(.visible) }
+        let below = stream(120, budget: 5)
+        cover.orderOut(nil)
+        window.orderOut(nil)
+        pump(1) { !window.occlusionState.contains(.visible) }
+        let out = stream(120, budget: 5)
+        window.orderFrontRegardless()
+        pump(1) { window.occlusionState.contains(.visible) }
+        return ["below_a_window": below, "ordered_out": out]
+    }
+
+    /// A key and the key of a menu item, put into our own queue; before and after activation.
+    func queue() -> [String: Any] {
+        func keys() -> [String: Any] {
+            (view.keys, menuHits, keysTaken) = (0, 0, 0)
+            for (letter, code, flags) in [
+                ("a", UInt16(0), NSEvent.ModifierFlags()), ("j", UInt16(38), .command),
+            ] {
+                let event = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags,
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: letter,
+                    charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code)!
+                app.postEvent(event, atStart: false)
+            }
+            pump(1)
+            return [
+                "active": app.isActive, "key_window": window.isKeyWindow, "taken": keysTaken,
+                "view": view.keys, "menu": menuHits,
+            ]
+        }
+        let before = keys()
+        app.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        pump(3) { app.isActive && window.isKeyWindow }
+        return ["not_activated": before, "activated": keys()]
+    }
+
+    /// Draws a frame of the size that the view has now and waits at most 100 ms for it. In the
+    /// transaction way the main thread shows it, here or, when it was late, by `show`.
+    func frameInside(_ step: Int, _ tally: Tally, _ way: Way) -> Job {
+        let size = view.fit()
+        let job = Job()
+        let renderer = self.renderer!
+        let began = now()
+        thread.async {
+            autoreleasepool {
+                job.drawable = renderer.draw(step, size, tally, transaction: way == .transaction)
+            }
+            job.took = now() - began
+            job.done.signal()
+        }
+        job.late = job.done.wait(timeout: .now() + 0.1) == .timedOut
+        if !job.late { show(job) }
+        return job
+    }
+
+    func show(_ job: Job) {
+        job.drawable?.present()
+        job.drawable = nil
+    }
+
+    /// 50 steps of `setFrame`, 33 ms apart, each with a frame inside the callback of the size.
+    func resize(_ way: Way, between: () -> Void = {}) -> [String: Any] {
+        place(400, 300)
+        pump(0.2)
+        let tally = Tally()
+        var step = 0
+        var jobs: [Job] = []
+        view.metal.presentsWithTransaction = way == .transaction
+        view.onSize = { [unowned self] in jobs.append(frameInside(step, tally, way)) }
+        let began = now()
+        while step < 50 && now() - began < 8 {
+            let start = now()
+            let before = jobs.count
+            autoreleasepool { place(CGFloat(406 + 6 * step), CGFloat(304 + 4 * step)) }
+            // A late picture is shown when it is there, and does not make the next step late.
+            for job in jobs[before...] where job.late {
+                if pump(3, until: { job.done.wait(timeout: .now()) == .success }) { show(job) }
+            }
+            between()
+            pump(max(0, start + 1.0 / 30 - now()))
+            step += 1
+        }
+        view.onSize = nil
+        pump(0.3)
+        pump(0.5) { tally.complete }
+        view.metal.presentsWithTransaction = false
+        let waits = jobs.map(\.took)
+        var report = tally.report()
+        report["steps"] = step
+        report["callbacks"] = jobs.count
+        report["late"] = jobs.filter(\.late).count
+        report["longest_wait_ms"] = ms(waits.max() ?? 0)
+        report["waits_ms"] = waits.map(ms)
+        return report
+    }
+
+    /// The steps again, with pictures of the window at any moment and one when it is at rest.
+    func picture() -> [String: Any] {
+        let title = Int(
+            (window.frame.height - view.frame.height) * window.backingScaleFactor)
+        let options = ["-o", "-l", "\(window.windowNumber)"]
+        func pictures(_ way: Way) -> [String: Any] {
+            dog.watch("picture")
+            var shots: [Shot] = []
+            _ = resize(way) {
+                if shots.count < 8 && shots.last?.running != true { shots.append(Shot(options)) }
+            }
+            if let last = shots.last { pump(2) { !last.running } }
+            let rest = Shot(options)
+            let ended = pump(5) { !rest.running }
+            let found = shots.compactMap { $0.strips(below: title) }
+            return [
+                "moving": found, "moving_failed": shots.count - found.count,
+                "at_rest": rest.strips(below: title) as Any? ?? NSNull(), "at_rest_ended": ended,
+            ]
+        }
+        let pin = pictures(.pin)
+        let transaction = pictures(.transaction)
+        dog.watch("picture")
+        let whole = Shot([])
+        pump(5) { !whole.running }
+        return [
+            "pin": pin, "transaction": transaction,
+            "whole_screen": whole.strips(below: 0) != nil,
+        ]
+    }
+
+    func fullscreen() -> [String: Any] {
+        place(400, 300)
+        pump(0.2)
+        let tally = Tally()
+        var sizes: [[Int]] = []
+        var late = 0
+        view.onSize = { [unowned self] in
+            late += frameInside(sizes.count, tally, .pin).late ? 1 : 0
+            sizes.append([Int(view.frame.width), Int(view.frame.height)])
+        }
+        var report: [String: Any] = [:]
+        for name in ["in", "out"] {
+            (sizes, late, changes) = ([], 0, 0)
+            let began = now()
+            window.toggleFullScreen(nil)
+            let arrived = pump(6) { changes > 0 }
+            let took = now() - began
+            pump(0.5)
+            report[name] = [
+                "arrived": arrived, "took_ms": ms(took), "late": late, "sizes": sizes,
+                "view": [Int(view.frame.width), Int(view.frame.height)],
+                "last_drawable": renderer.lastDrawable,
+                "full": window.styleMask.contains(.fullScreen),
+            ] as [String: Any]
+        }
+        view.onSize = nil
+        return report
+    }
 }
 
-let known = ["machine", "frames"]
+// `queue` comes before the app is active; `picture` and `fullscreen` last, so that a part that
+// hangs there takes no number of the two ways away.
+let known = [
+    "machine", "frames", "covered", "queue", "pin", "transaction", "picture", "fullscreen",
+]
 var parts: [String] = []
 for word in CommandLine.arguments.dropFirst() {
     if let round = Int(word) {
