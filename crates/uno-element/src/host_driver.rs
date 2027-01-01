@@ -327,7 +327,8 @@ impl HostDriver {
             // A layout that fails leaves its marks, so the core asks for a frame for good. Without
             // the pause the host would draw without end.
             FrameOutcome::Empty => {
-                if self.shown.get() && !frame_status(&self.root, self.time(now_ns)).again {
+                // `begin_frame` has cleared `owed`, so a frame that is owed here was asked for in this one.
+                if self.shown.get() && !self.owed.get() && !frame_status(&self.root, self.time(now_ns)).again {
                     self.failures.set(0);
                 } else {
                     self.pause(now_ns);

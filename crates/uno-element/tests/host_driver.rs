@@ -239,6 +239,23 @@ fn the_pause_doubles_to_one_second() {
     assert_eq!(host.failed(FrameOutcome::Later, now), pause_until(now + 16 * MS), "it starts again");
 }
 
+/// An app that asks for the next frame in each one and never gives a picture.
+#[test]
+fn empty_frames_that_ask_for_the_next_are_faults_in_a_row() {
+    let host = Host::settled(&Canvas::create());
+    let mut now = SECOND;
+    for (failures, pause_ms) in [(1, 16), (2, 32), (3, 64)] {
+        host.driver.begin_frame();
+        host.driver.owe_frame();
+        let end = now + pause_ms * MS;
+        assert_eq!(host.driver.finished(FrameOutcome::Empty, now), pause_until(end));
+        assert_eq!(host.driver.failures(), failures);
+        now = end;
+    }
+    assert_eq!(host.failed(FrameOutcome::Empty, now), AT_REST, "nothing changed, and nobody asked");
+    assert_eq!(host.driver.failures(), 0);
+}
+
 #[test]
 fn a_surface_that_is_good_again_draws_without_a_pause() {
     let host = Host::empty();

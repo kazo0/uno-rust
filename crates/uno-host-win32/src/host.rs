@@ -649,14 +649,8 @@ impl Core {
     /// The app gave no picture. `true` when the run is over.
     fn empty_frame(&mut self) -> bool {
         // No picture means "nothing changed". Only a run that wants the next frame anyway, or an app
-        // that has asked for a frame in this one, comes again, and not at once.
-        let wanted = self.config.continuous
-            || self.driver.finished(FrameOutcome::Empty, self.now_ns()).draw;
-        if wanted {
-            self.finished(FrameOutcome::Later);
-        } else {
-            self.apply(self.driver.next(self.now_ns()));
-        }
+        // that has asked for a frame in this one (the driver knows that), comes again, and not at once.
+        self.finished(if self.config.continuous { FrameOutcome::Later } else { FrameOutcome::Empty });
         if self.config.max_frames.is_none() || self.driver.failures() < MAX_EMPTY_FRAMES {
             return false;
         }
@@ -1770,6 +1764,25 @@ mod tests {
             assert_eq!(core.draw(Some(WINDOW)), bounded.is_some());
             assert_eq!(core.failed.is_some(), bounded.is_some());
         }
+    }
+
+    /// The same for an app that asks for the next frame itself, after a picture that was shown.
+    #[test]
+    fn empty_frames_that_the_app_asks_for_end_a_bounded_run() {
+        let mut core = core_at_rest(ignores(|_, _| {
+            request_frame();
+            None
+        }));
+        core.config.max_frames = Some(3);
+        DRIVER.set(Some(Rc::clone(&core.driver)));
+        core.driver.owe_frame();
+        for failures in 1..MAX_EMPTY_FRAMES {
+            assert!(!core.draw(Some(WINDOW)));
+            assert_eq!(core.driver.failures(), failures);
+            end_pause(&core);
+        }
+        assert!(core.draw(Some(WINDOW)), "the run is over");
+        DRIVER.take();
     }
 
     #[test]
