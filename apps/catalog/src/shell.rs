@@ -89,6 +89,19 @@ pub fn startup() -> Result<Strong<DependencyObject>, String> {
     Ok(nav)
 }
 
+/// Lets go of the shell and sets the settings back, for an app that has ended. Another [`startup`] can
+/// follow on the same thread.
+// The browser part calls it from 15-06 on.
+#[cfg(not(target_os = "emscripten"))]
+pub fn shutdown() {
+    // Outside the borrow: the handlers of the shell read it.
+    if let Some(shell) = SHELL.take() {
+        // The page holds its frame (`Page.Frame`), and the frame holds the page.
+        let _ = ContentControl::set_content(&shell.frame, Value::Null);
+    }
+    settings::apply(&settings::CatalogSettings::DEFAULT);
+}
+
 /// The page name an item stands for: its `Tag`, or `Settings` for the settings item.
 fn page_of(item: &Value, is_settings: bool) -> Option<&'static str> {
     if is_settings {
