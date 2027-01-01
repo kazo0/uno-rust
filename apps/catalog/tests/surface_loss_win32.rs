@@ -216,6 +216,10 @@ mod window {
             error: "write ",
             ..SCENARIO
         },
+    ];
+
+    /// These wait most of their time, so they run at the same time.
+    const WAITING: &[Scenario] = &[
         Scenario {
             name: "first_frame_fails",
             empty: |call| call == 1,
@@ -229,10 +233,6 @@ mod window {
             watch: Some(watch_delayed_animation),
             ..SCENARIO
         },
-    ];
-
-    /// Each of these counts for five seconds, so they run at the same time.
-    const IDLE: &[Scenario] = &[
         Scenario { name: "idle", continuous: false, watch: Some(watch_idle), ..SCENARIO },
         // With a target that has a display of its own: in a session that nobody is connected to,
         // Windows shows four pictures in a second, and the scenario needs five.
@@ -498,7 +498,7 @@ mod window {
         let name = args.get(flag + 1).map_or("", String::as_str);
         let result = SCENARIOS
             .iter()
-            .chain(IDLE)
+            .chain(WAITING)
             .chain(BY_HAND)
             .find(|scenario| scenario.name == name)
             .ok_or_else(|| format!("unknown scenario {name:?}"))
@@ -526,8 +526,8 @@ mod window {
         for scenario in SCENARIOS {
             report(scenario, run_child(scenario));
         }
-        let idle: Vec<_> = IDLE.iter().map(|scenario| std::thread::spawn(|| run_child(scenario))).collect();
-        for (scenario, child) in IDLE.iter().zip(idle) {
+        let waiting: Vec<_> = WAITING.iter().map(|scenario| std::thread::spawn(|| run_child(scenario))).collect();
+        for (scenario, child) in WAITING.iter().zip(waiting) {
             report(scenario, child.join().unwrap_or_else(|_| Err("the thread of the scenario panicked".to_string())));
         }
         code
