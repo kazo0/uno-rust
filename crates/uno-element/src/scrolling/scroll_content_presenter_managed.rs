@@ -1778,7 +1778,10 @@ pub(crate) fn on_unloaded(presenter: &DependencyObject) {
         let managed = &mut state.managed;
         managed.is_held = false;
         managed.touch_inertia = false;
-        managed.is_started || managed.wheel_token.is_some() || managed.fling_token.is_some()
+        managed.is_started
+            || managed.wheel_token.is_some()
+            || managed.fling_token.is_some()
+            || managed.animation.is_some()
     });
     stop_wheel_motion(presenter);
     stop_fling(presenter);

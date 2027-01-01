@@ -1350,6 +1350,41 @@ fn when_unloaded_mid_wheel_decay_then_final_offset_is_published() {
     assert!(!ScrollViewer::is_wheel_motion_running(&sv));
 }
 
+/// So does everything that cuts an animated ChangeView short, also one that belongs to no gesture. The view
+/// is where the content stands then. A new template takes the rest of the way in one step, and that is a
+/// final view too.
+#[test]
+fn an_animated_change_view_that_is_cut_short_has_a_final_view() {
+    type Cut = fn(&support::TestRoot, &Strong<DependencyObject>);
+    let cuts: [(&str, &str, Cut); 3] = [
+        ("unload", "gF", |root, _| root.set_content(&Border::create())),
+        ("no template", "gF", |_, sv| Control::set_template(sv, None).expect("template")),
+        ("a new template", "gFgF", |_, sv| {
+            let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(scroll_viewer_template));
+            Control::set_template(sv, Some(&template)).expect("template");
+        }),
+    ];
+    for (what, expected, cut) in cuts {
+        let (root, sv) = flung_fixture();
+        watch(&sv);
+        let mut now = 0;
+        ScrollViewer::change_view(&sv, None, Some(5000.0), None).expect("ChangeView");
+        frames(&root, &mut now, 6);
+        let at = ScrollViewer::vertical_offset(&sv);
+        assert!(at > 0.0 && at < 5000.0, "{what}: {at}");
+        assert_eq!(order(&take(&sv)).replace("gi", ""), "", "{what}: on its way");
+        cut(&root, &sv);
+        root.layout().expect("layout");
+        frames(&root, &mut now, 2);
+        let events = take(&sv);
+        // While it moves, it stands at whole pixels.
+        let first = changing(&events).first().map(|args| args.next_view.vertical_offset);
+        assert!(first.is_some_and(|first| (first - at).abs() < 1.0), "{what}: {first:?}, it stood at {at}");
+        assert_eq!(order(&events), expected, "{what}");
+        assert_nothing_follows(&root, &mut now, &sv, what);
+    }
+}
+
 /// A wheel notch during a fling takes the motion over: the offset never goes backwards.
 #[test]
 fn when_wheel_during_fling_then_offset_never_goes_backwards() {
