@@ -1789,8 +1789,9 @@ fn on_repeater_getting_focus_impl(nav: &Strong<DependencyObject>, sender: &Depen
     let root_for_selected = parent_root_items_repeater(nav, &selected);
     if root_for_selected.is_some_and(|root| root.ptr_eq(&new_root)) && focus_outside_current_root {
         // Focus enters the root repeater holding the selected item: put it on that item.
-        let payload = args.payload_mut::<GettingFocusEventArgs>().expect("GettingFocusEventArgs payload");
-        if payload.try_set_new_focused_element(Some(&selected)) {
+        if let Some(payload) = args.payload_mut::<GettingFocusEventArgs>()
+            && payload.try_set_new_focused_element(Some(&selected))
+        {
             args.set_handled(true);
         }
     } else if !focus_outside_current_root
@@ -1817,8 +1818,10 @@ fn on_repeater_getting_focus_impl(nav: &Strong<DependencyObject>, sender: &Depen
         for item in &tab_stops_off {
             let _ = item.set_value(PropertyIndex(PROP_UIELEMENT_ISTABSTOP), Value::Bool(true));
         }
-        let payload = args.payload_mut::<GettingFocusEventArgs>().expect("GettingFocusEventArgs payload");
-        if next.is_some() && payload.try_set_new_focused_element(next.as_ref()) {
+        if next.is_some()
+            && let Some(payload) = args.payload_mut::<GettingFocusEventArgs>()
+            && payload.try_set_new_focused_element(next.as_ref())
+        {
             args.set_handled(true);
         }
     }

@@ -226,6 +226,8 @@ pub fn enter(
     sender: Option<&DependencyObject>,
     listener: Listener,
 ) -> Option<Nested> {
+    #[cfg(debug_assertions)]
+    look_for_open_borrow(raised);
     let (level, used, quiet, stopped) = STATE.with(State::now);
     if quiet && listener == Listener::App {
         return None;
@@ -238,6 +240,18 @@ pub fn enter(
     }
     STATE.with(|state| state.push(level, running, used));
     Some(Nested { _not_send: PhantomData })
+}
+
+/// A handler may come back to the object whose state is borrowed, and a second borrow ends the app.
+/// This finds it in every test, also where no second borrow happens. Take the value out of the closure
+/// first, and then call.
+#[cfg(debug_assertions)]
+fn look_for_open_borrow(raised: Raised) {
+    if let Some(state) = crate::dependency_object::open_accessor()
+        && !std::thread::panicking()
+    {
+        panic!("uno: handler runs with an open borrow of {state}: {}", name(raised));
+    }
 }
 
 impl Drop for Nested {
@@ -398,6 +412,23 @@ mod tests {
         assert_eq!(text, "A list never comes to its end. Do not undo a change in the handler that reports it.");
         REPORTS.set(REPORTS.get() + 1);
         false
+    }
+
+    /// Raises an event once after the closure of an accessor and once inside it.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "uno: handler runs with an open borrow")]
+    fn a_handler_with_an_open_borrow_is_found() {
+        use crate::events::{RoutedEventArgs, add_handler_record, raise_direct_event};
+        extern "C" fn nothing(_: *mut std::ffi::c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {}
+        static NO_CLASS: ClassVTable = ClassVTable::EMPTY;
+        let (object, event) = (DependencyObject::new(&NO_CLASS), EventIndex(1));
+        object.set_class_data(0_u32);
+        add_handler_record(&object, event, nothing, std::ptr::null_mut(), None, false);
+        let raise = || raise_direct_event(&object, event, &mut RoutedEventArgs::new());
+        object.class_data_mut::<u32, _>(|data| *data += 1);
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(raise)).is_ok(), "after the closure");
+        object.class_data::<u32, _>(|_| raise());
     }
 
     #[test]

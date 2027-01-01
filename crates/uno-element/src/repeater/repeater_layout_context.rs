@@ -31,7 +31,7 @@ use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::{PointF, RectF};
 
 use crate::repeater::items_repeater::{
-    clear_element_impl, get_element_impl, with_repeater_data,
+    clear_element_impl, get_element_impl, index_in_source, item_count, with_repeater_data,
 };
 use crate::repeater::items_source_view::ItemsSourceView;
 use crate::repeater::layout_context::{create_layout_context_object, with_context_data};
@@ -50,11 +50,7 @@ fn owner_of(context: &DependencyObject) -> Option<Strong<DependencyObject>> {
 }
 
 fn item_count_core(context: &Strong<DependencyObject>) -> i32 {
-    let Some(owner) = owner_of(context) else {
-        return 0;
-    };
-    let view = with_repeater_data(&owner, |data| data.items_source_view.clone()).flatten();
-    view.map_or(0, |view| ItemsSourceView::count(&view))
+    owner_of(context).map_or(0, |owner| item_count(&owner))
 }
 
 fn get_item_at_core(context: &Strong<DependencyObject>, index: i32) -> Value {
@@ -65,7 +61,7 @@ fn get_item_at_core(context: &Strong<DependencyObject>, index: i32) -> Value {
     else {
         return Value::Null;
     };
-    ItemsSourceView::get_at(&view, index)
+    index_in_source(&owner, &view, index).map_or(Value::Null, |index| ItemsSourceView::get_at(&view, index))
 }
 
 fn get_or_create_element_at_core(

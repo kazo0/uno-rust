@@ -20,8 +20,8 @@
 //!   the callbacks pointer at `InitializeForContext`; the port passes the delegates to every
 //!   call that needs them, so nothing is stored (PROJECT.md: no stored closures).
 //! - Every field is a `Cell`/`RefCell` and every method takes `&self`, because the delegates
-//!   call back into the algorithm (`MeasureElement`, `LastExtent`) while a measure runs. The
-//!   element-manager borrow never spans a delegate call or element measure (ADR 0003).
+//!   call back into the algorithm (`MeasureElement`, `LastExtent`) while a measure runs, and a
+//!   handler of the app runs when an element is made or recycled. No borrow is open then (ADR 0003).
 //! - The generation loops are bounded by the item count (`IsIndexValidInData`) and step one
 //!   index per iteration, so zero-size items realise every item and terminate (T-07-37).
 //! - `LayoutId` tracing is not ported.
@@ -147,7 +147,7 @@ enum GenerateDirection {
 /// `FlowLayoutAlgorithm` (FlowLayoutAlgorithm.h:10-147).
 pub struct FlowLayoutAlgorithm {
     measures: Cell<OrientationBasedMeasures>,
-    element_manager: RefCell<ElementManager>,
+    element_manager: ElementManager,
     last_available_size: Cell<SizeF>,
     last_item_spacing: Cell<f64>,
     collection_change_pending: Cell<bool>,
@@ -169,7 +169,7 @@ impl FlowLayoutAlgorithm {
     pub fn new() -> Self {
         FlowLayoutAlgorithm {
             measures: Cell::new(OrientationBasedMeasures::default()),
-            element_manager: RefCell::new(ElementManager::new(true)),
+            element_manager: ElementManager::new(true),
             last_available_size: Cell::new(SizeF::default()),
             last_item_spacing: Cell::new(0.0),
             collection_change_pending: Cell::new(false),
@@ -189,8 +189,8 @@ impl FlowLayoutAlgorithm {
         self.context.borrow().as_ref().and_then(Weak::upgrade)
     }
 
-    fn em(&self) -> std::cell::RefMut<'_, ElementManager> {
-        self.element_manager.borrow_mut()
+    fn em(&self) -> &ElementManager {
+        &self.element_manager
     }
 
     /// `GetScrollOrientation`.
@@ -296,7 +296,7 @@ impl FlowLayoutAlgorithm {
         );
         if is_wrapping && self.is_reflow_required() {
             {
-                let mut em = self.em();
+                let em = self.em();
                 let mut first_element_bounds = em.layout_bounds_for_realized_index(0);
                 om.set_minor_start(&mut first_element_bounds, 0.0);
                 em.set_layout_bounds_for_realized_index(0, first_element_bounds);
@@ -599,7 +599,7 @@ impl FlowLayoutAlgorithm {
 
                     if line_needs_reposition {
                         // Reposition the previous line (countInLine items).
-                        let mut em = self.em();
+                        let em = self.em();
                         for i in 0..count_in_line {
                             let data_index = current_index - 1 - i as i32;
                             let mut bounds = em.layout_bounds_for_data_index(data_index);
@@ -652,7 +652,7 @@ impl FlowLayoutAlgorithm {
                     );
 
                     if line_needs_reposition {
-                        let mut em = self.em();
+                        let em = self.em();
                         let previous_line_offset = om.major_start(
                             em.layout_bounds_for_data_index(current_index + count_in_line as i32 + 1),
                         );
@@ -784,7 +784,7 @@ impl FlowLayoutAlgorithm {
         let mut last_data_index = -1;
 
         {
-            let mut em = self.em();
+            let em = self.em();
             if em.realized_element_count() > 0 {
                 first_realized = em.get_at(0);
                 first_bounds = em.layout_bounds_for_realized_index(0);
@@ -951,7 +951,7 @@ impl FlowLayoutAlgorithm {
         let last_extent = self.last_extent.get();
         for range_index in line_start_index..line_start_index + count_in_line {
             let (mut bounds, element) = {
-                let mut em = self.em();
+                let em = self.em();
                 (
                     em.layout_bounds_for_realized_index(range_index),
                     em.get_at(range_index),
@@ -1039,7 +1039,7 @@ impl FlowLayoutAlgorithm {
 
     /// `GetElementIfRealized` (FlowLayoutAlgorithm.cpp:790-799).
     pub fn get_element_if_realized(&self, data_index: i32) -> Option<Strong<DependencyObject>> {
-        let mut em = self.em();
+        let em = self.em();
         if em.is_data_index_realized(data_index) {
             em.get_realized_element(data_index)
         } else {
