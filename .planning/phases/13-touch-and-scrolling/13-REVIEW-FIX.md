@@ -13,7 +13,7 @@ status: all_fixed
 
 **Source review:** 13-REVIEW.md
 **Summary:** 7 findings in scope, 7 fixed, 0 skipped.
-**Where it was checked:** in the isolated worktree of the fix, on Windows, on `5e3875cc`, the last commit that changes the program or a test. After it only a comment and the record of WR-03 were corrected. BASE is `00a29f38`.
+**Where it was checked:** in the isolated worktree of the fix, on Windows, on `5e3875cc`, the last commit that changes the program or a test. After it `476c405c` corrected only a comment in `host_services.rs` and the record of WR-03. BASE is `00a29f38`.
 
 | Finding | Commit | Status |
 |---|---|---|
@@ -100,6 +100,8 @@ the sources before the change:
 | ViewChanged | **green before too**, 2 of 2 | not tested | red, 2 of 2 |
 | PointerCanceled | red | not tested | not tested |
 
+So the review is not right about ViewChanged of a pan with one finger: the call worked there already. Only the pinch had the fault.
+
 **Records:** 07-13, 13-08 (point 8) and 05-10, which said that the member always returns false.
 
 ### WR-03: A finger that the host loses for good
@@ -168,7 +170,7 @@ A step of its own, `Catalog touch page`, with the same `if:`. There is no red te
 | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
 | `port-status --check` with the log, phase1 to phase9 closed | exit 0 |
 | `stub-gate`, `core-purity`, `skia-gate` | exit 0 each |
-| `image-diff --all` | 83 goldens, 0 failed; 1 more picture, 0 failed |
+| `image-diff --all` | `83 golden(s), 0 failed; 1 more not rendered in this run, 0 failed`; the one is `s01-scene.png`, which BASE does not render either |
 | `image-diff --compare-dirs`, compiled against interpreted, `catalog-` | exit 0 |
 | Pictures byte by byte against BASE | equal: 84, and 65 of the compiled catalog; all written in this run |
 | `cargo xtask size` | 6,982,144 on BASE, 6,986,752 now: 4,608 more, 133,222 below the limit of 7,119,974 |
