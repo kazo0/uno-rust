@@ -52,6 +52,7 @@ key-decisions:
 
 requirements-completed: []
 
+duration: 100 min
 completed: 2027-01-01
 status: complete
 ---
@@ -147,10 +148,16 @@ Parts below a collapsed element keep the old layout until they are shown, and th
 
 **7. The popup root itself** is marked for a new sync, not for a new measure. The popups in it are walked one by one.
 
+## Finding: DpiChanged at the start of a Windows app
+
+Read in the source, not run. The Windows host makes the app and binds its content before the window exists, while the root still has the scale 1.0. So on a display that is not at 100 percent the first size and scale of the window are a change for the core, and a handler that was added in `OnLaunched` gets a `DpiChanged` at the start. Before this plan nobody raised that event. Uno raises it only for `WM_DPICHANGED`. The headless host, the browser host and the C interface set the scale before there is content, so they raise nothing.
+
+It is not repaired here, because the host belongs to 15-07. That plan can give the root the scale of the display before it makes the app, or take the first call of `set_metrics` for a start and not for a change.
+
 ## For later plans
 
 - **15-06, 15-07:** call `HostDriver::set_metrics` once for size and scale. Before it, update what the display service answers and `uno_imaging::set_display_scale`, as `HeadlessHost::set_metrics` does.
-- **15-07:** until then a `DpiChanged` handler on Windows reads the scale of the system and not of its window, because `display_information(0)` is answered so. The image scale of `ElementHost::input` is set after the events, and `apply_window_metrics` sets scale and size in two calls, so its `DpiChanged` comes before its `SizeChanged`. `Window::on_host_size_changed` after a `Resize` event does nothing now and can go.
+- **15-07:** the finding above. Until then a `DpiChanged` handler on Windows reads the scale of the system and not of its window, because `display_information(0)` is answered so. The image scale of `ElementHost::input` is set after the events, and `apply_window_metrics` sets scale and size in two calls, so its `DpiChanged` comes before its `SizeChanged`. `Window::on_host_size_changed` after a `Resize` event does nothing now and can go.
 - **15-06:** until then the browser host sends size and scale as two events, so the app hears `XamlRoot.Changed` twice, and a `DpiChanged` handler reads 1.0, because the browser has no display service.
 - **Phase 24:** images keep the file of the old scale (D-09), record 15-05-images-keep-their-file.md.
 - **Phase 28:** an app that takes another scale in each `DpiChanged` does not end (T-15-18, accepted by the plan).
@@ -159,7 +166,7 @@ Parts below a collapsed element keep the old layout until they are shown, and th
 ## Not checked
 
 - A real window that moves between two displays: the session has no desktop.
-- A browser. The host for it was built and its tests ran, but no page was opened.
+- A browser. Its host was compiled and tested for the PC only, nothing was built for wasm32 and no page was opened.
 
 ## Self-Check: PASSED
 
