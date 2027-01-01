@@ -17,11 +17,11 @@ provides:
 affects: [28-04, 28-06, 28-07, 28-10]
 
 actuals:
-  tokens: 23112
+  tokens: 23460
   tasks: 3
-  commits: 3
+  commits: 5
   plan_head_before: 49ba86cad7e75306672096b0e0348839266e823a
-  plan_head_after: ee5fa4650a8f59c42e7296322bfd87eb34ac29cc
+  plan_head_after: f4b55241a3aeb764560834b26cdc1af174c275f6
 
 tech-stack:
   added: []
@@ -57,7 +57,7 @@ status: complete
 
 # Phase 28 Plan 05: A Layout Fault Does Not End the Frame Summary
 
-**Whatever a handler or a panel of the app does to the layout, the frame is drawn and the app hears of it once. Trees of thousands of elements inside each other do not fill the stack, and a size of NaN comes to rest.**
+**Whatever a handler or a panel of the app does to the layout, the frame is drawn and the app hears of it once. The layout of thousands of elements inside each other does not fill the stack, and a size of NaN comes to rest.**
 
 OBJM-10 is not ticked; the orchestrator does that.
 
@@ -68,6 +68,8 @@ OBJM-10 is not ticked; the orchestrator does that.
 | 489bddc7 | feat: a layout that never comes to rest is drawn (Task 1) |
 | 74fcf1f7 | feat: a tree that is nested too deep does not fill the stack (Task 2) |
 | ee5fa465 | fix: sizes that are not finite count as 0 (Task 3) |
+| ee6cdbd5 | docs: this summary |
+| f4b55241 | test: a layout of a list that invalidates itself in arrange |
 
 BASE is 49ba86ca. The orchestrator ran the full check there.
 
@@ -87,6 +89,8 @@ BASE is 49ba86ca. The orchestrator ran the full check there.
 | `a_number_is_recorded_again_after_a_valid_one` | 0 records |
 
 Three tests were green before and stay green: a layout that comes to rest in round 250, a panel that invalidates itself in its measure, and the error of a wrong RelativePanel.
+
+`an_override_that_returns_nan_comes_to_rest` is green with and without Task 3; it guards what worked already. `runaway_layout_of_a_repeater_that_invalidates_itself_in_arrange` was written after the code and never ran red.
 
 NaN never gave `LayoutError::Cycle`. The child was measured and arranged again each time its parent was.
 
@@ -132,7 +136,7 @@ Layout, drawing, removing and dropping of 5,000 nested Borders work in both buil
 
 ## Checks
 
-All ran on ee5fa465.
+All ran on ee5fa465. f4b55241 only adds one test; clippy for uno-element and the tests layout_limits, layout, listener_doors and event_inventory ran again after it.
 
 | Check | Result |
 |-------|--------|
@@ -140,7 +144,7 @@ All ran on ee5fa465.
 | `uno-theme-fluent` and `catalog` with `--features compiled` | 552 and 112 passed, 0 failed |
 | Whole suite with `--nocapture --skip runaway_`, debug | 6526 passed, 0 failed, 0 lines `uno: handlers stopped` |
 | The same with `--release` | 6524 passed, 0 failed, 0 lines |
-| `layout_limits` with `--release`, all 25 tests | passed |
+| `layout_limits` with `--release`, 25 tests, and 26 after the last commit | passed |
 | `cargo clippy --workspace --all-targets -- -D warnings`, also with `--target x86_64-unknown-linux-gnu` | exit 0 |
 | `stub-gate`, `core-purity`, `skia-gate` | exit 0 |
 | `port-status --check` with the log | exit 1 the first time, exit 0 with uno-binding run again, see Findings |
@@ -162,7 +166,7 @@ All ran on ee5fa465.
 
 ## Findings
 
-- **The callbacks for the invalidation of a `Layout` are plain recursion.** `Layout::invalidate_measure` and `invalidate_arrange` (`repeater/layout.rs`) call their list directly, and a handler of the app that invalidates again fills the stack. This is not a layout loop, so the limit of this plan does not see it. The fix is a call of `handler_nesting::enter` in both loops. The file belongs to plan 28-04. A layout that invalidates itself while it arranges is ended by this plan.
+- **The callbacks for the invalidation of a `Layout` are plain recursion.** `Layout::invalidate_measure` and `invalidate_arrange` (`repeater/layout.rs`) call their list directly, and a handler of the app that invalidates again fills the stack (tried once: `has overflowed its stack`). This is not a layout loop, so the limit of this plan does not see it. The fix is a call of `handler_nesting::enter` in both loops. The file belongs to plan 28-04. A layout that invalidates itself while it arranges is ended by this plan: 511 calls, one report, and a click works.
 - **A click on a very deep tree fills the stack outside the layout.** 1,500 nested Borders work in debug and 2,000 in release; 2,000 in debug and 2,500 in release end the process.
 - **A class of the app without `drain_class_data` drops its children inside each other.** The entry is not inherited from Panel. More than about 300 such panels inside each other end the process in debug when they are dropped. The test panel passes the entry of Panel on.
 - **An ArrangeOverride that returns NaN** gives a new SizeChanged at each arrange, because NaN is never equal to the size from before. By itself it comes to rest. With a handler that arranges again it is a layout cycle, which is drawn and reported.
