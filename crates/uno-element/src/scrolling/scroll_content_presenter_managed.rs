@@ -1692,7 +1692,7 @@ fn start_coast(presenter: &Strong<DependencyObject>, args: &DmInertiaStartingArg
             ScrollOptions { disable_animation: true, is_intermediate: true, ..Default::default() },
         );
         scroll_viewer_scroll_chaining::absorb_unchained_remainder(&sv, &mut rest, (true, true));
-        scroll_viewer_scroll_chaining::chain_release_from_descendant(&sv, -rest.translation.x, -rest.translation.y);
+        scroll_viewer_scroll_chaining::chain_release(presenter, -rest.translation.x, -rest.translation.y);
     }
     let should_snap = should_snap_horizontally || should_snap_vertically;
     if should_snap {
