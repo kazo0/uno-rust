@@ -2,13 +2,13 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 13
-current_phase_name: Touch and Scrolling
+current_phase: 25
+current_phase_name: Phone Width and Long Lists
 status: executing
-stopped_at: Phase 13 is built and reviewed; its check by hand is open (13-OWNER-CHECKS.md)
+stopped_at: Phase 25, plan 25-01 merged (1 of 9)
 last_updated: "2026-12-31T15:08:36.325Z"
 last_activity: 2027-01-01
-last_activity_desc: Plan 13-11 closed the gap of the verification
+last_activity_desc: Plan 25-01 merged into phase-25/planning
 state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
 progress:
   total_phases: 22
