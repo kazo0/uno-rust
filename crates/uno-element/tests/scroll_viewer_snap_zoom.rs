@@ -1731,7 +1731,12 @@ fn only_the_inner_scroll_viewer_zooms_on() {
 fn the_last_finger_decides_whether_the_zoom_glides() {
     type Lift = fn(&mut Fingers<'_>);
     let cases: [(&str, Lift, bool, bool); 4] = [
-        ("after 95 ms", |fingers| fingers.up(1, 87.0), true, false),
+        ("after 95 ms", |fingers| {
+            let zoom = ScrollViewer::zoom_factor(fingers.sv);
+            frames(fingers.root, &mut 0, 5);
+            assert_eq!(ScrollViewer::zoom_factor(fingers.sv), zoom, "not while one finger is there");
+            fingers.up(1, 87.0);
+        }, true, false),
         ("after 105 ms", |fingers| fingers.up(1, 97.0), false, false),
         ("with two short movements", |fingers| {
             for _ in 0..2 {
