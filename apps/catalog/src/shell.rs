@@ -94,11 +94,7 @@ pub fn startup() -> Result<Strong<DependencyObject>, String> {
 // The browser part calls it from 15-06 on.
 #[cfg(not(target_os = "emscripten"))]
 pub fn shutdown() {
-    // Outside the borrow: the handlers of the shell read it.
-    if let Some(shell) = SHELL.take() {
-        // The page holds its frame (`Page.Frame`), and the frame holds the page.
-        let _ = ContentControl::set_content(&shell.frame, Value::Null);
-    }
+    drop(SHELL.take()); // outside the borrow: the handlers of the shell read it
     settings::apply(&settings::CatalogSettings::DEFAULT);
 }
 
