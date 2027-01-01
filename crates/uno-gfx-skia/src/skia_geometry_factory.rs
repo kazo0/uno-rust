@@ -200,7 +200,12 @@ impl Geometry for SkiaGeometry {
             style.start_cap != style.end_cap || style.start_cap == StrokeCap::Triangle;
         let mut dash: Option<SkPathEffect> = None;
         let mut dash_values: Vec<f32> = Vec::new();
-        if !style.dash_array.is_empty() {
+        // Numbers that are not finite make no pattern: the line is solid. Test them before
+        // `max(0.0)` below, which turns NaN into 0.
+        if !style.dash_array.is_empty()
+            && style.dash_offset.is_finite()
+            && style.dash_array.iter().all(|v| v.is_finite())
+        {
             // SAFETY: paint is live; dash caps apply to each dash.
             unsafe {
                 self.lib
@@ -567,6 +572,9 @@ enum EndpointDashState {
 /// a gap/dash boundary (within `MIN_DASH_ARRAY_LENGTH` = 0.1 px).
 fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32) -> EndpointDashState {
     const TOLERANCE: f32 = 0.1;
+    // Skia makes no dashes when a line would have more than 1,000,000 of them (`kMaxDashCount` in
+    // SkDashPath.cpp). A dash and its gap are two steps.
+    const MAX_STEPS: usize = 2_000_000;
     let total: f32 = dashes.iter().sum();
     if total <= 0.0 {
         return EndpointDashState::InRenderedDash;
@@ -576,8 +584,16 @@ fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32) -> Endpoin
         start -= total;
     }
     let mut position = start;
+    let mut round_start = f32::NAN;
     let mut index = 0;
     while position < path_length {
+        if index % dashes.len() == 0 {
+            // Dashes smaller than the smallest step of `position` would never reach the end.
+            if position == round_start || index > MAX_STEPS + dashes.len() {
+                return EndpointDashState::InRenderedDash;
+            }
+            round_start = position;
+        }
         let length = dashes[index % dashes.len()];
         if length <= 0.0 {
             index += 1;
@@ -688,5 +704,86 @@ impl GeometryFactory for SkiaGeometryFactory {
         &self,
     ) -> Result<Box<dyn PrimitiveGeometryBuilder>, GfxError> {
         Ok(Box::new(SkiaPathBuilder::new(&self.lib)?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{endpoint_dash_state, EndpointDashState};
+
+    /// `endpoint_dash_state` as it was before it got an end for tiny dashes.
+    fn old_walk(path_length: f32, dashes: &[f32], offset: f32) -> EndpointDashState {
+        const TOLERANCE: f32 = 0.1;
+        let total: f32 = dashes.iter().sum();
+        if total <= 0.0 {
+            return EndpointDashState::InRenderedDash;
+        }
+        let mut start = -(offset % total);
+        if start > 0.0 {
+            start -= total;
+        }
+        let mut position = start;
+        let mut index = 0;
+        while position < path_length {
+            let length = dashes[index % dashes.len()];
+            if length <= 0.0 {
+                index += 1;
+                continue;
+            }
+            let end = position + length;
+            let is_dash = index % 2 == 0;
+            if end >= path_length - TOLERANCE {
+                if is_dash && position < path_length {
+                    return EndpointDashState::InRenderedDash;
+                }
+                if !is_dash && (end - path_length).abs() < TOLERANCE {
+                    return EndpointDashState::AtGapBoundary;
+                }
+                return EndpointDashState::InGap;
+            }
+            position = end;
+            index += 1;
+        }
+        EndpointDashState::InGap
+    }
+
+    /// The walk does not know the caps, so one comparison stands for all of them.
+    #[test]
+    fn the_walk_over_ordinary_dashes_gives_what_it_gave() {
+        let mut seed: u64 = 0x1234_5678_9abc_def1;
+        let mut random = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 40) as f32 / (1u32 << 24) as f32
+        };
+        let mut seen = [0; 3];
+        for round in 0..1000 {
+            let count = 2 * (1 + (random() * 3.0) as usize);
+            let mut dashes: Vec<f32> = (0..count)
+                .map(|_| match (random() * 10.0) as u32 {
+                    0 => 0.0,
+                    // A step that no longer moves the position, beside steps that do.
+                    1 => 1e-12,
+                    2..5 => (random() * 20.0).round(),
+                    _ => 0.05 + random() * 20.0,
+                })
+                .collect();
+            dashes[round % count] += 1.0;
+            let offset = (random() - 0.5) * 200.0;
+            // Some lines end at a dash or a gap, the others anywhere.
+            let length = match round % 3 {
+                0 => dashes.iter().sum::<f32>() * (1.0 + (random() * 9.0).floor()) - offset,
+                1 => (random() * 2000.0).round(),
+                _ => random() * 2000.0,
+            };
+            let state = endpoint_dash_state(length, &dashes, offset);
+            assert!(
+                state == old_walk(length, &dashes, offset),
+                "{dashes:?} with offset {offset} on a line of {length}"
+            );
+            seen[state as usize] += 1;
+        }
+        assert!(seen.iter().all(|count| *count > 50), "the patterns reach each state: {seen:?}");
     }
 }

@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-gfx-skia/src/skia_geometry_factory.rs
+upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/shape.cpp:1674-1677; uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/SkiaGeometrySource2D.Stroke.cs:502-560
+reason: WinUI hands each value of a dash array, times the thickness, to Direct2D without a check. The port draws a solid line when a dash or the dash offset is NaN or infinite, as if there were no dash array. Before, NaN became a dash of length 0. The walk that finds out whether a line ends in a dash also ends when a round through the pattern no longer moves the position, or after 2,000,000 steps. In Uno this loop has no such end, so dashes smaller than the smallest step of a 32-bit number hang the app.
+evidence: crates/uno-gfx-skia/tests/dashes.rs a_pattern_that_is_not_finite_draws_the_line_without_dashes, tiny_and_huge_dashes_end_and_paint_the_line; crates/uno-gfx-skia/src/skia_geometry_factory.rs the_walk_over_ordinary_dashes_gives_what_it_gave
