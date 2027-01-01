@@ -136,7 +136,7 @@ On a pull request the job is shown as skipped, like `size`. No required check ch
 
 ## For the plans that follow
 
-- After a large page closes, its dead entries stay until the next insert that is due for a sweep. They keep the memory of the dead objects (the object itself, not what it owned), at most about as many as were alive at the last sweep, plus 64.
+- After a large page closes, its dead entries stay until the next insert that is due for a sweep. They keep the memory of the dead objects (the object itself, not what it owned), at most twice as many as were alive at the last sweep, plus 64.
 - 25-09: the program is ready for a second table. Compare only tables of the same machine, best of several runs in turn.
 - When the owner sets `max_ms`, the test `the_file_of_the_repo_can_be_read_and_has_no_number_yet` changes with it. From then on a page above the number makes the nightly run red, not a pull request.
 
