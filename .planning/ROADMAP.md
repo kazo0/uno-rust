@@ -395,7 +395,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. At 360, 390 and 412 px every catalog page shows its whole title and a menu button that nothing covers.
   2. The narrow pane shows nested items, a click on the expand arrow does not choose the item, and visual states inside an inline UserControl are seen.
-  3. A ComboBox with a long list makes only the items it shows, and a zoomed page makes the right items.
+  3. A ComboBox with a long list makes only the items it shows, and a zoomed page makes the right items. The items of ListView and GridView show that the pointer is over them or pressed (found in phase 13).
   4. CI measures the time to open each catalog page and fails when it is above the number of the owner.
   5. A person goes through all catalog pages in a narrow window.
 **Plans**: TBD

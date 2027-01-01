@@ -1,8 +1,8 @@
 # Checks by the owner: touch and scrolling
 
-**Commit to check:** `4a946e62`. It is the last one with a change outside the documents of phase 13; the last change of the program itself is `66565d7a`.
+**Commit to check:** `6271a6dd`. It has phase 14 and all fixes of the reviews in it. What comes after it in phase 13 is documents.
 
-Five points, at most ten minutes and the time of the builds, on a Windows touch screen **or** on a phone. One device is enough.
+Five points, and a sixth on Windows, at most ten minutes and the time of the builds, on a Windows touch screen **or** on a phone. One device is enough.
 
 ## Preparation
 
@@ -10,10 +10,10 @@ In PowerShell 7, in the folder of the repository, on a branch that has the commi
 
 ```powershell
 git lfs pull
-git diff --stat 4a946e62 HEAD -- . ':!.planning' ':!tracking' ':!.github'
+git diff --stat 6271a6dd HEAD -- . ':!.planning' ':!tracking' ':!.github'
 ```
 
-The `git diff` line must print nothing. Then the code is that of `4a946e62`.
+The `git diff` line must print nothing. Then the code is that of `6271a6dd`. If `main` has more phases by now, go to the commit itself: `git switch --detach 6271a6dd`.
 
 ### Windows with a touch screen
 
@@ -37,6 +37,8 @@ node tools/wasm/serve-lan.mjs --address ADDRESS
 - Windows asks once whether Node may be reached: allow it for **private networks only**.
 - On the phone open `http://ADDRESS:8080/` in a private tab. The page "Touch" opens by itself.
 - Press Ctrl+C when you are done. The server also ends by itself after 30 minutes.
+- Windows keeps the rule for Node in its firewall. To take it away: **Windows Security**, **Firewall & network protection**, **Allow an app through
+  firewall**, **Change settings**, choose "Node.js JavaScript Runtime", **Remove**. The way with the USB cable below needs no rule.
 
 The server takes only a private address. If it says `ADDRESS_REFUSED`, the PC has no such address in this network. Then, or when the phone finds
 nothing because the network keeps devices apart, an Android phone with a USB cable works too:
@@ -61,6 +63,9 @@ To reach the lower parts, drag the page at a line of text between two parts.
 4. **Button.** Press it, slide off **to the side**, let go. Then press, slide off to the side and back on, let go.
 5. **Zoom.** Put two fingers on a number and spread them. Lift one finger and move the other. Then spread two fingers fast and lift **both at once**.
    Tap a button in the zoomed picture.
+
+6. **Button and Slider, Windows touch screen only, please do it first.** Tap the button of point 4 five times. Then page **RangeProgress**: drag the thumb of a
+   Slider with the finger, to both ends. No test here could use a real finger on Windows, and a fix of the review touches exactly this.
 
 If you like: a pinch while one finger rests, or a second finger put down while the first one drags.
 
@@ -87,3 +92,4 @@ Result is one of: ok, not ok (with what you saw), not done. Only the owner's ans
 | 4. Button | Beside it: at rest at once, and the count stays. Back on it: pressed again, and it counts one | TO FILL | TO FILL | TO FILL | TO FILL |
 | 5. Zoom, slowly | The number stays between the fingers; the finger that is left goes on moving the picture; the text at the top names the button you tapped | TO FILL | TO FILL | TO FILL | TO FILL |
 | 5. Zoom, fast | It goes on a little and slows down. Say whether it seems to creep near the largest or smallest size | TO FILL | TO FILL | TO FILL | TO FILL |
+| 6. Button and Slider (Windows only) | Each tap counts one. The thumb follows the finger until it lifts | TO FILL | TO FILL | TO FILL | TO FILL |
