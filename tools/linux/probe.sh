@@ -27,7 +27,7 @@ expect() {
     if ((SECONDS >= end)) || ! kill -0 "$program" 2> /dev/null; then
       echo "probe: no line '$1' after: ${action:-the start}. The program said:"
       cat "$events"
-      tail -n 60 "$events.err"
+      tail -n 30 "$events.err"
       exit 1
     fi
     sleep 0.05
@@ -110,9 +110,7 @@ in_mutter() {
     [ "$ready" = ready ] || { echo "probe: mutter_input.py: $ready" && cat <&"${INPUT[0]}" && exit 1; }
   fi
   case $1 in
-    # mutter puts a new window in the middle of the screen.
-    # The mouse waits at 5,5 since mutter.sh made it. One move, and not two: mutter answers before
-    # it has moved the mouse, and a click between two moves is lost.
+    # The mouse waits at 5,5. mutter puts a new window in the middle of the screen.
     move) act send move 960 600 ;;
     click) act send click ;;
     wheel) act send wheel 1 ;;
@@ -178,7 +176,8 @@ inside() {
     expect '^state focused=1 minimized=0'
   fi
   "in_$lane" move
-  expect '^motion'
+  # Its own place, and not a late line of the one before: a click is lost while the mouse moves.
+  expect '^motion [1-9][0-9][0-9]'
   "in_$lane" click
   expect '^button 1 down'
   expect '^button 1 up'
