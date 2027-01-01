@@ -2,6 +2,7 @@
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.SnapPoints.cs
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp:12550
 //!
 //! Uno's `ScrollViewer.SnapPoints.cs` (429 lines) is the managed ScrollViewer's snap point
 //! logic: `AdjustOffsetsForSnapPoints` asks the content's `IScrollSnapPointsInfo` for the
@@ -16,6 +17,8 @@
 //!   `scroll_content_presenter_managed::dm_on_inertia_starting`).
 //! - `get_scroll_snap_points` and `copy_motion_snap_points` scale and align the provider's
 //!   points for the viewport and zoom factor.
+//! - `adjust_zoom_factor_for_snap_points` is WinUI's `AdjustZoomFactorWithMandatorySnapPoints`: Uno has
+//!   no zoom snap points (`tracking/deviations/13-08-zoom-inertia.md`).
 //!
 //! Three deliberate differences from Uno's file: with regular `*Single` points a finger that lifts goes
 //! to the next point from where it lifts, as the system component of WinUI does, and not to the point
@@ -34,11 +37,13 @@ use uno_meta::tables::{
     PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE, PROP_SCROLLVIEWER_VERTICALOFFSET,
     PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
     PROP_SCROLLVIEWER_VIEWPORTHEIGHT, PROP_SCROLLVIEWER_VIEWPORTWIDTH, PROP_SCROLLVIEWER_ZOOMFACTOR,
+    PROP_SCROLLVIEWER_ZOOMSNAPPOINTSTYPE,
     TYPE_STACKPANEL, TYPE_ITEMSPRESENTER,
 };
 use uno_props::{DependencyObject, Value};
 
 use crate::content_control::ContentControl;
+use crate::double_collection::DoubleCollection;
 use crate::items_presenter::ItemsPresenter;
 use crate::scrolling::{scroll_content_presenter_managed, scroll_viewer};
 use crate::stack_panel::StackPanel;
@@ -534,6 +539,30 @@ pub(crate) fn axis_has_snap_points(scroll_viewer: &DependencyObject, horizontal:
     .is_empty()
 }
 
+/// `AdjustZoomFactorWithMandatorySnapPoints` (ScrollViewer_Partial.cpp:12550): the nearest of the
+/// `ZoomSnapPoints` inside the limits, for both mandatory kinds. The others, and a list without such a
+/// point, leave the zoom factor.
+pub(crate) fn adjust_zoom_factor_for_snap_points(scroll_viewer: &DependencyObject, zoom: f32) -> f32 {
+    let kind = get_enum(scroll_viewer, PROP_SCROLLVIEWER_ZOOMSNAPPOINTSTYPE);
+    if !matches!(kind, SNAP_POINTS_TYPE_MANDATORY | SNAP_POINTS_TYPE_MANDATORY_SINGLE) {
+        return zoom;
+    }
+    let (Some(points), Some(presenter)) =
+        (scroll_viewer::zoom_snap_points(scroll_viewer), scroll_viewer::presenter(scroll_viewer))
+    else {
+        return zoom;
+    };
+    let limits = scroll_content_presenter_managed::zoom_bounds(&presenter);
+    nearest_zoom_snap_point(&DoubleCollection::values(&points), limits, zoom)
+}
+
+/// Of two at the same distance the first one of the list. The limits are finite and positive, so no entry
+/// that is not, is inside them.
+fn nearest_zoom_snap_point(points: &[f64], (min, max): (f32, f32), zoom: f32) -> f32 {
+    let inside = points.iter().map(|point| *point as f32).filter(|point| (min..=max).contains(point));
+    inside.min_by(|a, b| (a - zoom).abs().total_cmp(&(b - zoom).abs())).unwrap_or(zoom)
+}
+
 /// `AdjustOffsetsForSnapPoints` helper for the resting snap after a motion that ends at these offsets:
 /// returns the snapped `(horizontal, vertical)` offsets when they are more than half a pixel away.
 pub(crate) fn resting_snap_offsets(
@@ -558,7 +587,20 @@ pub(crate) fn resting_snap_offsets(
 
 #[cfg(test)]
 mod tests {
-    use super::{first_point_in_content, last_offset, next_regular_snap_point};
+    use super::{first_point_in_content, last_offset, nearest_zoom_snap_point, next_regular_snap_point};
+
+    #[test]
+    fn only_points_inside_the_limits_count() {
+        let bad = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0, 0.0, 1e300, 0.49, 4.01];
+        assert_eq!(nearest_zoom_snap_point(&bad, (0.5, 4.0), 1.3), 1.3);
+        assert_eq!(nearest_zoom_snap_point(&[], (0.5, 4.0), 1.3), 1.3);
+        let mixed = [&bad[..], &[4.0, 2.0, 1.0, 0.5]].concat();
+        for (zoom, expected) in [(1.3, 1.0), (1.6, 2.0), (1.5, 2.0), (100.0, 4.0), (0.01, 0.5)] {
+            assert_eq!(nearest_zoom_snap_point(&mixed, (0.5, 4.0), zoom), expected, "{zoom}");
+        }
+        // The first of the list wins when two are as near.
+        assert_eq!(nearest_zoom_snap_point(&[1.0, 2.0], (0.5, 4.0), 1.5), 1.0);
+    }
 
     #[test]
     fn the_next_regular_point_lies_in_the_direction_of_the_speed() {
