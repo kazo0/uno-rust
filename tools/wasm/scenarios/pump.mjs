@@ -222,7 +222,7 @@ function loadPage(repo) {
     v.hidden = hidden;
     for (const l of v.listeners) if (l.type === 'visibilitychange') l.fn();
   };
-  return { v, model, host, setHidden, canvas, element };
+  return { v, model, host, setHidden, canvas, element, sandbox };
 }
 
 function caseUnit(ctx, report) {
@@ -347,6 +347,7 @@ function caseUnit(ctx, report) {
     `frames=${model.frames - hiddenMark.frames} armed=${host.timerMs}`);
   unitIdleMinutes(ctx, report);
   unitStartAgain(ctx, report);
+  unitScaleChanges(ctx, report);
   report.check('unit.no_console_errors', v.errors.length === 0, v.errors.join(' | '));
   facts.final = { ...stats };
   report.fact('unit', facts);
@@ -390,6 +391,40 @@ function unitStartAgain(ctx, report) {
   backend = 1;
   host.start();
   report.check('unit.a_started_page_asks_nothing', host.started && asked.length === 2, `asked=${asked}`);
+}
+
+// surface.js on an idle page whose scale changes more than once, with the same size in CSS pixels: no
+// resize event and no frame comes, only the `change` of a media query that begins or stops to match.
+function unitScaleChanges(ctx, report) {
+  const { sandbox, model, element } = loadPage(ctx.repo);
+  const region = Object.assign(element('uno-host'), { clientWidth: 1024, clientHeight: 720, insertBefore() {} });
+  element('uno-canvas').parentNode = region;
+  const gl = () => Object.assign(element('uno-gl'), { style: {}, addEventListener() {}, removeEventListener() {} });
+  element('uno-canvas').style = {};
+  sandbox.document.createElement = gl;
+  Object.assign(sandbox, { URLSearchParams, location: { search: '' }, cancelAnimationFrame() {} });
+  sandbox.window.addEventListener = () => {};
+  const queries = [];
+  const matches = (query) => query === `(resolution: ${sandbox.window.devicePixelRatio}dppx)`;
+  sandbox.matchMedia = (query) => {
+    const q = { query, was: matches(query), fns: new Set(), addEventListener: (_, fn) => q.fns.add(fn), removeEventListener: (_, fn) => q.fns.delete(fn) };
+    queries.push(q);
+    return q;
+  };
+  Object.assign(model.Module, { _uno_surface_set_backend() {}, _uno_surface_generation: () => 1 });
+  const heard = [];
+  model.Module._uno_resize = (width, height, scale) => { heard.push(scale); return 0; };
+  vm.runInContext(readFileSync(join(ctx.repo, 'apps/catalog/web/surface.js'), 'utf8'), sandbox, { filename: 'surface.js' });
+  sandbox.unoHost.start();
+  for (const scale of [2, 1.5, 1.5, 1]) {
+    sandbox.window.devicePixelRatio = scale;
+    for (const q of [...queries]) {
+      const changed = matches(q.query) !== q.was;
+      q.was = matches(q.query);
+      if (changed) for (const fn of [...q.fns]) fn();
+    }
+  }
+  report.check('unit.each_change_of_the_scale_is_heard', heard.join() === '2,1.5,1', `heard=${heard}`);
 }
 
 // ---------------------------------------------------------------------------------------------
