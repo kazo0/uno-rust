@@ -32,6 +32,7 @@ use uno_host::input_event::{InputEvent, InputKind};
 use uno_imaging::{asset_loader, pending_image_releases};
 use uno_props::DependencyObject;
 use uno_styling::Application;
+use uno_types::SizeF;
 
 use crate::automation::framework_element_automation_peer;
 use crate::composition_target::{self, frame_status, layout_is_clean};
@@ -223,6 +224,22 @@ impl HostDriver {
             self.owe_frame();
         }
         Ok(result)
+    }
+
+    /// The window has this size in DIPs and this scale now ([`ContentRoot::set_metrics`]). The host
+    /// calls it for both at once, and updates what its display service answers and the scale of the
+    /// images before. Values that are the ones of before, or not valid, do nothing.
+    pub fn set_metrics(&self, size: SizeF, scale: f32, now_ns: u64) {
+        if self.ended.get() {
+            return;
+        }
+        let metrics = || (self.root.size(), self.root.rasterization_scale());
+        let before = metrics();
+        let _ = self.queue.advance(now_ns);
+        self.root.set_metrics(size, scale);
+        if metrics() != before {
+            self.owe_frame();
+        }
     }
 
     /// Runs posted work and due timers once, without drawing.

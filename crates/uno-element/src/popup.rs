@@ -294,6 +294,11 @@ pub(crate) fn set_owner(popup: &DependencyObject, owner: &Strong<DependencyObjec
     popup.class_data_mut::<PopupState, _>(|state| state.owner = Some(owner.downgrade()));
 }
 
+/// The control that [`set_owner`] gave this popup, while it lives.
+pub(crate) fn owner(popup: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    popup.class_data::<PopupState, _>(|state| state.owner.as_ref().and_then(Weak::upgrade)).flatten()
+}
+
 /// `CPopup::OverlayInputPassThroughElement` (`GetOverlayInputPassThroughElementNoRef`,
 /// Popup.cpp:3849-3880): the element whose input passes through the light-dismiss layer.
 pub(crate) fn set_overlay_input_pass_through_element(
@@ -1127,7 +1132,7 @@ pub(crate) struct PlacementOutcome {
 fn placement_target(popup: &DependencyObject) -> Option<Strong<DependencyObject>> {
     match popup.get_value(PropertyIndex(PROP_POPUP_PLACEMENTTARGET)) {
         Value::Object(target) if is_ui_element(&target) => Some(target),
-        _ => popup.class_data::<PopupState, _>(|state| state.owner.as_ref().and_then(Weak::upgrade)).flatten(),
+        _ => owner(popup),
     }
 }
 

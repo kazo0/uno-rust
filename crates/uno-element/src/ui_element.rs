@@ -674,6 +674,19 @@ impl UIElement {
         }
     }
 
+    /// `CUIElement::RecursiveInvalidateMeasure` (uielement.cpp:3530-3547) for a new display scale,
+    /// because layout rounding depends on it: every element from `root` down is measured again. It
+    /// is drawn again too, as WinUI does then (`m_zoomScaleChanged_ForceRerender`, xcpcore.cpp:6334):
+    /// a shape can keep its size and still have another line. Not a recursion, for a deep tree.
+    pub fn recursive_invalidate_measure(root: &Strong<DependencyObject>) {
+        let mut stack = vec![root.clone()];
+        while let Some(element) = stack.pop() {
+            Self::invalidate_measure(&element);
+            Self::invalidate_render(&element);
+            stack.extend(crate::live_tree::children_of(&element));
+        }
+    }
+
     /// `UIElement.InvalidateArrange` (`CUIElement::InvalidateArrange`, uielement.cpp:3611-3660):
     /// marks the element arrange-dirty and its ancestor path on the arrange dirty path. A no-op
     /// when already dirty.

@@ -372,17 +372,10 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             result
         }
         InputKind::Resize => {
-            let old_size = root.size();
-            let new_size = SizeF {
+            root.set_size(SizeF {
                 width: event.width as f32,
                 height: event.height as f32,
-            };
-            root.set_size(new_size);
-            // `Popup::OnXamlRootChanged` (Popup_Partial.cpp:622-655): a size change closes open
-            // light-dismiss-enabled popups.
-            if old_size != new_size {
-                crate::popup_root::on_window_size_changed(root.state());
-            }
+            });
             InputResult::default()
         }
         InputKind::ScaleChanged => {

@@ -1159,7 +1159,7 @@ fn template_settings(control: &DependencyObject) -> Option<Strong<DependencyObje
 /// Opened, whose animation starts at the box: it reads the settings when it begins, so they come
 /// first. WinUI waits for the second call, because its list has not its height in the first one.
 pub(crate) fn on_list_placed(popup: &Strong<DependencyObject>) {
-    let Value::Object(control) = popup.get_value(PropertyIndex(PROP_POPUP_PLACEMENTTARGET)) else {
+    let Some(control) = popup::owner(popup) else {
         return;
     };
     if !is_combo_box(&control) || !is_drop_down_open(&control) {

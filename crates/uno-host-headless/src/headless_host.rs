@@ -427,39 +427,42 @@ impl HeadlessHost {
             request_frame: record_frame_request,
         });
         let driver = Rc::new(HostDriver::new(dispatcher));
-        let root = driver.content_root();
-        root.set_size(SizeF {
-            width: width_dip,
-            height: height_dip,
-        });
-        root.set_rasterization_scale(scale);
-        root.set_host_window(HOST_WINDOW_TOKEN);
+        driver.content_root().set_host_window(HOST_WINDOW_TOKEN);
         crate::input::install_recording_services();
         // `Application::start` creates its window through this seam (D-06).
         uno_element::window::install_window_factory();
         install_image_decoder(factory.create_image_decoder());
-        uno_imaging::set_display_scale(f64::from(scale));
-        FAKE_DISPLAY.with(|display| {
-            display.set(DisplayInfo {
-                raw_pixels_per_view_pixel: f64::from(scale),
-                logical_dpi: 96.0 * f64::from(scale),
-                ..DEFAULT_DISPLAY
-            });
-        });
         FAKE_CLIPBOARD.with(|clipboard| *clipboard.borrow_mut() = None);
         LAUNCHED_URIS.with(|uris| uris.borrow_mut().clear());
         install_package_loader(&default_package_root())?;
-        let size_px = (
-            (f64::from(width_dip) * f64::from(scale)).round().max(1.0) as u32,
-            (f64::from(height_dip) * f64::from(scale)).round().max(1.0) as u32,
-        );
-        Ok(HeadlessHost {
+        let mut host = HeadlessHost {
             driver,
             factory,
             target: None,
-            size_px,
+            size_px: (1, 1),
             clock_ns: 0,
-        })
+        };
+        host.set_metrics(SizeF { width: width_dip, height: height_dip }, scale);
+        Ok(host)
+    }
+
+    /// The window gets another size in DIPs or another scale ([`HostDriver::set_metrics`]), as from
+    /// a second display. The next frame has the new size in pixels. Until then there is no picture.
+    pub fn set_metrics(&mut self, size: SizeF, scale: f32) {
+        let pixels = |dip: f32| (f64::from(dip) * f64::from(scale)).round().max(1.0) as u32;
+        let size_px = (pixels(size.width), pixels(size.height));
+        if size_px != self.size_px {
+            self.size_px = size_px;
+            self.target = None;
+        }
+        // Before the app hears of it.
+        uno_imaging::set_display_scale(f64::from(scale));
+        FAKE_DISPLAY.set(DisplayInfo {
+            raw_pixels_per_view_pixel: f64::from(scale),
+            logical_dpi: 96.0 * f64::from(scale),
+            ..DEFAULT_DISPLAY
+        });
+        self.driver.set_metrics(size, scale, self.clock_ns);
     }
 
     /// Serves `ms-appx:///` assets from `root` instead of the default test package
