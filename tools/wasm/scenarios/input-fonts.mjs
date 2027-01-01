@@ -5,8 +5,8 @@
 // Cases (all by default):
 //   routing   raster and WebGL2 at DPR 1 and 2, each with the host at its natural rect and then
 //             offset and CSS-scaled: mouse, touch and pen taps click the Fluent Button once each
-//             and paint, capture holds through a drag outside the host and releases, touch
-//             cancellation releases without a click, the wheel scrolls in the DOM direction, Tab
+//             and paint, capture holds through a drag outside the host and releases there without
+//             a click, touch cancellation does too, the wheel scrolls in the DOM direction, Tab
 //             and Shift+Tab move focus, a repeated key routes, browser shortcuts stay with the
 //             browser, and invalid packets change nothing.
 //   editing   raster and WebGL2: plain text, a typed key, emoji and IME composition insert once;
@@ -135,9 +135,7 @@ async function routingLayout(ctx, report, browser, label, place) {
     await sleep(50);
     const after = await read();
     report.check(`${label}.capture.released_outside`, after.captured.length === 0 && !after.domCapture && after.stats.lost === before.stats.lost, JSON.stringify(after.stats));
-    // Core gap (button.rs, deviation 06-09): IsPressed is not tracked on captured moves, so the
-    // outside release may still click. Recorded, not asserted.
-    report.fact(`${label}.capture.outside_release_clicks`, after.clicks - before.clicks);
+    report.check(`${label}.capture.outside_release_does_not_click`, after.clicks === before.clicks, `${before.clicks} -> ${after.clicks}`);
     await mouse(browser, 'mouseMoved', place({ x: 300, y: 300 }));
   }
 
