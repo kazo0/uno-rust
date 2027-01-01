@@ -1,6 +1,6 @@
 # Checks by the owner: touch and scrolling
 
-**Commit to check:** `6271a6dd`. It has phase 14 and all fixes of the reviews in it. What comes after it in phase 13 is documents.
+**Commit to check:** `e46f5213`. It has phase 14 and all fixes of the reviews in it. What comes after it in phase 13 is documents.
 
 Five points, and a sixth on Windows, at most ten minutes and the time of the builds, on a Windows touch screen **or** on a phone. One device is enough.
 Three decisions stand at the end. They need no device.
@@ -11,10 +11,10 @@ In PowerShell 7, in the folder of the repository, on a branch that has the commi
 
 ```powershell
 git lfs pull
-git diff --stat 6271a6dd HEAD -- . ':!.planning' ':!tracking' ':!.github'
+git diff --stat e46f5213 HEAD -- . ':!.planning' ':!tracking' ':!.github'
 ```
 
-The `git diff` line must print nothing. Then the code is that of `6271a6dd`. If `main` has more phases by now, go to the commit itself: `git switch --detach 6271a6dd`.
+The `git diff` line must print nothing. Then the code is that of `e46f5213`. If `main` has more phases by now, go to the commit itself: `git switch --detach e46f5213`.
 
 ### Windows with a touch screen
 
