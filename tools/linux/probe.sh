@@ -103,18 +103,6 @@ send() {
   [ "$answer" = ok ] || { echo "probe: $*: $answer" && exit 1; }
 }
 
-# mutter draws a new window for a quarter of a second smaller than it is, and a click may get lost
-# then. It stands still when the mouse finds the same point of the window twice.
-move_mutter() {
-  local before= line=
-  while [ -z "$line" ] || [ "$line" != "$before" ]; do
-    before=$line
-    act send move 5 5
-    act send move 960 600
-    expect '^motion'
-  done
-}
-
 in_mutter() {
   if [ -z "${INPUT:-}" ]; then
     coproc INPUT { /usr/bin/python3 "$here/mutter_input.py" 2>&1; }
@@ -123,7 +111,9 @@ in_mutter() {
   fi
   case $1 in
     # mutter puts a new window in the middle of the screen.
-    move) move_mutter ;;
+    # The mouse waits at 5,5 since mutter.sh made it. One move, and not two: mutter answers before
+    # it has moved the mouse, and a click between two moves is lost.
+    move) act send move 960 600 ;;
     click) act send click ;;
     wheel) act send wheel 1 ;;
     key) act send key 30 ;;

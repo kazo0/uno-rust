@@ -2,7 +2,7 @@
 
   window WxH scale S [dpi D]       after a frame, when one of them has changed; dpi on X11 only
   state focused=0|1 minimized=0|1 suspended=0|1
-  motion X,Y / button N down|up / wheel down|up NOTCHES / key NAME down|up
+  motion X,Y / leave / button N down|up / wheel down|up NOTCHES / key NAME down|up
   touch-begin|touch-move|touch-end|touch-cancel X,Y
 """
 
@@ -86,6 +86,7 @@ window.add_controller(events)
 # GTK keeps an enter from `events`, and a pointer that jumps into the window may send nothing else.
 hover = Gtk.EventControllerMotion()
 hover.connect("enter", lambda _hover, x, y: say(f"motion {x:g},{y:g}"))
+hover.connect("leave", lambda _hover: say("leave"))
 window.add_controller(hover)
 window.realize()
 window.get_surface().connect("notify::state", on_state)
