@@ -64,11 +64,7 @@ macro_rules! unit_reports {
 pub(super) use unit_reports;
 
 pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
-    // Some projected theme animations have no timing state yet. The writer
-    // cannot attach those objects to a storyboard either.
-    if uno_anim::timeline::is_timeline(child) {
-        report(uno_element::Storyboard::add_child(parent, child), parent, format_args!("add a timeline to"));
-    }
+    report(uno_element::Storyboard::add_child(parent, child), parent, format_args!("add a timeline to"));
 }
 
 // A system setting may be absent at installation time. As in the loader,

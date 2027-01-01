@@ -25,8 +25,9 @@
 //! `winui@14364e6c <path>:<line>` or `uno@2644c82a6f <path>:<line>`, no duplicate state in a
 //! group; (b) each listed part exists in the template with its type; (c) each listed state
 //! exists in its named `VisualStateGroup`; (d) going to each state changes at least one setter
-//! or storyboard target value; (e) the style targets the control type, the implicit style is
-//! `BasedOn` it, its setters resolve, and only the listed framework theme keys stay unresolved;
+//! or storyboard target value, or the opacity of the visual of a theme animation's target;
+//! (e) the style targets the control type, the implicit style is `BasedOn` it, its setters
+//! resolve, and only the listed framework theme keys stay unresolved;
 //! (f) every `style_setters` property is set by the style and holds the expected value.
 //! A part named `(template root)` is the template's root element, for templates whose root
 //! carries no `x:Name` (the generic.xaml ContentControl template).
@@ -56,7 +57,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use serde_json::Value as Json;
-use uno_anim::Storyboard;
+use uno_anim::{DynamicTimeline, Storyboard};
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
@@ -116,8 +117,9 @@ struct Contract {
     style_setters: Vec<StyleSetter>,
 }
 
-/// A property a state's setter or storyboard writes, resolved to a template element.
-type Slot = (Strong<DependencyObject>, PropertyIndex);
+/// A property a state's setter or storyboard writes, resolved to a template element. `None` is
+/// the opacity of its visual: a theme animation changes that and no property of the element.
+type Slot = (Strong<DependencyObject>, Option<PropertyIndex>);
 
 fn contract_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/contract")
@@ -422,7 +424,7 @@ fn string_attached(timeline: &DependencyObject, property: u32) -> Option<String>
     }
 }
 
-fn push_slot(slots: &mut Vec<Slot>, target: Strong<DependencyObject>, property: PropertyIndex) {
+fn push_slot(slots: &mut Vec<Slot>, target: Strong<DependencyObject>, property: Option<PropertyIndex>) {
     if !slots
         .iter()
         .any(|(existing, existing_property)| *existing_property == property && existing.ptr_eq(&target))
@@ -451,7 +453,7 @@ fn collect_slots(control: &DependencyObject, state: &DependencyObject, slots: &m
                 _ => None,
             };
             if let Some((target, property)) = resolved {
-                push_slot(slots, target, property);
+                push_slot(slots, target, Some(property));
             }
         }
     }
@@ -475,7 +477,17 @@ fn collect_storyboard_slots(
         && let Some(target) = Control::get_template_child(control, name)
         && let Some(property) = resolve_property_path(&target, path)
     {
-        push_slot(slots, target, property);
+        push_slot(slots, target, Some(property));
+    }
+    if DynamicTimeline::is_dynamic_timeline(timeline) {
+        for name in ["TargetName", "OpenedTargetName", "ClosedTargetName"] {
+            if let Some(Value::Str(name)) =
+                property_by_name(timeline.type_index(), name).map(|property| timeline.get_value(property))
+                && let Some(target) = Control::get_template_child(control, &name)
+            {
+                push_slot(slots, target, None);
+            }
+        }
     }
     for child in Storyboard::children(timeline) {
         collect_storyboard_slots(
@@ -498,27 +510,34 @@ fn value_signature(value: &Value) -> String {
     }
 }
 
+thread_local! {
+    static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 /// Runs the animations for at most 3 s, frame by frame, until one of `slots` is not as in `before`.
-fn run_until_changed(slots: &[Slot], before: &[String]) -> Vec<String> {
-    thread_local! {
-        static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    }
-    let mut after = snapshot(slots);
+fn run_until_changed(root: &ContentRoot, slots: &[Slot], before: &[String]) -> Vec<String> {
+    let mut after = snapshot(root, slots);
     for _ in 0..180 {
         if after != before {
             break;
         }
         uno_anim::time_manager::tick(NOW.get());
         NOW.set(NOW.get() + 16_666_667);
-        after = snapshot(slots);
+        after = snapshot(root, slots);
     }
     after
 }
 
-fn snapshot(slots: &[Slot]) -> Vec<String> {
+fn snapshot(root: &ContentRoot, slots: &[Slot]) -> Vec<String> {
+    if slots.iter().any(|(_, property)| property.is_none()) {
+        uno_element::composition_target::prepare_frame(root, NOW.get()).expect("frame");
+    }
     slots
         .iter()
-        .map(|(target, property)| value_signature(&target.get_value(*property)))
+        .map(|(target, property)| match property {
+            Some(property) => value_signature(&target.get_value(*property)),
+            None => format!("visual:{}", UIElement::visual(target).opacity()),
+        })
         .collect()
 }
 
@@ -723,14 +742,14 @@ fn check_contract(contract: &Contract, failures: &mut Vec<String>, backend: Back
             VisualStateManager::go_to_state(&live.control, last, false);
         }
         for name in &resolved {
-            let before = snapshot(&slots);
+            let before = snapshot(&live.root, &slots);
             if !VisualStateManager::go_to_state(&live.control, name, false) {
                 fail(format!("GoToState(\"{name}\") returned false"));
                 continue;
             }
             // An animation with a BeginTime has not started at time zero (Timeline.cpp:922), also
             // with transitions off: the VSM only seeks to zero (VisualStateManagerActuator.cpp:596).
-            let after = run_until_changed(&slots, &before);
+            let after = run_until_changed(&live.root, &slots, &before);
             if before == after {
                 fail(format!(
                     "going to state \"{name}\" changed no setter or storyboard target value"
@@ -965,6 +984,15 @@ fn toggle_switch_tap_and_drag_drive_the_fluent_states() {
     let template_settings = ToggleSwitch::template_settings(switch).expect("TemplateSettings");
     assert_eq!(ToggleSwitchTemplateSettings::offset(&template_settings, settings::KNOB_OFF_TO_ON_OFFSET), -20.0);
 
+    // The transitions from `Dragging` have a RepositionThemeAnimation: 0.2 s until the state is reached.
+    let now = std::cell::Cell::new(0);
+    let wait = || {
+        for _ in 0..20 {
+            uno_anim::time_manager::tick(now.get());
+            now.set(now.get() + 16_666_667);
+        }
+    };
+
     let thumb = Control::get_template_child(switch, "SwitchThumb").expect("SwitchThumb");
     let bounds = UIElement::render_size(&thumb);
     let (x, y) = (f64::from(bounds.width) / 4.0, f64::from(bounds.height) / 2.0);
@@ -972,6 +1000,7 @@ fn toggle_switch_tap_and_drag_drive_the_fluent_states() {
     send(&live, InputKind::PointerDown, x, y, true);
     send(&live, InputKind::PointerUp, x, y, false);
     assert!(ToggleSwitch::is_on(switch), "a tap on the thumb toggles");
+    wait();
     assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("On"));
     assert_eq!(current_state(switch, "ContentStates").as_deref(), Some("OnContent"));
     let knob = Control::get_template_child(switch, "KnobTranslateTransform").expect("KnobTranslateTransform");
@@ -985,6 +1014,7 @@ fn toggle_switch_tap_and_drag_drive_the_fluent_states() {
     send(&live, InputKind::PointerMove, x - 20.0, y, true);
     send(&live, InputKind::PointerUp, x - 20.0, y, false);
     assert!(!ToggleSwitch::is_on(switch), "the drag past half the range toggles off");
+    wait();
     assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("Off"));
 }
 

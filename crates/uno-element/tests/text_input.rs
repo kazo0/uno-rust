@@ -13,7 +13,7 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::{
     CharacterReceivedRoutedEventArgs, ContentControl, EventIndex, FocusManager, FocusState, Grid,
-    INPUT_SCOPE_PASSWORD, RoutedEventArgs, TextInputClient, UIElement, notify_caret_changed,
+    INPUT_SCOPE_PASSWORD, RoutedEventArgs, TextInputClient, UIElement, notify_caret_changed, prepare_frame,
     register_client, unregister_client, window_input,
 };
 use uno_host::input_event::{CompositionClause, InputEvent, InputKind};
@@ -513,6 +513,36 @@ fn focus_loss_during_composition_cancels_before_ime_disabled() {
     uno_host::services::uninstall();
 }
 
+/// A host passes only a change on to the input method (`uno-host-win32`, `ime::apply_state`), so the
+/// composition would go on in the next box without the "off".
+#[test]
+fn a_composition_does_not_go_on_in_the_next_text_box() {
+    for (scope, composing, expected) in [
+        (0, true, &["cancelled", "ime:off", "ime:on"][..]),
+        (INPUT_SCOPE_PASSWORD, true, &["cancelled", "ime:off"]),
+        (0, false, &["ime:on"]),
+        (INPUT_SCOPE_PASSWORD, false, &["ime:off"]),
+    ] {
+        let (root, first) = client_tree();
+        let second = ContentControl::create();
+        support::append_child(&root.content_root().root_visual().expect("the page"), &second);
+        register_client(&second, recording_client());
+        if composing {
+            send(&root, &InputEvent::new(InputKind::CompositionStart, TS));
+            send(&root, &composition(InputKind::CompositionUpdate, "ka", 2, 0));
+        }
+        CLIENT_SCOPE.with(|slot| *slot.borrow_mut() = scope);
+        let _ = take_order();
+
+        assert!(UIElement::focus(&second, FocusState::Programmatic));
+
+        assert_eq!(take_order(), expected, "scope {scope}, composing: {composing}");
+        unregister_client(&first);
+        unregister_client(&second);
+        uno_host::services::uninstall();
+    }
+}
+
 #[test]
 fn unregister_during_composition_clears_state_and_disables_ime() {
     let (root, control) = client_tree();
@@ -586,12 +616,10 @@ fn password_input_scope_sends_ime_disabled() {
         height: 16.0,
     });
     notify_caret_changed(&control);
-    let calls = take_ime_calls();
-    assert_eq!(calls.len(), 1);
-    assert!(!calls[0].enabled, "a password client never enables the IME");
+    prepare_frame(&root.content_root(), 0).expect("frame");
+    assert!(take_ime_calls().iter().all(|call| !call.enabled), "a password client never enables the IME");
     unregister_client(&control);
     uno_host::services::uninstall();
-    let _ = root;
 }
 
 #[test]
@@ -606,6 +634,7 @@ fn notify_caret_changed_sends_ime_state_only_for_focused_client() {
         height: 18.0,
     });
     notify_caret_changed(&control);
+    prepare_frame(&root.content_root(), 0).expect("frame");
     assert_eq!(
         take_ime_calls(),
         vec![ImeCall {
@@ -625,6 +654,7 @@ fn notify_caret_changed_sends_ime_state_only_for_focused_client() {
     support::append_child(&grid, &other);
     register_client(&other, recording_client());
     notify_caret_changed(&other);
+    prepare_frame(&root.content_root(), 0).expect("frame");
     assert!(
         take_ime_calls().is_empty(),
         "a caret change on a non-focused element sends no IME state"
@@ -1448,6 +1478,9 @@ fn when_text_with_line_endings_enters_then_it_is_normalized_as_before() {
     for accepts_return in [true, false] {
         for line_ending in ["\r", "\n", "\r\n"] {
             let inserted = format!("x{line_ending}y");
+            // Without AcceptsReturn Uno also cuts the text behind the inserted line; the port keeps
+            // it, as RichEdit does (tracking/deviations/14-04-inserted-text.md).
+            let entered = if accepts_return { "ax\ryb" } else { "axb" };
             // Paste.
             {
                 let (_root, text_box) = tb_tree();
@@ -1458,7 +1491,7 @@ fn when_text_with_line_endings_enters_then_it_is_normalized_as_before() {
                 package.set_text(&inserted);
                 Clipboard::set_content(&package);
                 TextBox::paste_from_clipboard(&text_box);
-                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+                assert_eq!(TextBox::text(&text_box), entered);
             }
             // Programmatic Text set.
             {
@@ -1474,7 +1507,7 @@ fn when_text_with_line_endings_enters_then_it_is_normalized_as_before() {
                 let _ = TextBox::set_text(&text_box, "ab");
                 TextBox::select(&text_box, 1, 0).expect("Select");
                 TextBox::set_selected_text(&text_box, &inserted).expect("SelectedText");
-                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+                assert_eq!(TextBox::text(&text_box), entered);
             }
             // CharacterReceived: control characters (line endings) do not enter.
             {
@@ -1504,7 +1537,7 @@ fn when_text_with_line_endings_enters_then_it_is_normalized_as_before() {
                     ),
                 );
                 send(&root, &composition(InputKind::CompositionCommit, &inserted, 0, 0));
-                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+                assert_eq!(TextBox::text(&text_box), entered);
             }
         }
     }
@@ -4878,6 +4911,15 @@ mod editor_pointer {
         field
     }
 
+    /// A PasswordBox 150 wide whose text scrolls.
+    pub(super) fn load_password() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+        let field = password_field();
+        PasswordBox::set_password(&field, "").unwrap();
+        let root = tb_tree_with(&[&field]);
+        let viewer = Control::get_template_child(&field, "ContentElement").unwrap();
+        (root, field, viewer)
+    }
+
     #[test]
     fn pointer_at_line_edge_keeps_home_and_end_in_editor() {
         for password in [false, true] {
@@ -6231,5 +6273,1240 @@ mod edit_keys {
             character(&root, "ą", CTRL | ALT);
             assert_eq!(TextBox::text(&text_box), "1ą23", "{name}");
         }
+    }
+}
+
+// =============================================================================================
+// 14-01: the caret for the input method, and the drawn one, after the layout of a frame
+// =============================================================================================
+
+/// The step of `prepare_frame` (`text_input::update_caret`). Every test compares what the host got
+/// after ONE frame with no dispatcher pass between the edit and the frame.
+mod frame_caret {
+    use super::*;
+    use uno_meta::tables::{
+        EVENT_FRAMEWORKELEMENT_SIZECHANGED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
+    };
+
+    const TB_VK_DOWN: u32 = 40;
+
+    fn frame(root: &support::TestRoot) {
+        prepare_frame(&root.content_root(), 0).expect("frame");
+    }
+
+    /// The only call since the last look.
+    fn sent() -> ImeCall {
+        let calls = take_ime_calls();
+        assert_eq!(calls.len(), 1, "one call for the frame: {calls:?}");
+        calls[0]
+    }
+
+    /// The state that the host has after a frame. A place that did not change is not sent again, for
+    /// example the one of a caret at the edge of a view that scrolls under it.
+    fn update(host: &mut ImeCall) -> ImeCall {
+        *host = take_ime_calls().last().copied().unwrap_or(*host);
+        *host
+    }
+
+    fn client_rect(element: &DependencyObject) -> RectF {
+        let client = uno_element::client_of(element).expect("client");
+        (client.caret_rect)(client.ctx)
+    }
+
+    fn assert_is(call: ImeCall, rect: RectF) {
+        assert!(call.enabled && call.window == 7, "{call:?}");
+        assert_eq!(
+            (call.caret_x, call.caret_y, call.caret_width, call.caret_height),
+            (rect.x.into(), rect.y.into(), rect.width.into(), rect.height.into())
+        );
+    }
+
+    /// Whether the call lies inside the arranged `element`.
+    fn inside(call: ImeCall, element: &Strong<DependencyObject>) -> bool {
+        let origin = UIElement::transform_to_visual(element, None);
+        let size = UIElement::render_size(element);
+        // Layout rounding moves a scrolled text by up to half a pixel.
+        let (x, y) = (call.caret_x - origin.offset_x, call.caret_y - origin.offset_y);
+        x >= -0.5
+            && y >= -0.5
+            && x + call.caret_width <= f64::from(size.width) + 0.5
+            && y + call.caret_height <= f64::from(size.height) + 0.5
+    }
+
+    /// A focused empty TextBox 40 below the top of the window, after its first frame.
+    fn focused_box() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+        install_recording_services();
+        let spacer = Grid::create();
+        support::set_f64(&spacer, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+        let text_box = tb_create();
+        let root = tb_tree_with(&[&spacer, &text_box]);
+        root.content_root().set_host_window(7);
+        tb_focus(&text_box);
+        frame(&root);
+        (root, text_box, spacer)
+    }
+
+    #[test]
+    fn an_empty_box_has_a_caret() {
+        let (_root, text_box, _) = focused_box();
+        let call = *take_ime_calls().last().expect("focus turns the IME on");
+        assert!(call.caret_height > 10.0 && inside(call, &text_box), "{call:?}");
+        assert_is(call, client_rect(&text_box));
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn the_first_letter_sends_the_place_behind_it() {
+        let (root, text_box, _) = focused_box();
+        let empty = client_rect(&text_box);
+        let _ = take_ime_calls();
+        tb_type(&root, "a");
+        frame(&root);
+        let call = *take_ime_calls().last().expect("the caret moved");
+        assert_is(call, client_rect(&text_box));
+        assert!(call.caret_x > f64::from(empty.x) + 4.0, "behind the letter: {call:?}, empty {empty:?}");
+        assert!(inside(call, &text_box), "{call:?}");
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn a_frame_sends_a_changed_place_once() {
+        let (root, text_box, _) = focused_box();
+        frame(&root);
+        let _ = take_ime_calls();
+        frame(&root);
+        assert_eq!(take_ime_calls(), [], "nothing changed");
+        tb_type(&root, "a");
+        tb_type(&root, "b");
+        assert_eq!(take_ime_calls(), [], "an edit alone sends nothing");
+        frame(&root);
+        assert_is(sent(), client_rect(&text_box));
+        // The step asks for no frame of its own: the page is at rest.
+        frame(&root);
+        let status = uno_element::frame_status(&root.content_root(), 0);
+        assert_eq!((status.again, take_ime_calls().len()), (false, 0));
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn a_moved_or_scrolled_box_sends_its_new_place() {
+        let (root, text_box, spacer) = focused_box();
+        let before = client_rect(&text_box);
+        let _ = take_ime_calls();
+        support::set_f64(&spacer, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+        frame(&root);
+        let call = sent();
+        assert_eq!(call.caret_y, f64::from(before.y) + 20.0);
+        assert_is(call, client_rect(&text_box));
+
+        // An outer ScrollViewer scrolls.
+        let page = StackPanel::create();
+        let text_box = tb_create();
+        let tall = Grid::create();
+        support::set_f64(&tall, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+        support::append_child(&page, &text_box);
+        support::append_child(&page, &tall);
+        let viewer = ts_scroll_viewer(&page, 200.0, 100.0);
+        let root = tb_tree_with(&[&viewer]);
+        root.content_root().set_host_window(7);
+        tb_focus(&text_box);
+        frame(&root);
+        let before = client_rect(&text_box);
+        let _ = take_ime_calls();
+        ScrollViewer::change_view_with_animation(&viewer, None, Some(8.0), None, true).expect("scroll");
+        frame(&root);
+        assert_eq!(sent().caret_y, f64::from(before.y) - 8.0);
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn the_arrow_keys_send_the_new_place() {
+        let (root, text_box, _) = focused_box();
+        tb_type(&root, "abc");
+        frame(&root);
+        let end = take_ime_calls().last().expect("typed").caret_x;
+        tb_key(&root, TB_VK_LEFT, 0);
+        frame(&root);
+        let left = sent();
+        assert!(left.caret_x < end);
+        assert_is(left, client_rect(&text_box));
+        tb_key(&root, TB_VK_HOME, 0);
+        frame(&root);
+        assert!(sent().caret_x < left.caret_x);
+        uno_host::services::uninstall();
+    }
+
+    /// D-10: the caret of the core stays at the start of the composition while it goes on.
+    #[test]
+    fn a_composition_keeps_the_place_where_it_began() {
+        let (root, text_box, _) = focused_box();
+        tb_type(&root, "ab");
+        frame(&root);
+        let start = *take_ime_calls().last().expect("typed");
+        send(&root, &InputEvent::new(InputKind::CompositionStart, TS));
+        for text in ["k", "ka", "kana"] {
+            send(&root, &composition(InputKind::CompositionUpdate, text, text.len() as u32, 0));
+            frame(&root);
+            assert_eq!(TextBox::editor_text(&text_box), Some(format!("ab{text}")));
+            assert_eq!(take_ime_calls(), [], "the place did not move with {text}");
+        }
+        assert_is(start, client_rect(&text_box));
+        send(&root, &composition(InputKind::CompositionCommit, "kana", 0, 0));
+        frame(&root);
+        assert!(sent().caret_x > start.caret_x + 10.0, "behind the committed text");
+        uno_host::services::uninstall();
+    }
+
+    /// Windows turns the place into pixels when it gets it, so another scale is another state.
+    #[test]
+    fn another_scale_sends_the_same_place_again() {
+        let (root, text_box, _) = focused_box();
+        frame(&root);
+        let _ = take_ime_calls();
+        root.content_root().set_rasterization_scale(1.5);
+        frame(&root);
+        assert_is(sent(), client_rect(&text_box));
+        uno_host::services::uninstall();
+    }
+
+    /// A box 150 wide and 48 high whose text scrolls.
+    fn narrow_box() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, ImeCall) {
+        install_recording_services();
+        let (root, field, viewer) = editor_pointer::load("", false);
+        root.content_root().set_host_window(7);
+        tb_focus(&field);
+        frame(&root);
+        let host = *take_ime_calls().last().expect("focus turns the IME on");
+        (root, field, viewer, host)
+    }
+
+    #[test]
+    fn the_caret_stays_in_view_while_a_person_types() {
+        let (root, field, viewer, mut host) = narrow_box();
+        for n in 0..60 {
+            tb_type(&root, ["m", "i", "w"][n % 3]);
+            frame(&root);
+            let call = update(&mut host);
+            assert_is(call, client_rect(&field));
+            assert!(inside(call, &viewer), "letter {n}: {call:?}");
+        }
+        assert!(ScrollViewer::horizontal_offset(&viewer) > 0.0);
+        // The caret is still in view after it blinked off and on.
+        for now in [530_000_000, 1_060_000_000] {
+            root.pump_at(now);
+            frame(&root);
+        }
+        assert!(TextBox::caret_visible(&field));
+        assert_eq!(take_ime_calls(), [], "a blink moves nothing");
+        tb_key(&root, TB_VK_HOME, 0);
+        frame(&root);
+        assert_eq!(ScrollViewer::horizontal_offset(&viewer), 0.0);
+        assert!(inside(sent(), &viewer));
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn the_caret_stays_in_view_while_a_person_types_lines() {
+        let (root, field, viewer, mut host) = narrow_box();
+        for n in 0..10 {
+            tb_type(&root, "a");
+            frame(&root);
+            let letter = update(&mut host);
+            tb_key(&root, TB_VK_RETURN, 0);
+            frame(&root);
+            let line = update(&mut host);
+            assert_is(line, client_rect(&field));
+            assert!(inside(letter, &viewer) && inside(line, &viewer), "line {n}: {letter:?} {line:?}");
+            assert!(line.caret_x < letter.caret_x, "a new line begins at its left edge");
+        }
+        assert!(ScrollViewer::vertical_offset(&viewer) > 0.0);
+        tb_key(&root, TB_VK_HOME, VIRTUAL_KEY_MODIFIER_CONTROL);
+        frame(&root);
+        assert_eq!(ScrollViewer::vertical_offset(&viewer), 0.0);
+        uno_host::services::uninstall();
+    }
+
+    /// The caret of a right-aligned text stands at the edge of the box. It must not push the edge
+    /// away, frame after frame.
+    #[test]
+    fn a_right_aligned_caret_stays_inside_and_at_rest() {
+        let (root, field, viewer, mut host) = narrow_box();
+        support::set_enum(&field, uno_meta::tables::PROP_TEXTBOX_TEXTALIGNMENT, 2);
+        for text in ["", "a"] {
+            if !text.is_empty() {
+                tb_type(&root, text);
+            }
+            frame(&root);
+            let call = update(&mut host);
+            assert!(inside(call, &viewer) && call.caret_x > 140.0, "{text:?}: {call:?}");
+            for _ in 0..3 {
+                frame(&root);
+            }
+            assert_eq!(take_ime_calls(), [], "{text:?}");
+            assert_eq!(ScrollViewer::horizontal_offset(&viewer), 0.0);
+        }
+        // A narrower box takes the caret with it.
+        support::set_f64(&viewer, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+        frame(&root);
+        frame(&root);
+        let call = update(&mut host);
+        assert!(inside(call, &viewer), "{call:?}");
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn a_view_that_a_person_scrolled_stays() {
+        let (root, field, viewer, _) = narrow_box();
+        TextBox::set_text(&field, &"line\r".repeat(12)).expect("Text");
+        TextBox::select(&field, 60, 0).expect("Select");
+        frame(&root);
+        let end = *take_ime_calls().last().expect("the caret moved");
+        assert!(inside(end, &viewer), "{end:?}");
+        let offset = ScrollViewer::vertical_offset(&viewer);
+        assert!(offset > 100.0);
+        let wheel = InputEvent::new(InputKind::PointerWheel, TS)
+            .with_pointer(1, TsDevice::Mouse, 20.0, 20.0)
+            .with_wheel_delta(120);
+        send(&root, &wheel);
+        for step in 1..60 {
+            root.pump_at(step * 16_000_000);
+            prepare_frame(&root.content_root(), step * 16_000_000).expect("frame");
+        }
+        let scrolled = ScrollViewer::vertical_offset(&viewer);
+        assert!(scrolled < offset - 5.0, "{offset} -> {scrolled}");
+        let call = *take_ime_calls().last().expect("the caret moved with the view");
+        assert_is(call, client_rect(&field));
+        assert!((call.caret_y - (end.caret_y + offset - scrolled)).abs() < 1.0, "{end:?} {call:?}");
+        uno_host::services::uninstall();
+    }
+
+    /// The pointer keeps its own end of the selection in view (`PointerEditor::follow`).
+    #[test]
+    fn a_drag_past_the_edge_does_not_jump_back() {
+        let (root, field, viewer, _) = narrow_box();
+        TextBox::set_text(&field, &"abcdef ".repeat(12)).expect("Text");
+        frame(&root);
+        let y = f64::from(client_rect(&field).y) + 8.0;
+        send(&root, &ts_mouse(InputKind::PointerDown, 10.0, y, TS));
+        frame(&root);
+        for step in 1..4 {
+            send(&root, &ts_mouse(InputKind::PointerMove, 400.0, y, TS + step * TS_MS));
+            frame(&root);
+            assert!(ScrollViewer::horizontal_offset(&viewer) > 100.0, "step {step}");
+        }
+        send(&root, &ts_mouse(InputKind::PointerUp, 400.0, y, TS + 9 * TS_MS));
+        frame(&root);
+        assert!(ScrollViewer::horizontal_offset(&viewer) > 100.0);
+        uno_host::services::uninstall();
+    }
+
+    /// The arrow keys and the pointer reach the empty line behind a last line break.
+    #[test]
+    fn the_empty_last_line_is_a_line() {
+        let (root, field, ..) = narrow_box();
+        tb_type(&root, "ab");
+        tb_key(&root, TB_VK_RETURN, 0);
+        frame(&root);
+        let caret = || TextBox::selection_start(&field);
+        assert_eq!(caret(), 3);
+        let last = client_rect(&field);
+        tb_key(&root, TB_VK_UP, 0);
+        assert_eq!(caret(), 0);
+        frame(&root);
+        tb_key(&root, TB_VK_DOWN, 0);
+        assert_eq!(caret(), 3);
+        TextBox::select(&field, 0, 0).expect("Select");
+        frame(&root);
+        ts_click(&root, 60.0, f64::from(last.y + last.height / 2.0), TS);
+        assert_eq!(caret(), 3);
+        uno_host::services::uninstall();
+    }
+
+    thread_local! {
+        static NEXT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    }
+
+    /// The layout for the caret runs handlers of the app. One of them moves the focus: the host
+    /// gets the place of the element that has the focus then.
+    #[test]
+    fn a_handler_of_the_caret_layout_can_move_the_focus() {
+        extern "C" fn focus_next(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+            if let Some(next) = NEXT.take() {
+                assert!(UIElement::focus(&next, FocusState::Programmatic));
+            }
+        }
+        install_recording_services();
+        let (first, second) = (tb_create(), tb_create());
+        let root = tb_tree_with(&[&first, &second]);
+        root.content_root().set_host_window(7);
+        tb_focus(&first);
+        frame(&root);
+        UIElement::add_handler(
+            &caret_of(&first),
+            EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+            focus_next,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        NEXT.set(Some(second.clone()));
+        let _ = take_ime_calls();
+        let before = uno_text::text_scale_factor();
+        uno_text::set_text_scale_factor(1.5);
+        frame(&root);
+        uno_text::set_text_scale_factor(before);
+        assert!(NEXT.take().is_none(), "the caret grew in the layout of the step");
+        assert_is(*take_ime_calls().last().expect("focus"), client_rect(&second));
+        uno_host::services::uninstall();
+    }
+
+    /// The caret element: the second child of the panel in `ContentElement`.
+    fn caret_of(field: &DependencyObject) -> Strong<DependencyObject> {
+        part_of(field, 1)
+    }
+
+    fn part_of(field: &DependencyObject, index: u32) -> Strong<DependencyObject> {
+        let content = Control::get_template_child(field, "ContentElement").expect("ContentElement");
+        let content_property = if content.type_index() == TypeIndex(uno_meta::tables::TYPE_SCROLLVIEWER) {
+            uno_meta::tables::PROP_CONTENTCONTROL_CONTENT
+        } else {
+            uno_meta::tables::PROP_CONTENTPRESENTER_CONTENT
+        };
+        let TbValue::Object(panel) = content.get_value(PropertyIndex(content_property)) else {
+            panic!("no text view");
+        };
+        match UIElementCollection::get_at(&Panel::children(&panel).expect("children"), index) {
+            Ok(TbValue::Object(part)) => part,
+            other => panic!("no part {index}: {other:?}"),
+        }
+    }
+    /// The TextBlock that shows the text: the first child of the panel in `ContentElement`.
+    fn display_of(field: &DependencyObject) -> Strong<DependencyObject> {
+        part_of(field, 0)
+    }
+
+    /// Restores the text scale of the thread when a test ends.
+    struct ScaleGuard(f32);
+
+    impl Drop for ScaleGuard {
+        fn drop(&mut self) {
+            uno_text::set_text_scale_factor(self.0);
+        }
+    }
+
+    fn top(element: &Strong<DependencyObject>) -> f64 {
+        UIElement::transform_to_visual(element, None).offset_y
+    }
+
+    /// D-02. The expected height is the hundredth part of a TextBlock with a hundred lines, so that the
+    /// rounding of its size does not matter.
+    #[test]
+    fn the_caret_is_as_tall_as_the_text_at_each_text_scale() {
+        install_recording_services();
+        let _guard = ScaleGuard(uno_text::text_scale_factor());
+        let (text_box, password_box, twin) = (tb_create(), pb_create(), TextBlock::create());
+        // The default font of the tests has no U+25CF: its line would have the height of another font.
+        PasswordBox::set_password_char(&password_box, "*").expect("PasswordChar");
+        TextBlock::set_text(&twin, TbValue::Str("a\n".repeat(99).into())).expect("Text");
+        let root = tb_tree_with(&[&text_box, &password_box, &twin]);
+        for scale in [1.0, 1.5, 2.25] {
+            uno_text::set_text_scale_factor(scale);
+            for field in [&text_box, &password_box] {
+                tb_focus(field);
+                frame(&root);
+                for text in ["", "a"] {
+                    if !text.is_empty() {
+                        tb_type(&root, text);
+                        frame(&root);
+                    }
+                    let caret = caret_of(field);
+                    let line = f64::from(UIElement::render_size(&twin).height) / 100.0;
+                    let TbValue::F64(height) = caret.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT)) else {
+                        panic!("no height");
+                    };
+                    let what = format!("{:?} with {text:?} at {scale}", field.type_index());
+                    assert!((height - line).abs() < 0.02, "{what}: {height} for a line of {line}");
+                    assert_eq!(top(&caret), top(&display_of(field)), "{what}: on the line of the text");
+                }
+                tb_key(&root, TB_VK_BACK, 0);
+            }
+        }
+        uno_host::services::uninstall();
+    }
+
+    #[test]
+    fn enter_takes_the_caret_to_the_next_line_in_one_frame() {
+        let (root, text_box, _) = focused_box();
+        tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, true);
+        tb_type(&root, "a");
+        frame(&root);
+        let (caret, first) = (caret_of(&text_box), top(&caret_of(&text_box)));
+        let line = f64::from(UIElement::render_size(&caret).height);
+        tb_key(&root, TB_VK_RETURN, 0);
+        frame(&root);
+        assert!((top(&caret) - first - line).abs() < 0.01, "{first} -> {}, a line is {line}", top(&caret));
+        uno_host::services::uninstall();
+    }
+
+    /// T-05-33: the host hears neither "on" nor where the caret of a password is.
+    #[test]
+    fn a_password_box_only_ever_sends_off() {
+        install_recording_services();
+        let _guard = ScaleGuard(uno_text::text_scale_factor());
+        let (root, field, viewer) = editor_pointer::load_password();
+        root.content_root().set_host_window(7);
+        tb_focus(&field);
+        frame(&root);
+        for n in 0..60 {
+            tb_type(&root, "m");
+            frame(&root);
+            let (caret, view) = (UIElement::transform_to_visual(&caret_of(&field), Some(&viewer)).offset_x, 150.0);
+            assert!((0.0..=view - 1.0).contains(&caret), "letter {n}: the caret is at {caret}");
+        }
+        assert!(ScrollViewer::horizontal_offset(&viewer) > 0.0);
+        tb_key(&root, TB_VK_HOME, 0);
+        frame(&root);
+        assert_eq!(ScrollViewer::horizontal_offset(&viewer), 0.0);
+        uno_text::set_text_scale_factor(2.25);
+        frame(&root);
+        root.content_root().set_rasterization_scale(1.5);
+        frame(&root);
+        let calls = take_ime_calls();
+        assert!(!calls.is_empty(), "the focus turned the IME off");
+        for call in calls {
+            assert!(!call.enabled, "{call:?}");
+            assert_eq!((call.caret_x, call.caret_y, call.caret_width, call.caret_height), (0.0, 0.0, 0.0, 0.0));
+        }
+        uno_host::services::uninstall();
+    }
+
+    /// Uno Given_TextBox.skia.cs:10847. The port gives a host the rectangle of the caret and not the
+    /// text and the selection: that contract belongs to phase 17 (D-06). The text is
+    /// right-aligned here, so that each of the three changes moves the caret.
+    #[test]
+    fn when_ime_text_selection_and_layout_changes_update_session() {
+        install_recording_services();
+        let sut = tb_create();
+        support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+        support::set_enum(&sut, uno_meta::tables::PROP_TEXTBOX_TEXTALIGNMENT, 2);
+        let root = tb_tree_with(&[&sut]);
+        root.content_root().set_host_window(7);
+        tb_focus(&sut);
+        frame(&root);
+        let _ = take_ime_calls();
+
+        TextBox::set_text(&sut, "abcd").expect("Text");
+        frame(&root);
+        assert_is(sent(), client_rect(&sut));
+        TextBox::select(&sut, 1, 2).expect("Select");
+        frame(&root);
+        assert_is(sent(), client_rect(&sut));
+        support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 220.0);
+        frame(&root);
+        assert_is(sent(), client_rect(&sut));
+        uno_host::services::uninstall();
+    }
+}
+
+// ---- line breaks and MaxLength of inserted text (14-04, CO-03 and CO-04) ----
+
+mod inserted_text {
+    use super::*;
+    use uno_element::text_editing::MAX_PASTE_UTF16;
+    use uno_element::text_editing::text_box::TextBoxBeforeTextChangingEventArgs;
+    use uno_meta::tables::{
+        EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_TEXTCHANGED, PROP_TEXTBOX_ACCEPTSRETURN, PROP_TEXTBOX_MAXLENGTH,
+        PROP_TEXTBOX_SELECTEDTEXT, PROP_TEXTBOX_SELECTIONLENGTH, PROP_TEXTBOX_SELECTIONSTART,
+    };
+
+    type Element = Strong<DependencyObject>;
+
+    /// A focused TextBox with `text` and the selection `(start, length)`.
+    fn focused(accepts_return: bool, text: &str, (start, length): (i32, i32)) -> (support::TestRoot, Element) {
+        let (root, text_box) = tb_tree();
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, accepts_return);
+        TextBox::set_text(&text_box, text).expect("Text");
+        tb_focus(&text_box);
+        TextBox::select(&text_box, start, length).expect("Select");
+        (root, text_box)
+    }
+
+    fn set_max_length(text_box: &Element, max: i32) {
+        text_box.set_value(PropertyIndex(PROP_TEXTBOX_MAXLENGTH), TbValue::I32(max)).expect("MaxLength");
+    }
+
+    /// The text and the start and length of the selection. The display shows the same text.
+    #[track_caller]
+    fn state(text_box: &Element) -> (String, i32, i32) {
+        let text = TextBox::text(text_box);
+        assert_eq!(TextBox::editor_text(text_box).as_deref(), Some(text.as_str()), "the display");
+        (text, TextBox::selection_start(text_box), TextBox::selection_length(text_box))
+    }
+
+    #[track_caller]
+    fn assert_state(text_box: &Element, text: &str, start: i32, length: i32) {
+        assert_eq!(state(text_box), (text.to_owned(), start, length));
+    }
+
+    fn paste(text_box: &Element, text: &str) {
+        ts_seed_clipboard(text);
+        TextBox::paste_from_clipboard(text_box);
+    }
+
+    #[test]
+    fn the_caret_stands_behind_pasted_lines() {
+        for lines in ["a\r\nb\r\nc", "a\nb\nc", "a\rb\rc"] {
+            let (root, text_box) = focused(true, "tail", (0, 0));
+            paste(&text_box, lines);
+            assert_state(&text_box, "a\rb\rctail", 5, 0);
+            tb_type(&root, "x");
+            assert_state(&text_box, "a\rb\rcxtail", 6, 0);
+
+            let (_root, text_box) = focused(true, "one two", (0, 3));
+            paste(&text_box, lines);
+            assert_state(&text_box, "a\rb\rc two", 5, 0);
+        }
+    }
+
+    #[test]
+    fn undo_and_redo_keep_the_place_of_pasted_lines() {
+        let (_root, text_box) = focused(true, "one tail", (0, 4));
+        paste(&text_box, "a\r\nb\r\nc");
+        TextBox::undo(&text_box);
+        assert_state(&text_box, "one tail", 0, 4);
+        TextBox::redo(&text_box);
+        assert_state(&text_box, "a\rb\rctail", 5, 0);
+    }
+
+    /// Windows' RichEdit control does the same (tracking/deviations/14-04-inserted-text.md).
+    #[test]
+    fn pasted_lines_keep_the_text_behind_the_caret_of_a_single_line_box() {
+        for (lines, text, caret) in [("a\nb", "atail", 1), ("a\r\nb", "atail", 1), ("\nb", "tail", 0)] {
+            let (_root, text_box) = focused(false, "tail", (0, 0));
+            paste(&text_box, lines);
+            assert_state(&text_box, text, caret, 0);
+        }
+        let password_box = pb_create();
+        let _root = tb_tree_with(&[&password_box]);
+        PasswordBox::set_password(&password_box, "tail").expect("Password");
+        ts_seed_clipboard("a\nb");
+        PasswordBox::paste_from_clipboard(&password_box);
+        assert_eq!(PasswordBox::password(&password_box), "atail");
+    }
+
+    #[test]
+    fn max_length_counts_the_characters_that_stay() {
+        let (_root, text_box) = focused(true, "tail", (0, 0));
+        set_max_length(&text_box, 8);
+        paste(&text_box, "a\r\nb\r\nc");
+        assert_state(&text_box, "a\rb\rtail", 4, 0);
+
+        // An emoji does not fit into the one place that is left.
+        let (_root, text_box) = focused(true, "tail", (0, 0));
+        set_max_length(&text_box, 7);
+        paste(&text_box, "a\r\n\u{1F600}b");
+        assert_state(&text_box, "a\rtail", 2, 0);
+    }
+
+    /// Uno cuts the text when `AcceptsReturn` goes off (TextBoxCore.cs:856-868), so no paste meets
+    /// a second line in such a box.
+    #[test]
+    fn a_box_that_no_longer_accepts_return_keeps_its_first_line() {
+        let (root, text_box) = focused(true, "one\rtwo", (0, 0));
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, false);
+        assert_state(&text_box, "one", 0, 0);
+        paste(&text_box, "a\nb");
+        assert_state(&text_box, "aone", 1, 0);
+        tb_type(&root, "x");
+        assert_state(&text_box, "axone", 2, 0);
+    }
+
+    #[test]
+    fn text_in_the_box_is_not_normalized_again() {
+        let mut model = TextEditModel::new();
+        model.set_text("one\rtwo", true, 0);
+        assert!(model.insert_str("a\nb", false, 0));
+        assert_eq!((model.text(), model.selection_start()), ("aone\rtwo", 1));
+    }
+
+    #[test]
+    fn a_very_long_paste_is_cut_at_a_whole_character_and_line_break() {
+        let cap = MAX_PASTE_UTF16;
+        // The cut falls behind a line break, between CR and LF, and inside an emoji.
+        for (first, repeated, inserted) in [
+            ("", "\r\n", cap / 2),
+            ("a", "\r\n", cap / 2),
+            ("a", "\u{1F600}", cap - 1),
+        ] {
+            let mut model = TextEditModel::new();
+            model.set_text("tail", true, 0);
+            let text = first.to_owned() + &repeated.repeat(600_000);
+            assert!(text.encode_utf16().count() >= 1_200_000);
+            assert!(model.insert_str(&text, true, 0));
+            assert_eq!(model.selection_start() as usize, inserted, "{first:?} {repeated:?}");
+            assert_eq!(model.len_utf16() as usize, inserted + 4);
+            assert!(model.text().ends_with("tail") && !model.text().contains(['\n', '\u{FFFD}']));
+        }
+    }
+
+    /// Uno Given_TextBox.skia.cs:10081.
+    #[test]
+    fn when_max_line_paste() {
+        let (_root, text_box) = focused(false, "0123456789", (4, 2));
+        set_max_length(&text_box, 10);
+        paste(&text_box, "abcdefgh");
+        assert_state(&text_box, "0123ab6789", 6, 0);
+    }
+
+    // ---- SelectedText (CO-04) ----
+
+    fn set_selected_text(text_box: &Element, text: &str) {
+        TextBox::set_selected_text(text_box, text).expect("SelectedText");
+    }
+
+    /// `SelectedText`, `SelectionStart` and `SelectionLength` as an app reads them.
+    fn properties(text_box: &DependencyObject) -> Selection {
+        let read = |property| text_box.get_value(PropertyIndex(property));
+        match (read(PROP_TEXTBOX_SELECTEDTEXT), read(PROP_TEXTBOX_SELECTIONSTART), read(PROP_TEXTBOX_SELECTIONLENGTH)) {
+            (TbValue::Str(text), TbValue::I32(start), TbValue::I32(length)) => (text.to_string(), start, length),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[track_caller]
+    fn assert_selected(text_box: &Element, text: &str, start: i32, selected: &str) {
+        assert_state(text_box, text, start, selected.encode_utf16().count() as i32);
+        assert_eq!(TextBox::selected_text(text_box), selected);
+        assert_eq!(properties(text_box), (selected.to_owned(), start, selected.encode_utf16().count() as i32));
+    }
+
+    #[test]
+    fn selected_text_leaves_the_new_text_selected() {
+        let (root, text_box) = focused(false, "one two", (4, 3));
+        set_selected_text(&text_box, "three");
+        assert_selected(&text_box, "one three", 4, "three");
+        TextBox::undo(&text_box);
+        assert_selected(&text_box, "one two", 4, "two");
+        TextBox::redo(&text_box);
+        assert_selected(&text_box, "one three", 4, "three");
+        tb_type(&root, "x");
+        assert_selected(&text_box, "one x", 5, "");
+
+        TextBox::select(&text_box, 0, 3).expect("Select");
+        set_selected_text(&text_box, "");
+        assert_selected(&text_box, " x", 0, "");
+    }
+
+    #[test]
+    fn selected_text_selects_what_is_in_the_box() {
+        let (_root, text_box) = focused(true, "one two", (0, 3));
+        set_selected_text(&text_box, "a\r\nb\n");
+        assert_selected(&text_box, "a\rb\r two", 0, "a\rb\r");
+
+        let (_root, text_box) = focused(false, "one two", (0, 3));
+        set_selected_text(&text_box, "a\nb");
+        assert_selected(&text_box, "a two", 0, "a");
+
+        let (_root, text_box) = focused(false, "one two", (4, 3));
+        set_max_length(&text_box, 7);
+        set_selected_text(&text_box, "12\u{1F600}");
+        assert_selected(&text_box, "one 12", 4, "12");
+
+        // A MaxLength that was set later cuts the text in front of the selection.
+        let (_root, text_box) = focused(false, "one two", (5, 1));
+        set_max_length(&text_box, 3);
+        set_selected_text(&text_box, "x");
+        assert_selected(&text_box, "one", 3, "");
+    }
+
+    /// The property shows the selection of the box, also when nothing or the same text went in.
+    #[test]
+    fn selected_text_that_changes_nothing_reads_the_selection() {
+        let (_root, text_box) = focused(false, "one two", (4, 3));
+        set_selected_text(&text_box, "two");
+        assert_selected(&text_box, "one two", 4, "two");
+        assert!(!TextBox::can_undo(&text_box), "the same text makes no step");
+        set_selected_text(&text_box, "two\nthree");
+        assert_selected(&text_box, "one two", 4, "two");
+        assert!(!TextBox::can_undo(&text_box), "the same text makes no step");
+
+        TextBox::select(&text_box, 3, 0).expect("Select");
+        set_selected_text(&text_box, "\n");
+        assert_selected(&text_box, "one two", 3, "");
+        set_max_length(&text_box, 7);
+        set_selected_text(&text_box, "x");
+        assert_selected(&text_box, "one two", 3, "");
+
+        extern "C" fn refuse(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+            args.payload_mut::<TextBoxBeforeTextChangingEventArgs>().expect("payload").set_cancel(true);
+        }
+        let event = EventIndex(EVENT_TEXTBOX_BEFORETEXTCHANGING);
+        TextBox::select(&text_box, 4, 3).expect("Select");
+        UIElement::add_handler(&text_box, event, refuse, std::ptr::null_mut(), None, false);
+        set_selected_text(&text_box, "x");
+        assert_selected(&text_box, "one two", 4, "two");
+    }
+
+    type Selection = (String, i32, i32);
+
+    thread_local! {
+        static SEEN: RefCell<Vec<(String, Selection)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    #[test]
+    fn handlers_see_the_selection_of_selected_text() {
+        extern "C" fn see(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+            SEEN.with(|seen| seen.borrow_mut().push((TextBox::text(sender), properties(sender))));
+        }
+        let (_root, text_box) = focused(false, "one two", (4, 3));
+        for event in [EVENT_TEXTBOX_TEXTCHANGED, EVENT_TEXTBOX_SELECTIONCHANGED] {
+            UIElement::add_handler(&text_box, EventIndex(event), see, std::ptr::null_mut(), None, false);
+        }
+        SEEN.take();
+        set_selected_text(&text_box, "three");
+        let expected = ("one three".to_owned(), ("three".to_owned(), 4, 5));
+        assert_eq!(SEEN.take(), [expected.clone(), expected]);
+    }
+}
+
+// =============================================================================================
+// 14-07: an accelerator of the app on Ctrl with a key of the text box runs before the box (D-11)
+// =============================================================================================
+
+mod accelerator_first {
+    use super::*;
+    use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_MENU;
+    use uno_meta::tables::{PROP_CONTROL_ISENABLED, PROP_TEXTBOX_ACCEPTSRETURN};
+
+    type Element = Strong<DependencyObject>;
+    type Handler = extern "C" fn(*mut c_void, &DependencyObject, &mut RoutedEventArgs);
+
+    const CTRL: u32 = VIRTUAL_KEY_MODIFIER_CONTROL;
+    const SHIFT: u32 = VIRTUAL_KEY_MODIFIER_SHIFT;
+    const VK_ESCAPE: u32 = 27;
+    const VK_PAGE_DOWN: u32 = 34;
+    const VK_DOWN: u32 = 40;
+    const VK_Y: u32 = 89;
+    const VK_Z: u32 = 90;
+    /// The keys that a text box gives up.
+    const KEYS: [u32; 9] = [
+        TB_VK_LEFT, TB_VK_RIGHT, TB_VK_HOME, TB_VK_END, TB_VK_UP, VK_DOWN, TB_VK_BACK, TB_VK_DELETE, TB_VK_RETURN,
+    ];
+    const TEXT: &str = "one two";
+
+    thread_local! {
+        static INVOKED: Cell<u32> = const { Cell::new(0) };
+        static OTHER: RefCell<Option<Element>> = const { RefCell::new(None) };
+    }
+
+    /// Counts, and leaves `Handled` false.
+    extern "C" fn count(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+    }
+
+    extern "C" fn count_and_handle(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        args.payload_mut::<uno_element::KeyboardAcceleratorInvokedEventArgs>().expect("args").set_handled(true);
+    }
+
+    /// Takes the element of the accelerator out of its panel.
+    extern "C" fn take_owner_out(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        let args = args.payload::<uno_element::KeyboardAcceleratorInvokedEventArgs>().expect("args");
+        remove(args.element().expect("element"));
+    }
+
+    /// Takes the element in `OTHER` out of its panel.
+    extern "C" fn take_other_out(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        remove(&OTHER.with_borrow(Clone::clone).expect("other"));
+    }
+
+    extern "C" fn focus_other(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        assert!(UIElement::focus(&OTHER.with_borrow(Clone::clone).expect("other"), FocusState::Programmatic));
+    }
+
+    extern "C" fn remove_accelerator(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        INVOKED.set(INVOKED.get() + 1);
+        let args = args.payload::<uno_element::KeyboardAcceleratorInvokedEventArgs>().expect("args");
+        let collection = UIElement::keyboard_accelerators(args.element().expect("element"));
+        assert!(KeyboardAcceleratorCollection::remove(&collection, sender));
+    }
+
+    fn remove(element: &Element) {
+        let children = Panel::children(&element.parent().expect("parent")).expect("children");
+        assert!(UIElementCollection::remove(&children, &TbValue::Object(element.clone())));
+    }
+
+    fn accelerator(owner: &Element, key: u32, modifiers: u32, handler: Handler) -> Element {
+        let accelerator = KeyboardAccelerator::create();
+        KeyboardAccelerator::set_key(&accelerator, key).expect("key");
+        KeyboardAccelerator::set_modifiers(&accelerator, modifiers).expect("modifiers");
+        KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(owner), &accelerator).expect("add");
+        KeyboardAccelerator::add_invoked_handler(&accelerator, handler, std::ptr::null_mut(), None);
+        accelerator
+    }
+
+    /// Sends the key and returns whether it was handled, with how often an accelerator ran.
+    fn press(root: &support::TestRoot, key: u32, modifiers: u32) -> (bool, u32) {
+        INVOKED.set(0);
+        let event = InputEvent::new(InputKind::KeyDown, TS).with_key(key, 0, 1).with_modifiers(modifiers);
+        let handled = send(root, &event).handled;
+        (handled, INVOKED.get())
+    }
+
+    /// What the tests need from a control with text.
+    struct Field {
+        name: &'static str,
+        create: fn() -> Element,
+        set_text: fn(&Element, &str),
+        text: fn(&DependencyObject) -> String,
+        select: fn(&Element, i32),
+        caret: fn(&DependencyObject) -> i32,
+    }
+
+    const TEXT_BOX: Field = Field {
+        name: "TextBox",
+        create: tb_create,
+        set_text: |field, text| TextBox::set_text(field, text).expect("Text"),
+        text: |field| TextBox::text(field),
+        select: |field, start| TextBox::select(field, start, 0).expect("Select"),
+        caret: |field| {
+            assert_eq!(TextBox::selection_length(field), 0);
+            TextBox::selection_start(field)
+        },
+    };
+
+    const PASSWORD_BOX: Field = Field {
+        name: "PasswordBox",
+        create: pb_create,
+        set_text: |field, text| PasswordBox::set_password(field, text).expect("Password"),
+        text: |field| PasswordBox::password(field),
+        select: |field, start| PasswordBox::select(field, start, 0).expect("Select"),
+        caret: |field| {
+            let (start, length) = PasswordBox::selection(field);
+            assert_eq!(length, 0);
+            start as i32
+        },
+    };
+
+    const FIELDS: [Field; 2] = [TEXT_BOX, PASSWORD_BOX];
+
+    impl Field {
+        /// A panel with `others` and the control, which has the focus.
+        fn beside(&self, others: &[&Element]) -> (support::TestRoot, Element) {
+            let field = (self.create)();
+            let mut children = others.to_vec();
+            children.push(&field);
+            let root = tb_tree_with(&children);
+            tb_focus(&field);
+            (root, field)
+        }
+
+        fn put(&self, field: &Element, text: &str, caret: i32) {
+            (self.set_text)(field, text);
+            (self.select)(field, caret);
+        }
+
+        /// The message has no text, because it can be a password.
+        #[track_caller]
+        fn assert_is(&self, field: &Element, text: &str, caret: i32, name: &str) {
+            assert!((self.text)(field) == text, "{name}: the text of the {} is another one", self.name);
+            assert_eq!((self.caret)(field), caret, "{name}: the caret of the {}", self.name);
+        }
+    }
+
+    /// Success criterion 3: with text, empty, and with the caret at either end.
+    #[test]
+    fn an_accelerator_of_the_app_runs_in_place_of_the_box() {
+        for field in FIELDS {
+            for place in ["beside", "above", "scoped to a panel above"] {
+                for (handler, says) in [(count as Handler, "not handled"), (count_and_handle, "handled")] {
+                    let beside = StackPanel::create();
+                    let (root, element) = field.beside(&[&beside]);
+                    let panel = element.parent().expect("panel");
+                    let owner = if place == "above" { &panel } else { &beside };
+                    for key in KEYS {
+                        let accelerator = accelerator(owner, key, CTRL, handler);
+                        if place.starts_with("scoped") {
+                            KeyboardAccelerator::set_scope_owner(&accelerator, Some(&panel)).expect("ScopeOwner");
+                        }
+                    }
+                    for key in KEYS {
+                        for (text, caret) in [("", 0), (TEXT, 0), (TEXT, 5), (TEXT, 7)] {
+                            let name = format!("Ctrl+{key}, {place}, {says}, caret {caret} of {}", text.len());
+                            field.put(&element, text, caret);
+                            assert_eq!(press(&root, key, CTRL), (true, 1), "{name}");
+                            field.assert_is(&element, text, caret, &name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// T-14-20: the box gives up a key only for an accelerator that would run.
+    #[test]
+    fn an_accelerator_that_does_not_apply_leaves_the_key_to_the_box() {
+        for field in FIELDS {
+            for case in ["disabled", "collapsed", "disabled owner", "disabled parent", "other scope", "more modifiers"] {
+                let owner = Button::create();
+                let outer = ContentControl::create();
+                ContentControl::set_content(&outer, TbValue::Object(owner.clone())).expect("Content");
+                let (root, element) = field.beside(&[&outer]);
+                for key in [TB_VK_LEFT, TB_VK_BACK] {
+                    let accelerator = accelerator(&owner, key, CTRL, count);
+                    match case {
+                        "disabled" => KeyboardAccelerator::set_is_enabled(&accelerator, false).expect("IsEnabled"),
+                        "collapsed" => support::set_visibility(&owner, false),
+                        "disabled owner" => tb_set_bool(&owner, PROP_CONTROL_ISENABLED, false),
+                        "disabled parent" => tb_set_bool(&outer, PROP_CONTROL_ISENABLED, false),
+                        "other scope" => {
+                            KeyboardAccelerator::set_scope_owner(&accelerator, Some(&outer)).expect("ScopeOwner");
+                        }
+                        _ => {}
+                    }
+                }
+                field.put(&element, TEXT, 7);
+                if case == "more modifiers" {
+                    assert_eq!(press(&root, TB_VK_LEFT, CTRL | SHIFT), (true, 0), "{case}");
+                    (field.select)(&element, 7);
+                }
+                if case != "more modifiers" {
+                    assert_eq!(press(&root, TB_VK_LEFT, CTRL), (true, 0), "{case}");
+                    field.assert_is(&element, TEXT, 4, case);
+                    assert_eq!(press(&root, TB_VK_BACK, CTRL), (true, 0), "{case}");
+                    field.assert_is(&element, "two", 0, case);
+                }
+            }
+        }
+    }
+
+    /// The ScrollViewer around the box takes Ctrl+Home and Ctrl+End before a global accelerator is
+    /// looked at, so the box has to run the accelerator.
+    #[test]
+    fn a_scroll_viewer_around_the_box_does_not_take_the_key() {
+        for field in FIELDS {
+            let element = (field.create)();
+            let content = StackPanel::create();
+            support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+            support::append_child(&content, &element);
+            let viewer = ts_scroll_viewer(&content, 200.0, 100.0);
+            let beside = StackPanel::create();
+            for key in [TB_VK_HOME, TB_VK_END] {
+                accelerator(&beside, key, CTRL, count);
+            }
+            let root = tb_tree_with(&[&beside, &viewer]);
+            tb_focus(&element);
+            field.put(&element, TEXT, 3);
+            ScrollViewer::change_view_with_animation(&viewer, None, Some(50.0), None, true).expect("ChangeView");
+            root.layout().expect("layout");
+            assert_eq!(ScrollViewer::vertical_offset(&viewer), 50.0);
+            for key in [TB_VK_HOME, TB_VK_END] {
+                assert_eq!(press(&root, key, CTRL), (true, 1), "Ctrl+{key}");
+                root.pump();
+                root.layout().expect("layout");
+                assert_eq!(ScrollViewer::vertical_offset(&viewer), 50.0, "Ctrl+{key}");
+                field.assert_is(&element, TEXT, 3, "in a ScrollViewer");
+            }
+        }
+    }
+
+    /// The key route has run it before the box gets the key. Without a scope it is a global one as well.
+    #[test]
+    fn an_accelerator_of_the_box_runs_once() {
+        for field in FIELDS {
+            for scoped in [false, true] {
+                for handler in [count as Handler, count_and_handle, remove_accelerator] {
+                    for key in KEYS {
+                        let beside = StackPanel::create();
+                        let (root, element) = field.beside(&[&beside]);
+                        let accelerator = accelerator(if scoped { &beside } else { &element }, key, CTRL, handler);
+                        if scoped {
+                            KeyboardAccelerator::set_scope_owner(&accelerator, Some(&element)).expect("ScopeOwner");
+                        }
+                        let name = format!("Ctrl+{key}, scoped: {scoped}");
+                        field.put(&element, TEXT, 5);
+                        assert_eq!(press(&root, key, CTRL), (true, 1), "{name}");
+                        field.assert_is(&element, TEXT, 5, &name);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ctrl_enter_adds_a_line_only_without_an_accelerator() {
+        let beside = StackPanel::create();
+        let (root, text_box) = TEXT_BOX.beside(&[&beside]);
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, true);
+        TEXT_BOX.put(&text_box, "ab", 1);
+        assert_eq!(press(&root, TB_VK_RETURN, CTRL), (true, 0));
+        TEXT_BOX.assert_is(&text_box, "a\rb", 2, "without");
+
+        accelerator(&beside, TB_VK_RETURN, CTRL, count);
+        TEXT_BOX.put(&text_box, "ab", 1);
+        assert_eq!(press(&root, TB_VK_RETURN, CTRL), (true, 1));
+        // The character that Windows sends for Ctrl+Enter.
+        send(&root, &InputEvent::new(InputKind::Character, TS).with_text("\n").with_modifiers(CTRL));
+        TEXT_BOX.assert_is(&text_box, "ab", 1, "with");
+        // Enter alone is no key of the accelerator.
+        assert_eq!(press(&root, TB_VK_RETURN, 0), (true, 0));
+        TEXT_BOX.assert_is(&text_box, "a\rb", 2, "Enter alone");
+    }
+
+    /// The exception to D-11 (the owner, 2026-12-31): Ctrl with A, C, X, V, Y, Z and Insert stay
+    /// with the box. This is what the box did before plan 14-07.
+    #[test]
+    fn the_letters_stay_with_the_box() {
+        let fresh = |keys: &[u32]| {
+            let beside = StackPanel::create();
+            let (root, text_box) = TEXT_BOX.beside(&[&beside]);
+            for &key in keys {
+                accelerator(&beside, key, CTRL, count);
+            }
+            ts_seed_clipboard("clip");
+            tb_type(&root, "one");
+            (root, text_box)
+        };
+        // Both act.
+        for (key, text, clipboard) in
+            [(TB_VK_C, "one", "ne"), (TB_VK_INSERT, "one", "ne"), (TB_VK_X, "o", "ne"), (TB_VK_V, "oclip", "clip")]
+        {
+            let (root, text_box) = fresh(&[key]);
+            TextBox::select(&text_box, 1, 2).expect("Select");
+            assert_eq!(press(&root, key, CTRL), (false, 1), "Ctrl+{key}");
+            assert_eq!(TextBox::text(&text_box), text, "Ctrl+{key}");
+            assert_eq!(ts_clipboard_text(), clipboard, "Ctrl+{key}");
+        }
+        // Only the box.
+        let (root, text_box) = fresh(&[VK_Y, VK_Z, TB_VK_A]);
+        assert_eq!(press(&root, VK_Z, CTRL), (true, 0));
+        assert_eq!(TextBox::text(&text_box), "");
+        assert_eq!(press(&root, VK_Y, CTRL), (true, 0));
+        assert_eq!(TextBox::text(&text_box), "one");
+        assert_eq!(press(&root, TB_VK_A, CTRL), (true, 0));
+        assert_eq!(TextBox::selected_text(&text_box), "one");
+
+        // An accelerator on the box itself runs in place of Ctrl+A.
+        let (root, text_box) = fresh(&[]);
+        accelerator(&text_box, TB_VK_A, CTRL, count_and_handle);
+        assert_eq!(press(&root, TB_VK_A, CTRL), (true, 1));
+        assert_eq!(TextBox::selected_text(&text_box), "");
+    }
+
+    /// Without Ctrl: the text goes first, except for function keys and Escape.
+    #[test]
+    fn keys_without_ctrl_keep_their_order() {
+        for field in FIELDS {
+            let beside = StackPanel::create();
+            let (root, element) = field.beside(&[&beside]);
+            let keys = [TB_VK_LEFT, TB_VK_HOME, TB_VK_BACK, TB_VK_DELETE, VK_PAGE_DOWN, TB_VK_INSERT, TB_VK_A, 0x31, 0x61];
+            for key in keys.into_iter().chain([TB_VK_F3, VK_ESCAPE]) {
+                accelerator(&beside, key, 0, count);
+            }
+            for text in ["", TEXT] {
+                for key in keys {
+                    field.put(&element, text, 0);
+                    assert_eq!(press(&root, key, 0).1, 0, "{}: key {key}", field.name);
+                }
+            }
+            for key in [TB_VK_F3, VK_ESCAPE] {
+                assert_eq!(press(&root, key, 0).1, 1, "{}: key {key}", field.name);
+            }
+            // With Alt the text input has no priority either.
+            accelerator(&beside, TB_VK_S, VIRTUAL_KEY_MODIFIER_MENU, count);
+            assert_eq!(press(&root, TB_VK_S, VIRTUAL_KEY_MODIFIER_MENU).1, 1, "{}: Alt+S", field.name);
+        }
+    }
+
+    /// T-14-22.
+    #[test]
+    fn a_handler_can_change_the_tree_the_focus_or_the_collection() {
+        for field in FIELDS {
+            for key in KEYS {
+                for handler in [take_owner_out as Handler, take_other_out, focus_other, remove_accelerator] {
+                    let beside = StackPanel::create();
+                    let other = Button::create();
+                    let (root, element) = field.beside(&[&beside, &other]);
+                    let is = |wanted: Handler| std::ptr::fn_addr_eq(handler, wanted);
+                    OTHER.set(Some(if is(take_other_out) { element.clone() } else { other }));
+                    accelerator(&beside, key, CTRL, handler);
+                    field.put(&element, TEXT, 5);
+                    assert_eq!(press(&root, key, CTRL), (true, 1), "{}: Ctrl+{key}", field.name);
+                    field.assert_is(&element, TEXT, 5, "after the handler");
+                    support::drain_posted_work();
+                    if is(take_owner_out) || is(remove_accelerator) {
+                        press(&root, key, CTRL);
+                        assert_eq!(INVOKED.get(), 0, "{}: Ctrl+{key} again", field.name);
+                    }
+                    OTHER.take();
+                }
+            }
+        }
+    }
+    /// T-14-21: an accelerator beside the box, without Ctrl or Alt. One on an element above the box does
+    /// run, see `an_accelerator_above_a_password_box_runs_for_a_letter`.
+    #[test]
+    fn letters_and_digits_of_a_password_run_no_accelerator() {
+        let beside = StackPanel::create();
+        let (root, password_box) = PASSWORD_BOX.beside(&[&beside]);
+        let keys = || (0x30..=0x39).chain(0x41..=0x5A).chain(0x60..=0x69).chain([0x20, 0xBA, 0xBD]);
+        for key in keys() {
+            for modifiers in [0, SHIFT] {
+                accelerator(&beside, key, modifiers, count);
+            }
+        }
+        for key in keys() {
+            for modifiers in [0, SHIFT] {
+                assert_eq!(press(&root, key, modifiers), (false, 0), "key {key} with {modifiers}");
+            }
+        }
+        // The character of the key still arrives.
+        tb_type(&root, "x");
+        PASSWORD_BOX.assert_is(&password_box, "x", 1, "typed");
+    }
+
+    /// T-14-21: the accelerators of an element above the box come with the key on its way up, and there
+    /// neither WinUI nor Uno asks whether the key is text: `CUIElement::OnKeyDown`
+    /// (uielement.cpp:11926-11970), `Control::ProcessAcceleratorsIfApplicable` (Control_Partial.cpp:481-516) and
+    /// UIElement.mux.cs:642-696. Only the search in the whole window does
+    /// (KeyboardInputProcessor.cpp:181-186). So an app that puts such an accelerator there sees which
+    /// key was typed, as it can with a `KeyDown` handler.
+    #[test]
+    fn an_accelerator_above_a_password_box_runs_for_a_letter() {
+        for field in FIELDS {
+            for handler in [count as Handler, count_and_handle] {
+                let (root, element) = field.beside(&[]);
+                let above = element.parent().expect("the panel");
+                accelerator(&above, TB_VK_A, 0, handler);
+                let handled = std::ptr::fn_addr_eq(handler, count_and_handle as Handler);
+                assert_eq!(press(&root, TB_VK_A, 0), (handled, 1), "{}", field.name);
+                assert_eq!(press(&root, TB_VK_S, 0), (false, 0), "{}: another letter", field.name);
+                tb_type(&root, "a");
+                field.assert_is(&element, "a", 1, "typed");
+            }
+        }
+    }
+
+    /// The other keys of a PasswordBox stay as they are, also next to an accelerator.
+    #[test]
+    fn the_letters_with_ctrl_stay_with_the_password_box() {
+        let beside = StackPanel::create();
+        let (root, password_box) = PASSWORD_BOX.beside(&[&beside]);
+        for key in [TB_VK_A, TB_VK_C, TB_VK_X, TB_VK_V, TB_VK_INSERT] {
+            accelerator(&beside, key, CTRL, count);
+        }
+        ts_seed_clipboard("clip");
+        PASSWORD_BOX.put(&password_box, "ab", 1);
+        assert_eq!(press(&root, TB_VK_A, CTRL), (true, 0));
+        assert_eq!(PasswordBox::selection(&password_box), (0, 2));
+        for key in [TB_VK_C, TB_VK_X, TB_VK_INSERT] {
+            assert_eq!(press(&root, key, CTRL), (false, 1), "Ctrl+{key}");
+            assert!(PasswordBox::password(&password_box) == "ab" && ts_clipboard_text() == "clip", "Ctrl+{key}");
+        }
+        assert_eq!(press(&root, TB_VK_V, CTRL), (false, 1));
+        PASSWORD_BOX.assert_is(&password_box, "clip", 4, "pasted");
     }
 }

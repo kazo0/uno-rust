@@ -13,7 +13,6 @@
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp (ArrangeCore transition check :1728-1735)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Animation/EntranceThemeTransition.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Animation/RepositionThemeTransition.cs
-//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_TransitionTarget.cs
 //!
 //! Pitfall 7: these transitions are a layout-manager feature, not a storyboard-engine feature.
 //! The layout pass is the driver: [`finish_layout_pass`] runs at the end of
@@ -44,7 +43,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_BORDER_CHILDTRANSITIONS, PROP_CONTENTCONTROL_CONTENTTRANSITIONS,
     PROP_ITEMSCONTROL_ITEMCONTAINERTRANSITIONS, PROP_PANEL_CHILDRENTRANSITIONS,
-    PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_TRANSITIONS,
+    PROP_UIELEMENT_TRANSITIONS,
     TYPE_ADDDELETETHEMETRANSITION, TYPE_ENTRANCETHEMETRANSITION, TYPE_REORDERTHEMETRANSITION,
     TYPE_REPOSITIONTHEMETRANSITION,
 };
@@ -188,9 +187,6 @@ struct ActiveTransition {
     render_size: SizeF,
     offset: PointF,
     desired: SizeF,
-    /// The `RenderTransform` the element had before the generated storyboard installed its
-    /// `CompositeTransform`; restored when the transition completes (Uno `PopRenderTransform`).
-    previous_transform: Option<Strong<DependencyObject>>,
 }
 
 #[derive(Default)]
@@ -446,10 +442,6 @@ fn start_layout_transition(
         return false;
     }
 
-    let previous_transform = match element.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)) {
-        uno_props::Value::Object(transform) => Some(transform),
-        _ => None,
-    };
     let token = next_token();
     let ctx = std::ptr::without_provenance_mut::<c_void>(token as usize);
     let handler = register_completed_callback(&storyboard, on_transition_completed, ctx, None);
@@ -467,14 +459,12 @@ fn start_layout_transition(
         render_size: UIElement::render_size(element),
         offset: UIElement::layout_offset(element),
         desired: UIElement::desired_size(element),
-        previous_transform,
     };
     ENGINE.with(|engine| engine.borrow_mut().active.push(active));
     true
 }
 
-/// `Timeline.Completed` for a layout transition: unfreeze the element's layout and restore its
-/// previous `RenderTransform` (stopping the storyboard clears the animated values).
+/// `Timeline.Completed` for a layout transition: unfreeze the element's layout.
 extern "C" fn on_transition_completed(
     ctx: *mut c_void,
     _sender: &DependencyObject,
@@ -494,9 +484,8 @@ extern "C" fn on_transition_completed(
     }
 }
 
-/// Ends `element`'s active layout transition, if any: unregisters the completion callback,
-/// stops the storyboard (clearing its animated values) and restores the previous
-/// `RenderTransform`.
+/// Ends `element`'s active layout transition, if any: unregisters the completion callback and
+/// stops the storyboard, which leaves the theme layer of the element at rest.
 pub(crate) fn finish_transition(element: &Strong<DependencyObject>) {
     let ptr = address(element);
     let entry = ENGINE.with(|engine| {
@@ -512,13 +501,6 @@ pub(crate) fn finish_transition(element: &Strong<DependencyObject>) {
     };
     unregister_completed_callback(&entry.storyboard, entry.handler);
     let _ = Storyboard::stop(&entry.storyboard);
-    let _ = element.set_value(
-        PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM),
-        match &entry.previous_transform {
-            Some(transform) => uno_props::Value::Object(transform.clone()),
-            None => uno_props::Value::Null,
-        },
-    );
 }
 
 /// Whether `element` is the layout manager's transitioning element right now.

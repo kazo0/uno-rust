@@ -23,6 +23,7 @@ use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::TypeIndex;
 use uno_xaml::{
     DirectiveKind, SchemaContext,
+    namespace::PlatformProfile,
     object_writer::{ObjectNode, ValueNode},
 };
 
@@ -47,11 +48,13 @@ fn dependencies(
     }
 }
 
+/// The files, and whether a platform prefix decided something.
 pub fn modules(
     job: &Job,
+    profile: PlatformProfile,
     sources: &BTreeMap<String, String>,
-) -> Result<BTreeMap<String, String>, CompileError> {
-    let options = front_end::compiler_options(job.profile);
+) -> Result<(BTreeMap<String, String>, bool), CompileError> {
+    let options = front_end::compiler_options(profile);
     let mut files = BTreeMap::new();
     let mut pages = BTreeMap::new();
     let mut declarations = Vec::new();
@@ -128,7 +131,7 @@ pub fn modules(
     let mut pending = BTreeMap::new();
     let mut uris = String::new();
     let mut needs_uid = false;
-    let mut theme = crate::theme::reachable::Selection::new(job)?;
+    let mut theme = crate::theme::reachable::Selection::new(job, profile)?;
     for (file, text, module, name, class, code) in declarations {
         let folded = front_end::load_ir(text, file, &options)?;
         let schema = SchemaContext::new(&folded.doc, None, false);
@@ -138,7 +141,7 @@ pub fn modules(
         let opt_out = coverage.record(
             file,
             &name,
-            job.profile,
+            profile,
             &folded.doc,
             root,
             &schema,
@@ -289,6 +292,7 @@ pub fn modules(
     }
     files.insert("helpers.rs".into(), helpers.replace("\r\n", "\n"));
     files.insert("mod.rs".into(), index + &register + &uris + "}\n");
-    files.insert("xamlc-coverage.json".into(), coverage.finish());
-    Ok(files)
+    let prefixes = coverage.platform_prefixes;
+    files.insert(crate::COVERAGE.into(), coverage.finish());
+    Ok((files, prefixes))
 }

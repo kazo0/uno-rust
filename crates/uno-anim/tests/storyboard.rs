@@ -977,3 +977,28 @@ fn a_storyboard_begun_during_the_second_tick_waits_for_the_next_frame() {
     tick(100 * MS);
     assert_eq!(value(&second, second_property), 2.0);
 }
+
+/// `m_vFrom` and `m_vTo` are the properties themselves in WinUI (DoubleAnimation.cpp:36-46), and
+/// the sum with `By` is made at the begin only.
+#[test]
+fn a_new_from_or_to_counts_from_the_next_tick_on() {
+    let (object, property) = target();
+    let (storyboard, animation) = storyboard_for(&object, 0.0, 100.0, 1000);
+    Storyboard::begin(&storyboard).expect("begin");
+    tick(0);
+    set(&animation, PROP_DOUBLEANIMATION_TO, Value::F64(200.0));
+    tick(500 * MS);
+    assert_eq!(value(&object, property), 100.0, "a new To");
+    set(&animation, PROP_DOUBLEANIMATION_FROM, Value::F64(100.0));
+    tick(500 * MS);
+    assert_eq!(value(&object, property), 150.0, "a new From");
+    Storyboard::stop(&storyboard).expect("stop");
+
+    set(&animation, PROP_DOUBLEANIMATION_TO, Value::Null);
+    set(&animation, PROP_DOUBLEANIMATION_BY, Value::F64(10.0));
+    Storyboard::begin(&storyboard).expect("begin");
+    tick(1000 * MS);
+    set(&animation, PROP_DOUBLEANIMATION_BY, Value::F64(1000.0));
+    tick(1500 * MS);
+    assert_eq!(value(&object, property), 105.0, "By is read at the begin");
+}

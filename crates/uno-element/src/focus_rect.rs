@@ -180,7 +180,7 @@ pub(crate) fn global_bounds(element: &DependencyObject) -> RectF {
 }
 
 /// Intersects two rects; no overlap is an empty rect at the origin.
-fn intersect(a: RectF, b: RectF) -> RectF {
+pub(crate) fn intersect(a: RectF, b: RectF) -> RectF {
     let x = a.x.max(b.x);
     let y = a.y.max(b.y);
     let right = (a.x + a.width).min(b.x + b.width);

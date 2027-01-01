@@ -1,0 +1,72 @@
+[
+  {
+    "class": "fixtures.PlatformsPage",
+    "conditional": [
+      {
+        "column": 32,
+        "line": 9,
+        "prefix": "desktop",
+        "taken": false
+      },
+      {
+        "column": 54,
+        "line": 9,
+        "prefix": "wasm",
+        "taken": true
+      },
+      {
+        "column": 70,
+        "line": 9,
+        "prefix": "android",
+        "taken": false
+      },
+      {
+        "column": 92,
+        "line": 9,
+        "prefix": "ios",
+        "taken": false
+      },
+      {
+        "column": 9,
+        "line": 10,
+        "prefix": "desktop",
+        "taken": false
+      },
+      {
+        "column": 9,
+        "line": 11,
+        "prefix": "wasm",
+        "taken": true
+      },
+      {
+        "column": 9,
+        "line": 12,
+        "prefix": "not_wasm",
+        "taken": false
+      }
+    ],
+    "file": "Platforms.xaml",
+    "mode": "compiled",
+    "profile": "wasm"
+  },
+  {
+    "class": "fixtures.PlatformsOptOutPage",
+    "conditional": [
+      {
+        "column": 9,
+        "line": 9,
+        "prefix": "desktop",
+        "taken": false
+      },
+      {
+        "column": 9,
+        "line": 10,
+        "prefix": "wasm",
+        "taken": true
+      }
+    ],
+    "file": "PlatformsOptOut.xaml",
+    "mode": "loader-opt-out",
+    "profile": "wasm"
+  }
+]

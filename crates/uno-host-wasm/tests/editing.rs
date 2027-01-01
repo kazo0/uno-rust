@@ -148,15 +148,39 @@ fn the_ime_follows_the_focused_text_box() {
     scene.focus_text();
     let focused = ime_state();
     assert!(focused.enabled && focused.width > 0.0 && focused.height > 0.0, "{focused:?}");
-    // A caret move re-reports the rectangle. The Fluent TextBox currently reports the core's
-    // fallback caret (0, 0, 1, 1) here (text_box.rs `on_caret_rect`); the host positions the
-    // textarea at whatever rectangle the core reports.
+    assert!(focused.x > 0.0 && focused.y > 0.0, "inside the box: {focused:?}");
+    // An edit moves the caret, and the frame reports it, once.
     scene.text(UNO_INPUT_CHARACTER, "a", 0);
+    assert_eq!(ime_state().generation, focused.generation, "not before the layout");
+    scene.frames(2);
     let typed = ime_state();
-    assert!(typed.enabled && typed.generation > focused.generation, "{typed:?}");
+    assert!(typed.enabled && typed.generation == focused.generation + 1, "{typed:?}");
+    assert!(typed.x > focused.x && typed.y == focused.y && typed.height == focused.height, "{focused:?} {typed:?}");
     scene.tap(100.0, 100.0);
     let off = ime_state();
     assert!(!off.enabled && off.generation > typed.generation, "{off:?}");
+}
+
+/// The core ends a composition with "off" and "on" in one call, and the page reads the state after it.
+#[test]
+fn an_off_shows_behind_the_on_that_follows_it() {
+    let mut scene = Scene::new();
+    scene.focus_text();
+    let focused = ime_state();
+    scene.text(UNO_INPUT_CHARACTER, "a", 0);
+    scene.frames(2);
+    let moved = ime_state();
+    assert!(moved.x > focused.x && moved.offs == focused.offs, "the caret moved: {focused:?} {moved:?}");
+    scene.text(UNO_INPUT_COMPOSITION_START, "", 0);
+    scene.text(UNO_INPUT_COMPOSITION_UPDATE, "k", 1);
+    scene.frames(2);
+    assert_eq!(ime_state().offs, moved.offs, "a composition is open");
+    TextBox::set_text(&FrameworkElement::find_name(&scene.root, "T").expect("T"), "b").expect("other code sets the text");
+    let restarted = ime_state();
+    assert!(restarted.enabled && restarted.offs == moved.offs + 1, "off and on: {moved:?} {restarted:?}");
+    scene.tap(100.0, 100.0);
+    let off = ime_state();
+    assert!(!off.enabled && off.offs == restarted.offs + 1, "the Button has the focus: {off:?}");
 }
 
 #[test]

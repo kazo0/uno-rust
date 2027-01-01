@@ -178,7 +178,33 @@ Plans:
   3. An accelerator of the app on Ctrl+Left, Ctrl+Home, Ctrl+Back or Ctrl+Delete runs while a TextBox has the focus, and an access key clicks a Button.
   4. Tooltips and other Fluent parts fade in and out, and a XAML part with a platform prefix shows only on that platform, with the loader and with the compiler.
   5. A person types Japanese on Windows (check 3) and in the browser (the open check of phase 10) and sees a tooltip fade.
-**Plans**: TBD
+**Plans**: 9/10 plans executed in 6 waves
+
+**Wave 1**
+- [x] 14-01-PLAN.md — The input method gets the caret after the edit, and the caret is as tall as the text, tracer (phase 15 needs only this plan)
+- [x] 14-02-PLAN.md — The target platform decides XAML prefixes, in the loader and in the compiler
+- [x] 14-03-PLAN.md — A hidden layer for generated animations and layout transitions
+
+**Wave 2** *(blocked on Wave 1)*
+- [x] 14-04-PLAN.md — Caret after a paste, `SelectedText` stays selected
+- [x] 14-05-PLAN.md — Generated timelines, visual states, modes and clock
+
+**Wave 3** *(blocked on Wave 2)*
+- [x] 14-07-PLAN.md — Accelerators of the app come before the text box, an access key clicks
+- [x] 14-10-PLAN.md — Bound offsets and the close of the tooltip
+
+**Wave 4** *(blocked on Wave 3)*
+- [x] 14-06-PLAN.md — Storyboards accept theme animations, in one step
+
+**Wave 5** *(blocked on Wave 4)*
+- [x] 14-08-PLAN.md — Proof for each Fluent control, the ComboBox opens with its animation, upstream tests that waited
+
+**Wave 6** *(blocked on Wave 5)*
+- [ ] 14-09-PLAN.md — The owner's check
+
+**Cross-cutting constraints**
+- No golden, tolerance, policy or budget change; no new crate; a red picture stops for the owner
+- A test that is red before each fix; 14-03 and 14-05 measure the size before their first change
 
 ### Phase 15: One Host Driver
 **Goal**: Windows, browser and headless run on one host driver with one frame scheduler, which can pause, resume, end and start again.
@@ -222,7 +248,7 @@ Plans:
   2. A password box takes text from the traces of an on-screen keyboard, and its text never appears in an answer to the system or a reader, or in a log.
   3. The shortcuts of the controls use Cmd when the system is an Apple one and Ctrl elsewhere, and Alt or Option with a letter follows the system.
   4. Trackpad scrolling moves the content one to one with the fingers.
-  5. A person types Japanese on Windows and in the browser, both now on the new contract, and scrolls with a trackpad.
+  5. A person types Japanese on Windows and in the browser, both now on the new contract, and scrolls with a trackpad. The candidate window follows the caret inside a composition too; since phase 14 it stays at the start of it (14, D-10).
 **Plans**: TBD
 
 ### Phase 18: System Settings, Services and Fonts
@@ -465,7 +491,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 10/10 | Complete    | 2026-12-30 |
 | 12.1. Animated Images One Frame at a Time | v2.0 | 6/6 | Complete    | 2026-12-31 |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
-| 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |
+| 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |
 | 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |

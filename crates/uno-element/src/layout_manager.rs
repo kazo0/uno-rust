@@ -409,6 +409,7 @@ pub(crate) fn layout_pass(root: &ContentRootState) -> Result<(), LayoutError> {
         // A root with no content still lays out open popups (a parentless popup opens against
         // its XamlRoot's origin).
         crate::popup_root::layout(root);
+        crate::popup_root::on_popups_placed(root);
         return Ok(());
     };
     let size: SizeF = root.size();
@@ -464,6 +465,12 @@ pub(crate) fn layout_pass(root: &ContentRootState) -> Result<(), LayoutError> {
                 continue;
             }
             raise_size_changed_events();
+            if UIElement::requires_layout(&content) {
+                continue;
+            }
+            // The popups have their last size now. A ComboBox starts the animation of its list,
+            // whose first values are still in this frame.
+            crate::popup_root::on_popups_placed(root);
             if UIElement::requires_layout(&content) {
                 continue;
             }

@@ -74,8 +74,10 @@ pub(crate) fn update_actual_size(element: &DependencyObject, render_size: SizeF)
 use crate::content_root::rasterization_scale_for;
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event::EventIndex;
+use crate::theme_layer;
 use crate::ui_element::{
-    UIElement, UI_ELEMENT_VTABLE, layout_round_floor, layout_round_value, use_layout_rounding,
+    UIElement, UI_ELEMENT_VTABLE, element_local_matrix, invert_or_identity, layout_round_floor,
+    layout_round_value, transform_rect_bounds, use_layout_rounding,
 };
 
 pub(crate) static FRAMEWORK_ELEMENT_VTABLE: ClassVTable = ClassVTable {
@@ -855,13 +857,37 @@ pub(crate) struct ElementLayoutClip {
     pub(crate) is_ancestor_clip: bool,
 }
 
+/// The clip that drawing and hit test share: the clip of the layout cut with the clip of the theme
+/// layer (`CTransitionTarget::ClipToTransitionTarget`), when a generated animation made one.
+pub(crate) fn layout_clip(element: &DependencyObject) -> Option<ElementLayoutClip> {
+    let clip = arrange_clip(element);
+    let Some(layer) = theme_layer::clip_rect(element) else {
+        return clip;
+    };
+    let rect = match clip {
+        None => layer,
+        Some(clip) => {
+            let own = if clip.is_ancestor_clip {
+                // ponytail: the bounds of the mapped rect, so a panel that is turned by 45 degrees
+                // while a split animation clips it shows a little more than its slot. Two clips on
+                // the visual would be exact.
+                transform_rect_bounds(&invert_or_identity(&element_local_matrix(element)), clip.rect)
+            } else {
+                clip.rect
+            };
+            crate::focus_rect::intersect(own, layer)
+        }
+    };
+    Some(ElementLayoutClip { rect, is_ancestor_clip: false })
+}
+
 /// `CFrameworkElement::UpdateLayoutClip` (`framework.cpp:2126-2279`): the clip that keeps an
 /// element that exceeded its layout slot (or its `Max*`/`Width`/`Height` box) inside the space it
 /// was given. The clip is in the element's local coordinates, mirrored horizontally when the
 /// element's FlowDirection differs from its parent's (`clipRect.X = RenderSize.width - (clipRect.X
 /// + clipRect.Width)`), and offset into parent coordinates for Panels (ancestor clip). `None` when
 /// `needs_clip` is not set (`GetRequiresClip`).
-pub(crate) fn layout_clip(element: &DependencyObject) -> Option<ElementLayoutClip> {
+fn arrange_clip(element: &DependencyObject) -> Option<ElementLayoutClip> {
     // `CCanvas::UpdateLayoutClip` (canvas.cpp:81-93): a Canvas does not clip to its bounds
     // (Uno `Canvas.Layout.cs` `GetClipRect => null`).
     if is_assignable_from(TypeIndex(TYPE_CANVAS), element.type_index()) {

@@ -21,7 +21,7 @@ use uno_gfx::{
 };
 use uno_text::{
     FlowDirection, LineStackingStrategy, SHAPING_CACHE_MAX_ENTRIES, SHAPING_CACHE_MAX_GLYPHS,
-    ShapeRequest, ShapingCache, TextParagraphProperties, TextRunProperties,
+    ShapeRequest, ShapingCache, TextAlignment, TextParagraphProperties, TextRunProperties,
     TextTrimming, TextWrapping, UnicodeText, bidi_paragraph, get_face, get_font, grapheme_breaks,
     install_font_provider, line_breaks, reset_font_cache, scale_font_size, shape, visual_order,
 };
@@ -1003,4 +1003,81 @@ fn line_height_of_scaled(source: &mut uno_text::FontSource, font_size: f32, fact
     )
     .expect("committed font resolves at the scaled size")
     .line_height()
+}
+
+/// `UnicodeText.GetRectForIndex` for the three ends that a text box types at: of an empty text, of a
+/// line, and behind a last line break.
+#[test]
+fn the_caret_stands_where_the_next_character_goes() {
+    let mut source = setup();
+    let default_line = line_height_of(&mut source, "Noto Sans");
+    let available = SizeF { width: 200.0, height: f32::INFINITY };
+    for (alignment, empty_x) in [(TextAlignment::Left, 0.0), (TextAlignment::Right, 200.0)] {
+        let mut caret = |text: &str, index: usize| {
+            let properties = TextParagraphProperties { text_alignment: alignment, ..paragraph(TextWrapping::NoWrap) };
+            let (layout, size) = layout_text(&mut source, text, "Noto Sans", properties, available);
+            let caret = layout.caret_rect(index).expect("a caret for each index");
+            (caret, layout.line_bounds(), size)
+        };
+        let (empty, _, size) = caret("", 0);
+        assert_eq!((empty.x, empty.y, empty.height), (empty_x, 0.0, default_line), "{alignment:?}");
+        assert_eq!(empty.height, size.height);
+
+        let (end, lines, _) = caret("ab", 2);
+        assert_eq!((end.x, end.y, end.height), (lines[0].x + lines[0].width, 0.0, lines[0].height), "{alignment:?}");
+        let (start, lines, _) = caret("ab", 0);
+        assert_eq!(start.x, lines[0].x);
+        // An index behind the text is its end.
+        assert_eq!(caret("ab", 9).0, end);
+
+        let (ending, lines, size) = caret("a\r", 2);
+        assert_eq!((ending.x, ending.y, ending.height), (empty_x, lines[0].height, default_line), "{alignment:?}");
+        assert_eq!(ending.y + ending.height, size.height);
+        let (before_break, lines, _) = caret("a\r", 1);
+        assert_eq!(before_break.y, 0.0);
+        assert!(before_break.x > lines[0].x);
+        // The start of a second line with text belongs to that line.
+        let (second, lines, _) = caret("a\rb", 2);
+        assert_eq!((second.x, second.y), (lines[1].x, lines[1].y));
+    }
+}
+
+/// On text from right to left the caret stands at the right edge of its character, and behind the
+/// last one at the left edge.
+#[test]
+fn the_caret_of_right_to_left_text_moves_to_the_left() {
+    let mut source = setup();
+    let available = SizeF { width: 200.0, height: f32::INFINITY };
+    let mut layout = |text: &str| {
+        let properties =
+            TextParagraphProperties { flow_direction: FlowDirection::RightToLeft, ..paragraph(TextWrapping::NoWrap) };
+        layout_text(&mut source, text, "Noto Sans Arabic", properties, available).0
+    };
+    let word = layout("\u{0628}\u{062A}");
+    let line = word.line_bounds()[0];
+    let x = |index| word.caret_rect(index).expect("caret").x;
+    assert!((x(0) - (line.x + line.width)).abs() < 0.01, "{} {line:?}", x(0));
+    assert!(x(1) < x(0) && x(1) > x(2));
+    assert!((x(2) - line.x).abs() < 0.01, "{} {line:?}", x(2));
+    // An empty line begins where the first character goes: at the right edge.
+    let first = word.caret_rect(0).expect("caret").x;
+    assert_eq!(layout("").caret_rect(0).expect("caret").x, first);
+    let ending = layout("\u{0628}\r").caret_rect(2).expect("caret");
+    assert_eq!(ending.x, first);
+    assert!(ending.y > 0.0);
+}
+
+/// Uno `GetIndexAt` (UnicodeText.cs:2412-2447): the empty line behind a last line break is a line.
+#[test]
+fn a_point_on_the_empty_last_line_is_the_end_of_the_text() {
+    let mut source = setup();
+    let available = SizeF { width: 200.0, height: f32::INFINITY };
+    let (layout, size) = layout_text(&mut source, "ab\r", "Noto Sans", paragraph(TextWrapping::NoWrap), available);
+    let line = layout.line_bounds()[0].height;
+    assert_eq!(layout.index_at(PointF { x: 0.0, y: line * 0.5 }), 0);
+    assert_eq!(layout.index_at(PointF { x: 100.0, y: line * 0.5 }), 2, "in front of the break");
+    for y in [line + 1.0, size.height + 5.0] {
+        assert_eq!(layout.index_at(PointF { x: 100.0, y }), 3, "{y}");
+    }
+    assert_eq!(layout.ending_line(), Some(3));
 }
