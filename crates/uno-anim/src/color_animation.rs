@@ -170,11 +170,10 @@ pub(crate) fn interpolate_color(from: u32, to: u32, percent_end: f32) -> Color {
         let from_rr_bb = from & 0x00ff00ff;
         let to_aa_gg = (to >> 8) & 0x00ff00ff;
         let to_rr_bb = to & 0x00ff00ff;
-        let blended_to_aa_gg = (to_aa_gg * blend) & 0xff00ff00;
-        let blended_to_rr_bb = ((to_rr_bb * blend) >> 8) & 0x00ff00ff;
-        let blended_from_aa_gg = (from_aa_gg * inv_blend) & 0xff00ff00;
-        let blended_from_rr_bb = ((from_rr_bb * inv_blend) >> 8) & 0x00ff00ff;
-        (blended_from_aa_gg + blended_to_aa_gg) | (blended_from_rr_bb + blended_to_rr_bb)
+        // Both parts are added before the low bits go. WinUI cuts each part first, so a step can be
+        // one level too dark and not opaque (tracking/deviations/14-08-color-steps.md).
+        ((from_aa_gg * inv_blend + to_aa_gg * blend) & 0xff00ff00)
+            | (((from_rr_bb * inv_blend + to_rr_bb * blend) >> 8) & 0x00ff00ff)
     };
     color_from_u32(result)
 }
@@ -329,5 +328,26 @@ impl ColorAnimationUsingKeyFrames {
             )),
             Value::Bool(true)
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An animation between two equal colors shows that color in each of its steps, and a channel
+    /// never leaves the range of its two ends.
+    #[test]
+    fn a_step_between_two_colors_stays_between_them() {
+        for step in 0..=256 {
+            let percent = step as f32 / 256.0;
+            let same = color_to_u32(interpolate_color(0xffff_99a4, 0xffff_99a4, percent));
+            assert_eq!(same, 0xffff_99a4, "step {step}: {same:08x}");
+            let gray = color_to_u32(interpolate_color(0xff00_80ff, 0xffff_80fe, percent));
+            assert_eq!(gray >> 24, 0xff, "step {step}: {gray:08x}");
+            assert_eq!((gray >> 8) & 0xff, 0x80, "step {step}: {gray:08x}");
+            assert!((gray & 0xff) >= 0xfe, "step {step}: {gray:08x}");
+        }
+        assert_eq!(color_to_u32(interpolate_color(0xff00_0000, 0xffff_ffff, 0.5)), 0xff7f_7f7f);
     }
 }
