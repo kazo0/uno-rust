@@ -28,6 +28,10 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | The glide of a flicked list ends with the list and does not go on in the page | Keep it | 13-OWNER-CHECKS.md, decision 1 |
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
+| 19 | Ten choices for the reader core, D-06 to D-15: ids of list items, dots for a password, a tree at most each 100 ms, PowerShell as the client in CI, and others | Keep them | 19-CONTEXT.md |
+| 19 | May `windows` 0.62.2 and `accesskit_consumer` become packages of our own, for tests only? Other packages bring both already | Yes | 19-CONTEXT.md, D-14 |
+| 19 | Screen reader support on by default in every app? It needs about 165,000 bytes more budget; now only the catalog has it | Your choice | 19-CONTEXT.md, D-07 |
+| 19 | May two crashes be reported to the AccessKit project? | Yes | 19-CONTEXT.md, D-17 |
 
 ## Found on the way
 
