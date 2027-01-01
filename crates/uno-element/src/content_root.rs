@@ -288,18 +288,19 @@ impl ContentRoot {
         }
         self.state.rasterization_scale.set(scale);
         // Layout clips and rounded border widths depend on the scale without a layout change.
-        for root in self
-            .root_visual()
-            .into_iter()
-            .chain(self.state.popup_root())
-            .chain(crate::popup_root::open_popup_children(self))
-        {
-            uno_props::visual_sync::mark_force(&root);
+        if let Some(popup_root) = self.state.popup_root() {
+            uno_props::visual_sync::mark_force(&popup_root);
         }
-        if let Some(root) = self.root_visual() {
-            UIElement::invalidate_measure(&root);
+        for root in self.root_visual().into_iter().chain(crate::popup_root::open_popup_children(self)) {
+            uno_props::visual_sync::mark_force(&root);
+            UIElement::recursive_invalidate_measure(&root);
         }
         self.xaml_root().raise_changed();
+    }
+
+    pub fn set_metrics(&self, size: SizeF, scale: f32) {
+        self.set_size(size);
+        self.set_rasterization_scale(scale);
     }
 
     /// The logical window size the content is laid out against.
