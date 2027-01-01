@@ -144,7 +144,7 @@ Also from reading: children that only a class of the app knows, and its class of
 
 ## Deviations from Plan
 
-**1. [Rule 3] Two files outside the list, one line each.** `unregister_theme_root` in uno-styling and `dynamic_metadata::base_of` in uno-meta use `try_with`. The child process aborted in both. The second is the lookup that the plan means with "a lookup that fails ends the walk there".
+**1. [Rule 3] Two files outside the list, one line each.** `unregister_theme_root` in uno-styling and `dynamic_metadata::base_of` in uno-meta use `try_with`. The child process aborted in both. The lookup the plan means with "a lookup that fails" is the one of the class in the registry of run-time types. The walk does not need it, as it reads the number in the vtable. `base_of` is the type check inside `get_value`, which the walk still reaches.
 
 **2. The main thread needs a second test file.** The test harness runs each test on a thread of its own, also with `--test-threads=1`. So tests/ends_main.rs is a program without harness that runs the scenarios of ends.rs, and Cargo.toml names it. Cargo.lock does not change.
 
@@ -160,9 +160,9 @@ Also from reading: children that only a class of the app knows, and its class of
 
 **15-04**
 
-- **The try that was asked for:** with the headless host letting its root go first (an empty root in `_root`), `a_dropped_host_leaves_the_next_one_its_loaded_events` stays green, unedited. So do all 42 tests of uno-host-headless and the 14 of goldens_catalog, and the 65 pictures of the catalog are byte for byte those of BASE. Not committed. By that, `_root` is no longer needed; its comment still tells the old reason.
+- **The try that was asked for:** with the headless host letting its root go first (an empty root in `_root`), `a_dropped_host_leaves_the_next_one_its_loaded_events` stays green, unedited. So do all 42 tests of uno-host-headless and the 14 of goldens_catalog, and the 65 pictures of the catalog are byte for byte those of BASE. Tried on the working tree of Task 2, not committed. By that, `_root` is no longer needed; its comment still tells the old reason.
 - With the root first, the Unloaded events of a dropped host wait in the thread and come in the first dispatcher pass of the next one that has a work item. `end` should pump once after it took the content out, before the queue goes.
-- `end` can call `set_root_visual(None)` also when the queue is gone.
+- `end` can call `set_root_visual(None)` also when the queue is gone, but it is better before. Tried once, not committed, with a page that holds a focused TextBox with a pending edit, an open Popup, a ToolTip, a class of the app, an element that waits for Loaded, and with and without an open Flyout: the answer is Ok, nothing stays live, the popup is closed, and the Unloaded events come once the next queue gets a work item. Two differences from the same call with a queue. A new queue that gets no request delivers nothing of the old. And LostFocus is raised at once, inside the call, since `focus_manager.rs` has no queue to post it on (not changed by this plan); with a queue the app did not see it at all in this tree.
 - Close popups, flyouts, tool tips and dialogs in `end`, while the queue lives.
 - `schedule` now answers `NoDispatcherQueue` whenever there is no queue. Before, a stale mark made it answer Ok.
 
@@ -174,6 +174,17 @@ Also from reading: children that only a class of the app knows, and its class of
 **28-05, 28-07**
 
 - In event_manager.rs only the field (`work_queue`, 0 for none), its three uses and the wrapper of `PENDING` changed. `remove_from_loaded_list` still uses `try_with`, which can no longer fail.
+
+**14-07**
+
+- The body of `children_of` in live_tree.rs moved to `children_as(element, class)`. A change to `children_of` from another branch belongs there.
+- "Class of the app" in the silent walk means a type number at or above `DYNAMIC_BASE`. A Rust vtable that uses a number of the port with its own `for_each_child`, like the panels in tests/support, is still walked with its own function.
+
+## Not checked
+
+- macOS and Linux (only CI can).
+- ToolTip, ContentDialog and ComboBox after a drop without a queue: from reading only.
+- A class of the app with a hook for default values, in the silent walk: from reading, the C interface cannot make one.
 
 ## Threat model
 
