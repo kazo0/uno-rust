@@ -335,7 +335,7 @@ impl Visual {
             let old = std::mem::replace(&mut v.clip, new_object.clone());
             (true, Some(old))
         });
-        drop(old);
+        CompositionObject::release_dependent(old.flatten(), self.children_clip().map(|c| c.object), &self.object);
         if changed
             && let Some(clip) = clip
         {
@@ -386,7 +386,7 @@ impl Visual {
             let old = std::mem::replace(&mut v.children_clip, new_object.clone());
             (true, Some(old))
         });
-        drop(old);
+        CompositionObject::release_dependent(old.flatten(), self.clip().map(|c| c.object), &self.object);
         if changed
             && let Some(clip) = clip
         {
