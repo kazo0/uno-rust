@@ -513,6 +513,36 @@ fn focus_loss_during_composition_cancels_before_ime_disabled() {
     uno_host::services::uninstall();
 }
 
+/// A host passes only a change on to the input method (`uno-host-win32`, `ime::apply_state`), so the
+/// composition would go on in the next box without the "off".
+#[test]
+fn a_composition_does_not_go_on_in_the_next_text_box() {
+    for (scope, composing, expected) in [
+        (0, true, &["cancelled", "ime:off", "ime:on"][..]),
+        (INPUT_SCOPE_PASSWORD, true, &["cancelled", "ime:off"]),
+        (0, false, &["ime:on"]),
+        (INPUT_SCOPE_PASSWORD, false, &["ime:off"]),
+    ] {
+        let (root, first) = client_tree();
+        let second = ContentControl::create();
+        support::append_child(&root.content_root().root_visual().expect("the page"), &second);
+        register_client(&second, recording_client());
+        if composing {
+            send(&root, &InputEvent::new(InputKind::CompositionStart, TS));
+            send(&root, &composition(InputKind::CompositionUpdate, "ka", 2, 0));
+        }
+        CLIENT_SCOPE.with(|slot| *slot.borrow_mut() = scope);
+        let _ = take_order();
+
+        assert!(UIElement::focus(&second, FocusState::Programmatic));
+
+        assert_eq!(take_order(), expected, "scope {scope}, composing: {composing}");
+        unregister_client(&first);
+        unregister_client(&second);
+        uno_host::services::uninstall();
+    }
+}
+
 #[test]
 fn unregister_during_composition_clears_state_and_disables_ime() {
     let (root, control) = client_tree();

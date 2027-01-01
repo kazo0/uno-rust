@@ -30,10 +30,10 @@ use uno_host::input_event::{CompositionClause, InputEvent, InputKind};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows_sys::Win32::UI::Input::Ime::{
     ATTR_INPUT, CANDIDATEFORM, CFS_CANDIDATEPOS, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM,
-    GCS_COMPATTR, GCS_COMPCLAUSE, GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR, HIMC, IACE_DEFAULT,
+    CPS_CANCEL, GCS_COMPATTR, GCS_COMPCLAUSE, GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR, HIMC, IACE_DEFAULT,
     IME_COMPOSITION_STRING, ISC_SHOWUICANDIDATEWINDOW, ISC_SHOWUICOMPOSITIONWINDOW,
-    ImmAssociateContextEx, ImmGetCompositionStringW, ImmGetContext, ImmReleaseContext,
-    ImmSetCandidateWindow, ImmSetCompositionWindow,
+    ImmAssociateContextEx, ImmGetCompositionStringW, ImmGetContext, ImmNotifyIME, ImmReleaseContext,
+    ImmSetCandidateWindow, ImmSetCompositionWindow, NI_COMPOSITIONSTR,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION,
@@ -222,6 +222,11 @@ impl ImeState {
                 self.last_composition = composition.clone();
                 outputs.push(ImeOutput::Commit { text: pending });
                 outputs.push(self.update_output(&composition, message));
+                return;
+            }
+            if composition.is_empty() && !self.composing {
+                // Nothing is there and nothing was: the late end of a composition that
+                // `cancel_composition` ended already.
                 return;
             }
             self.composing = true;
@@ -498,12 +503,17 @@ pub fn output_to_event<'a>(output: &'a ImeOutput, timestamp_ns: u64) -> InputEve
 thread_local! {
     static WINDOW_STATES: RefCell<HashMap<isize, ImeState>> = RefCell::new(HashMap::new());
     static COMPOSITION_OPEN: Cell<bool> = const { Cell::new(false) };
+    /// The window whose composition [`cancel_composition`] is ending.
+    static CANCELLING: Cell<Option<HWND>> = const { Cell::new(None) };
 }
 
 /// Runs `message` through the state kept for `hwnd`, updating the thread-local composition-open
 /// flag and returning the outputs. No borrow is held while the caller delivers the events
-/// (ADR 0003).
+/// (ADR 0003). What comes back from [`cancel_composition`] says nothing.
 pub fn run_message(hwnd: HWND, message: &ImeMessage) -> Vec<ImeOutput> {
+    if CANCELLING.get() == Some(hwnd) {
+        return Vec::new();
+    }
     let (outputs, composing) = WINDOW_STATES.with(|states| {
         let mut states = states.borrow_mut();
         let state = states.entry(hwnd as isize).or_default();
@@ -585,15 +595,63 @@ thread_local! {
     static ASSOCIATED: Cell<u32> = const { Cell::new(0) };
 }
 
+#[cfg(test)]
+thread_local! {
+    /// What the input method of a test does when [`cancel_in_ime`] is called.
+    static CANCEL_ANSWER: Cell<Option<fn(HWND)>> = const { Cell::new(None) };
+}
+
 /// The last IME state applied to `hwnd` (see [`apply_state`]).
 pub fn placement_of(hwnd: HWND) -> Option<ImePlacement> {
     PLACEMENTS.with(|placements| placements.borrow().get(&(hwnd as isize)).copied())
 }
 
+/// Ends the composition that is open in `hwnd`, in its state and in the input method. The core has
+/// told its client by now, so the messages that come back inside of the call are left out.
+///
+/// # Safety
+/// `hwnd` must be a live window handle owned by the calling thread, or null.
+unsafe fn cancel_composition(hwnd: HWND) {
+    let was_open = WINDOW_STATES.with_borrow_mut(|states| {
+        states.get_mut(&(hwnd as isize)).is_some_and(|state| {
+            let was_open = state.is_composing();
+            state.reset();
+            was_open
+        })
+    });
+    if !was_open {
+        return;
+    }
+    COMPOSITION_OPEN.set(false);
+    CANCELLING.set(Some(hwnd));
+    // SAFETY: as the caller says, and no borrow is held.
+    unsafe { cancel_in_ime(hwnd) };
+    CANCELLING.set(None);
+}
+
+/// # Safety
+/// As [`cancel_composition`].
+unsafe fn cancel_in_ime(hwnd: HWND) {
+    #[cfg(test)]
+    if let Some(answer) = CANCEL_ANSWER.get() {
+        answer(hwnd);
+    }
+    // SAFETY: hwnd is a live window handle on this thread, or null, which has no context; himc was
+    // returned by ImmGetContext for it.
+    unsafe {
+        let himc = ImmGetContext(hwnd);
+        if !himc.is_null() {
+            ImmNotifyIME(himc, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
+            ImmReleaseContext(hwnd, himc);
+        }
+    }
+}
+
 /// Applies the core's requested IME state to `hwnd` (ABI-05, D-05): enables or disables the IME
 /// context when that changes, and when enabled places the composition and candidate windows at the caret
 /// rectangle in DIPs scaled by `scale` (`Win32ImeCaretManager.cs`). A password input scope keeps
-/// the IME disabled (T-05-38).
+/// the IME disabled (T-05-38). An "off" ends the open composition first, because nothing says that
+/// `ImmAssociateContextEx` does.
 ///
 /// # Safety
 /// `hwnd` must be a live window handle owned by the calling thread, or null.
@@ -605,6 +663,10 @@ pub unsafe fn apply_state(
     scale: f64,
 ) {
     let enabled = enabled && !is_password_scope(input_scope);
+    if !enabled {
+        // SAFETY: as the caller says.
+        unsafe { cancel_composition(hwnd) };
+    }
     let position = enabled.then(|| candidate_position(caret_dips, scale));
     let previous = PLACEMENTS.with(|placements| {
         placements.borrow_mut().insert(
@@ -1061,6 +1123,68 @@ mod tests {
         remove_window(hwnd);
         assert_eq!(placement_of(hwnd), None);
         assert_eq!(calls(false, 0.0), 1, "the IME of a new window is on");
+    }
+
+    thread_local! {
+        /// For each [`cancel_in_ime`]: how often a context was associated before, and what the
+        /// messages that came back said.
+        static CANCELS: RefCell<Vec<(u32, Vec<ImeOutput>)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// An input method that ends its composition inside of the call, and even commits its text.
+    fn answer_at_once(hwnd: HWND) {
+        let messages = [composition_message("か", 1), result_message("か"), composition_message("", 0), end_message()];
+        let back = messages.map(|message| run_message(hwnd, &message));
+        CANCELS.with_borrow_mut(|cancels| cancels.push((ASSOCIATED.get(), back.concat())));
+    }
+
+    /// The client gets its cancel from the core, which then turns the input method off.
+    #[test]
+    fn off_ends_the_open_composition_of_the_window_once() {
+        let (hwnd, other): (HWND, HWND) = (ptr::null_mut(), 0x3002 as HWND);
+        CANCEL_ANSWER.set(Some(answer_at_once));
+        // SAFETY: a null HWND is rejected harmlessly by the IMM32 calls.
+        let apply = |enabled, scope| unsafe { apply_state(hwnd, enabled, (0.0, 0.0, 1.0, 20.0), scope, 1.0) };
+        let compose = |hwnd, messages: &[ImeMessage]| {
+            for message in messages {
+                run_message(hwnd, message);
+            }
+        };
+        let start = || [start_message(), composition_message("か", 1)];
+        // A Korean input method shows its text until the result comes.
+        let ended = || [start_message(), composition_message("한", 1), end_message()];
+        apply(true, 0);
+        for (what, messages, enabled, scope) in
+            [("off", &start()[..], false, 0), ("a password", &start(), true, 31), ("after the end", &ended(), false, 0)]
+        {
+            compose(hwnd, messages);
+            assert!(composition_open(), "{what}");
+            let before = ASSOCIATED.get();
+            apply(enabled, scope);
+            assert_eq!(CANCELS.take(), [(before, Vec::new())], "{what}: once, before the context goes");
+            assert!(!composition_open(), "{what}");
+            apply(false, 0);
+            assert_eq!(CANCELS.take(), [], "{what}: a second off");
+            // An input method that answers later.
+            for message in [composition_message("", 0), end_message()] {
+                assert_eq!(run_message(hwnd, &message), [], "{what}: {message:?}");
+            }
+            assert!(!composition_open(), "{what}");
+            apply(true, 0);
+            assert_eq!(run_message(hwnd, &start_message()), [ImeOutput::Start], "{what}: the next one");
+            assert_eq!(run_message(hwnd, &end_message()), [ImeOutput::Cancel], "{what}: the next one");
+        }
+        // A moved caret, and a composition in another window.
+        compose(hwnd, &start());
+        apply(true, 0);
+        compose(hwnd, &[composition_message("", 0), end_message()]);
+        compose(other, &start());
+        apply(false, 0);
+        assert_eq!(CANCELS.take(), []);
+        assert!(composition_open(), "that of the other window");
+        CANCEL_ANSWER.set(None);
+        remove_window(hwnd);
+        remove_window(other);
     }
 
     #[test]
