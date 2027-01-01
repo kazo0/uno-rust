@@ -17,6 +17,7 @@ pub mod dependency_property;
 pub mod diagnostics;
 pub mod events;
 pub mod expression;
+pub mod handler_nesting;
 pub mod inherited_properties;
 pub mod markup_service;
 pub mod modified_value;

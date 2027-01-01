@@ -25,7 +25,8 @@
 //!
 //! `UnhandledException` (Uno `Application.RaiseRecoverableUnhandledException`): the app
 //! subclass's `unhandled_exception` slot and then every subscriber see the args; the call
-//! returns `Handled`. A panic in `on_launched` is raised this way, and resumes unwinding when no
+//! returns `Handled`. Handlers that were stopped because they start each other again without an end
+//! (`uno_props::handler_nesting`) are reported this way too. A panic in `on_launched` is raised this way, and resumes unwinding when no
 //! handler handled it (Uno `InvokeOnLaunched` rethrows).
 
 use std::cell::{Cell, RefCell};
@@ -39,7 +40,7 @@ use uno_meta::tables::{
 };
 use uno_props::{
     ClassVTable, DependencyObject, LaunchActivatedEventArgs, LocalValue, PropertyChange,
-    PropertyError, Theme, UnhandledExceptionEventArgs, Value,
+    PropertyError, Theme, UnhandledExceptionEventArgs, Value, handler_nesting,
 };
 
 use crate::debug_settings::DebugSettings;
@@ -135,6 +136,7 @@ fn create_application_with(
     type_index: TypeIndex,
     class: &'static ClassVTable,
 ) -> Strong<DependencyObject> {
+    handler_nesting::set_reporter(Application::raise_recoverable_unhandled_exception);
     let application = DependencyObject::with_type(type_index, class);
     // A runtime `RequestedTheme` set drives the theme walk (D-13). The observer runs after the
     // store mutation with no borrow held.
@@ -231,6 +233,8 @@ impl Application {
     /// `Application.UnhandledException += handler`; returns a token for
     /// [`Application::remove_unhandled_exception`].
     pub fn add_unhandled_exception(handler: UnhandledExceptionHandlerFn, ctx: *mut c_void) -> u64 {
+        // A subscriber hears of stopped handlers without an `Application` too.
+        handler_nesting::set_reporter(Self::raise_recoverable_unhandled_exception);
         UNHANDLED_HANDLERS.with(|list| {
             let mut list = list.borrow_mut();
             list.next += 1;
@@ -261,7 +265,9 @@ impl Application {
         {
             slot(&app, &mut args);
         }
-        let handlers: Vec<_> = UNHANDLED_HANDLERS.with(|list| list.borrow().handlers.clone());
+        // While the thread ends the list may be gone already.
+        let handlers: Vec<_> =
+            UNHANDLED_HANDLERS.try_with(|list| list.borrow().handlers.clone()).unwrap_or_default();
         for (_, handler, ctx) in handlers {
             handler(ctx, &mut args);
         }
@@ -283,7 +289,7 @@ impl Application {
     /// The thread's application when one already exists (`FrameworkApplication::GetCurrentNoRef`);
     /// never creates one.
     pub fn existing() -> Option<Strong<DependencyObject>> {
-        CURRENT.with(|cell| cell.borrow().clone())
+        CURRENT.try_with(|cell| cell.borrow().clone()).ok().flatten()
     }
 
     /// `Application.Resources`: the application resource dictionary, created on first access.

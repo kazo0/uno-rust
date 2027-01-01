@@ -51,6 +51,11 @@ pub enum DiagnosticKind {
     BindingSetterFailed,
     /// An `x:Uid` or `ms-resource:` key, or a package asset, could not be resolved.
     ResourceUnresolved,
+    /// Code of the app that started itself again without an end was stopped
+    /// (`crate::handler_nesting`).
+    HandlersStopped,
+    /// A number of the app that cannot be used was replaced.
+    NumberReplaced,
 }
 
 /// Records kept per thread; further records are dropped until the next [`take_records`].
@@ -137,7 +142,7 @@ pub fn with_position<R>(pos: Option<XamlPosition>, f: impl FnOnce() -> R) -> R {
 
 /// The current XAML position (set by [`with_position`]).
 pub fn current_position() -> Option<XamlPosition> {
-    POSITION.with(|current| current.borrow().clone())
+    POSITION.try_with(|current| current.borrow().clone()).ok().flatten()
 }
 
 /// Sets this thread's strict-diagnostics flag. Off (permissive) by default.
@@ -197,7 +202,8 @@ fn push(
     reason: &str,
     pos: Option<XamlPosition>,
 ) {
-    RECORDS.with(|records| {
+    // While the thread ends the list may be gone already.
+    let _ = RECORDS.try_with(|records| {
         let mut records = records.borrow_mut();
         if records.len() >= MAX_DIAGNOSTIC_RECORDS {
             return;
