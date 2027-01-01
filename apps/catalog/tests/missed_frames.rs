@@ -16,7 +16,7 @@ use settings::CatalogSettings;
 use uno_base::Strong;
 use uno_element::host_driver::Next;
 use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_MENU;
-use uno_element::{FocusManager, FocusState, FrameworkElement, UIElement};
+use uno_element::{access_key_manager, FocusManager, FocusState, FrameworkElement, UIElement, VisualTreeHelper};
 use uno_host::input_event::{InputEvent, InputKind, UNO_INPUT_FLAG_KEY_MENU};
 use uno_host_headless::HeadlessHost;
 use uno_imaging::BitmapImage;
@@ -136,9 +136,9 @@ fn check_page(name: &str) {
     let faded = compare(&mut host, &format!("{name}, after a change of its opacity"));
     if name == "Toggles" {
         assert!(before != clicked, "the click changed the page");
-        assert!(clicked != dark, "the theme changed the page");
-        assert!(dark != faded, "the opacity changed the page");
     }
+    assert!(clicked != dark, "{name}: the theme changed the page");
+    assert!(dark != faded, "{name}: the opacity changed the page");
     host.end();
     shell::shutdown();
 }
@@ -159,13 +159,14 @@ const CHANGES: &str = r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2
 fn each_kind_of_change_is_drawn() {
     const TAB: u32 = 9;
     const MENU: u32 = 18;
-    const B: u32 = 66;
     shell::install_fluent().expect("theme");
     let mut host = HeadlessHost::new(WINDOW.0, WINDOW.1, 1.0).expect("host");
     let page = XamlReader::load(CHANGES, None).expect("page");
     let named = |name: &str| FrameworkElement::find_name(&page, name).expect("element");
     host.set_content(page.clone()).expect("content");
     run_to(&mut host, SECOND);
+    let root = host.driver().content_root().clone();
+    let popups = || VisualTreeHelper::get_open_popups(&root).len();
     let mut after = |change: &str, ms: u64, step: &dyn Fn(&mut HeadlessHost)| {
         let before = host.pixels();
         step(&mut host);
@@ -175,8 +176,11 @@ fn each_kind_of_change_is_drawn() {
     };
     let (button, scroller, picture) = (named("Button"), named("Scroller"), named("Picture"));
     after("the pointer comes", 0, &|host| move_over(host, &button));
+    assert_eq!(popups(), 0);
     after("a tooltip after its delay", 2_000, &|_| ());
+    assert_eq!(popups(), 1);
     after("a press closes the tooltip", 500, &|host| click(host, &button));
+    assert_eq!(popups(), 0);
     after("the wheel", 1_000, &|host| {
         let mut mouse = host.mouse();
         let (x, y) = centre(&scroller);
@@ -197,8 +201,12 @@ fn each_kind_of_change_is_drawn() {
         let down = down.with_modifiers(VIRTUAL_KEY_MODIFIER_MENU).with_flags(UNO_INPUT_FLAG_KEY_MENU);
         host.input(&down).expect("down");
         host.input(&InputEvent::new(InputKind::KeyUp, 0).with_key(MENU, 0, 1)).expect("up");
+        assert!(access_key_manager::is_display_mode_enabled());
     });
-    after("an access key", 500, &|host| _ = host.keyboard().press_key(host, B).expect("key"));
+    after("an access key", 500, &|host| {
+        _ = host.keyboard().type_text(host, "b").expect("key");
+        assert!(!access_key_manager::is_display_mode_enabled());
+    });
     host.end();
 }
 
