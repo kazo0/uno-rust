@@ -2,7 +2,11 @@
 
 `probe.swift` asks a Mac what a window with Metal can do there. It has no bundle and needs no
 crate. It was written for hosted Macs (plan 22-03): the answers are in `22-03-SUMMARY.md` of
-phase 22. The workflow `macos-window` runs it.
+phase 22. The workflow `macos-window` runs it on ten machines, but only when it is started by
+hand: `gh workflow run macos-window.yml`, once the workflow is on main.
+
+On a hosted Mac the system gives 0 as the time at which a picture was shown, for every picture. So
+`shown` is always 0 there and says nothing. Look at `picture` instead.
 
 By hand on a Mac, in this folder:
 

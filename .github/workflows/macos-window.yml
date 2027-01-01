@@ -28,30 +28,9 @@ defaults:
     shell: bash
 
 jobs:
-  # Keeps the Macs free when a PR has nothing to do with the probe.
-  changed:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      probe: ${{ steps.ask.outputs.probe }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The merge commit of the PR and its first parent, the base.
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Did the probe change?
-        id: ask
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
-            ! git diff --quiet HEAD^1 HEAD -- tools/macos .github/workflows/macos-window.yml; then
-            echo "probe=true" >> "$GITHUB_OUTPUT"
-          fi
-
+  # Only by hand: its answers are in 22-03-SUMMARY.md, and it takes ten Macs.
   probe:
-    needs: changed
-    if: needs.changed.outputs.probe == 'true'
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       # ci.yml needs Macs too, and the repository has five at most.
