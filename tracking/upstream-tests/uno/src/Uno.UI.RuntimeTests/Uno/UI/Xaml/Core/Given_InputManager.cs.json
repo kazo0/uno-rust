@@ -9,51 +9,51 @@
       "name": "Verify_Initialized"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "ported",
       "name": "When_DirectManipulationDisabled"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "ported",
       "name": "When_DirectManipulationInertial_Then_AllSubsequentEventsIgnored"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "ported",
       "name": "When_DirectManipulationInertial_Then_ReverseScrollWorks"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "ported",
       "name": "When_DirectManipulationInertial_Then_SubsequentManipulationStillPassingThrough"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "ported",
       "name": "When_DirectManipulationMixedWithUIElementManipulationInDifferentDirection_Then_TopMostWins"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "ported",
       "name": "When_DirectManipulationMixedWithUIElementManipulation_Then_TopMostWins"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "ported",
       "name": "When_DirectManipulationMixedWithUIElementManipulation_Then_TopMostWinsAndChainingWorks"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "n/a:upstream [Ignore]d: flaky on the Skia runtime (uno#22702)",
       "name": "When_DirectManipulationMultipleWithInertia_Then_RunsIndependently"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "n/a:upstream [Ignore]d: flaky on the Skia runtime (uno#22702)",
       "name": "When_DirectManipulationMultipleWithMultipleInertia_Then_RunsIndependently"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "ported",
       "name": "When_DirectManipulationMultiple_Then_RunsIndependently"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "ported",
       "name": "When_DirectManipulationMultiple_Then_RunsIndependently_2"
     },
     {
-      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
+      "disposition": "n/a:upstream [Ignore]d: flaky across all platforms",
       "name": "When_DirectManipulation_Then_AllTreeSetOverAndPressedFalse"
     },
     {

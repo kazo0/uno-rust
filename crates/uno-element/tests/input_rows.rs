@@ -553,13 +553,16 @@ fn when_protected_cursor_set_reset() {
 mod scrolling_rows {
     use super::support;
 
+    use std::cell::{Cell, RefCell};
+    use std::ffi::c_void;
+
     use uno_base::Strong;
     use uno_element::buttons::ToggleSwitch;
     use uno_element::scrolling::{ScrollViewer, Thumb};
     use uno_element::{
-        Border, Button, ContentControl, Control, ControlTemplate, Grid, ScrollContentPresenter, StackPanel,
-        TemplateContext, TemplateFactory, TranslateTransform, UIElement, VisualState, VisualStateGroup,
-        VisualStateManager, prepare_frame, window_input,
+        Border, Button, ColumnDefinition, ColumnDefinitionCollection, ContentControl, Control, ControlTemplate, EventIndex,
+        Grid, RoutedEventArgs, ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, TranslateTransform,
+        UIElement, VisualState, VisualStateGroup, VisualStateManager, prepare_frame, window_input,
     };
     use uno_host::input_event::{
         InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
@@ -567,12 +570,20 @@ mod scrolling_rows {
     };
     use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
     use uno_meta::tables::{
-        PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-        PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_TOGGLESWITCH_HEADER,
-        PROP_UIELEMENT_RENDERTRANSFORM, TYPE_BUTTON, TYPE_SCROLLVIEWER, TYPE_THUMB, TYPE_TOGGLESWITCH,
+        EVENT_UIELEMENT_DOUBLETAPPED, EVENT_UIELEMENT_HOLDING, EVENT_UIELEMENT_MANIPULATIONCOMPLETED,
+        EVENT_UIELEMENT_MANIPULATIONDELTA, EVENT_UIELEMENT_MANIPULATIONINERTIASTARTING, EVENT_UIELEMENT_MANIPULATIONSTARTED,
+        EVENT_UIELEMENT_MANIPULATIONSTARTING, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
+        EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED,
+        EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_POINTERWHEELCHANGED,
+        EVENT_UIELEMENT_RIGHTTAPPED, EVENT_UIELEMENT_TAPPED, PROP_BORDER_BACKGROUND,
+        PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
+        PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_COLUMN,
+        PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, PROP_SCROLLVIEWER_ZOOMMODE, PROP_TOGGLESWITCH_HEADER,
+        PROP_UIELEMENT_MANIPULATIONMODE, PROP_UIELEMENT_RENDERTRANSFORM, TYPE_BUTTON, TYPE_SCROLLVIEWER, TYPE_THUMB,
+        TYPE_TOGGLESWITCH,
     };
     use uno_props::{DependencyObject, SolidColorBrush, Value};
-    use uno_types::SizeF;
+    use uno_types::{SizeF, Thickness};
 
     const FRAME_NS: u64 = 16_666_667;
 
@@ -810,5 +821,326 @@ mod scrolling_rows {
         drag(&root, (cx, cy), (cx, cy - 100.0), 10, t + 1000.0);
         settle(&mut now);
         assert!(ScrollViewer::vertical_offset(&sv) > 0.0, "scrolling should still work after toggling a ToggleSwitch");
+    }
+
+    // ---- `When_DirectManipulation...` (13-11) ----
+    //
+    // Upstream awaits nothing between a drag and its asserts, or waits without animations. So no frame
+    // runs here unless the test asks for it: `offset` only settles the layout.
+
+    /// `GestureRecognizer.Manipulation.StartTouch.TranslateY`.
+    const START_DISTANCE: f64 = 10.0;
+    const MODE_SYSTEM: i64 = 65536;
+    const MODE_TRANSLATE_XY: i64 = 3;
+
+    /// Uno's `Finger` (`Uno.UI.Extras/DevTools/Input/Finger.cs`) on its `InputInjector`: whole pixels,
+    /// `steps` points between start and end, and a press or a release has the time of the event before.
+    struct Finger<'a> {
+        root: &'a support::TestRoot,
+        id: u32,
+        at: Cell<(f64, f64)>,
+        ms: Cell<f64>,
+    }
+
+    impl<'a> Finger<'a> {
+        /// The id of `GetFinger()`.
+        const FIRST: u32 = 42;
+
+        fn new(root: &'a support::TestRoot, id: u32) -> Finger<'a> {
+            Finger { root, id, at: Cell::new((0.0, 0.0)), ms: Cell::new(1000.0) }
+        }
+
+        fn inject(&self, kind: InputKind, (x, y): (f64, f64)) {
+            let mut event = finger(kind, (x.trunc(), y.trunc()), self.ms.get());
+            event.pointer_id = self.id;
+            if self.id != Self::FIRST {
+                // Another primary finger would say that the first one is gone.
+                event.flags &= !UNO_INPUT_FLAG_PRIMARY;
+            }
+            send(self.root, &event);
+        }
+
+        fn press(&self, at: (f64, f64)) {
+            self.inject(InputKind::PointerDown, at);
+            self.at.set(at);
+        }
+
+        fn move_by(&self, (x, y): (f64, f64), steps: u32, step_ms: f64) {
+            let from = self.at.get();
+            let moves = f64::from(steps + 1);
+            for step in 1..=steps + 1 {
+                self.ms.set(self.ms.get() + step_ms);
+                let part = f64::from(step) / moves;
+                self.inject(InputKind::PointerMove, (from.0 + x * part, from.1 + y * part));
+            }
+            self.at.set((from.0 + x, from.1 + y));
+        }
+
+        fn release(&self) {
+            self.inject(InputKind::PointerUp, self.at.get());
+        }
+
+        /// `Drag(from, from.Offset(by), steps, stepOffsetInMilliseconds)`; the defaults are 10 and 1.
+        fn drag(&self, from: (f64, f64), by: (f64, f64), steps: u32, step_ms: f64) {
+            self.press(from);
+            self.move_by(by, steps, step_ms);
+            self.release();
+        }
+    }
+
+    fn sized(element: Strong<DependencyObject>, width: f64, height: f64) -> Strong<DependencyObject> {
+        set(&element, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(width));
+        set(&element, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(height));
+        element
+    }
+
+    /// Upstream's content: a coloured Border of this size with a margin of 10.
+    fn coloured(width: f64, height: f64) -> Strong<DependencyObject> {
+        let border = sized(Border::create(), width, height);
+        hit_testable(&border, "#FF00BFFF");
+        support::set_thickness(&border, PROP_FRAMEWORKELEMENT_MARGIN, Thickness { left: 10.0, top: 10.0, right: 10.0, bottom: 10.0 });
+        border
+    }
+
+    fn touch_viewer(content: &Strong<DependencyObject>, has_inertia: bool) -> Strong<DependencyObject> {
+        let sv = scroll_viewer(content);
+        // The style does this; the property itself is Enabled.
+        set(&sv, PROP_SCROLLVIEWER_ZOOMMODE, Value::Enum(0));
+        set(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(has_inertia));
+        sv
+    }
+
+    /// The ScrollViewers side by side in a loaded Grid of this size.
+    fn load_viewers(viewers: &[&Strong<DependencyObject>], width: f64, height: f64) -> support::TestRoot {
+        let root = sized(Grid::create(), width, height);
+        let columns = Grid::column_definitions(&root);
+        for (index, sv) in viewers.iter().enumerate() {
+            ColumnDefinitionCollection::append(&columns, Value::Object(ColumnDefinition::create())).expect("column");
+            set(sv, PROP_GRID_COLUMN, Value::I32(index as i32));
+            support::append_child(&root, sv);
+        }
+        load(&root, width as f32, height as f32)
+    }
+
+    fn offset(root: &support::TestRoot, sv: &DependencyObject) -> f64 {
+        root.pump();
+        root.layout().expect("layout");
+        ScrollViewer::vertical_offset(sv)
+    }
+
+    /// `BeApproximately(expected, precision: 2)`.
+    fn assert_near(actual: f64, expected: f64, because: &str) {
+        assert!((actual - expected).abs() <= 2.0, "{because}: {actual}, expected {expected}");
+    }
+
+    thread_local! {
+        static RAISED: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    }
+
+    extern "C" fn on_raised(event: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        RAISED.with(|raised| raised.borrow_mut().push(event as usize as u32));
+    }
+
+    fn record(element: &Strong<DependencyObject>, events: &[u32]) {
+        for event in events {
+            UIElement::add_handler(element, EventIndex(*event), on_raised, *event as usize as *mut c_void, None, true);
+        }
+    }
+
+    fn raised(event: u32) -> usize {
+        RAISED.with(|raised| raised.borrow().iter().filter(|raised| **raised == event).count())
+    }
+
+    /// While the coast runs, a press and its release reach no element.
+    #[test]
+    fn when_direct_manipulation_inertial_then_all_subsequent_events_ignored() {
+        // Upstream's `SubscribeToPointerEvents`.
+        const POINTER_EVENTS: [u32; 17] = [
+            EVENT_UIELEMENT_POINTERENTERED,
+            EVENT_UIELEMENT_POINTEREXITED,
+            EVENT_UIELEMENT_POINTERPRESSED,
+            EVENT_UIELEMENT_POINTERRELEASED,
+            EVENT_UIELEMENT_POINTERMOVED,
+            EVENT_UIELEMENT_POINTERCAPTURELOST,
+            EVENT_UIELEMENT_POINTERCANCELED,
+            EVENT_UIELEMENT_POINTERWHEELCHANGED,
+            EVENT_UIELEMENT_TAPPED,
+            EVENT_UIELEMENT_DOUBLETAPPED,
+            EVENT_UIELEMENT_RIGHTTAPPED,
+            EVENT_UIELEMENT_HOLDING,
+            EVENT_UIELEMENT_MANIPULATIONSTARTING,
+            EVENT_UIELEMENT_MANIPULATIONSTARTED,
+            EVENT_UIELEMENT_MANIPULATIONDELTA,
+            EVENT_UIELEMENT_MANIPULATIONINERTIASTARTING,
+            EVENT_UIELEMENT_MANIPULATIONCOMPLETED,
+        ];
+        let elt = coloured(800.0, 80000.0);
+        let sv = touch_viewer(&elt, true);
+        let root = load_viewers(&[&sv], 200.0, 200.0);
+        let finger = Finger::new(&root, Finger::FIRST);
+        finger.drag((100.0, 100.0), (0.0, -3000.0), 1, 300.0);
+
+        record(&elt, &POINTER_EVENTS);
+        record(&sv, &POINTER_EVENTS);
+        let mut now = 0;
+        frames(&root, &mut now, 5 * FRAME_NS);
+        assert!(ScrollViewer::vertical_offset(&sv) > 0.0, "the flick never started scrolling");
+        assert!(ScrollViewer::is_fling_running(&sv), "the coast has to run, or the press proves nothing");
+
+        finger.press((100.0, 100.0));
+        finger.release();
+        offset(&root, &sv);
+        RAISED.with(|raised| assert!(raised.borrow().is_empty(), "all pointer events are muted: {:?}", raised.borrow()));
+
+        // The same tap without a coast does reach them.
+        finger.press((100.0, 100.0));
+        finger.release();
+        assert_ne!(raised(EVENT_UIELEMENT_POINTERPRESSED), 0);
+    }
+
+    /// A second drag during a coast stops it and scrolls from there.
+    #[test]
+    fn when_direct_manipulation_inertial_then_subsequent_manipulation_still_passing_through() {
+        let sv = touch_viewer(&coloured(800.0, 80000.0), true);
+        let root = load_viewers(&[&sv], 200.0, 200.0);
+        let finger = Finger::new(&root, Finger::FIRST);
+        finger.drag((100.0, 100.0), (0.0, -1000.0), 1, 100.0);
+        let after_drag = offset(&root, &sv);
+        let mut now = 0;
+        frames(&root, &mut now, 5 * FRAME_NS);
+        let current = offset(&root, &sv);
+        assert!(current > after_drag && ScrollViewer::is_fling_running(&sv), "the coast runs: {after_drag}, {current}");
+
+        finger.drag((100.0, 100.0), (0.0, -100.0), 9, 300.0);
+        assert_near(offset(&root, &sv), current + 100.0 - START_DISTANCE, "the press stops the coast, and the slow scroll is applied");
+    }
+
+    /// A flick at the top in the direction without room, and at once one the other way: its coast runs
+    /// to its end.
+    #[test]
+    fn when_direct_manipulation_inertial_then_reverse_scroll_works() {
+        let sv = touch_viewer(&coloured(800.0, 80000.0), true);
+        let root = load_viewers(&[&sv], 200.0, 500.0);
+        assert_eq!(offset(&root, &sv), 0.0, "we start at the top");
+        let finger = Finger::new(&root, Finger::FIRST);
+        finger.drag((100.0, 250.0), (0.0, 200.0), 1, 50.0);
+        // No idle in between.
+        finger.drag((100.0, 250.0), (0.0, -40.0), 3, 10.0);
+        let after_drag = ScrollViewer::vertical_offset(&sv);
+
+        let mut now = 0;
+        frames(&root, &mut now, 3_000_000_000);
+        let end = offset(&root, &sv);
+        assert!(end > 200.0, "the coast goes on beyond the drag: {after_drag} after the drag, {end} at the end");
+    }
+
+    /// Two fingers on two ScrollViewers; the one with index `first` goes up first.
+    fn two_fingers_run_independently(by: [f64; 2], first: usize) {
+        let viewers = [0, 1].map(|_| touch_viewer(&coloured(800.0, 80000.0), true));
+        let root = load_viewers(&[&viewers[0], &viewers[1]], 400.0, 200.0);
+        let fingers = [Finger::new(&root, Finger::FIRST), Finger::new(&root, 83)];
+        fingers[0].press((100.0, 100.0));
+        fingers[1].press((300.0, 100.0));
+        let offsets = || [0, 1].map(|index| offset(&root, &viewers[index]));
+
+        for (finger, by) in fingers.iter().zip(by) {
+            // Moves of exactly the start distance.
+            finger.move_by((0.0, -by), (by / START_DISTANCE) as u32 - 1, 1.0);
+        }
+        for (offset, by) in offsets().into_iter().zip(by) {
+            assert_near(offset, by - START_DISTANCE, "each finger scrolls its own ScrollViewer");
+        }
+
+        fingers[first].release();
+        fingers[1 - first].move_by((0.0, -100.0), 10, 1.0);
+        fingers[1 - first].release();
+        for offset in offsets() {
+            assert_near(offset, 200.0 - START_DISTANCE, "the other finger goes on after the first release");
+        }
+    }
+
+    #[test]
+    fn when_direct_manipulation_multiple_then_runs_independently() {
+        two_fingers_run_independently([200.0, 100.0], 0);
+    }
+
+    #[test]
+    fn when_direct_manipulation_multiple_then_runs_independently_2() {
+        two_fingers_run_independently([100.0, 200.0], 1);
+    }
+
+    /// Upstream's `elt`, a Border with a manipulation of its own, in a ScrollViewer and around another
+    /// one. `by` is the drag from the middle. Returns the offsets of the outer and the inner one, and how
+    /// often `elt` raised Starting, Started, Delta and Completed.
+    fn mixed_with_element_manipulation(by: (f64, f64), steps: u32) -> ([f64; 2], [usize; 4]) {
+        const EVENTS: [u32; 4] = [
+            EVENT_UIELEMENT_MANIPULATIONSTARTING,
+            EVENT_UIELEMENT_MANIPULATIONSTARTED,
+            EVENT_UIELEMENT_MANIPULATIONDELTA,
+            EVENT_UIELEMENT_MANIPULATIONCOMPLETED,
+        ];
+        let inner = touch_viewer(&coloured(2400.0, 2400.0), false);
+        let elt = coloured(800.0, 800.0);
+        set(&elt, PROP_UIELEMENT_MANIPULATIONMODE, Value::Enum(MODE_TRANSLATE_XY | MODE_SYSTEM));
+        Border::set_child(&elt, Some(&inner)).expect("child");
+        let outer = touch_viewer(&elt, false);
+        record(&elt, &EVENTS);
+        let root = load_viewers(&[&outer], 200.0, 200.0);
+        Finger::new(&root, Finger::FIRST).drag((100.0, 100.0), by, steps, 1.0);
+        let offsets = [offset(&root, &outer), offset(&root, &inner)];
+        assert_eq!(ScrollViewer::horizontal_offset(&inner), 0.0, "horizontal scrolling has not been enabled");
+        (offsets, EVENTS.map(raised))
+    }
+
+    #[test]
+    fn when_direct_manipulation_mixed_with_ui_element_manipulation_then_top_most_wins() {
+        let ([_, inner], raised) = mixed_with_element_manipulation((0.0, -100.0), 9);
+        assert_near(inner, 100.0 - START_DISTANCE, "the inner ScrollViewer scrolls");
+        assert_eq!(raised, [1, 0, 0, 0], "the element hears of the press, and the scroll takes the finger");
+    }
+
+    #[test]
+    fn when_direct_manipulation_mixed_with_ui_element_manipulation_in_different_direction_then_top_most_wins() {
+        let (_, [starting, started, delta, completed]) = mixed_with_element_manipulation((-100.0, 0.0), 10);
+        assert_eq!((starting, started, completed), (1, 1, 1), "no ScrollViewer can go that way, so the element gets it");
+        assert_ne!(delta, 0);
+    }
+
+    #[test]
+    fn when_direct_manipulation_mixed_with_ui_element_manipulation_then_top_most_wins_and_chaining_works() {
+        let ([outer, inner], raised) = mixed_with_element_manipulation((0.0, -8000.0), 10);
+        assert_near(outer, 620.0, "the outer ScrollViewer gets the rest");
+        assert_near(inner, 1620.0, "the inner ScrollViewer goes to its end");
+        assert_eq!(raised, [1, 0, 0, 0]);
+    }
+
+    /// An element in the ScrollViewer has a mode without the System bit. Upstream expects that the page
+    /// scrolls for TranslateX and TranslateRailsX, which name the other axis. Here it does not, as in
+    /// WinUI (`tracking/deviations/07-13-managed-direct-manipulation-follows-uno.md`, update-13-04).
+    #[test]
+    fn when_direct_manipulation_disabled() {
+        for (name, mode) in [
+            ("None", 0),
+            ("TranslateX", 1),
+            ("TranslateY", 2),
+            ("TranslateRailsX", 4),
+            ("TranslateRailsY", 8),
+            ("TranslateInertia", 64),
+            ("All", 65535),
+        ] {
+            let content = coloured(800.0, 800.0);
+            set(&content, PROP_UIELEMENT_MANIPULATIONMODE, Value::Enum(mode));
+            let sv = touch_viewer(&content, false);
+            let root = load_viewers(&[&sv], 200.0, 200.0);
+            Finger::new(&root, Finger::FIRST).drag((100.0, 100.0), (0.0, -8000.0), 10, 1.0);
+            assert_eq!(offset(&root, &sv), 0.0, "{name}");
+        }
+        // With the System bit the same finger scrolls it.
+        let content = coloured(800.0, 800.0);
+        set(&content, PROP_UIELEMENT_MANIPULATIONMODE, Value::Enum(MODE_SYSTEM));
+        let sv = touch_viewer(&content, false);
+        let root = load_viewers(&[&sv], 200.0, 200.0);
+        Finger::new(&root, Finger::FIRST).drag((100.0, 100.0), (0.0, -8000.0), 10, 1.0);
+        assert_eq!(offset(&root, &sv), 620.0);
     }
 }
