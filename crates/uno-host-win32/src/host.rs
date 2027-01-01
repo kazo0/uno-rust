@@ -2606,8 +2606,8 @@ mod tests {
         assert_eq!(second_run(), Err(WHY.to_string()));
     }
 
-    /// The app cannot be made, or its window has no surface: the run ends with the error, and nothing of
-    /// it is in the way of the next one.
+    /// The app cannot be made or gives no picture, or its window has no surface: the run ends with the
+    /// error, and nothing of it is in the way of the next one.
     #[test]
     fn a_run_that_fails_leaves_nothing() {
         with_the_loop(|| {
@@ -2625,6 +2625,14 @@ mod tests {
             let title = super::wide("Uno no surface");
             // SAFETY: `title` ends with NUL; a null class name matches every class.
             assert!(unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) }.is_null());
+
+            let no_picture = |_: &mut ElementHost, _| {
+                LAST.set(native_window());
+                None
+            };
+            let result = run(with_a_border, no_picture, small("Uno no picture"));
+            assert!(result.is_err_and(|error| error.starts_with("the app gave no picture")));
+            assert_nothing_is_left("no picture");
 
             let result = run(with_a_border, border_frame, small("Uno a good run"));
             assert_eq!(result, Ok(()));
@@ -2702,11 +2710,9 @@ mod tests {
     fn closed_comes_once() {
         with_the_loop(|| {
             let options = ElementHostOptions { committed_fonts: true, package_root: None };
-            let apps: [(fn() -> Strong<DependencyObject>, _); 2] = [
-                (|| uno_styling::Application::create_subclass(&BUTTON_VTABLE), None),
-                (|| uno_styling::Application::create_subclass(&NO_BUTTON_VTABLE), Some(1)),
-            ];
-            for (create, max_frames) in apps {
+            let with_button = || uno_styling::Application::create_subclass(&BUTTON_VTABLE);
+            let without = || uno_styling::Application::create_subclass(&NO_BUTTON_VTABLE);
+            for (create, max_frames) in [(with_button as fn() -> _, None), (without, Some(1))] {
                 CLOSED.set(0);
                 let config = HostConfig { max_frames, ..small("Uno closed once") };
                 run_application(create, options.clone(), config).expect("run");
