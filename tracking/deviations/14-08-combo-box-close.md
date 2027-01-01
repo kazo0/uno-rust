@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-element/src/dropdowns/combo_box.rs
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:1776; winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:1802
+reason: The port closes the popup of the list and raises `DropDownClosed` in the call that closes the ComboBox. WinUI does both when the storyboard of `Closed` completes. `OnClose` goes to `Closed` with transitions (:1776) and at its end again without them (`ChangeVisualState(FALSE)`, :1802). The second call skips the storyboard to its fill (CVisualStateManager2.cpp:108-119, VisualStateManagerActuator.cpp:482, storyboard.cpp:746-796), so `SplitCloseThemeAnimation` is never seen in WinUI either, and its Completed event comes with the next tick. The difference is one frame, in which the list has opacity 0 already. The port keeps what it did, because apps and the ported tests read `IsDropDownOpen` and `DropDownClosed` right after the call.
+evidence: crates/uno-theme-fluent/tests/theme_animations_fluent.rs#a_combo_box_closes_at_once, #a_combo_box_that_opens_again_at_once_shows_its_list

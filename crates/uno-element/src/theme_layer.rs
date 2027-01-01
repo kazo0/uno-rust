@@ -105,6 +105,14 @@ pub fn clip_transform(element: &Strong<DependencyObject>) -> Strong<DependencyOb
     })
 }
 
+/// Takes the clip of an animation that is over away, when the element has another size since.
+pub(crate) fn remove_clip(element: &DependencyObject) {
+    if with_layer(element, |layer| layer.clip.is_some()) == Some(true) {
+        with_layer_mut(element, |layer| layer.clip = None);
+        visual_sync::mark_self(element);
+    }
+}
+
 /// Sets the origin of the hidden clip transform as a fraction of the render size.
 pub fn set_clip_origin(element: &DependencyObject, origin: (f32, f32)) {
     with_layer_mut(element, |layer| layer.clip_origin = origin);

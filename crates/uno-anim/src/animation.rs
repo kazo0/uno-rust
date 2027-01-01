@@ -16,11 +16,12 @@ use uno_base::{Strong, Weak};
 use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_COLORANIMATION_ENABLEDEPENDENTANIMATION, PROP_COLORANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
-    PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION,
+    PROP_COLORANIMATION_ENABLEDEPENDENTANIMATION, PROP_COLORANIMATION_FROM, PROP_COLORANIMATION_TO,
+    PROP_COLORANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
+    PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION, PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO,
     PROP_DOUBLEANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
     PROP_OBJECTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
-    PROP_POINTANIMATION_ENABLEDEPENDENTANIMATION,
+    PROP_POINTANIMATION_ENABLEDEPENDENTANIMATION, PROP_POINTANIMATION_FROM, PROP_POINTANIMATION_TO,
     PROP_POINTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION, PROP_STORYBOARD_TARGETNAME,
     PROP_STORYBOARD_TARGETPROPERTY, TYPE_COLOR, TYPE_DOUBLEANIMATION,
     TYPE_OBJECTANIMATIONUSINGKEYFRAMES, TYPE_POINT, TYPE_SOLIDCOLORBRUSH, TYPE_UIELEMENT,
@@ -677,10 +678,35 @@ fn write_current_value(
         key_frame_collection::update_animation_using_key_frames(animation, object, property);
         return;
     }
+    read_explicit_from_to(animation);
     let value = interpolate_current_value(animation);
     // A write the target refuses (validation) is dropped like WinUI's
     // `AG_E_PARSER_INVALID_ATTR_VALUE` origination: the tick continues.
     let _ = object.set_animated_value(property, value);
+}
+
+/// A `From` and a `To` that are set are the fields that WinUI interpolates (`m_vFrom` and `m_vTo`,
+/// DoubleAnimation.cpp:36-46), so a new value counts from the next tick on, also while the
+/// animation fills. Without one the value of the begin stays, and so does the sum with `By`.
+fn read_explicit_from_to(animation: &DependencyObject) {
+    let kind = timeline::kind(animation);
+    let (from, to) = match kind {
+        TimelineKind::DoubleAnimation => (PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO),
+        TimelineKind::ColorAnimation => (PROP_COLORANIMATION_FROM, PROP_COLORANIMATION_TO),
+        TimelineKind::PointAnimation => (PROP_POINTANIMATION_FROM, PROP_POINTANIMATION_TO),
+        _ => return,
+    };
+    let [from, to] = [from, to].map(|property| {
+        AnimValue::from_property_value(kind, &animation.get_value(PropertyIndex(property)))
+    });
+    with_state(animation, |s| {
+        if let Some(from) = from {
+            s.animation.from = from;
+        }
+        if let Some(to) = to {
+            s.animation.to = to;
+        }
+    });
 }
 
 /// `InterpolateCurrentValue` (virtual) for the linear From/To/By animation kinds.

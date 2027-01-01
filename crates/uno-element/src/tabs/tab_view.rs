@@ -1238,7 +1238,7 @@ pub(crate) fn on_tab_drag_started(tab_view: &Strong<DependencyObject>, tab: &Str
     with_data(tab_view, |data| data.is_item_being_dragged = true);
     TabViewItem::on_tab_drag_starting(tab);
     tab_view_item::update_drag_drop_visual_state(tab, true);
-    VisualStateManager::go_to_state(tab, "Dragging", false);
+    VisualStateManager::go_to_state(tab, "Dragging", true);
     update_bottom_border_states(tab_view);
 }
 
@@ -1253,7 +1253,7 @@ pub(crate) fn on_tab_drag_finished(
     with_data(tab_view, |data| data.is_item_being_dragged = false);
     if let Some(tab) = tab {
         TabViewItem::on_tab_drag_completed(tab);
-        VisualStateManager::go_to_state(tab, "NotDragging", false);
+        VisualStateManager::go_to_state(tab, "NotDragging", true);
     }
     let mut routed = RoutedEventArgs::new();
     routed.set_original_source(Some(tab_view.clone()));
