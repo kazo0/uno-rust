@@ -27,11 +27,13 @@ use uno_composition::FrameSnapshot;
 use uno_dispatch::{DispatchError, DispatcherQueue};
 use uno_gfx::DrawingFactory;
 use uno_host::input_event::{InputEvent, InputKind};
+use uno_styling::Application;
 
 use crate::composition_target::{self, frame_status, layout_is_clean};
 use crate::content_root::ContentRoot;
 use crate::input_manager::{InputError, InputResult, window_input};
 use crate::layout_manager::LayoutError;
+use crate::{flyout_base, key_tip_manager, popup, popup_root};
 
 /// What the host does next. The default, no draw and no wake, means: wait for an event.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -99,8 +101,19 @@ fn retry_delay(failures: u32) -> u64 {
     (RETRY_FIRST_NS << failures.saturating_sub(1).min(6)).min(RETRY_MAX_NS)
 }
 
+/// The earlier of two times. `u64::MAX` is the time of a timer that never fires, so it is no wake:
+/// a host would add it to its clock.
 fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
-    a.into_iter().chain(b).min()
+    a.into_iter().chain(b).filter(|&at| at != u64::MAX).min()
+}
+
+/// How often [`HostDriver::end`] pumps for the work that an ending app posts.
+const END_ROUNDS: u32 = 8;
+
+/// Empties the lists of this thread that hold something of the app that ends. Each list is taken
+/// out before it is dropped, because a release function can come back into it.
+fn clear_thread() {
+    Application::reset();
 }
 
 /// The queue, the content root and the frame schedule of one window.
@@ -119,6 +132,8 @@ pub struct HostDriver {
     retry_at_ns: Cell<Option<u64>>,
     frames: Cell<u64>,
     drains: Cell<u64>,
+    /// [`HostDriver::end`] was called.
+    ended: Cell<bool>,
 }
 
 impl HostDriver {
@@ -136,6 +151,7 @@ impl HostDriver {
             retry_at_ns: Cell::new(None),
             frames: Cell::new(0),
             drains: Cell::new(0),
+            ended: Cell::new(false),
         }
     }
 
@@ -158,7 +174,14 @@ impl HostDriver {
     /// Delivers one event to the content root. It owes one frame, because an event can change what
     /// only a frame brings up to date, such as the focus rectangle. The activation of the window
     /// alone changes nothing visible that is not marked.
-    pub fn input(&self, event: &InputEvent<'_>, _now_ns: u64) -> Result<InputResult, InputError> {
+    ///
+    /// The queue takes over the time first, also in [`HostDriver::frame`]: a timer that a handler
+    /// starts counts from now and not from the last pump, which can be long ago.
+    pub fn input(&self, event: &InputEvent<'_>, now_ns: u64) -> Result<InputResult, InputError> {
+        if self.ended.get() {
+            return Ok(InputResult::default());
+        }
+        let _ = self.queue.advance(now_ns);
         let result = window_input(&self.root, event)?;
         if !matches!(event.kind, InputKind::Activated | InputKind::Deactivated) {
             self.owe_frame();
@@ -168,6 +191,9 @@ impl HostDriver {
 
     /// Runs posted work and due timers once, without drawing.
     pub fn drain(&self, now_ns: u64) -> Result<Next, DispatchError> {
+        if self.ended.get() {
+            return Ok(Next::default());
+        }
         self.drains.set(self.drains.get() + 1);
         if self.queue.pump(now_ns)?.needs_frame {
             self.owe_frame();
@@ -177,10 +203,13 @@ impl HostDriver {
 
     /// What the host does next, seen from `now_ns`. Reads state and changes nothing.
     pub fn next(&self, now_ns: u64) -> Next {
+        if self.ended.get() {
+            return Next::default();
+        }
         let now = self.time(now_ns);
         let wake = self.queue.next_wake();
         if self.in_flight.get() || !self.visible.get() {
-            return Next { draw: false, wake_at_ns: wake };
+            return Next { draw: false, wake_at_ns: earlier(wake, None) };
         }
         if let Some(end) = self.retry_at_ns.get().filter(|&end| end > now) {
             return Next { draw: false, wake_at_ns: earlier(wake, Some(end)) };
@@ -193,6 +222,9 @@ impl HostDriver {
     /// [`HostDriver::finished`] after it in every case, also after an error; else the frame stays in
     /// flight for good and nothing is drawn again.
     pub fn begin_frame(&self) {
+        if self.ended.get() {
+            return;
+        }
         self.owed.set(false);
         self.retry_at_ns.set(None);
         self.in_flight.set(true);
@@ -201,14 +233,19 @@ impl HostDriver {
 
     /// Makes the picture: one commit, then at most `settle` rounds of pump and commit while work is
     /// due or the layout is dirty. Nothing is pumped before the first commit: `Loaded` handlers
-    /// would see the size that the window had before.
+    /// would see the size that the window had before. After [`HostDriver::end`] it is empty.
     pub fn frame(
         &self,
         now_ns: u64,
         factory: &dyn DrawingFactory,
         settle: u32,
     ) -> Result<FrameSnapshot, DriverError> {
+        if self.ended.get() {
+            let (size_px, scale) = ((0, 0), self.root.rasterization_scale());
+            return Ok(FrameSnapshot { items: Vec::new(), damage: Vec::new(), size_px, scale });
+        }
         let now = self.time(now_ns);
+        let _ = self.queue.advance(now);
         let mut snapshot = composition_target::frame(&self.root, factory, now)?;
         for _ in 0..settle {
             if self.queue.next_wake() != Some(0) && layout_is_clean(&self.root) {
@@ -217,7 +254,7 @@ impl HostDriver {
             self.queue.pump(now)?;
             snapshot = composition_target::frame(&self.root, factory, now)?;
         }
-        if !self.visible.get() {
+        if !self.visible.get() && !self.ended.get() {
             // The commit takes the window for visible again, also when a handler has just hidden it.
             composition_target::window_hidden();
         }
@@ -264,13 +301,72 @@ impl HostDriver {
     /// work wakes it; the timers of the app go on (D-06). When it is seen again, a frame is owed.
     /// A call that changes nothing does nothing.
     pub fn set_visible(&self, visible: bool) {
-        if self.visible.replace(visible) == visible {
+        if self.ended.get() || self.visible.replace(visible) == visible {
             return;
         }
         if visible {
             self.owe_frame();
         } else {
             composition_target::window_hidden();
+        }
+    }
+
+    /// Ends the app, so that the next one can start on this thread with a new queue and a new driver.
+    /// The app hears `Window.Closed`, the `Closed` of its flyouts and dialogs, and `Unloaded`; it
+    /// cannot refuse. After it [`HostDriver::next`] is empty and the other calls do nothing. Call it
+    /// from the loop of the host and while the queue lives: without one the app hears nothing.
+    pub fn end(&self, now_ns: u64) {
+        if self.ended.get() {
+            return;
+        }
+        self.set_visible(false);
+        // From here on, so that a handler that comes back here does not begin once more.
+        self.ended.set(true);
+        let now = self.time(now_ns);
+        let _ = self.queue.advance(now);
+        Application::exit();
+        self.leave(now);
+        clear_thread();
+        // A drop can post work. Left there, it would leave an "is scheduled" mark for the next app.
+        self.leave(now);
+        uno_props::visual_sync::clear_frame_request();
+    }
+
+    /// Takes the content out and runs what that posts, a few times at most: work can post itself.
+    fn leave(&self, now: u64) {
+        self.take_content_out();
+        for _ in 0..END_ROUNDS {
+            if self.queue.next_wake() != Some(0) || self.queue.pump(now).is_err() {
+                break;
+            }
+            self.take_content_out(); // a handler can have opened something again
+        }
+    }
+
+    /// Closes what is open, then lets the content leave. WinUI closes the popups of a window that
+    /// goes without an event (`CPopupRoot::CloseAllPopupsForTreeReset`), but its flyouts and dialogs
+    /// hear that their target or popup went, and raise `Closed` (`FlyoutBase`,
+    /// ContentDialog_Partial.cpp, `OnPopupChildUnloaded`).
+    fn take_content_out(&self) {
+        let root = self.root.state();
+        for popup in popup_root::open_popups(root) {
+            if !popup::is_open(&popup) {
+                continue;
+            }
+            if let Some(flyout) = popup::associated_flyout(&popup) {
+                flyout_base::hide(&flyout);
+            } else if popup::is_content_dialog(&popup) {
+                popup::set_open(&popup, false);
+            }
+        }
+        key_tip_manager::on_access_key_mode_changed(root);
+        // Also a flyout whose `Closing` was cancelled.
+        if let Some(popups) = root.popup_root() {
+            popup_root::close_all_silently(&popups);
+        }
+        // An empty root would only post work for `Loaded` once more.
+        if self.root.root_visual().is_some() {
+            let _ = self.root.set_root_visual(None); // only content that comes in can be refused
         }
     }
 

@@ -110,10 +110,14 @@ extern "C" fn on_host_timer(ctx: *mut c_void, t: &mut TimerCtx) {
     }
 }
 
+/// The shortest time between two ticks. Uno waits at least 1 ms and WinUI ticks once for each frame;
+/// without it a timer with the interval 0 wakes the host without end.
+const MIN_TICK_NS: u64 = 1_000_000;
+
 /// (Re)starts the countdown at the time of the queue of this thread.
 fn schedule(key: usize, state: &RefCell<TimerState>) -> Result<(), DispatchError> {
     let queue = DispatcherQueue::get_for_current_thread().ok_or(DispatchError::WrongThread)?;
-    let interval_ns = state.borrow().interval_ns();
+    let interval_ns = state.borrow().interval_ns().max(MIN_TICK_NS);
     arm(&queue, key, state, interval_ns)?;
     let mut s = state.borrow_mut();
     s.last_tick_ns = queue.now_ns().unwrap_or(0);

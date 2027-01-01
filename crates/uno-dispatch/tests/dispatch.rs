@@ -421,7 +421,9 @@ fn next_wake_reports_pending_work_timers_and_idle() {
 
 // ---- Long intervals (CO-63) and two queues on one thread (CO-65) ----
 
-const HOUR_NS: u64 = 3_600_000_000_000;
+const MS_NS: u64 = 1_000_000;
+const SECOND_NS: u64 = 1_000 * MS_NS;
+const HOUR_NS: u64 = 3_600 * SECOND_NS;
 
 #[test]
 fn the_longest_interval_never_fires() {
@@ -591,4 +593,46 @@ fn an_interval_set_in_a_tick_counts_from_that_pump() {
     assert_eq!(queue.pump(107_000_000).unwrap().next_wake_ns, Some(157_000_000));
     assert_eq!(queue.pump(164_000_000).unwrap().next_wake_ns, Some(214_000_000));
     assert_eq!(ctx.ticks.load(Ordering::SeqCst), 2);
+}
+
+/// Uno waits at least 1 ms, so a timer without an interval does not wake the host without end.
+#[test]
+fn a_timer_without_an_interval_waits_a_millisecond() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    queue.pump(SECOND_NS).unwrap();
+    for interval in [0, 1] {
+        let ticks = AtomicUsize::new(0);
+        let timer = DispatcherTimer::new();
+        timer.set_interval(interval).unwrap();
+        timer.add_tick(bump, &ticks as *const _ as *mut c_void);
+        timer.start().unwrap();
+        let start = queue.now_ns().unwrap();
+        assert_eq!(timer.interval(), interval);
+        assert_eq!(queue.next_wake(), Some(start + MS_NS));
+        for _ in 0..2_000 {
+            let wake = queue.next_wake().unwrap();
+            if wake > start + SECOND_NS {
+                break;
+            }
+            queue.pump(wake).unwrap();
+        }
+        assert_eq!(queue.now_ns(), Some(start + SECOND_NS));
+        assert!(ticks.load(Ordering::SeqCst) <= 1_000, "{ticks:?} ticks in a second");
+        // A running timer whose new interval is over already ticks at the next pump, as before.
+        timer.set_interval(50_000_000).unwrap(); // 5 s
+        queue.pump(start + 2 * SECOND_NS).unwrap();
+        let before = ticks.load(Ordering::SeqCst);
+        timer.set_interval(interval).unwrap();
+        queue.pump(start + 2 * SECOND_NS + 1).unwrap();
+        assert_eq!(ticks.load(Ordering::SeqCst), before + 1);
+        assert_eq!(queue.next_wake(), Some(start + 2 * SECOND_NS + 1 + MS_NS));
+    }
+    let timer = DispatcherQueueTimer::new();
+    timer.start().unwrap();
+    assert_eq!(queue.next_wake(), Some(queue.now_ns().unwrap() + MS_NS));
+    drop(timer);
+    // Posted work is not held back.
+    assert!(queue.try_enqueue(DispatcherQueuePriority::Normal, noop, std::ptr::null_mut()));
+    assert_eq!(queue.next_wake(), Some(0));
 }
