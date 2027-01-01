@@ -22,9 +22,9 @@ affects: [15-07, 15-08, 15-09, 24, 28]
 actuals:
   tokens: 11985
   tasks: 3
-  commits: 4
+  commits: 6
   plan_head_before: 7e0ca8b09787fceb7a8dfe867deb0462f0c228f2
-  plan_head_after: 17964cd88077eafa1d4750fb802e854d6c0a0533
+  plan_head_after: 33ee01bc8632382e91b2049355fee12aa678aa3e
 
 tech-stack:
   added: []
@@ -94,6 +94,8 @@ So 9,336 bytes are the end of the app, which the browser did not contain before,
 | ccc8cacc | feat: the browser page ends and starts again without a reload (Task 2) |
 | 3fd09d79 | test: an idle page and a hidden page do nothing for five seconds (Task 3) |
 | 17964cd8 | docs: the record of the display service |
+| 402ce1c3 | docs: this summary |
+| 33ee01bc | test: an animated image plays again when the page is shown again |
 
 ## Red runs
 
@@ -134,7 +136,7 @@ Never red: `a_timer_of_a_size_handler_counts_from_the_last_question` and `unit.r
 | WebGL2, 0 to 4 and 6 to 10 | 2 | 1100 x 760 | 6d4055cf86b6, each time |
 | WebGL2, 5 at scale 2 | 2 | 2200 x 1520 | 0564b747308e |
 
-In each cycle the page is hidden and shown, a click opens another page, and after the end nine calls of the module do nothing and print nothing. No listener is left after an end. The place of the input method in a text box is the same in cycle 10 as in cycle 0.
+In each cycle the page is hidden and shown, a click opens another page, and after the end ten calls of the module do nothing and print nothing. No listener is left after an end. The place of the input method in a text box is the same in cycle 10 as in cycle 0.
 
 **Memory** of the module, the same with both renderers:
 
@@ -157,7 +159,7 @@ The window opens with the first frame after the click, so the animation that bri
 
 ## Checks
 
-On `3fd09d79`; the last commit adds only a text file, and `port-status` ran again with it.
+On `3fd09d79`. Later commits change only text files and a few lines of `driver.rs`; `port-status`, the tests of the crate and its clippy ran again with them.
 
 | Check | Result |
 | --- | --- |
@@ -219,4 +221,4 @@ No picture of the command `--case references` was made, and no golden, tolerance
 
 ## Self-Check: PASSED
 
-The two new files and the four commits named above exist, and each check of the plan was run with the result shown. The one limit that is not held, the size of the browser program, is named first.
+The two new files and the commits named above exist, and each check of the plan was run with the result shown. The one limit that is not held, the size of the browser program, is named first.
