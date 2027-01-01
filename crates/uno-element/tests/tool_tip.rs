@@ -3018,7 +3018,7 @@ mod every_close_ends {
             (ThemeNoTarget, None),
             (ThemeUnknownName, None),
             (No, Some((0, No))),
-            // The storyboard of the transition fails, so the transition never ends.
+            // The storyboard of the transition fails, so there is nothing to wait for.
             (No, Some((100, NoTarget))),
             (Fade, Some((0, NoTarget))),
             (No, Some((100, ThemeNoTarget))),

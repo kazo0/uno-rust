@@ -325,8 +325,7 @@ extern "C" fn on_closed_group_changed(
 }
 
 /// Whether the way to `Closed` is over, or will never say that it is: the app went to another state,
-/// a storyboard whose begin failed raises no `Completed`, and a transition with such a storyboard
-/// never ends.
+/// or a storyboard of the way does not run (its begin failed, say), so nothing is there to wait for.
 fn will_not_complete(tooltip: &DependencyObject) -> bool {
     let Some((group, state)) = closed_state(tooltip) else {
         return true;
@@ -334,7 +333,7 @@ fn will_not_complete(tooltip: &DependencyObject) -> bool {
     let (current, pending) = visual_state_group::with_data(&group, |data| {
         let pending = data.pending.as_ref().map(|pending| {
             let storyboards = pending.subscriptions.iter().map(|(storyboard, _)| storyboard.clone());
-            (storyboards.collect::<Vec<_>>(), pending.remaining as usize)
+            storyboards.collect::<Vec<_>>()
         });
         (data.current.clone(), pending)
     })
@@ -346,9 +345,7 @@ fn will_not_complete(tooltip: &DependencyObject) -> bool {
         Storyboard::get_current_state(storyboard) == ClockState::Stopped
     };
     match pending {
-        Some((storyboards, remaining)) => {
-            storyboards.iter().filter(|storyboard| !stopped(storyboard)).count() < remaining
-        }
+        Some(storyboards) => storyboards.iter().any(stopped),
         None => VisualState::storyboard(&state).is_none_or(|storyboard| {
             // Without a length there is nothing to wait for: all its targets are unknown, say.
             stopped(&storyboard) || Storyboard::duration_seconds(&storyboard) == Some(0.0)
