@@ -8,6 +8,7 @@
 //   visibility  a real second tab hides the page for 5+ periods; one late tick and one fresh
 //               frame on return, then posted work paints
 //   restart     the catalog ends and starts ten times on one page, with raster and with WebGL2
+//   idle        five seconds in which a page at rest and a hidden page with an animation do nothing
 //
 // Live cases use the Diagnostic package (probe exports, never public), rebuilt from the current
 // tree unless a same-build package exists. The page records every drain/frame call and the probe
@@ -18,7 +19,7 @@ import vm from 'node:vm';
 
 import { argumentsScript } from './catalog.mjs';
 
-const CASES = ['unit', 'post', 'deadline', 'visibility', 'restart'];
+const CASES = ['unit', 'post', 'deadline', 'visibility', 'restart', 'idle'];
 const PROBE_EXPORTS = ['_uno_probe_post', '_uno_probe_timer', '_uno_probe_stop', '_uno_probe_take'];
 const NAV_MS = 60_000;
 const SETTLED = '!unoHost.frameRequested && !unoHost.wakeQueued';
@@ -808,6 +809,43 @@ async function caseRestart(ctx, report) {
   await restartOn(ctx, report, 'webgl', 2);
 }
 
+// Two tabs of one browser, so that one wait serves both.
+async function caseIdle(ctx, report) {
+  const behind = await ctx.launchBrowser(ctx.resources);
+  await openShell(ctx, report, behind, 'idle.behind');
+  await rest(behind, 0, 'idle.behind rest');
+  await clickShell(behind, RANGE_PROGRESS);
+  await behind.waitFor('Module._uno_shell_page() === 2', 'the RangeProgress page');
+  await behind.send('Emulation.setFocusEmulationEnabled', { enabled: false }); // it keeps a tab visible
+  const front = await behind.openTab();
+  await behind.waitFor('document.hidden', 'the first tab is behind the second');
+  await openShell(ctx, report, front, 'idle.front');
+  await rest(front, 0, 'idle.front rest');
+  const clicked = await clickShell(front, TOGGLES);
+  await front.waitFor('Module._uno_shell_page() === 1', 'the Toggles page');
+  await rest(front, clicked.presented, 'idle.front clicked');
+  await front.waitFor(IDLE, 'no timer is left');
+  const tabs = { front, behind };
+  for (const tab of Object.values(tabs)) await tab.evaluate(INSTRUMENT);
+  const snap = async () => Object.fromEntries(await Promise.all(Object.entries(tabs).map(async ([name, tab]) => [name, await tab.evaluate('__probe.snap()')])));
+  const before = await snap();
+  await sleep(5000);
+  const after = await snap();
+  for (const name of Object.keys(tabs)) {
+    const [a, z] = [before[name], after[name]];
+    const { at: _a, ...was } = a;
+    const { at: _z, ...is } = z;
+    report.check(`idle.${name}.five_seconds_no_work`, z.at - a.at >= 5000 && z.state === (name === 'front' ? 'visible' : 'hidden')
+      && !z.timer && !z.wakeQueued && JSON.stringify(was) === JSON.stringify(is), JSON.stringify({ before: was, after: is }));
+  }
+  report.fact('idle', { before, after });
+  await behind.send('Page.bringToFront');
+  await behind.waitFor('!document.hidden', 'the first tab is in front again');
+  await behind.waitFor(`unoHost.presented > ${after.behind.presented + 10}`, 'the animation runs again');
+  report.check('idle.behind.shows_its_page_again', await behind.evaluate('Module._uno_shell_page() === 2 && Module._uno_frame_width() === window.innerWidth'));
+  for (const [name, tab] of Object.entries(tabs)) finish(tab, report, `idle.${name}`);
+}
+
 function selectedCases(ctx) {
   const cases = ctx.case ? [ctx.case] : CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown pump case ${c}; expected ${CASES.join(', ')}`);
@@ -822,4 +860,5 @@ export async function run(ctx) {
   if (cases.includes('deadline')) await caseDeadline(ctx, report);
   if (cases.includes('visibility')) await caseVisibility(ctx, report);
   if (cases.includes('restart')) await caseRestart(ctx, report);
+  if (cases.includes('idle')) await caseIdle(ctx, report);
 }
