@@ -472,10 +472,13 @@ impl Core {
             return Err(self.failed.take().unwrap_or_default());
         }
         if let Some(hwnd) = self.hwnd {
+            host_services::set_host_window(hwnd as usize as u64);
             // SAFETY: hwnd is the live window winit created on this UI thread.
-            match unsafe { wndproc_hook::install(hwnd, on_pointer, hwnd) } {
-                Ok(()) => host_services::set_host_window(hwnd as usize as u64),
-                Err(error) => eprintln!("pointer hook: {error}"),
+            let hook = unsafe { wndproc_hook::install(hwnd, on_pointer, hwnd) };
+            #[cfg(test)]
+            let hook = if tests::REFUSE_HOOK.get() { Err("no hook (injected)".to_string()) } else { hook };
+            if let Err(error) = hook {
+                eprintln!("pointer hook: {error}");
             }
         }
         if let Some(core_window) = bound_window() {
@@ -2536,6 +2539,10 @@ mod tests {
     }
 
     thread_local! {
+        /// The window does not get its pointer hook.
+        pub(super) static REFUSE_HOOK: Cell<bool> = const { Cell::new(false) };
+        /// The window that the display service asks Windows about.
+        static ASKED: Cell<u64> = const { Cell::new(0) };
         /// Software drawing is refused, so that a run with a number of frames has no surface at all.
         pub(super) static REFUSE_SOFTWARE: Cell<bool> = const { Cell::new(false) };
         /// The window in the last frame of a run.
@@ -2651,6 +2658,27 @@ mod tests {
             assert_eq!(result, Ok(()));
             assert!(!LAST.get().is_null());
             assert_nothing_is_left("a good run");
+        });
+    }
+
+    /// "The current view" is the window also when the window has no pointer hook.
+    #[test]
+    fn the_display_service_knows_the_window_without_the_hook() {
+        fn ask(window: u64) -> u32 {
+            ASKED.set(window);
+            96
+        }
+        with_the_loop(|| {
+            let frame = |host: &mut ElementHost, info: FrameInfo| {
+                host_services::display_info(0, ask);
+                border_frame(host, info)
+            };
+            REFUSE_HOOK.set(true);
+            let result = run(with_a_border, frame, small("Uno no hook"));
+            REFUSE_HOOK.set(false);
+            assert_eq!(result, Ok(()));
+            assert_eq!(ASKED.get(), LAST.get() as u64);
+            assert_nothing_is_left("no hook");
         });
     }
 
