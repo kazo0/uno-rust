@@ -27,6 +27,7 @@ use uno_meta::tables::{
 };
 use uno_props::{DependencyObject, Value};
 
+use crate::direct_manipulation::keeps_its_fingers;
 use crate::scroll_content_presenter::{can_horizontally_scroll, can_vertically_scroll};
 use crate::scrolling::scroll_content_presenter_managed::{self, ScrollOptions};
 use crate::scrolling::scroll_viewer;
@@ -66,17 +67,24 @@ pub(crate) fn absorb_unchained_remainder(
     }
 }
 
-/// `EnumerateVisualParents(origin)` filtered to ScrollViewers with a presenter.
-fn scroll_viewer_ancestors(origin: &DependencyObject) -> Vec<(Strong<DependencyObject>, Strong<DependencyObject>)> {
+/// A ScrollViewer and its presenter.
+type Scroller = (Strong<DependencyObject>, Strong<DependencyObject>);
+
+/// `EnumerateVisualParents(origin)` filtered to ScrollViewers with a presenter. `of_a_finger` ends
+/// it at the first element that keeps its fingers, `origin` included, as for a press.
+fn scroll_viewer_ancestors(origin: &DependencyObject, of_a_finger: bool) -> Vec<Scroller> {
+    let parent = |element: &DependencyObject| {
+        if of_a_finger && keeps_its_fingers(element) { None } else { VisualTreeHelper::get_parent(element) }
+    };
     let mut ancestors = Vec::new();
-    let mut current = VisualTreeHelper::get_parent(origin);
+    let mut current = parent(origin);
     while let Some(element) = current {
         if is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), element.type_index())
             && let Some(presenter) = scroll_viewer::presenter(&element)
         {
             ancestors.push((element.clone(), presenter));
         }
-        current = VisualTreeHelper::get_parent(&element);
+        current = parent(&element);
     }
     ancestors
 }
@@ -93,17 +101,20 @@ pub(crate) fn chain_scroll_from_descendant(
     is_intermediate: bool,
     is_inertial: bool,
 ) -> ChainedScroll {
-    chain_scroll(origin, (horizontal_delta, vertical_delta), is_intermediate, is_inertial, false)
+    let ancestors = scroll_viewer_ancestors(origin, false);
+    chain_scroll(ancestors, (horizontal_delta, vertical_delta), is_intermediate, is_inertial, false)
 }
 
-/// The rest of the last movement of a finger that lifts. It is the end of the gesture for each
-/// ScrollViewer that it reaches.
-pub(crate) fn chain_release_from_descendant(origin: &DependencyObject, horizontal_delta: f64, vertical_delta: f64) {
-    chain_scroll(origin, (horizontal_delta, vertical_delta), true, false, true);
+/// What `presenter` leaves of the last movement of a finger that lifts goes to the ScrollViewers
+/// around its own that the finger belongs to. It is the end of the gesture for each that it reaches.
+pub(crate) fn chain_release(presenter: &DependencyObject, horizontal_delta: f64, vertical_delta: f64) {
+    // The first one is the ScrollViewer of `presenter`.
+    let ancestors = scroll_viewer_ancestors(presenter, true).into_iter().skip(1).collect();
+    chain_scroll(ancestors, (horizontal_delta, vertical_delta), true, false, true);
 }
 
 fn chain_scroll(
-    origin: &DependencyObject,
+    ancestors: Vec<Scroller>,
     (horizontal_delta, vertical_delta): (f64, f64),
     is_intermediate: bool,
     is_inertial: bool,
@@ -119,7 +130,7 @@ fn chain_scroll(
     remaining.translation.y = vertical_delta;
     let mut did_scroll = false;
 
-    for (scroll_viewer, presenter) in scroll_viewer_ancestors(origin) {
+    for (scroll_viewer, presenter) in ancestors {
         let scrolls_horizontally =
             can_horizontally_scroll(&presenter) && remaining.translation.x.abs() >= SCROLL_CHAINING_RESIDUAL_EPSILON;
         let scrolls_vertically =
@@ -174,7 +185,7 @@ fn chain_scroll(
 /// `CompleteChainedScrollFromDescendant`: re-reports the offsets in place as non-intermediate, so
 /// `ViewChanged` observers see the gesture end.
 pub(crate) fn complete_chained_scroll_from_descendant(origin: &DependencyObject) {
-    for (_, presenter) in scroll_viewer_ancestors(origin) {
+    for (_, presenter) in scroll_viewer_ancestors(origin, false) {
         scroll_content_presenter_managed::set(
             &presenter,
             None,

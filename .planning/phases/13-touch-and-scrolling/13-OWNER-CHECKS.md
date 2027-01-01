@@ -1,8 +1,9 @@
 # Checks by the owner: touch and scrolling
 
-**Commit to check:** `6271a6dd`. It has phase 14 and all fixes of the reviews in it. What comes after it in phase 13 is documents.
+**Commit to check:** `e46f5213`. It has phase 14 and all fixes of the reviews in it. What comes after it in phase 13 is documents.
 
 Five points, and a sixth on Windows, at most ten minutes and the time of the builds, on a Windows touch screen **or** on a phone. One device is enough.
+Three decisions stand at the end. They need no device.
 
 ## Preparation
 
@@ -10,10 +11,10 @@ In PowerShell 7, in the folder of the repository, on a branch that has the commi
 
 ```powershell
 git lfs pull
-git diff --stat 6271a6dd HEAD -- . ':!.planning' ':!tracking' ':!.github'
+git diff --stat e46f5213 HEAD -- . ':!.planning' ':!tracking' ':!.github'
 ```
 
-The `git diff` line must print nothing. Then the code is that of `6271a6dd`. If `main` has more phases by now, go to the commit itself: `git switch --detach 6271a6dd`.
+The `git diff` line must print nothing. Then the code is that of `e46f5213`. If `main` has more phases by now, go to the commit itself: `git switch --detach e46f5213`.
 
 ### Windows with a touch screen
 
@@ -58,7 +59,8 @@ To reach the lower parts, drag the page at a line of text between two parts.
 
 1. **Menu.** Hold a finger for about a second on "Hold me (plain page)" at the top, lift it, tap an item. Then the same on "Hold me (inside a
    ScrollViewer)" at the bottom, but hold it there for **about two seconds**.
-2. **List.** Drag it slowly. Then flick it. On Windows also click an arrow and the track of its scroll bar with the mouse.
+2. **List.** Drag it slowly. Then flick it. On Windows also click an arrow and the track of its scroll bar with the mouse:
+   an arrow moves it by 16 pixels, which is less than half a row, the track by a page.
 3. **Pages.** Swipe five times slowly, each time over **more than half** of the page, and five times fast. Swipe back when you are at the last page.
 4. **Button.** Press it, slide off **to the side**, let go. Then press, slide off to the side and back on, let go.
 5. **Zoom.** Put two fingers on a number and spread them. Lift one finger and move the other. Then spread two fingers fast and lift **both at once**.
@@ -87,9 +89,33 @@ Result is one of: ok, not ok (with what you saw), not done. Only the owner's ans
 | 1. Menu, plain page | It opens during the hold and stays open; the item runs: the text at the top changes | TO FILL | TO FILL | TO FILL | TO FILL |
 | 1. Menu, inside a ScrollViewer | The same | TO FILL | TO FILL | TO FILL | TO FILL |
 | 2. List, with a finger | The row stays under the finger; after a flick it glides and stops | TO FILL | TO FILL | TO FILL | TO FILL |
-| 2. List, with the mouse (Windows only) | The arrow moves it by a row, the track by a page | TO FILL | TO FILL | TO FILL | TO FILL |
+| 2. List, with the mouse (Windows only) | The arrow moves it by 16 pixels, less than half a row; the track by a page | TO FILL | TO FILL | TO FILL | TO FILL |
 | 3. Pages | Always one page for one swipe | TO FILL | TO FILL | TO FILL | TO FILL |
 | 4. Button | Beside it: at rest at once, and the count stays. Back on it: pressed again, and it counts one | TO FILL | TO FILL | TO FILL | TO FILL |
 | 5. Zoom, slowly | The number stays between the fingers; the finger that is left goes on moving the picture; the text at the top names the button you tapped | TO FILL | TO FILL | TO FILL | TO FILL |
 | 5. Zoom, fast | It goes on a little and slows down. Say whether it seems to creep near the largest or smallest size | TO FILL | TO FILL | TO FILL | TO FILL |
 | 6. Button and Slider (Windows only) | Each tap counts one. The thumb follows the finger until it lifts | TO FILL | TO FILL | TO FILL | TO FILL |
+
+## Decisions
+
+No device is needed. Nothing is decided yet: a recommendation is not an answer.
+
+1. **The glide of a list.** When a flicked list comes to its end, its glide ends there too. The page around it does not take over the rest; the next
+   finger moves it. Uno has an upstream test that asks for this, and the port passes it. The plan had said the opposite.
+   *Recommendation: keep it.*
+2. **Two files outside the list of plan 13-07.** The plan said to stop before a file outside its list changes. It changed two without a stop:
+   `scroll_viewer_scroll_chaining.rs` and `scroll_viewer_snap_points.rs` (`13-07-SUMMARY.md`, deviation 2). Without the first, a release that reaches an outer
+   ScrollViewer moves it without the event that says so. The second got the offsets handed over, which the ScrollViewer does not have yet at that moment.
+   *Recommendation: agree.*
+3. **The findings.** The plans have 29 rules of the kind "must not" without a test. `13-VERIFICATION.md`, "Prohibitions", has the finding for each: 27 are kept,
+   and two were touched on purpose, both to be as in WinUI. `ChangeView` on zoomed content sees another range of snap points (plan 05), and the view of a ScrollViewer
+   cuts off taps on content outside it, also without zoom (plan 06). The review had three larger faults, all repaired (`13-REVIEW-FIX.md`): a second finger on an
+   inner list ended the gesture of the page (WR-01), a cancel from inside an event was lost (WR-02), and so was a finger that Windows takes away (WR-03). Point 6 above is the
+   check for the last one.
+   *Recommendation: agree, and look at point 6 first.*
+
+| Decision | Recommendation | Answer | Date |
+|---|---|---|---|
+| 1. The glide of a list ends with the list | Keep it | TO FILL | TO FILL |
+| 2. Two files outside the list of plan 13-07 | Agree | TO FILL | TO FILL |
+| 3. The findings on the 29 rules, and WR-01, WR-02, WR-03 | Agree | TO FILL | TO FILL |

@@ -3205,3 +3205,22 @@ fn a_new_template_in_a_handler_ends_the_gesture() {
     LAYOUT.set(None);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// What a finger moves with its release counts only when the content then coasts, as in Uno
+/// (`tracking/deviations/13-11-last-movement-without-inertia.md`).
+#[test]
+fn a_release_without_a_coast_leaves_its_own_movement_out() {
+    for (has_inertia, rest_ms, by_release) in [(true, 8.0, 30.0), (true, 3000.0, 0.0), (false, 8.0, 0.0), (false, 3000.0, 0.0)] {
+        let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 2000.0));
+        set_bool(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, has_inertia);
+        let root = load(&sv);
+        send(&root, touch(InputKind::PointerDown, 100.0, 190.0, 1000.0));
+        send(&root, touch(InputKind::PointerMove, 100.0, 180.0, 1008.0));
+        send(&root, touch(InputKind::PointerMove, 100.0, 150.0, 1016.0));
+        send(&root, touch(InputKind::PointerUp, 100.0, 120.0, 1016.0 + rest_ms));
+        root.pump();
+        root.layout().expect("layout");
+        // No frame has run, so this is before any coast.
+        assert_eq!(ScrollViewer::vertical_offset(&sv), 30.0 + by_release, "inertia {has_inertia}, {rest_ms} ms");
+    }
+}

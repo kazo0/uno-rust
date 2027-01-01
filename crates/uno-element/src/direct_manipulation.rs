@@ -1126,9 +1126,7 @@ struct Offer {
     element: Strong<DependencyObject>,
     /// A `Thumb` or a `Slider` does.
     is_past_control: bool,
-    /// An element without the System bit in its `ManipulationMode` does: it keeps the finger for
-    /// itself, and the handler can only stop its coast (WinUI's `SystemManipulationModes`,
-    /// InputServices.cpp:4920-4977).
+    /// An element that [`keeps_its_fingers`] does, and the handler can only stop its coast.
     is_kept: bool,
 }
 
@@ -1220,6 +1218,13 @@ fn join(root: &ContentRoot, key: usize, event: &InputEvent<'_>, is_swallowed: bo
     is_unrouted
 }
 
+/// Whether `element` keeps its fingers for itself, so that no area above it gets them: its
+/// `ManipulationMode` has no System bit (WinUI's `SystemManipulationModes`,
+/// InputServices.cpp:4920-4977).
+pub(crate) fn keeps_its_fingers(element: &DependencyObject) -> bool {
+    element_manipulation_mode(element) & MANIPULATION_MODE_SYSTEM == 0
+}
+
 /// Offers a pressed contact to the handlers registered on the hit element and its ancestors
 /// (innermost first). The handlers that claim a non-empty `ManipulationModes` share a new
 /// `DirectManipulation` driven by the recogniser; the press itself still routes normally, unless
@@ -1268,7 +1273,7 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
         is_past_control |= [TYPE_THUMB, TYPE_SLIDER]
             .iter()
             .any(|control| is_assignable_from(TypeIndex(*control), element.type_index()));
-        is_kept |= element_manipulation_mode(&element) & MANIPULATION_MODE_SYSTEM == 0;
+        is_kept |= keeps_its_fingers(&element);
         current = element.parent();
     }
     if offers.is_empty() {
