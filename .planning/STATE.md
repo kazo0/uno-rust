@@ -5,10 +5,10 @@ milestone_name: Every platform
 current_phase: 14
 current_phase_name: Text, Keys and Theme Animations
 status: executing
-stopped_at: Phase 14, all plans with code merged (9 of 10); code review next, then 14-09 (owner checks)
+stopped_at: Phase 14, all code plans and the fixes of the review merged (9 of 10)
 last_updated: "2026-12-31T15:08:36.325Z"
-last_activity: 2026-12-31
-last_activity_desc: Plan 14-08 merged into phase-14/planning
+last_activity: 2027-01-01
+last_activity_desc: The fixes of review and security audit are merged into phase-14/planning
 state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
 progress:
   total_phases: 22
