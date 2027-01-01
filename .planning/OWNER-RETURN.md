@@ -28,6 +28,7 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | The glide of a flicked list ends with the list and does not go on in the page | Keep it | 13-OWNER-CHECKS.md, decision 1 |
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
+| all | The size limit of `hello` on Windows, 7,119,974 bytes. About 95,000 are free after phase 15, and the plans of phases 16 to 28 may use more than that if each takes its full limit. Until you answer, phone parts go behind a feature and the total stays. | A new number, with the measured sizes of the merged phases | size-budget.toml, `cargo xtask size` |
 
 ## Found on the way
 
