@@ -19,6 +19,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
 use uno_gfx::{FontFace, FontProvider, FontStretch, FontStyle, FontWeight};
@@ -76,7 +77,8 @@ struct CacheState {
 }
 
 thread_local! {
-    static CACHE: RefCell<CacheState> = RefCell::new(CacheState::default());
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static CACHE: ManuallyDrop<RefCell<CacheState>> = ManuallyDrop::new(RefCell::new(CacheState::default()));
 }
 
 /// Clears every cached face/font and uninstalls the font provider (tests, thread teardown).

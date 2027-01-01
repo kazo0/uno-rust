@@ -28,6 +28,7 @@
 //! `GetDefaultFontIconFontFamily` (xcpcore.cpp:1472-1477, Uno `FontIcon.Properties.cs:24-33`).
 
 use std::cell::RefCell;
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 
 use uno_base::Strong;
@@ -77,7 +78,9 @@ pub(crate) static FONT_ICON_VTABLE: ClassVTable = ClassVTable {
 
 thread_local! {
     /// Cached fallback symbols `FontFamily` when the theme defines no `SymbolThemeFontFamily`.
-    static SYMBOL_FONT_FALLBACK: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static SYMBOL_FONT_FALLBACK: ManuallyDrop<RefCell<Option<Strong<DependencyObject>>>> =
+        const { ManuallyDrop::new(RefCell::new(None)) };
 }
 
 fn create_font_icon(type_index: TypeIndex) -> Strong<DependencyObject> {

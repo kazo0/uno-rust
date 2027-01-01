@@ -230,8 +230,13 @@ thread_local! {
     /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
     static BOUND_WINDOW: ManuallyDrop<RefCell<Option<Strong<DependencyObject>>>> =
         const { ManuallyDrop::new(RefCell::new(None)) };
-    static CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`: a panic in the frame callback
+    /// leaves [`run_with_input`] before it takes the core. The window stays then too, and the render thread
+    /// waits for work until the process ends. Nobody waits for it: it has nothing of the app but pictures,
+    /// and Windows ends the other threads of a process before the destructors of the last one run.
+    static CORE: ManuallyDrop<RefCell<Option<Core>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     /// The native window, outside `CORE`, so a frame request never needs the core borrow.
+    /// Thread end: after a panic `CORE` has the window too, so it stays.
     static REDRAW_WINDOW: RefCell<Option<Rc<Window>>> = const { RefCell::new(None) };
     /// The driver of the run, outside `CORE` for the same reason.
     /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
@@ -1342,7 +1347,7 @@ pub fn run_with_input<A: 'static>(
     let run_result = event_loop
         .run_app_on_demand(&mut handler)
         .map_err(|e| format!("run app: {e}"));
-    let mut core = CORE.take();
+    let mut core = CORE.with(|it| it.take());
     let failed = core.as_mut().and_then(|core| core.failed.take());
     end_run(driver, core);
     LOOP.set(Some((event_loop, proxy)));
@@ -1985,10 +1990,10 @@ mod tests {
     fn a_text_of_the_input_method_asks_for_a_frame() {
         let core = core_with_elements();
         let driver = Rc::clone(&core.driver);
-        CORE.set(Some(core));
+        CORE.with(|it| it.replace(Some(core)));
         let text = InputEvent::new(InputKind::CompositionUpdate, 0).with_text("にほん");
         on_pointer(std::ptr::null_mut(), &text); // the sink of the window hook, as for a pointer
-        drop(CORE.take());
+        drop(CORE.with(|it| it.take()));
         assert!(driver.next(0).draw);
     }
 
@@ -2005,9 +2010,9 @@ mod tests {
         }));
         let driver = Rc::clone(&core.driver);
         DRIVER.with(|it| it.replace(Some(Rc::clone(&driver))));
-        CORE.set(Some(core));
+        CORE.with(|it| it.replace(Some(core)));
         on_pointer(std::ptr::null_mut(), &InputEvent::new(InputKind::PointerMove, 0));
-        drop(CORE.take());
+        drop(CORE.with(|it| it.take()));
         DRIVER.with(|it| it.take());
         assert!(driver.next(0).draw);
     }
@@ -2030,6 +2035,26 @@ mod tests {
         };
         std::thread::spawn(run).join().expect("the thread ends");
         assert_eq!(RELEASED.load(Ordering::Relaxed), 0);
+    }
+
+    /// As after a panic in the frame callback: `run_with_input` is left before it takes the core. The
+    /// state of the app stays, and nobody waits for the render thread, which goes with the process.
+    #[test]
+    fn a_thread_that_ends_with_a_core_drops_nothing() {
+        static DROPPED: AtomicU32 = AtomicU32::new(0);
+        struct App;
+        impl Drop for App {
+            fn drop(&mut self) {
+                DROPPED.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        let run = || {
+            let mut core = core_at_rest(Box::new(AppAdapter { state: App, frame: |_, _| None, input: None }));
+            core.render = Some(RenderThread::spawn(|_, _| {}, 0, None));
+            CORE.with(|it| it.replace(Some(core)));
+        };
+        std::thread::spawn(run).join().expect("the thread ends");
+        assert_eq!(DROPPED.load(Ordering::Relaxed), 0);
     }
 
     #[test]
@@ -2121,12 +2146,12 @@ mod tests {
         core.driver.begin_frame();
         core.finish_frame(Ok(1));
         let driver = Rc::clone(&core.driver);
-        CORE.set(Some(core));
+        CORE.with(|it| it.replace(Some(core)));
         on_scale_changed();
         assert_eq!(HEARD.take(), [""; 0], "the window still has its old size");
         assert!(driver.next(0).draw);
 
-        let mut core = CORE.take().expect("core");
+        let mut core = CORE.with(|it| it.take()).expect("core");
         core.resize((1050, 750), 1.5);
         let mut heard = HEARD.take();
         heard.truncate(3);
@@ -2304,7 +2329,7 @@ mod tests {
         core.start = Instant::now().checked_sub(Duration::from_secs(10)).expect("a PC that runs for 10 s");
         let driver = Rc::clone(&core.driver);
         core.finished(FrameOutcome::Later); // a pause of 16 ms
-        CORE.set(Some(core));
+        CORE.with(|it| it.replace(Some(core)));
         let (drains, asked) = (driver.drains(), Instant::now());
         while driver.drains() == drains {
             assert!(asked.elapsed() < Duration::from_secs(5), "the timer has not come");
@@ -2317,7 +2342,7 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
-        drop(CORE.take());
+        drop(CORE.with(|it| it.take()));
         arm_timer(0, None);
     }
 
@@ -2348,7 +2373,7 @@ mod tests {
         timer.add_tick(nothing, std::ptr::null_mut());
         timer.start().expect("start");
         begin_delayed(&driver, 200);
-        CORE.set(Some(core));
+        CORE.with(|it| it.replace(Some(core)));
         let tick = || {
             // SAFETY: as Windows calls it from a modal loop.
             unsafe { timer_proc(std::ptr::null_mut(), 0, TIMER_ID.get(), 0) };
@@ -2371,7 +2396,7 @@ mod tests {
         assert_eq!(driver.drains(), drains + 1);
         assert!(driver.next(0).draw, "the redraw that the timer asked for");
         assert_ne!(TIMER_ID.get(), 0, "the timer is set again, for the timer of the app");
-        drop(CORE.take());
+        drop(CORE.with(|it| it.take()));
         release_driver();
         assert_eq!(TIMER_ID.get(), 0, "no timer stays after the run");
         timer.stop().expect("stop");
@@ -2621,7 +2646,7 @@ mod tests {
             ("native window", exists(LAST.get())),
             ("window", REDRAW_WINDOW.take().is_some()),
             ("bound window", BOUND_WINDOW.with(|it| it.take()).is_some()),
-            ("core", CORE.take().is_some()),
+            ("core", CORE.with(|it| it.take()).is_some()),
             ("driver", DRIVER.with(|it| it.take()).is_some() || DRIVER_IS_FREE.get()),
             ("queue", DispatcherQueue::get_for_current_thread().is_some()),
             ("application", uno_styling::Application::existing().is_some()),
@@ -2881,11 +2906,11 @@ mod tests {
                 let core = core_at_rest(Box::new(AppAdapter { state: (), frame: |_, _| None, input: Some(count) }));
                 let driver = Rc::clone(&core.driver);
                 DRIVER.with(|it| it.replace(Some(Rc::clone(&driver))));
-                CORE.set(Some(core));
+                CORE.with(|it| it.replace(Some(core)));
                 let mut handler = Handler { window: Some(ours), ..Handler::default() };
                 let over = handler.on_window_event(window, event.clone());
                 let changed = over || INPUTS.take() != 0 || driver.next(0) != Next::default();
-                drop(CORE.take());
+                drop(CORE.with(|it| it.take()));
                 release_driver();
                 assert_eq!(changed, window == ours && name != "Resized", "{name}, {window:?}");
             }
@@ -2904,10 +2929,10 @@ mod tests {
         ] {
             let mut core = core_at_rest(ignores(|_, _| None));
             core.config.max_frames = Some(2);
-            CORE.set(Some(core));
+            CORE.with(|it| it.replace(Some(core)));
             let mut handler = Handler { rendered: Some(event.clone()), ..Handler::default() };
             let over = handler.deliver();
-            let core = CORE.take().expect("core");
+            let core = CORE.with(|it| it.take()).expect("core");
             let state = (over, core.presented, core.driver.failures(), core.failed.as_deref());
             assert_eq!(state, (false, 1, 0, None), "{event:?}");
         }

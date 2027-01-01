@@ -512,6 +512,7 @@ mod controls {
     const NAMES: [&str; 3] = ["DiagButton", "DiagText", "DiagScroll"];
 
     thread_local! {
+        // Thread end: the thread of a page does not end (`-sEXIT_RUNTIME=0`).
         static ROOT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
         static CLICKS: Cell<u32> = const { Cell::new(0) };
     }
@@ -630,6 +631,7 @@ mod probe {
     }
 
     thread_local! {
+        // Thread end: the thread of a page does not end (`-sEXIT_RUNTIME=0`).
         static PROBE: RefCell<Probe> = RefCell::new(Probe::default());
     }
 
@@ -753,6 +755,7 @@ mod diag {
     pub const MARKER_TOP: f64 = 560.0;
 
     thread_local! {
+        // Thread end: the thread of a page does not end (`-sEXIT_RUNTIME=0`).
         pub static MARKER: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
         static STATE: Cell<u32> = const { Cell::new(0) };
     }
@@ -809,6 +812,7 @@ mod animation {
     }
 
     thread_local! {
+        // Thread end: the thread of a page does not end (`-sEXIT_RUNTIME=0`).
         static ANIMATION: RefCell<Animation> = RefCell::new(Animation::default());
     }
 

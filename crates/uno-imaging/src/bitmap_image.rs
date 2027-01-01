@@ -94,6 +94,7 @@ thread_local! {
     /// Uno `FeatureConfiguration.Image.EnableBitmapImageCache` (default on).
     static ENABLE_BITMAP_IMAGE_CACHE: Cell<bool> = const { Cell::new(true) };
     /// Uno `_bitmapImageCache`: least recently used first.
+    /// Thread end: only pictures go. The sources that wait are weak references.
     static CACHE: RefCell<Vec<(CacheKey, Rc<RefCell<CacheLoad>>)>> = const { RefCell::new(Vec::new()) };
 }
 

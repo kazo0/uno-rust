@@ -50,6 +50,7 @@ pub struct RenderingToken(u64);
 
 thread_local! {
     /// `Compositor.GetSharedCompositor()` (Uno): one lean compositor per UI thread.
+    // Thread end: it counts visuals and has none.
     static SHARED_COMPOSITOR: Compositor = Compositor::new();
     /// `CompositionTarget.Rendering` subscribers, in registration order.
     static RENDERING_HANDLERS: RefCell<Vec<(u64, RenderingHandler, usize)>> =

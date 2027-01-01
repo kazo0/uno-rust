@@ -22,6 +22,7 @@
 //! [`notify_system_settings_changed`]).
 
 use std::cell::{Cell, RefCell};
+use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
 use uno_base::{Strong, Weak};
@@ -114,7 +115,9 @@ const DEFAULT_ACCENT_SHADES: [(&str, Color); 6] = [
 ];
 
 thread_local! {
-    static PROVIDER: RefCell<Option<Arc<dyn SystemSettingsProvider>>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static PROVIDER: ManuallyDrop<RefCell<Option<Arc<dyn SystemSettingsProvider>>>> =
+        const { ManuallyDrop::new(RefCell::new(None)) };
     static THEME_ROOTS: RefCell<Vec<Weak<DependencyObject>>> = const { RefCell::new(Vec::new()) };
     /// Lists the open popups without a parent (installed by the element layer, which depends on
     /// this crate).
@@ -711,8 +714,9 @@ type CachedSystemBrush = (&'static str, Color, u64, Strong<DependencyObject>);
 thread_local! {
     /// One shared brush per resolved `(key, color, opacity)`, like the single instance a
     /// generic.xaml entry is (a theme walk that resolves the same value gets the same brush).
-    static SYSTEM_BRUSHES: RefCell<Vec<CachedSystemBrush>> =
-        const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static SYSTEM_BRUSHES: ManuallyDrop<RefCell<Vec<CachedSystemBrush>>> =
+        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 /// A color a generic.xaml system brush refers to: `Transparent`, a provider system color
