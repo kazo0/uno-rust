@@ -9,6 +9,8 @@
 //! `--scenario driver` and `--scenario driver-again` are for a person at a machine with a GPU; the
 //! default run does not start them.
 //!
+//! `ten_empty_runs` and `ten_starts` start the app again and again in one process (D-02).
+//!
 //! A scenario with `watch` has no number of frames and does not draw continuously, as the catalog
 //! itself: a helper thread looks at the host and closes the window at the end.
 
@@ -36,7 +38,7 @@ fn main() {}
 
 #[cfg(windows)]
 mod window {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::HashSet;
     use std::io::Read;
     use std::path::PathBuf;
@@ -44,6 +46,7 @@ mod window {
     use std::rc::Rc;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
+    use std::thread::JoinHandle;
     use std::time::{Duration, Instant, SystemTime};
 
     use std::ffi::c_void;
@@ -53,7 +56,7 @@ mod window {
     use uno_dispatch::{DispatcherQueue, DispatcherQueueHandle, DispatcherQueuePriority, DispatcherTimer};
     use uno_gfx::DrawingFactory;
     use uno_gfx_skia::SkiaDrawingFactory;
-    use uno_element::{FadeInThemeAnimation, InputResult, Storyboard};
+    use uno_element::{Border, FadeInThemeAnimation, InputResult, Storyboard};
     use uno_host_win32::{
         ElementHost, ElementHostOptions, FrameInfo, GlTargetHook, HostConfig, InputEvent, RasterTarget, RenderTarget,
         run_with_input,
@@ -68,8 +71,9 @@ mod window {
         SetDIBitsToDevice,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GWLP_WNDPROC, GetClientRect, GetWindowLongPtrW, IsIconic, IsWindow, IsWindowVisible,
-        PostMessageW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, ShowWindowAsync, WM_CLOSE,
+        FindWindowW, GWLP_WNDPROC, GetClientRect, GetWindowLongPtrW, IsIconic, IsWindow, IsWindowVisible, MSG,
+        PM_NOREMOVE, PeekMessageW, PostMessageW, RegisterWindowMessageW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+        ShowWindowAsync, WM_CLOSE,
     };
 
     use crate::{settings, shell};
@@ -126,8 +130,13 @@ mod window {
         /// Runs on a helper thread from the first frame callback on, and then the window is closed. The
         /// run has no number of frames, and `watch` reads the window when the page is at rest.
         watch: Option<Watch>,
+        /// So often the process starts the app, one run after the other. Only the run [`GL_RUN`] of more
+        /// than one uses `gl_target`.
+        runs: usize,
         /// Looks at what the run left behind.
         check: fn() -> Result<(), String>,
+        /// The scenario itself.
+        body: fn(&Scenario) -> Result<(), String>,
     }
 
     const SCENARIO: Scenario = Scenario {
@@ -142,8 +151,13 @@ mod window {
         error: "",
         by_hand: false,
         watch: None,
+        runs: 1,
         check: || Ok(()),
+        body: run_scenario,
     };
+
+    /// The run of `ten_starts` that draws with an injected target.
+    const GL_RUN: usize = 2;
 
     /// GL_INNOCENT_CONTEXT_RESET.
     const RESET: u32 = 0x8254;
@@ -216,6 +230,17 @@ mod window {
             error: "write ",
             ..SCENARIO
         },
+        Scenario { name: "ten_empty_runs", body: ten_empty_runs, ..SCENARIO },
+        Scenario {
+            name: "ten_starts",
+            gl_target: Some(own_target),
+            attempts: &[1],
+            continuous: false,
+            watch: Some(watch_start),
+            runs: 2,
+            check: check_start,
+            ..SCENARIO
+        },
     ];
 
     /// These wait most of their time, so they run at the same time.
@@ -279,6 +304,10 @@ mod window {
     static NUMBERS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
     /// What `watch` found, with its reading of the window.
     static WATCHED: Mutex<Option<Result<Reading, String>>> = Mutex::new(None);
+    /// The thread that runs `watch`.
+    static WATCHER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+    /// The capture of the first page, which `watch` of `ten_starts` has copied.
+    static FIRST_PAGE: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
     fn creation_fails(attempt: u32, _real: Target) -> Target {
         ATTEMPTS.lock().unwrap().push(attempt);
@@ -502,7 +531,7 @@ mod window {
             .chain(BY_HAND)
             .find(|scenario| scenario.name == name)
             .ok_or_else(|| format!("unknown scenario {name:?}"))
-            .and_then(run_scenario);
+            .and_then(|scenario| (scenario.body)(scenario));
         match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
@@ -593,20 +622,36 @@ mod window {
         reading: Rc<RefCell<Option<Reading>>>,
     }
 
-    /// The scenario itself: the catalog shell in a real window, then window against capture.
+    /// The catalog as often as `scenario` says, with nothing of a run before in the notes of the next.
     fn run_scenario(scenario: &Scenario) -> Result<(), String> {
+        for run in 1..=scenario.runs {
+            ATTEMPTS.lock().unwrap().clear();
+            CALLS.lock().unwrap().clear();
+            NUMBERS.lock().unwrap().clear();
+            ENDED.lock().unwrap().take();
+            HWND_OF_RUN.store(0, Ordering::Relaxed);
+            let result = run_catalog(scenario, run);
+            shell::shutdown();
+            result.map_err(|error| if scenario.runs == 1 { error } else { format!("run {run}: {error}") })?;
+        }
+        Ok(())
+    }
+
+    /// One run: the catalog shell in a real window, then window against capture.
+    fn run_catalog(scenario: &Scenario, run: usize) -> Result<(), String> {
         let mut capture = capture_path(std::process::id());
         if scenario.bad_capture {
             capture = capture.join("missing.png");
         }
-        let title = format!("uno-rust surface loss {}", std::process::id());
+        let title = format!("uno-rust surface loss {} {run}", std::process::id());
+        let gl_target = scenario.gl_target.filter(|_| scenario.runs == 1 || run == GL_RUN);
         let reading = Rc::new(RefCell::new(None));
         let config = HostConfig {
             title: title.clone(),
             width: WINDOW.0,
             height: WINDOW.1,
-            gl: scenario.gl_target.is_some(),
-            gl_target: scenario.gl_target,
+            gl: gl_target.is_some(),
+            gl_target,
             max_frames: (!scenario.by_hand && scenario.watch.is_none()).then_some(scenario.max_frames),
             capture_path: (!scenario.by_hand).then(|| capture.clone()),
             continuous: scenario.continuous,
@@ -645,6 +690,9 @@ mod window {
             Some(if scenario.by_hand { input } else { count_input }),
             config,
         );
+        if let Some(watcher) = WATCHER.lock().unwrap().take() {
+            let _ = watcher.join();
+        }
         let png = std::fs::read(&capture);
         let _ = std::fs::remove_file(&capture);
         match result {
@@ -658,8 +706,9 @@ mod window {
             result => result?,
         }
         let attempts = ATTEMPTS.lock().unwrap().clone();
-        if attempts != scenario.attempts {
-            return Err(format!("attempts {attempts:?}, expected {:?}", scenario.attempts));
+        let expected = if gl_target.is_some() { scenario.attempts } else { &[] };
+        if attempts != expected {
+            return Err(format!("attempts {attempts:?}, expected {expected:?}"));
         }
         (scenario.check)()?;
         if scenario.by_hand {
@@ -892,6 +941,88 @@ mod window {
         Ok(())
     }
 
+    /// One start of `ten_starts`: the first page comes to rest, and its picture is kept.
+    fn watch_start(_: &DispatcherQueueHandle) -> Result<(), String> {
+        wait_for_rest()?;
+        let picture = std::fs::read(capture_path(std::process::id())).map_err(|e| format!("read the capture: {e}"))?;
+        *FIRST_PAGE.lock().unwrap() = Some(picture);
+        Ok(())
+    }
+
+    /// Each start shows the same first page. The encoder is the same too, so the files are equal.
+    fn check_start() -> Result<(), String> {
+        static EXPECTED: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+        gone()?;
+        let picture = FIRST_PAGE.lock().unwrap().take().ok_or("the first page was not copied")?;
+        let mut expected = EXPECTED.lock().unwrap();
+        if *expected.get_or_insert_with(|| picture.clone()) != picture {
+            return Err("the first page has other pixels than that of the first run".to_string());
+        }
+        Ok(())
+    }
+
+    /// The native window of the run that is over does not exist any more, and no message waits that
+    /// would destroy it once more: winit posts one when its `Window` is dropped.
+    fn gone() -> Result<(), String> {
+        let name: Vec<u16> = "Winit::DestroyMsg\0".encode_utf16().collect();
+        let mut message = MSG::default();
+        // SAFETY: the name ends with NUL, `message` is a valid out pointer, and the handle is only asked about.
+        let (exists, waits) = unsafe {
+            let id = RegisterWindowMessageW(name.as_ptr());
+            (IsWindow(window()), PeekMessageW(&mut message, std::ptr::null_mut(), id, id, PM_NOREMOVE))
+        };
+        match (window().is_null(), exists, waits) {
+            (false, 0, 0) => Ok(()),
+            state => Err(format!("(no window, it still exists, it will be destroyed again): {state:?}")),
+        }
+    }
+
+    struct Empty {
+        host: ElementHost,
+        title: Vec<u16>,
+        now_ns: Rc<Cell<u64>>,
+    }
+
+    /// Ten apps with one border, each in a window of its own. The clock goes on from one to the next.
+    fn ten_empty_runs(_: &Scenario) -> Result<(), String> {
+        let clock = Rc::new(Cell::new(0));
+        for run in 1..=10 {
+            let title = format!("uno-rust empty run {} {run}", std::process::id());
+            let config = HostConfig {
+                title: title.clone(),
+                width: 200,
+                height: 100,
+                max_frames: Some(1),
+                activate: false,
+                ..HostConfig::default()
+            };
+            let now_ns = Rc::clone(&clock);
+            HWND_OF_RUN.store(0, Ordering::Relaxed);
+            let make = move || {
+                let queue = DispatcherQueue::get_for_current_thread().ok_or("no dispatcher queue")?;
+                let (start, last) = (queue.now_ns().unwrap_or(0), now_ns.get());
+                if start < last {
+                    return Err(format!("the clock went back from {last} to {start}"));
+                }
+                let package_root = Some(uno_host_headless::default_package_root());
+                let options = ElementHostOptions { committed_fonts: true, package_root };
+                let host = ElementHost::new(&options)?;
+                host.set_content(Border::create())?;
+                Ok(Empty { host, title: title.encode_utf16().chain(std::iter::once(0)).collect(), now_ns })
+            };
+            let frame = |app: &mut Empty, info: FrameInfo| {
+                // SAFETY: `title` ends with NUL; a null class name matches every class.
+                let hwnd = unsafe { FindWindowW(std::ptr::null(), app.title.as_ptr()) };
+                HWND_OF_RUN.store(hwnd as isize, Ordering::Relaxed);
+                app.now_ns.set(info.now_ns);
+                app.host.frame(info).ok()
+            };
+            let end = run_with_input(make, frame, None, config).and_then(|()| gone());
+            end.map_err(|error| format!("run {run}: {error}"))?;
+        }
+        Ok(())
+    }
+
     /// The call after the lost frame has its number again.
     fn check_frame_numbers() -> Result<(), String> {
         let numbers = NUMBERS.lock().unwrap();
@@ -924,11 +1055,12 @@ mod window {
             let hwnd = unsafe { FindWindowW(std::ptr::null(), app.title.as_ptr()) };
             HWND_OF_RUN.store(hwnd as isize, Ordering::Relaxed);
             if let Some((watch, queue)) = app.watch.take() {
-                std::thread::spawn(move || {
+                let watcher = std::thread::spawn(move || {
                     *WATCHED.lock().unwrap() = Some(watch(&queue).and_then(|()| read_at_rest()));
                     // SAFETY: a message without pointers; a window that is gone is no fault.
                     unsafe { PostMessageW(window(), WM_CLOSE, 0, 0) };
                 });
+                *WATCHER.lock().unwrap() = Some(watcher);
             }
         }
         if app.frame >= READ_FROM {

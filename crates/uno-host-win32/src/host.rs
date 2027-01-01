@@ -15,12 +15,16 @@
 //! framework-owned core `Window` to an [`ElementHost`]'s content root, and connects the winit
 //! window to it (title, `Activate` once the HWND exists, `SizeChanged` on resize, `Close` on a
 //! close request; a `Closed` handler that sets `Handled` keeps the window open).
+//!
+//! The run functions can be called again after they returned, on the same thread (D-02). winit gives
+//! one event loop to a process, so the first run makes it and the next ones use it again; [`end_run`]
+//! takes everything else of a run along.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -36,13 +40,15 @@ use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow, KillTimer, SetTimer};
 use winit::application::ApplicationHandler;
+use winit::error::EventLoopError;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use uno_base::Strong;
 use uno_props::DependencyObject;
 use winit::window::{Window, WindowId};
@@ -60,7 +66,7 @@ pub struct FrameInfo {
     /// The number that the frame gets when it is presented, from 1. The next call has the same
     /// number when this frame is not presented, because it was empty or its surface failed.
     pub frame: u64,
-    /// Host clock in nanoseconds, relative to host start.
+    /// Host clock in nanoseconds, since the first run of the process.
     pub now_ns: u64,
     /// Window client size in physical pixels.
     pub size_px: (u32, u32),
@@ -158,7 +164,7 @@ enum HostEvent {
 }
 
 extern "C" fn on_wake(ctx: *mut c_void) {
-    // SAFETY: ctx is the leaked EventLoopProxy created in `run`; it lives for the process.
+    // SAFETY: ctx is the leaked EventLoopProxy of `take_loop`; it lives for the process.
     let proxy = unsafe { &*(ctx as *const EventLoopProxy<HostEvent>) };
     let _ = proxy.send_event(HostEvent::Wake);
 }
@@ -204,12 +210,21 @@ extern "C" fn on_pointer(_: *mut c_void, event: &InputEvent<'_>) {
 }
 
 fn notify_render(ctx: usize, event: RenderEvent) {
-    // SAFETY: ctx is the leaked EventLoopProxy created in `run`; it lives for the process.
+    // SAFETY: ctx is the leaked EventLoopProxy of `take_loop`; it lives for the process.
     let proxy = unsafe { &*(ctx as *const EventLoopProxy<HostEvent>) };
     let _ = proxy.send_event(HostEvent::Rendered(event));
 }
 
+/// The event loop of the process, and the way to it from other threads.
+type Loop = (&'static mut EventLoop<HostEvent>, &'static EventLoopProxy<HostEvent>);
+
+/// When the clock of all runs began. It goes on from one run to the next, so that no time which
+/// something keeps lies in the future.
+static CLOCK: OnceLock<Instant> = OnceLock::new();
+
 thread_local! {
+    /// The loop between two runs; a run has it for itself.
+    static LOOP: Cell<Option<Loop>> = const { Cell::new(None) };
     /// The core `Window` `run_application` bound to this host (APP-01, D-06).
     static BOUND_WINDOW: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
     static CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
@@ -320,7 +335,7 @@ fn repeated(last: &FrameSnapshot, info: FrameInfo) -> FrameSnapshot {
 
 impl Core {
     fn now_ns(&self) -> u64 {
-        self.start.elapsed().as_nanos() as u64
+        since(self.start)
     }
 
     /// Carries out what the driver says. In a modal loop of Windows (drag, resize) winit brings no
@@ -439,6 +454,11 @@ impl Core {
             .with_active(self.config.activate);
         let window = el.create_window(attrs).map_err(|e| format!("create window: {e}"))?;
         let window = Rc::new(window);
+        if let Ok(handle) = window.window_handle()
+            && let RawWindowHandle::Win32(win32) = handle.as_raw()
+        {
+            self.hwnd = Some(win32.hwnd.get() as HWND);
+        }
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));
         self.window = Some(window);
         self.render = Some(RenderThread::spawn(
@@ -449,17 +469,10 @@ impl Core {
         if self.change_surface(if self.config.gl { Step::Gl } else { Step::Software }) {
             return Err(self.failed.take().unwrap_or_default());
         }
-        if let Some(window) = &self.window
-            && let Ok(handle) = window.window_handle()
-            && let RawWindowHandle::Win32(win32) = handle.as_raw()
-        {
-            let hwnd = win32.hwnd.get() as HWND;
+        if let Some(hwnd) = self.hwnd {
             // SAFETY: hwnd is the live window winit created on this UI thread.
             match unsafe { wndproc_hook::install(hwnd, on_pointer, hwnd) } {
-                Ok(()) => {
-                    self.hwnd = Some(hwnd);
-                    host_services::set_host_window(hwnd as usize as u64);
-                }
+                Ok(()) => host_services::set_host_window(hwnd as usize as u64),
                 Err(error) => eprintln!("pointer hook: {error}"),
             }
         }
@@ -1218,19 +1231,20 @@ pub fn run_application(
     options: ElementHostOptions,
     config: HostConfig,
 ) -> Result<(), String> {
-    let result = run_with_input(
+    run_with_input(
         move || ApplicationHost::launch(create, &options),
         ApplicationHost::frame,
         Some(ApplicationHost::input),
         config,
-    );
-    BOUND_WINDOW.with(|bound| bound.borrow_mut().take());
-    result
+    )
 }
 
 /// Runs the Win32 host until the window closes or `config.max_frames` presented frames arrive.
 /// `make_app` runs on the UI thread once the thread's `DispatcherQueue` exists, so the app may
 /// build an element tree (which needs the queue) before the event loop starts.
+///
+/// When it returns, the app has heard `Window.Closed` and `Unloaded`, and its window is gone. Then it can
+/// be called again, on the same thread; on another one, or from inside a run, it gives an error.
 pub fn run<A: 'static>(
     make_app: impl FnOnce() -> Result<A, String>,
     frame: FrameCallback<A>,
@@ -1251,13 +1265,8 @@ pub fn run_with_input<A: 'static>(
     input: Option<InputCallback<A>>,
     config: HostConfig,
 ) -> Result<(), String> {
-    let mut builder = EventLoop::<HostEvent>::with_user_event();
-    // A unit test does not run on the main thread.
-    #[cfg(test)]
-    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
-    let event_loop = builder.build().map_err(|e| format!("event loop: {e}"))?;
-    // Leaked: lives as long as the process, which is the dispatcher's and render thread's lifetime.
-    let proxy: &'static EventLoopProxy<HostEvent> = Box::leak(Box::new(event_loop.create_proxy()));
+    let (event_loop, proxy) = take_loop()?;
+    let start = *CLOCK.get_or_init(Instant::now);
     let proxy_ctx = proxy as *const EventLoopProxy<HostEvent> as usize;
     let disp = DispatcherQueue::create_on_current_thread(HostCallbacks {
         ctx: proxy_ctx as *mut c_void,
@@ -1271,10 +1280,17 @@ pub fn run_with_input<A: 'static>(
     let driver = Rc::new(HostDriver::new(disp));
     DRIVER.set(Some(Rc::clone(&driver)));
     DRIVER_IS_FREE.set(true);
-    first_metrics(&driver, (config.width, config.height), display_scale_at(POSITION));
-    let app = make_app().inspect_err(|_| release_driver())?;
+    first_metrics(&driver, (config.width, config.height), display_scale_at(POSITION), since(start));
+    let app = match make_app() {
+        Ok(app) => app,
+        Err(error) => {
+            end_run(driver, None);
+            LOOP.set(Some((event_loop, proxy)));
+            return Err(error);
+        }
+    };
     let core = Core {
-        driver,
+        driver: Rc::clone(&driver),
         app: Box::new(AppAdapter {
             state: app,
             frame,
@@ -1282,7 +1298,7 @@ pub fn run_with_input<A: 'static>(
         }),
         config,
         proxy_ctx,
-        start: Instant::now(),
+        start,
         window: None,
         hwnd: None,
         surface: None,
@@ -1303,26 +1319,67 @@ pub fn run_with_input<A: 'static>(
     CORE.with(|cell| *cell.borrow_mut() = Some(core));
     let mut handler = Handler::default();
     let run_result = event_loop
-        .run_app(&mut handler)
+        .run_app_on_demand(&mut handler)
         .map_err(|e| format!("run app: {e}"));
-    let mut core = CORE
-        .with(|cell| cell.borrow_mut().take())
-        .expect("host core");
-    // First, also after an error of the loop: this waits until the render thread has dropped its
-    // target, which draws into the window (Uno: StopRenderThread before DestroyWindow).
-    drop(core.render.take());
-    REDRAW_WINDOW.with(|cell| cell.borrow_mut().take());
-    release_driver();
-    if let Some(hwnd) = core.hwnd {
-        // SAFETY: hwnd was installed by this host on this thread; a destroyed window is a no-op.
-        unsafe { wndproc_hook::remove(hwnd) };
-    }
-    host_services::release_capture_at_exit();
+    let mut core = CORE.take();
+    let failed = core.as_mut().and_then(|core| core.failed.take());
+    end_run(driver, core);
     host_services::uninstall();
+    LOOP.set(Some((event_loop, proxy)));
     run_result?;
-    match core.failed {
-        Some(error) => Err(error),
-        None => Ok(()),
+    failed.map_or(Ok(()), Err)
+}
+
+/// The event loop: the one of the run before, or for the first run a new one. Leaked, because winit
+/// makes one for a process and the render thread and the dispatcher keep a pointer to the proxy.
+fn take_loop() -> Result<Loop, String> {
+    if let Some(kept) = LOOP.take() {
+        return Ok(kept);
+    }
+    let mut builder = EventLoop::<HostEvent>::with_user_event();
+    // A unit test does not run on the main thread.
+    #[cfg(test)]
+    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
+    let event_loop = builder.build().map_err(|error| match error {
+        EventLoopError::RecreationAttempt => {
+            "event loop: a window runs only on the thread of the first run, and one at a time".to_string()
+        }
+        error => format!("event loop: {error}"),
+    })?;
+    let proxy = Box::leak(Box::new(event_loop.create_proxy()));
+    Ok((Box::leak(Box::new(event_loop)), proxy))
+}
+
+/// The time on the host clock that began at `start`, in nanoseconds.
+fn since(start: Instant) -> u64 {
+    start.elapsed().as_nanos() as u64
+}
+
+/// Takes everything of a run away, in this order, also after an error of the loop or of the app; then
+/// there is no `core`. Call it with [`CORE`] empty, because code of the app runs in here.
+fn end_run(driver: Rc<HostDriver>, mut core: Option<Core>) {
+    // This waits until the render thread has dropped its target, which draws into the window (Uno:
+    // StopRenderThread before DestroyWindow).
+    if let Some(core) = &mut core {
+        drop(core.render.take());
+    }
+    driver.end(CLOCK.get().map_or(0, |start| since(*start)));
+    let hwnd = core.as_ref().and_then(|core| core.hwnd);
+    drop(BOUND_WINDOW.take());
+    drop(core);
+    release_driver();
+    drop(driver);
+    // The last one: the surface of the core had one too. winit destroys a window with a message, which
+    // only the next run would read. So the window goes by hand below.
+    drop(REDRAW_WINDOW.take());
+    if let Some(hwnd) = hwnd {
+        // SAFETY: this host made the window on this thread, and nothing uses it any more. Its message
+        // from winit goes with it, and winit frees its own data once, in WM_NCDESTROY.
+        unsafe {
+            wndproc_hook::remove(hwnd);
+            host_services::release_capture_at_exit();
+            DestroyWindow(hwnd);
+        }
     }
 }
 
@@ -1349,12 +1406,13 @@ fn display_scale_at(point: POINT) -> f64 {
 
 /// Gives the driver the size in DIPs and the scale that the window will have, before the app puts its
 /// content in. Else the first size would be a change for the app, and on a display that is not at 100 %
-/// it would get a `DpiChanged` at its start.
-fn first_metrics(driver: &HostDriver, (width, height): (u32, u32), scale: f64) {
+/// it would get a `DpiChanged` at its start. The queue takes over the time `now`, so that a timer which
+/// the app starts there counts from it.
+fn first_metrics(driver: &HostDriver, (width, height): (u32, u32), scale: f64, now: u64) {
     // As winit does it for the window.
     let pixels: PhysicalSize<u32> = LogicalSize::new(f64::from(width), f64::from(height)).to_physical(scale);
     uno_imaging::set_display_scale(scale);
-    driver.set_metrics(key_map::size_in_dips(pixels.into(), scale as f32), scale as f32, 0);
+    driver.set_metrics(key_map::size_in_dips(pixels.into(), scale as f32), scale as f32, now);
 }
 
 /// The run is over: no timer comes back, and the driver goes with the app.
@@ -1962,7 +2020,7 @@ mod tests {
         DRIVER.set(Some(Rc::clone(&core.driver)));
         DRIVER_IS_FREE.set(true);
         DisplayInformation::add_dpi_changed(hear_dpi, std::ptr::null_mut());
-        first_metrics(&core.driver, WINDOW.0, scale);
+        first_metrics(&core.driver, WINDOW.0, scale, 0);
         let options = ElementHostOptions { committed_fonts: true, package_root: None };
         let app = ApplicationHost::launch(|| uno_styling::Application::create_subclass(&APP_VTABLE), &options)
             .expect("launch");
