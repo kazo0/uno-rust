@@ -3134,3 +3134,67 @@ fn a_finger_that_was_taken_away_does_nothing_more() {
         }
     }
 }
+
+// ---- A new template in a handler ----
+
+thread_local! {
+    static LAYOUT: RefCell<Option<std::rc::Rc<uno_element::ContentRoot>>> = const { RefCell::new(None) };
+}
+
+fn no_template(sv: &DependencyObject) {
+    Control::set_template(sv, None).expect("template");
+}
+
+fn new_template(sv: &DependencyObject) {
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(scroll_viewer_template));
+    Control::set_template(sv, Some(&template)).expect("template");
+}
+
+fn new_template_with_layout(sv: &DependencyObject) {
+    new_template(sv);
+    let root = LAYOUT.with_borrow(|root| root.clone()).expect("the root");
+    uno_element::update_layout(&root).expect("layout");
+}
+
+/// The presenter goes away with its template, which ends the gesture. The movement whose event it was does
+/// not go on with the old one, so no view follows the end.
+#[test]
+fn a_new_template_in_a_handler_ends_the_gesture() {
+    let mut wrong = Vec::new();
+    for ((name, event), expected) in EVENTS_OF_A_GESTURE[..3].iter().zip(["SC", "SgFC", "SgiFC"]) {
+        for (how, act) in [
+            ("no template", no_template as fn(&DependencyObject)),
+            ("a new one", new_template),
+            ("a new one with a layout", new_template_with_layout),
+        ] {
+            for fingers in [1, 2] {
+                let (root, sv) = flung_fixture();
+                set(&sv, uno_meta::tables::PROP_SCROLLVIEWER_ZOOMMODE, Value::Enum(1));
+                root.layout().expect("layout");
+                LAYOUT.set(Some(root.content_root()));
+                watch(&sv);
+                act_in(&sv, *event);
+                ACT.set(Some(act));
+                let mut now = 0;
+                let all = |kind, way: f64, ms: f64| {
+                    for (id, y) in [(1, 300.0 - way), (2, 400.0 + way)].into_iter().take(fingers) {
+                        send(&root, touch(kind, 200.0, y, ms).with_pointer(id, PointerDeviceKind::Touch, 200.0, y));
+                    }
+                };
+                all(InputKind::PointerDown, 0.0, 1000.0);
+                for step in 1..=5 {
+                    all(InputKind::PointerMove, 10.0 * f64::from(step), 1000.0 + 8.0 * f64::from(step));
+                    frames(&root, &mut now, 1);
+                }
+                all(InputKind::PointerUp, 50.0, 3000.0);
+                frames(&root, &mut now, 30);
+                let order = order(&take(&sv));
+                if order != expected || ScrollViewer::is_in_manipulation(&sv) {
+                    wrong.push(format!("{how} in {name}, {fingers} fingers: {order}"));
+                }
+            }
+        }
+    }
+    LAYOUT.set(None);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

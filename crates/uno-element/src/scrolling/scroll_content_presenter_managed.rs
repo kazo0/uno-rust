@@ -581,7 +581,7 @@ pub(crate) fn scroll_by_pixels(presenter: &DependencyObject, dx: f64, dy: f64, o
     let (h, used_x) = scroll_axis_by_pixels(presenter, true, dx);
     let (v, used_y) = scroll_axis_by_pixels(presenter, false, dy);
     if (used_x != 0.0 || used_y != 0.0) && start_gesture(presenter) {
-        return scroll_by_pixels(presenter, dx, dy, options);
+        return if is_held(presenter) { scroll_by_pixels(presenter, dx, dy, options) } else { (0.0, 0.0) };
     }
     set(presenter, Some(h), Some(v), None, ScrollOptions { is_touch: true, ..options });
     (used_x, used_y)
@@ -633,7 +633,7 @@ fn pinch(presenter: &DependencyObject, centre: Point, pan: Point, scale: f32, op
         return pan;
     };
     if !(to == from.0 && are_close(h, from.1) && are_close(v, from.2)) && start_gesture(presenter) {
-        return pinch(presenter, centre, pan, scale, options);
+        return if is_held(presenter) { pinch(presenter, centre, pan, scale, options) } else { pan };
     }
     // One call, so that no picture has the zoom without the offsets.
     set(presenter, Some(h), Some(v), Some(to), options);
@@ -711,6 +711,12 @@ fn next_item(offset: f64, velocity: f64) -> f64 {
 /// Fingers are on the content. Returns whether some were already.
 pub(crate) fn hold(presenter: &DependencyObject) -> bool {
     scroll_state_mut(presenter, |state| std::mem::replace(&mut state.managed.is_held, true))
+}
+
+/// False after [`start_gesture`] when a handler took the template or the ScrollViewer away: the gesture has
+/// ended then, and a view of this presenter would come after its end.
+fn is_held(presenter: &DependencyObject) -> bool {
+    scroll_state(presenter, |state| state.managed.is_held)
 }
 
 /// `DirectManipulationStarted`, at the first movement that this presenter takes. True when it was raised:
