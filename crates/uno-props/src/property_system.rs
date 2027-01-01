@@ -36,21 +36,10 @@ use uno_meta::metadata_api::{
     PropRef, PropertyIndex, TypeIndex, declaring_type, is_assignable_from, property_info,
     type_info,
 };
-use uno_meta::tables::{
-    DefaultValue, PROP_COLORANIMATION_BY, PROP_COLORANIMATION_FROM, PROP_COLORANIMATION_TO,
-    PROP_DOUBLEANIMATION_BY, PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO,
-    PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS, PROP_FLAG_READ_ONLY,
-    PROP_POINTANIMATION_BY, PROP_POINTANIMATION_FROM, PROP_POINTANIMATION_TO,
-    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
-    PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
-    PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_TIMELINE_BEGINTIME, PROP_TOGGLEBUTTON_ISCHECKED, PropInfo,
-    TypeKind, VALUE_KIND_BOOL,
-    VALUE_KIND_ENUM, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT,
-    VALUE_KIND_STRUCT,
-};
+use uno_meta::tables::*;
 
 use uno_base::Strong;
+use uno_types::{CornerRadius, Thickness};
 
 use crate::class_vtable::ClassVTable;
 use crate::dependency_object::{ANY_PROPERTY, DependencyObject, LocalValue, Observer};
@@ -59,7 +48,7 @@ use crate::handler_nesting::{self, Listener, Raised};
 use crate::inherited_properties;
 use crate::modified_value::{BaseSource, ModifiedValue};
 use crate::theming;
-use crate::value::{Value, zero_of_type};
+use crate::value::{StructValue, Value, zero_of_type};
 use crate::value_buffer;
 
 /// Class overrides for scalar properties whose **winning request** must be coerced
@@ -289,28 +278,119 @@ fn validate_for_set(
     }
 }
 
-/// `CDependencyObject::ValidateFloatValue` (`PropertySystem.cpp:3222-3255`): `Width`/`Height`
-/// reject infinite and negative values (NaN means auto); `Min*`/`Max*` width/height reject NaN
-/// and negative values. Other properties pass.
-fn validate_float_value(property: PropertyIndex, value: &Value) -> Result<(), PropertyError> {
-    let Value::F64(value) = value else {
-        return Ok(());
+/// `CDependencyObject::ValidateCValue` (`PropertySystem.cpp:3180-3219`): the numbers that WinUI refuses
+/// for a property. A property that is not in the lists below takes every number, also one of the app.
+/// `grid_definitions.rs` checks a `GridLength`, and geometries and transforms check their own numbers.
+fn validate_number(property: PropertyIndex, value: &Value) -> Result<(), PropertyError> {
+    let is_valid = match value {
+        // WinUI keeps these as floats: 1e300 is infinity there, and -1e-300 is 0.
+        Value::F64(value) => validate_float_value(property, *value as f32),
+        Value::I32(value) => validate_signed_value(property, *value),
+        Value::Struct(StructValue::Thickness(value)) => validate_thickness_value(property, value),
+        Value::Struct(StructValue::CornerRadius(value)) => validate_corner_radius_value(property, value),
+        _ => true,
     };
-    let invalid = match property.0 {
+    if is_valid { Ok(()) } else { Err(PropertyError::InvalidValue) }
+}
+
+/// `CDependencyObject::ValidateFloatValue` (`PropertySystem.cpp:3222-3292`). Its last case refuses NaN
+/// and infinity for every other property that is stored as a float. The port does not know which
+/// ones these are, so they are listed.
+fn validate_float_value(property: PropertyIndex, value: f32) -> bool {
+    match property.0 {
+        // NaN means auto.
         PROP_FRAMEWORKELEMENT_WIDTH | PROP_FRAMEWORKELEMENT_HEIGHT => {
-            value.is_infinite() || (!value.is_nan() && *value < 0.0)
+            value.is_nan() || value.is_finite() && value >= 0.0
         }
         PROP_FRAMEWORKELEMENT_MINWIDTH
         | PROP_FRAMEWORKELEMENT_MAXWIDTH
         | PROP_FRAMEWORKELEMENT_MINHEIGHT
-        | PROP_FRAMEWORKELEMENT_MAXHEIGHT => value.is_nan() || *value < 0.0,
-        _ => false,
-    };
-    if invalid {
-        Err(PropertyError::InvalidValue)
-    } else {
-        Ok(())
+        | PROP_FRAMEWORKELEMENT_MAXHEIGHT
+        | PROP_ROWDEFINITION_MAXHEIGHT
+        | PROP_COLUMNDEFINITION_MAXWIDTH => value >= 0.0,
+        PROP_TEXTBLOCK_FONTSIZE
+        | PROP_RICHTEXTBLOCK_FONTSIZE
+        | PROP_TEXTELEMENT_FONTSIZE
+        | PROP_CONTROL_FONTSIZE
+        | PROP_CONTENTPRESENTER_FONTSIZE => value.is_finite() && value > 0.0,
+        PROP_ROWDEFINITION_MINHEIGHT
+        | PROP_COLUMNDEFINITION_MINWIDTH
+        | PROP_UIELEMENT_OPACITY
+        | PROP_BRUSH_OPACITY
+        | PROP_GRADIENTSTOP_OFFSET
+        | PROP_LISTVIEWITEMPRESENTER_DISABLEDOPACITY
+        | PROP_LISTVIEWITEMPRESENTER_DRAGOPACITY
+        | PROP_LISTVIEWITEMPRESENTER_REORDERHINTOFFSET
+        | PROP_GRIDVIEWITEMPRESENTER_DISABLEDOPACITY
+        | PROP_GRIDVIEWITEMPRESENTER_DRAGOPACITY
+        | PROP_GRIDVIEWITEMPRESENTER_REORDERHINTOFFSET
+        | PROP_TEXTBLOCK_LINEHEIGHT
+        | PROP_RICHTEXTBLOCK_LINEHEIGHT
+        | PROP_RICHTEXTBLOCK_TEXTINDENT
+        | PROP_CONTENTPRESENTER_LINEHEIGHT
+        | PROP_BLOCK_LINEHEIGHT
+        | PROP_PARAGRAPH_TEXTINDENT
+        | PROP_SHAPE_STROKETHICKNESS
+        | PROP_SHAPE_STROKEMITERLIMIT
+        | PROP_SHAPE_STROKEDASHOFFSET
+        | PROP_LINE_X1
+        | PROP_LINE_Y1
+        | PROP_LINE_X2
+        | PROP_LINE_Y2
+        | PROP_RECTANGLE_RADIUSX
+        | PROP_RECTANGLE_RADIUSY
+        | PROP_STACKPANEL_SPACING
+        | PROP_GRID_ROWSPACING
+        | PROP_GRID_COLUMNSPACING
+        | PROP_POPUP_HORIZONTALOFFSET
+        | PROP_POPUP_VERTICALOFFSET
+        | PROP_PLANEPROJECTION_LOCALOFFSETX
+        | PROP_PLANEPROJECTION_LOCALOFFSETY
+        | PROP_PLANEPROJECTION_LOCALOFFSETZ
+        | PROP_PLANEPROJECTION_ROTATIONX
+        | PROP_PLANEPROJECTION_ROTATIONY
+        | PROP_PLANEPROJECTION_ROTATIONZ
+        | PROP_PLANEPROJECTION_CENTEROFROTATIONX
+        | PROP_PLANEPROJECTION_CENTEROFROTATIONY
+        | PROP_PLANEPROJECTION_CENTEROFROTATIONZ
+        | PROP_PLANEPROJECTION_GLOBALOFFSETX
+        | PROP_PLANEPROJECTION_GLOBALOFFSETY
+        | PROP_PLANEPROJECTION_GLOBALOFFSETZ => value.is_finite(),
+        _ => true,
     }
+}
+
+/// `CDependencyObject::ValidateSignedValue` (`PropertySystem.cpp:3294-3318`).
+fn validate_signed_value(property: PropertyIndex, value: i32) -> bool {
+    match property.0 {
+        PROP_GRID_ROW | PROP_GRID_COLUMN => value >= 0,
+        PROP_GRID_ROWSPAN | PROP_GRID_COLUMNSPAN => value > 0,
+        _ => true,
+    }
+}
+
+/// `CDependencyObject::ValidateThicknessValue` (`PropertySystem.cpp:3339-3371`): no side is below 0.
+/// NaN passes.
+fn validate_thickness_value(property: PropertyIndex, value: &Thickness) -> bool {
+    !matches!(
+        property.0,
+        PROP_TEXTBLOCK_PADDING
+            | PROP_RICHTEXTBLOCK_PADDING
+            | PROP_BORDER_PADDING
+            | PROP_BORDER_BORDERTHICKNESS
+            | PROP_GRID_BORDERTHICKNESS
+            | PROP_CONTENTPRESENTER_BORDERTHICKNESS
+            | PROP_STACKPANEL_BORDERTHICKNESS
+            | PROP_RELATIVEPANEL_BORDERTHICKNESS
+    ) || ![value.left, value.top, value.right, value.bottom].iter().any(|side| (*side as f32) < 0.0)
+}
+
+/// `CDependencyObject::ValidateCornerRadiusValue` (`PropertySystem.cpp:3373-3401`).
+fn validate_corner_radius_value(property: PropertyIndex, value: &CornerRadius) -> bool {
+    property.0 != PROP_BORDER_CORNERRADIUS
+        || [value.top_left, value.top_right, value.bottom_right, value.bottom_left]
+            .iter()
+            .all(|corner| (*corner as f32).is_finite() && *corner as f32 >= 0.0)
 }
 
 /// A custom DP's static default of null falls through to the zero-of-type default
@@ -540,7 +620,7 @@ impl DependencyObject {
         }
         let value = value_buffer::repackage(value, &info);
         validate_for_set(property, &value, &info)?;
-        validate_float_value(property, &value)?;
+        validate_number(property, &value)?;
         self.validate_class(property, &value)?;
         Ok(value)
     }
@@ -556,7 +636,7 @@ impl DependencyObject {
         let info = self.resolve(property)?;
         let value = value_buffer::repackage(value, &info);
         validate_for_set(property, &value, &info)?;
-        validate_float_value(property, &value)?;
+        validate_number(property, &value)?;
         self.validate_class(property, &value)?;
         let value = self.coerce_class(property, value);
         self.update(property, Some(BaseSource::Local), |entry| {
@@ -782,6 +862,10 @@ impl DependencyObject {
 
     /// Sets the animated value of `property` (`SetAnimatedValue`, :1504). The animated value
     /// is effective over every base level, including a local value set earlier.
+    ///
+    /// A number that the property refuses gives an error before anything is stored, so the value
+    /// from before stays. WinUI stores it first and fails in `SetEffectiveValue`
+    /// (`tracking/deviations/28-06-animated-values-that-are-refused.md`).
     pub fn set_animated_value(
         &self,
         property: PropertyIndex,
@@ -790,6 +874,7 @@ impl DependencyObject {
         let info = self.resolve(property)?;
         let value = value_buffer::repackage(value, &info);
         validate_for_set(property, &value, &info)?;
+        validate_number(property, &value)?;
         self.validate_class(property, &value)?;
         self.update(property, None, |entry| match &mut entry.modifier {
             Some(modifier) => {
