@@ -30,6 +30,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::mem::ManuallyDrop;
 
 use uno_base::{ObjFlags, Strong};
 use uno_meta::dynamic_metadata::DYNAMIC_BASE;
@@ -71,6 +72,9 @@ impl std::error::Error for LiveTreeError {}
 /// (`false`) the live tree, in walk order (WinUI's element added/removed trace events).
 pub type LiveTreeObserverFn = fn(&DependencyObject, bool);
 
+/// The id of a walk and an element that it entered.
+type WaitingElement = (u64, Strong<DependencyObject>);
+
 thread_local! {
     static OBSERVER: Cell<Option<LiveTreeObserverFn>> = const { Cell::new(None) };
     /// The roots whose [`enter`] walk runs now, by address, outermost first.
@@ -79,8 +83,9 @@ thread_local! {
     static LAST_WALK: Cell<u64> = const { Cell::new(0) };
     /// Elements that wait for the `DataContextChanged` of their entry, parents first, with the id
     /// of the walk.
-    static DATA_CONTEXT_WAITING: RefCell<VecDeque<(u64, Strong<DependencyObject>)>> =
-        const { RefCell::new(VecDeque::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static DATA_CONTEXT_WAITING: ManuallyDrop<RefCell<VecDeque<WaitingElement>>> =
+        const { ManuallyDrop::new(RefCell::new(VecDeque::new())) };
 }
 
 /// Takes the waiting elements that `matches` accepts out of the queue. At thread exit the queue
@@ -101,7 +106,7 @@ fn stop_waiting(matches: impl Fn(&Strong<DependencyObject>) -> bool) {
 
 /// No element waits any longer, for an app that ends.
 pub(crate) fn clear_waiting() {
-    DATA_CONTEXT_WAITING.take();
+    DATA_CONTEXT_WAITING.with(|it| it.take());
 }
 
 /// `element` hears its current `DataContext` now, or leaves: its entry has nothing to add.
@@ -120,7 +125,8 @@ pub(crate) fn data_context_handled(element: &DependencyObject) {
 /// Raises `DataContextChanged` on the elements that `walk` noted. No borrow is held while a
 /// handler runs.
 fn raise_data_context_of_entry(walk: u64) {
-    while let Some(element) = DATA_CONTEXT_WAITING.with_borrow_mut(|waiting| {
+    while let Some(element) = DATA_CONTEXT_WAITING.with(|waiting| {
+        let mut waiting = waiting.borrow_mut();
         let index = waiting.iter().position(|(id, _)| *id == walk)?;
         waiting.remove(index).map(|(_, element)| element)
     }) {
@@ -242,7 +248,7 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         element.header().set_flag(ObjFlags::IN_LIVE_TREE);
         notify(&element, true);
         // Its bindings and template below may enter children first, which hear the event later.
-        let place = DATA_CONTEXT_WAITING.with_borrow(VecDeque::len);
+        let place = DATA_CONTEXT_WAITING.with(|waiting| waiting.borrow().len());
         // `EnterImpl`'s theme block (depends.cpp:1039-1048): an element entering a subtree
         // with an established theme takes that theme synchronously. A root visual with no
         // parent takes the application base theme (WinUI `RequestedThemeForSubTree`).
@@ -274,8 +280,10 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         // registers with its nearest IScrollAnchorProvider ancestor.
         crate::repeater::viewport_manager_with_platform_features::on_element_entering_live_tree(&element);
         if crate::framework_element::hears_data_context(&element) {
-            DATA_CONTEXT_WAITING.with_borrow_mut(|waiting| {
-                waiting.insert(place.min(waiting.len()), (walk, element.clone()));
+            DATA_CONTEXT_WAITING.with(|waiting| {
+                let mut waiting = waiting.borrow_mut();
+                let place = place.min(waiting.len());
+                waiting.insert(place, (walk, element.clone()));
             });
         }
         let children = children_of(&element);

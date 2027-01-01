@@ -13,16 +13,19 @@ use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
 
+use uno_anim::{DoubleAnimation, Storyboard};
 use uno_base::{Strong, Weak};
 use uno_binding::{
     BindableObject, Binding, BindingMode, ExternalObjectReference, PropertyChangeFn, SourceError, set_binding,
 };
 use uno_dispatch::DispatcherQueue;
 use uno_element::text_editing::TextBox;
+use uno_element::selectors::{list_view::ListView, selector::Selector};
 use uno_element::window::install_window_factory;
+use uno_element::xaml_root::{XamlRoot, XamlRootChangedEventArgs};
 use uno_element::{
     Border, Button, Canvas, ContentControl, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex,
-    FocusState, FrameworkElement, Image, Page, PointerRoutedEventArgs, Popup,
+    FocusState, FrameworkElement, Image, ItemCollection, ItemsControl, Page, PointerRoutedEventArgs, Popup,
     RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, Window, activate_type, is_live,
     register_foreign_vtable, set_live_tree_observer, update_layout, window_input,
 };
@@ -184,9 +187,12 @@ type Scenario = (&'static str, fn(first: bool));
 
 /// The ends of a thread. `ends_main.rs` tries them on the main thread,
 /// which the test harness gives to no test.
-pub const SCENARIOS: [Scenario; 4] = [
+pub const SCENARIOS: [Scenario; 7] = [
     ("a_thread_that_ends_with_events_that_wait_ends_well", with_events_that_wait),
     ("an_app_that_never_ended_ends_well", with_an_app_that_never_ended),
+    ("handlers_of_an_app_that_never_ended_end_well", with_handlers_to_release),
+    ("a_storyboard_that_still_runs_ends_well", with_a_storyboard_that_runs),
+    ("a_table_with_the_last_reference_ends_well", with_a_table_that_holds_an_item),
     ("an_image_of_an_app_that_never_ended_ends_well", with_an_image),
     ("an_image_that_goes_after_its_table_ends_well", with_an_image_of_the_app),
 ];
@@ -253,6 +259,21 @@ fn a_thread_that_ends_with_events_that_wait_ends_well() {
 #[test]
 fn an_app_that_never_ended_ends_well() {
     assert_ends_well_on_a_second_thread("an_app_that_never_ended_ends_well");
+}
+
+#[test]
+fn handlers_of_an_app_that_never_ended_end_well() {
+    assert_ends_well_on_a_second_thread("handlers_of_an_app_that_never_ended_end_well");
+}
+
+#[test]
+fn a_storyboard_that_still_runs_ends_well() {
+    assert_ends_well_on_a_second_thread("a_storyboard_that_still_runs_ends_well");
+}
+
+#[test]
+fn a_table_with_the_last_reference_ends_well() {
+    assert_ends_well_on_a_second_thread("a_table_with_the_last_reference_ends_well");
 }
 
 #[test]
@@ -410,6 +431,56 @@ fn start_app(page: &Element) -> (DispatcherQueue, Rc<ContentRoot>) {
     update_layout(&root).expect("layout");
     pump(&queue);
     (queue, root)
+}
+
+extern "C" fn on_root_changed(_: *mut c_void, _: &XamlRoot, _: &XamlRootChangedEventArgs) {}
+
+/// Handlers with a release function of the app: on an element, on the window and on the root.
+fn with_handlers_to_release(first: bool) {
+    if first {
+        OF_THE_APP.with(|_| ());
+    }
+    let page = Canvas::create();
+    let nobody = std::ptr::null_mut();
+    UIElement::add_handler(&page, FrameworkElement::UNLOADED, on_event, nobody, Some(release), false);
+    let (_queue, root) = start_app(&page);
+    Window::add_closed_handler(&Application::window().expect("the window"), on_event, nobody, Some(release));
+    root.xaml_root().add_changed_handler(on_root_changed, nobody, Some(release));
+    OF_THE_APP.with(|_| ());
+}
+
+/// Only the time manager still has the storyboard.
+fn with_a_storyboard_that_runs(first: bool) {
+    if first {
+        OF_THE_APP.with(|_| ());
+    }
+    let page = Canvas::create();
+    let _app = start_app(&page);
+    let animation = DoubleAnimation::create();
+    Storyboard::set_target(&animation, &page).expect("target");
+    Storyboard::set_target_property(&animation, "Opacity").expect("target property");
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).expect("child");
+    uno_anim::register_completed_callback(&storyboard, on_event, std::ptr::null_mut(), Some(release));
+    Storyboard::begin(&storyboard).expect("begin");
+    OF_THE_APP.with(|_| ());
+}
+
+/// A list that is gone, whose selected item is still in the table of the selections.
+fn with_a_table_that_holds_an_item(first: bool) {
+    if first {
+        OF_THE_APP.with(|_| ());
+    }
+    let _app = start_app(&Canvas::create());
+    let item = Border::create();
+    UIElement::add_handler(&item, FrameworkElement::UNLOADED, on_event, std::ptr::null_mut(), Some(release), false);
+    let list = ListView::create();
+    ItemCollection::append(&ItemsControl::items(&list), Value::Object(item.clone()));
+    Selector::set_selected_index(&list, 0).expect("SelectedIndex");
+    let (gone, kept) = (list.downgrade(), item.downgrade());
+    drop((list, item));
+    assert!(gone.upgrade().is_none() && kept.upgrade().is_some(), "only the table has the item");
+    OF_THE_APP.with(|_| ());
 }
 
 /// Answers each request with the file of the test package.

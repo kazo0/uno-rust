@@ -25,6 +25,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
@@ -911,8 +912,9 @@ fn text_block_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
 thread_local! {
     /// Queued `IsTextTrimmedChanged` raises: WinUI delivers the event after the layout pass
     /// that changed the value, not during it (#26187).
-    static PENDING_TRIMMED_CHANGED: RefCell<(Vec<Strong<DependencyObject>>, bool)> =
-        const { RefCell::new((Vec::new(), false)) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static PENDING_TRIMMED_CHANGED: ManuallyDrop<RefCell<(Vec<Strong<DependencyObject>>, bool)>> =
+        const { ManuallyDrop::new(RefCell::new((Vec::new(), false))) };
 }
 
 /// `TextBlock.UpdateIsTextTrimmed` (`TextBlock.cs:2126-2132`): `IsTextTrimmed` is true when

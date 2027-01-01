@@ -64,6 +64,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -274,10 +275,14 @@ fn create_combo_box(type_index: TypeIndex) -> Strong<DependencyObject> {
     control
 }
 
+/// A control, held weakly, and its state.
+type BoxEntry = (Weak<DependencyObject>, ComboBoxData);
+
 thread_local! {
     /// Per-ComboBox state keyed by the control's identity (`ControlData::extra` belongs to the
     /// `ItemsControl` base).
-    static COMBO_BOXES: RefCell<Vec<(Weak<DependencyObject>, ComboBoxData)>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static COMBO_BOXES: ManuallyDrop<RefCell<Vec<BoxEntry>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 /// Drops the parts of controls that are gone, and says whether there was one.

@@ -20,6 +20,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::PropertyIndex;
@@ -757,7 +758,8 @@ thread_local! {
     /// Timelines whose Completed event is due. WinUI's `CEventManager::Raise` queues the event
     /// and raises it after the tick, so handlers observe every value written this frame and
     /// never re-enter the timing walk (T-04-10).
-    static PENDING_COMPLETED: RefCell<Vec<Strong<DependencyObject>>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static PENDING_COMPLETED: ManuallyDrop<RefCell<Vec<Strong<DependencyObject>>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 /// `FireCompletedEvent` (virtual).
@@ -785,7 +787,7 @@ pub(crate) fn has_pending_completed() -> bool {
 
 /// Takes the timelines whose Completed event is queued.
 pub(crate) fn take_pending_completed() -> Vec<Strong<DependencyObject>> {
-    PENDING_COMPLETED.take()
+    PENDING_COMPLETED.with(|it| it.take())
 }
 
 /// Raises every queued Completed event. The queue is taken first, so a handler that begins or

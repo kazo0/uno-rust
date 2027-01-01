@@ -37,6 +37,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_by_name};
@@ -173,9 +174,13 @@ fn create_auto_suggest_box(type_index: TypeIndex) -> Strong<DependencyObject> {
     control
 }
 
+/// A control, held weakly, and its state.
+type BoxEntry = (Weak<DependencyObject>, AutoSuggestBoxData);
+
 thread_local! {
-    static AUTO_SUGGEST_BOXES: RefCell<Vec<(Weak<DependencyObject>, AutoSuggestBoxData)>> =
-        const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static AUTO_SUGGEST_BOXES: ManuallyDrop<RefCell<Vec<BoxEntry>>> =
+        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 /// Drops the parts of controls that are gone, and says whether there was one.
