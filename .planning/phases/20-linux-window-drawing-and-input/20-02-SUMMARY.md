@@ -44,6 +44,7 @@ actuals:
 plan_head_before: 311b16ebcea972ce4d219aeb11fed751ab9bf946
 plan_head_after: 14e2f7f6d5bba9a5bb128f0aa58e0e52866362a5
 completed: 2027-01-01
+duration: about 1 h, most of it waiting for CI
 ---
 
 # Phase 20 Plan 02: Xvfb, sway and mutter on a machine of CI Summary
@@ -119,15 +120,24 @@ yet on GitHub (7b408887 to 311b16eb).
 
 ## For the next plans
 
-- **20-03:** desktop GL through EGL. sway says scale 2 in the first frame, then 1.25.
+- **20-03:** desktop GL through EGL. sway says scale 2 in the first frame, then 1.25. A window floats there with
+  and without an app_id: sway takes a missing one as an empty name (`sway/criteria.c`).
 - **20-05:** in sway use `sway_pointer.py wheel 1`, not `press button5`. A jump into a window gives "enter" and no motion.
-- **20-06:** sway 1.11 never tells a window that it is suspended; mutter does after about 3 seconds.
+- **20-06:** sway 1.11 never tells a window that it is suspended (the word is nowhere in its source); mutter does after about 3 seconds.
 - **20-08:** wait until the app has heard a move before a click. A minimised window may come back at 0,0 in mutter
   without GNOME Shell, unless it was maximised before. Show it with Alt and Tab (`key 56 15`).
 - **20-07:** x11 and sway reached 20 of 20 and may block. Two of 30 installations stood still for minutes in
-  the download; the second try worked. `timeout-minutes` has to leave room for that.
+  the download; the second try worked (the README counts 27, one run earlier). `timeout-minutes` has to leave room for that.
+
+## Threat Flags
+
+| Flag | File | Description |
+|------|------|-------------|
+| threat_flag: local socket | tools/linux/mutter_input.py | `serve` opens a Unix socket through which a caller types and clicks. It is in the private folder of the run (mode 700), and both scripts refuse to run outside of CI |
 
 ## Not checked
+
+- The times were measured with `WAYLAND_DEBUG=client` on, which probe.sh keeps so that a failed start shows its messages.
 
 - winit itself in any of the three, two fingers, and any picture of mutter.
 - `workflow_dispatch`, which works only when the file is on main.
