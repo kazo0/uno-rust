@@ -595,44 +595,76 @@ fn an_interval_set_in_a_tick_counts_from_that_pump() {
     assert_eq!(ctx.ticks.load(Ordering::SeqCst), 2);
 }
 
+extern "C" fn start_again(ctx: *mut c_void) {
+    let c = unsafe { &*(ctx as *const IntervalCtx) };
+    c.ticks.fetch_add(1, Ordering::SeqCst);
+    c.timer.start().unwrap();
+}
+
 /// Uno waits at least 1 ms, so a timer without an interval does not wake the host without end.
 #[test]
 fn a_timer_without_an_interval_waits_a_millisecond() {
     let wakes = AtomicUsize::new(0);
     let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
     queue.pump(SECOND_NS).unwrap();
-    for interval in [0, 1] {
-        let ticks = AtomicUsize::new(0);
-        let timer = DispatcherTimer::new();
-        timer.set_interval(interval).unwrap();
-        timer.add_tick(bump, &ticks as *const _ as *mut c_void);
-        timer.start().unwrap();
+    // Without an interval, with one of 100 ns, and one that starts itself again in each tick.
+    for (interval, repeats, first) in [(0, true, MS_NS), (1, true, 100), (0, false, MS_NS), (1, false, 100)] {
+        let ctx = IntervalCtx { timer: DispatcherQueueTimer::new(), ticks: AtomicUsize::new(0) };
+        ctx.timer.set_interval(interval).unwrap();
+        ctx.timer.set_is_repeating(repeats);
+        let tick = if repeats { bump } else { start_again };
+        let handler_ctx: *const c_void = if repeats { (&raw const ctx.ticks).cast() } else { (&raw const ctx).cast() };
+        ctx.timer.add_tick(tick, handler_ctx.cast_mut());
+        ctx.timer.start().unwrap();
+        assert_eq!(ctx.timer.interval(), interval);
         let start = queue.now_ns().unwrap();
-        assert_eq!(timer.interval(), interval);
-        assert_eq!(queue.next_wake(), Some(start + MS_NS));
+        assert_eq!(queue.next_wake(), Some(start + first));
+        let mut last = start + first;
         for _ in 0..2_000 {
             let wake = queue.next_wake().unwrap();
             if wake > start + SECOND_NS {
                 break;
             }
+            assert!(wake == last || wake >= last + MS_NS, "two ticks within a millisecond");
+            last = wake;
             queue.pump(wake).unwrap();
         }
-        assert_eq!(queue.now_ns(), Some(start + SECOND_NS));
-        assert!(ticks.load(Ordering::SeqCst) <= 1_000, "{ticks:?} ticks in a second");
-        // A running timer whose new interval is over already ticks at the next pump, as before.
-        timer.set_interval(50_000_000).unwrap(); // 5 s
-        queue.pump(start + 2 * SECOND_NS).unwrap();
-        let before = ticks.load(Ordering::SeqCst);
-        timer.set_interval(interval).unwrap();
-        queue.pump(start + 2 * SECOND_NS + 1).unwrap();
-        assert_eq!(ticks.load(Ordering::SeqCst), before + 1);
-        assert_eq!(queue.next_wake(), Some(start + 2 * SECOND_NS + 1 + MS_NS));
+        let ticks = ctx.ticks.load(Ordering::SeqCst);
+        assert!((999..=1_000).contains(&ticks), "{ticks} ticks in a second");
+        queue.pump(start + SECOND_NS).unwrap();
     }
-    let timer = DispatcherQueueTimer::new();
-    timer.start().unwrap();
-    assert_eq!(queue.next_wake(), Some(queue.now_ns().unwrap() + MS_NS));
-    drop(timer);
     // Posted work is not held back.
     assert!(queue.try_enqueue(DispatcherQueuePriority::Normal, noop, std::ptr::null_mut()));
     assert_eq!(queue.next_wake(), Some(0));
+}
+
+/// The clock of the next queue can begin at 0 again. The time of the last tick says nothing there.
+#[test]
+fn a_timer_that_lives_on_waits_for_no_time_of_the_old_queue() {
+    let wakes = AtomicUsize::new(0);
+    let old = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let timer = DispatcherQueueTimer::new();
+    timer.set_is_repeating(false);
+    timer.set_interval(1_000_000).unwrap(); // 100 ms
+    timer.start().unwrap();
+    old.pump(HOUR_NS).unwrap();
+    drop(old);
+    let new = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    timer.start().unwrap();
+    assert_eq!(new.next_wake(), Some(100 * MS_NS));
+}
+
+#[test]
+fn a_running_timer_whose_new_interval_is_over_ticks_at_the_next_pump() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let ticks = AtomicUsize::new(0);
+    let timer = DispatcherTimer::new();
+    timer.set_interval(50_000_000).unwrap(); // 5 s
+    timer.add_tick(bump, &ticks as *const _ as *mut c_void);
+    timer.start().unwrap();
+    queue.pump(SECOND_NS).unwrap();
+    timer.set_interval(0).unwrap();
+    assert_eq!(queue.pump(SECOND_NS + 1).unwrap().next_wake_ns, Some(SECOND_NS + 1 + MS_NS));
+    assert_eq!(ticks.load(Ordering::SeqCst), 1);
 }

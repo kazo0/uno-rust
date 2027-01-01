@@ -65,6 +65,8 @@ struct TimerState {
     interval_changed: bool,
     /// WinUI `m_rLastTickTime`: the time of the start or of the last tick.
     last_tick_ns: u64,
+    /// No tick is scheduled before this time: [`MIN_TICK_NS`] after the last one.
+    earliest_ns: u64,
     host_timer: Option<TimerId>,
     handlers: Vec<Handler>,
     next_token: u64,
@@ -89,6 +91,7 @@ extern "C" fn on_host_timer(ctx: *mut c_void, t: &mut TimerCtx) {
             return;
         }
         s.last_tick_ns = t.now_ns;
+        s.earliest_ns = t.now_ns.saturating_add(MIN_TICK_NS);
         (s.one_shot, s.handlers.iter().map(|h| (h.f, h.ctx)).collect())
     };
     if one_shot {
@@ -98,27 +101,34 @@ extern "C" fn on_host_timer(ctx: *mut c_void, t: &mut TimerCtx) {
     for (f, ctx) in handlers {
         f(ctx as *mut c_void);
     }
-    let (repeats, interval_changed) = {
+    let (repeats, reschedule) = {
         let s = state.borrow();
-        (s.running && !s.one_shot, s.interval_changed)
+        (s.running && !s.one_shot, s.interval_changed || s.interval_ns() < MIN_TICK_NS)
     };
     if repeats
         && let Some(queue) = DispatcherQueue::get_for_current_thread()
-        && (interval_changed || queue.now_ns() > Some(t.now_ns))
+        && (reschedule || queue.now_ns() > Some(t.now_ns))
     {
         let _ = schedule(key, &state);
     }
 }
 
-/// The shortest time between two ticks. Uno waits at least 1 ms and WinUI ticks once for each frame;
-/// without it a timer with the interval 0 wakes the host without end.
+/// The shortest time between two ticks of a timer, and the first wait of one with the interval 0;
+/// without it such a timer wakes the host without end. Uno waits at least 1 ms and WinUI ticks once
+/// for each frame. A short first wait stays: an animated image that is seen again has one.
 const MIN_TICK_NS: u64 = 1_000_000;
 
 /// (Re)starts the countdown at the time of the queue of this thread.
 fn schedule(key: usize, state: &RefCell<TimerState>) -> Result<(), DispatchError> {
     let queue = DispatcherQueue::get_for_current_thread().ok_or(DispatchError::WrongThread)?;
-    let interval_ns = state.borrow().interval_ns().max(MIN_TICK_NS);
-    arm(&queue, key, state, interval_ns)?;
+    let delay_ns = {
+        let s = state.borrow();
+        let interval_ns = if s.interval_ticks == 0 { MIN_TICK_NS } else { s.interval_ns() };
+        let rest = s.earliest_ns.saturating_sub(queue.now_ns().unwrap_or(0));
+        // The last tick can be one of an earlier queue with another clock.
+        interval_ns.max(rest.min(MIN_TICK_NS))
+    };
+    arm(&queue, key, state, delay_ns)?;
     let mut s = state.borrow_mut();
     s.last_tick_ns = queue.now_ns().unwrap_or(0);
     s.interval_changed = false;
@@ -163,6 +173,7 @@ impl DispatcherTimer {
             one_shot: false,
             interval_changed: false,
             last_tick_ns: 0,
+            earliest_ns: 0,
             host_timer: None,
             handlers: Vec::new(),
             next_token: 0,
