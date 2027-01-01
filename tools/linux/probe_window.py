@@ -45,7 +45,7 @@ def place(event):
 def on_event(controller, _event):
     event = controller.get_current_event()  # the argument is None in PyGObject 3.56
     kind = event.get_event_type()
-    if kind in (TYPE.ENTER_NOTIFY, TYPE.MOTION_NOTIFY):
+    if kind == TYPE.MOTION_NOTIFY:
         say(f"motion {place(event)}")
     elif kind in (TYPE.BUTTON_PRESS, TYPE.BUTTON_RELEASE):
         say(f"button {event.get_button()} {'down' if kind == TYPE.BUTTON_PRESS else 'up'}")
@@ -83,6 +83,10 @@ window.set_child(content)
 events = Gtk.EventControllerLegacy(propagation_phase=Gtk.PropagationPhase.CAPTURE)
 events.connect("event", on_event)
 window.add_controller(events)
+# GTK keeps an enter from `events`, and a pointer that jumps into the window may send nothing else.
+hover = Gtk.EventControllerMotion()
+hover.connect("enter", lambda _hover, x, y: say(f"motion {x:g},{y:g}"))
+window.add_controller(hover)
 window.realize()
 window.get_surface().connect("notify::state", on_state)
 window.get_frame_clock().connect("after-paint", on_frame)

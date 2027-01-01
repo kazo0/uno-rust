@@ -8,6 +8,9 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 logs=$here/../../target/linux/probe
 
+# Milliseconds since the start of the machine. The time of day jumps on a new machine of CI.
+now() { awk '{ printf "%d\n", $1 * 1000 }' /proc/uptime; }
+
 # ---- Inside of a display ----
 
 mark=0
@@ -103,7 +106,7 @@ inside() {
   shown="scale $scale$"
   [ "$lane" != x11 ] || shown="dpi $(awk -v s="$scale" 'BEGIN { printf "%g", 96 * s }')$"
   expect "^window "
-  date +%s%3N > "$logs/$4.first"
+  now > "$logs/$4.first"
   expect "^window 400x300 .*$shown"
   expect '^state focused=1'
   if [ "$kind" = hide ]; then
@@ -150,11 +153,11 @@ failed=0
 # start SCALE KIND LABEL N: one display with one window.
 start() {
   local name=$lane-$2-$1-$4 began ended first=-
-  began=$(date +%s%3N)
+  began=$(now)
   echo "== $lane, $3, start $4"
   if UNO_LINUX_LOG=$logs/$name.display.log timeout -k 10 120 \
     "${display[@]}" "$1" -- bash "$here/probe.sh" --inside "$lane" "$1" "$2" "$name"; then
-    ended=$(date +%s%3N)
+    ended=$(now)
     first=$(($(cat "$logs/$name.first") - began))
     echo "$3;yes;$first;$((ended - began))" >> "$results"
     echo "  worked: first line after $first ms, in all $((ended - began)) ms"
