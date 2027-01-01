@@ -18,7 +18,7 @@ use uno_element::selectors::list_view_item::ListViewItem;
 use uno_element::selectors::selector;
 use uno_element::tabs::{TabView, TabViewItem};
 use uno_element::{
-    Canvas, ContentControl, Control, EventIndex, ItemCollection, ItemsControl, Panel, Popup, RoutedEventArgs,
+    Border, Canvas, ContentControl, Control, EventIndex, ItemCollection, ItemsControl, Panel, Popup, RoutedEventArgs,
     TranslateTransform, UIElement, UIElementCollection, VisualStateGroup, VisualStateManager, theme_layer,
 };
 use uno_host_headless::HeadlessHost;
@@ -80,6 +80,7 @@ with_both_themes!(
     a_combo_box_closes_at_once,
     a_combo_box_that_opens_again_at_once_shows_its_list,
     an_open_list_that_changes_its_length_stays_whole,
+    an_open_list_inside_of_another_element_stays_whole,
     a_list_that_moves_while_it_opens_opens_on,
     without_animations_a_combo_box_opens_and_closes_at_once,
     a_combo_box_that_closes_or_leaves_before_its_list_was_placed,
@@ -744,6 +745,27 @@ fn an_open_list_that_changes_its_length_stays_whole(theme: &Element) {
                 assert_eq!(page.settings(), page.expected_settings(), "{what}");
             }
         }
+    }
+}
+
+/// A template of an app can have an element around `PopupBorder`, which the animation clips.
+fn an_open_list_inside_of_another_element_stays_whole(theme: &Element) {
+    for (before, after) in [(4, 1), (1, 4)] {
+        let mut page = Combo::new(theme, 20.0, before);
+        let popup = part(&page.combo, "Popup");
+        let around = Border::create();
+        Popup::set_child(&popup, None).expect("Child");
+        Border::set_child(&around, Some(&page.border)).expect("Child");
+        Popup::set_child(&popup, Some(&around)).expect("Child");
+        page.set_open(true);
+        page.host.pump_frames(24).expect("frames");
+        let items = ItemsControl::items(&page.combo);
+        page.add_items(after.max(before) - before);
+        for _ in after..before {
+            ItemCollection::remove_at_end(&items).expect("an item");
+        }
+        page.host.pump_frames(24).expect("frames");
+        assert!(page.is_whole(), "{before} to {after}: {:?} of {}", page.seen(), page.list_height());
     }
 }
 
