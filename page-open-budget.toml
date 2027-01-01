@@ -1,0 +1,30 @@
+# Time to open a catalog page (CTRL-07), checked each night and on demand by the CI job `page-open`.
+# `cargo run --release -p catalog --example page_open -- --check` ends with 1 when a page is above max_ms.
+#
+# Only the owner sets or changes max_ms. Never raise it to turn a red check green. While there is no
+# number, the program prints the table, says "no number set" and ends well.
+#
+# The rule: one number for all pages. It is compared with the smallest time of seven fresh starts, for
+# each page, on each of the two CI systems (windows-latest and ubuntu-latest).
+# The suggestion of the research: three times the slowest page on the slower of the two systems, rounded
+# up, after three nightly runs. Shared machines differ by about two times; a real fault is larger.
+# The number has to come from these CI runs and not from the table below.
+#
+# measured 2027-01-01 (commit d9c4ed37 with this program, loader build, Windows, rustc 1.100.1).
+# This is a PC, not CI, and other builds ran on it. Smallest of 21 fresh starts, in ms; "before" is the
+# start of the plan (abe1d8ad), when each call to the name registry still walked all its entries.
+#   page              before    now
+#   Buttons             26.8   11.0
+#   Toggles            111.6   24.3
+#   RangeProgress       52.7   16.9
+#   TextInput          110.5   42.8
+#   Lists               73.1   24.7
+#   Dropdowns           39.5   15.3
+#   FlyoutsDialogs      23.7   10.4
+#   CommandsLayout      97.0   28.3
+#   NavigationView     105.6   29.1
+#   TabView             42.3   16.1
+#   Settings            44.5   14.0
+#
+# The owner's number goes into the next line, without the # in front:
+# max_ms = (waits for the owner)
