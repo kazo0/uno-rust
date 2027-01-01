@@ -41,6 +41,9 @@ pub struct NameScopeRoot {
     /// templated parent and `IsTemplateNamescopeMember` on every instantiated member; until
     /// Phase 4, registering through a `TemplateNamescope` records the association here.
     template_members: BTreeMap<usize, (Weak<DependencyObject>, Weak<DependencyObject>)>,
+    /// How many entries sweeps and lookups have looked at, for the test of the cost.
+    #[cfg(debug_assertions)]
+    visited: u64,
 }
 
 impl Default for NameScopeRoot {
@@ -55,7 +58,33 @@ impl NameScopeRoot {
         Self {
             tables: BTreeMap::new(),
             template_members: BTreeMap::new(),
+            #[cfg(debug_assertions)]
+            visited: 0,
         }
+    }
+
+    /// Counts `entries` as looked at; nothing in a build without `debug_assertions`.
+    fn visit(&mut self, entries: usize) {
+        #[cfg(debug_assertions)]
+        {
+            self.visited += entries as u64;
+        }
+        #[cfg(not(debug_assertions))]
+        let _ = entries;
+    }
+
+    /// Test access to [`Self::visit`]'s sum.
+    #[cfg(debug_assertions)]
+    #[doc(hidden)]
+    pub fn peek_visited_entries(&self) -> u64 {
+        self.visited
+    }
+
+    /// Test access to the number of entries in both maps, alive or dead, without a sweep.
+    #[cfg(debug_assertions)]
+    #[doc(hidden)]
+    pub fn peek_entry_count(&self) -> usize {
+        self.tables.len() + self.template_members.len()
     }
 
     fn owner_key(owner: &DependencyObject) -> usize {
@@ -65,6 +94,7 @@ impl NameScopeRoot {
     /// Drops tables whose owner has been released (`RemoveNameScope` on owner death) and
     /// template-member links that are no longer live.
     fn prune_dead(&mut self) {
+        self.visit(self.tables.len() + self.template_members.len());
         self.tables.retain(|_, entry| entry.owner.upgrade().is_some());
         self.template_members.retain(|_, (member, parent)| {
             member.upgrade().is_some() && parent.upgrade().is_some()
