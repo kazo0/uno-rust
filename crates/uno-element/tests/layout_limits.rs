@@ -24,7 +24,8 @@ use support::TestRoot;
 use uno_base::Strong;
 use uno_binding::{Binding, set_binding};
 use uno_element::repeater::{
-    ElementFactory, ElementFactoryError, ElementFactoryOverrides, ItemsRepeater, StackLayout,
+    ElementFactory, ElementFactoryError, ElementFactoryOverrides, ItemsRepeater, Layout, NonVirtualizingLayout,
+    NonVirtualizingLayoutOverrides, StackLayout,
 };
 use uno_element::scrolling::ScrollViewer;
 use uno_element::{
@@ -44,7 +45,7 @@ use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_ACTUALWIDTH, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_RELATIVEPANEL_LEFTOF, PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT, TYPE_BUTTON, TYPE_ELEMENTFACTORY,
-    TYPE_PANEL, TYPE_SCROLLVIEWER,
+    TYPE_NONVIRTUALIZINGLAYOUT, TYPE_PANEL, TYPE_SCROLLVIEWER,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, SolidColorBrush, UnhandledExceptionEventArgs, Value};
 use uno_styling::application::Application;
@@ -807,6 +808,42 @@ fn runaway_beside_a_repeater() {
     within_a_minute(|| beside_a_repeater(Fault::SizeChanged, false));
     within_a_minute(|| beside_a_repeater(Fault::ActualWidth, true));
     within_a_minute(|| beside_a_repeater(Fault::ActualWidth, false));
+}
+
+fn arrange_that_invalidates_the_layout(layout: &DependencyObject, _: &Strong<DependencyObject>, size: SizeF) -> SizeF {
+    if may_change() {
+        Layout::invalidate_measure(layout);
+    }
+    size
+}
+
+static RESTLESS_OVERRIDES: NonVirtualizingLayoutOverrides = NonVirtualizingLayoutOverrides {
+    arrange_override: Some(arrange_that_invalidates_the_layout),
+    ..NonVirtualizingLayoutOverrides::NONE
+};
+
+static RESTLESS_LAYOUT: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_NONVIRTUALIZINGLAYOUT),
+    base: Some(NonVirtualizingLayout::class_vtable()),
+    overrides: Some(&RESTLESS_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+#[test]
+fn runaway_layout_of_a_repeater_that_invalidates_itself_in_arrange() {
+    within_a_minute(|| {
+        let layout =
+            NonVirtualizingLayout::create_derived(TypeIndex(TYPE_NONVIRTUALIZINGLAYOUT), &RESTLESS_LAYOUT, None);
+        let list = ItemsRepeater::create();
+        ItemsRepeater::set_layout(&list, Some(&layout)).expect("Layout");
+        let scene = Scene::with(&list);
+        scene.frame();
+        let calls = CALLS.take();
+        println!("{calls} calls in the first frame");
+        assert!(calls < 1_000, "{calls} calls");
+        assert_one_report();
+        scene.click();
+    });
 }
 
 // ---- a tree that is nested too deep ----
