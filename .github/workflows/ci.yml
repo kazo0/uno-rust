@@ -134,7 +134,7 @@ jobs:
 
       - name: Catalog pages and accessibility suites
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
-        run: cargo test -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32
+        run: cargo test -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32 && cargo test -p catalog --features touch-page --test touch_page
 
       - name: Automation peer patterns and high contrast
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}

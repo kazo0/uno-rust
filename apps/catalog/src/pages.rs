@@ -11,6 +11,9 @@ pub(crate) mod generated;
 #[cfg(feature = "compiled")]
 #[path = "../pages/Settings.xaml.rs"]
 mod settings_code_behind;
+#[cfg(all(feature = "touch-page", not(feature = "compiled")))]
+#[path = "touch_page.rs"]
+mod touch_page;
 
 use uno_base::Strong;
 #[cfg(not(feature = "compiled"))]
@@ -37,6 +40,8 @@ pub const FAMILIES: &[&str] = &[
     "CommandsLayout",
     "NavigationView",
     "TabView",
+    #[cfg(all(feature = "touch-page", not(feature = "compiled")))]
+    "Touch",
 ];
 
 /// Every registered page name: the families, then `Settings`.
@@ -52,6 +57,10 @@ pub fn page_uri(name: &str) -> String {
 
 #[cfg(not(feature = "compiled"))]
 fn provide(_ctx: *mut c_void, path: &PackagePath) -> Option<&'static str> {
+    #[cfg(feature = "touch-page")]
+    if path.as_str() == touch_page::PATH {
+        return Some(touch_page::XAML);
+    }
     PAGES
         .binary_search_by(|(entry, _)| (*entry).cmp(path.as_str()))
         .ok()
@@ -107,6 +116,10 @@ pub fn load_into(page: &Strong<DependencyObject>, name: &str) -> Result<(), Stri
         .map_err(|e| e.to_string())?;
     if name == "Lists" {
         populate_grouped_list(page)?;
+    }
+    #[cfg(all(feature = "touch-page", not(feature = "compiled")))]
+    if name == "Touch" {
+        touch_page::populate(page)?;
     }
     Ok(())
 }
