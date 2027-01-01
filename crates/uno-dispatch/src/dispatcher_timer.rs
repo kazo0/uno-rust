@@ -178,7 +178,8 @@ impl DispatcherTimer {
             handlers: Vec::new(),
             next_token: 0,
         }));
-        TIMERS.with(|r| r.borrow_mut().insert(key, state.clone()));
+        // What goes while the thread ends can ask for a timer after the table. No tick comes then.
+        let _ = TIMERS.try_with(|r| r.borrow_mut().insert(key, state.clone()));
         DispatcherTimer { key, state }
     }
 

@@ -20,7 +20,7 @@ use uno_base::{Strong, Weak};
 use uno_binding::{
     BindableObject, Binding, BindingMode, ExternalObjectReference, PropertyChangeFn, SourceError, set_binding,
 };
-use uno_dispatch::DispatcherQueue;
+use uno_dispatch::{DispatcherQueue, DispatcherTimer};
 use uno_element::text_editing::TextBox;
 use uno_element::selectors::{list_view::ListView, selector::Selector};
 use uno_element::window::install_window_factory;
@@ -195,7 +195,7 @@ type Scenario = (&'static str, fn(first: bool));
 
 /// The ends of a thread. `ends_main.rs` tries them on the main thread,
 /// which the test harness gives to no test.
-pub const SCENARIOS: [Scenario; 8] = [
+pub const SCENARIOS: [Scenario; 9] = [
     ("a_thread_that_ends_with_events_that_wait_ends_well", with_events_that_wait),
     ("an_app_that_never_ended_ends_well", with_an_app_that_never_ended),
     ("handlers_of_an_app_that_never_ended_end_well", with_handlers_to_release),
@@ -203,6 +203,7 @@ pub const SCENARIOS: [Scenario; 8] = [
     ("a_table_with_the_last_reference_ends_well", with_a_table_that_holds_an_item),
     ("an_image_of_an_app_that_never_ended_ends_well", with_an_image),
     ("an_image_that_goes_after_its_table_ends_well", with_an_image_of_the_app),
+    ("an_image_that_goes_after_the_timers_ends_well", with_an_image_and_no_timers),
     ("an_image_that_still_loads_ends_well", with_an_image_that_loads),
 ];
 
@@ -293,6 +294,11 @@ fn an_image_of_an_app_that_never_ended_ends_well() {
 #[test]
 fn an_image_that_goes_after_its_table_ends_well() {
     assert_ends_well_on_a_second_thread("an_image_that_goes_after_its_table_ends_well");
+}
+
+#[test]
+fn an_image_that_goes_after_the_timers_ends_well() {
+    assert_ends_well_on_a_second_thread("an_image_that_goes_after_the_timers_ends_well");
 }
 
 #[test]
@@ -555,6 +561,24 @@ fn with_an_image_of_the_app(first: bool) {
     let _queue = queue();
     show_an_image_of_the_app();
     pending_image_releases::pending_bytes();
+}
+
+/// The image goes when the table of the timers is gone and the one of the images that wait is not.
+fn with_an_image_and_no_timers(first: bool) {
+    let waits = || _ = pending_image_releases::pending_bytes();
+    let shown = || SHOWN.with(|_| ());
+    let timers = || drop(DispatcherTimer::new());
+    if first {
+        waits();
+        shown();
+        timers();
+    } else {
+        timers();
+        shown();
+        waits();
+    }
+    let _queue = queue();
+    show_an_image_of_the_app();
 }
 
 extern "C" fn never_load(_: *mut c_void, _: u64, _: *const u8, _: usize) {}
