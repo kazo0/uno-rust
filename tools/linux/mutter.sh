@@ -73,7 +73,7 @@ pipewire > "$log" 2>&1 &
 server=$!
 wait_for "the socket of PipeWire" test -S "$XDG_RUNTIME_DIR/pipewire-0"
 
-mutter --headless --wayland --no-x11 --wayland-display wayland-uno --virtual-monitor 1920x1200 \
+MUTTER_DEBUG=input,events mutter --headless --wayland --no-x11 --wayland-display wayland-uno --virtual-monitor 1920x1200 \
   >> "$log" 2>&1 &
 server=$!
 wait_for "the socket" test -S "$XDG_RUNTIME_DIR/wayland-uno"

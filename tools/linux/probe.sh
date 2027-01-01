@@ -26,7 +26,8 @@ expect() {
     fi
     if ((SECONDS >= end)) || ! kill -0 "$program" 2> /dev/null; then
       echo "probe: no line '$1' after: ${action:-the start}. The program said:"
-      cat "$events" "$events.err"
+      cat "$events"
+      tail -n 60 "$events.err"
       exit 1
     fi
     sleep 0.05
@@ -169,7 +170,8 @@ facts() {
 inside() {
   local lane=$1 scale=$2 kind=$3 shown
   events=$logs/$4.events
-  /usr/bin/python3 "$here/probe_window.py" > "$events" 2> "$events.err" &
+  # The Wayland messages go beside the lines of the program, to tell a lost message from a lost event.
+  WAYLAND_DEBUG=client /usr/bin/python3 "$here/probe_window.py" > "$events" 2> "$events.err" &
   program=$!
   trap 'code=$?; kill "$program" 2> /dev/null || true; [ $code -eq 0 ] || echo "probe: ended with $code after: ${action:-the start}"' EXIT
 
