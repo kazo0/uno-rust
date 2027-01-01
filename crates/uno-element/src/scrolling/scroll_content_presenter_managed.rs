@@ -152,7 +152,7 @@ pub(crate) struct ScrollAnimation {
 /// `ZoomMode.Disabled` / `ZoomMode.Enabled`.
 const ZOOM_MODE_DISABLED: i64 = 0;
 const ZOOM_MODE_ENABLED: i64 = 1;
-/// [`set`] takes a smaller change of the zoom factor for none.
+/// [`set`] takes a smaller change of the zoom factor for none, see [`is_same_zoom`].
 const ZOOM_EPSILON: f32 = 0.0001;
 /// A last finger that leaves later than this after the movement of two does not let the zoom glide.
 const ZOOM_INERTIA_MAX_REST_MS: f64 = 100.0;
@@ -461,6 +461,12 @@ pub(crate) fn are_close(a: f64, b: f64) -> bool {
     -tolerance < delta && tolerance > delta
 }
 
+/// Whether two zoom factors count as one. Below 1 the difference counts in relation to the factor: at 0.1,
+/// a fixed one would be more than a slow pinch moves the fingers in one step. From 1 on it is Uno's.
+fn is_same_zoom(a: f32, b: f32) -> bool {
+    (a - b).abs() <= ZOOM_EPSILON * a.abs().max(b.abs()).min(1.0)
+}
+
 /// `Set(horizontalOffset, verticalOffset, zoomFactor, options)` (`Managed.cs:321-451`). The zoom
 /// factor is applied first: the scrollable range, and therefore the offset clamping, depends
 /// on it (`Managed.cs:342-345`). Returns `success`: every requested offset and the zoom factor
@@ -483,9 +489,9 @@ pub(crate) fn set(
     if let Some(requested) = zoom {
         let (min, max) = zoom_bounds(presenter);
         let target = requested.clamp(min, max);
-        success &= (target - requested).abs() < ZOOM_EPSILON;
+        success &= is_same_zoom(target, requested);
         let current = zoom_factor(presenter);
-        if (current - target).abs() > ZOOM_EPSILON {
+        if !is_same_zoom(current, target) {
             scroll_state_mut(presenter, |state| state.managed.zoom_factor = target);
             updated = true;
             zoom_updated = true;
@@ -652,7 +658,7 @@ fn zoomed_view(
     let (min, max) = zoom_bounds(presenter);
     let to = to.clamp(min, max);
     // The offsets belong to the factor that `set` will keep.
-    let to = if (to - from).abs() > ZOOM_EPSILON { to } else { from };
+    let to = if is_same_zoom(to, from) { from } else { to };
     let viewport = scroll_state(presenter, |state| state.viewport);
     let axis = |horizontal: bool, offset: f64, centre: f64, pan: f64, view: f32| {
         let (extent, view) = (scroll_viewer::calculate_extent(presenter, &child, horizontal), f64::from(view));
@@ -1370,7 +1376,7 @@ fn zoom_frame(presenter: &DependencyObject, zoom: ZoomInertia, elapsed: f64) {
     let from = f64::from(zoom.from.0);
     let wanted = (from + (f64::from(zoom.to) - from) * progress.unwrap_or(1.0)) as f32;
     // `set` takes no smaller step than this, and the last one has to be exact.
-    let near = |zoom: f32| (wanted - zoom).abs() <= ZOOM_EPSILON;
+    let near = |zoom: f32| is_same_zoom(wanted, zoom);
     let current = zoom_factor(presenter);
     let wanted = if near(zoom.to) { zoom.to } else if near(current) { current } else { wanted };
     let next = scroller(presenter)
