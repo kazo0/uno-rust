@@ -190,10 +190,20 @@ function loadPage(repo) {
   const pump = readFileSync(join(repo, 'apps/catalog/web/pump.js'), 'utf8');
   const v = virtualBrowser();
   const model = hostModel();
-  const canvas = { clientWidth: 1024, clientHeight: 720, width: 1024, height: 720 };
+  // One object for each id. As in a browser, a new `textContent` takes the children away.
+  const elements = {};
+  const element = (id) => elements[id] ??= {
+    attributes: {}, children: [],
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    set textContent(text) { this.children = [text]; },
+  };
+  const canvas = Object.assign(element('uno-canvas'), { clientWidth: 1024, clientHeight: 720, width: 1024, height: 720 });
+  element('uno-failure').hidden = true;
+  element('uno-host').children.push(canvas, element('uno-failure'));
   const document = {
     get hidden() { return v.hidden; },
-    getElementById: () => canvas,
+    getElementById: element,
     addEventListener: (type, fn) => v.listeners.push({ type, fn }),
   };
   const sandbox = {
@@ -212,7 +222,7 @@ function loadPage(repo) {
     v.hidden = hidden;
     for (const l of v.listeners) if (l.type === 'visibilitychange') l.fn();
   };
-  return { v, model, host, setHidden, canvas };
+  return { v, model, host, setHidden, canvas, element };
 }
 
 function caseUnit(ctx, report) {
@@ -363,17 +373,20 @@ function unitIdleMinutes(ctx, report) {
 
 // `start` on a module without a host: one that cannot start, then one that can.
 function unitStartAgain(ctx, report) {
-  const { model, host, canvas } = loadPage(ctx.repo);
+  const { model, host, canvas, element } = loadPage(ctx.repo);
+  const region = element('uno-host'), message = element('uno-failure');
   const asked = [];
   let backend = 0, answer = -1;
   model.Module._uno_surface_backend = () => backend;
   model.Module._uno_start = (scale) => { asked.push(scale); return answer; };
-  canvas.setAttribute = (name, value) => { canvas[name] = value; };
+  const state = () => `role=${region.attributes.role} message hidden=${message.hidden} canvas on the page=${region.children.includes(canvas)}`;
   host.start();
-  report.check('unit.a_failed_start_shows_the_message', !host.started && asked.join() === '1' && canvas.role === 'alert'
-    && canvas.textContent === 'The app could not start.', `asked=${asked} text=${canvas.textContent}`);
+  report.check('unit.a_failed_start_shows_the_message', !host.started && asked.join() === '1' && region.attributes.role === 'alert'
+    && !message.hidden && region.children.includes(canvas), `asked=${asked} ${state()}`);
   answer = 0;
   host.start();
+  report.check('unit.a_good_start_after_it_is_seen', host.started && region.attributes.role === undefined
+    && message.hidden && region.children.includes(canvas), state());
   backend = 1;
   host.start();
   report.check('unit.a_started_page_asks_nothing', host.started && asked.length === 2, `asked=${asked}`);
@@ -801,6 +814,19 @@ async function restartOn(ctx, report, backend, code) {
   report.fact(label, { region: REGION, starts, heap, listeners_after_an_end: listeners });
   const lines = b.consoleLines().filter((l) => !l.startsWith('UNO_BUILD ')).concat(b.errors());
   report.check(`${label}.nothing_on_the_console`, lines.length === 0, lines.join(' | '));
+  // A start that fails, as with a scale that the host refuses, and then one that works.
+  const canvas = `document.getElementById('${backend === 'webgl' ? 'uno-gl' : 'uno-canvas'}')`;
+  const shown = `({ text: document.getElementById('uno-host').innerText.trim(), role: document.getElementById('uno-host').getAttribute('role'),
+    started: unoHost.started, canvas: (${canvas}?.getBoundingClientRect().width ?? -1) })`;
+  await b.evaluate('(unoHost.teardown(), window.__start = Module._uno_start, Module._uno_start = () => -1, unoHost.start(), true)');
+  const refused = await b.evaluate(shown);
+  report.check(`${label}.a_failed_start_shows_the_message`, refused.text === 'The app could not start.' && refused.role === 'alert'
+    && !refused.started && refused.canvas === 0, JSON.stringify(refused));
+  await b.evaluate('(Module._uno_start = window.__start, unoHost.start(), true)');
+  await look('after_a_failed_start', 1);
+  const good = await b.evaluate(shown);
+  report.check(`${label}.a_good_start_after_it_is_seen`, good.text === '' && good.role === null && good.started
+    && good.canvas === REGION.width, JSON.stringify(good));
   await b.evaluate('unoHost.teardown(), true');
 }
 
