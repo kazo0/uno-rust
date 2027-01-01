@@ -631,9 +631,16 @@ impl CrateTestIndex {
 
 fn parse_test_log(log: &str) -> BTreeMap<String, String> {
     let mut m = BTreeMap::new();
+    // A test whose line was cut by output of another thread: its result stands on a line of its own.
+    let mut cut: Option<String> = None;
     for line in log.lines() {
         let t = line.trim();
         let Some(rest) = t.strip_prefix("test ") else {
+            if matches!(t, "ok" | "FAILED")
+                && let Some(short) = cut.take()
+            {
+                m.insert(short, t.to_string());
+            }
             continue;
         };
         let Some((name, status)) = rest.split_once(" ... ") else {
@@ -641,6 +648,7 @@ fn parse_test_log(log: &str) -> BTreeMap<String, String> {
         };
         let status = status.split_whitespace().next().unwrap_or("").to_string();
         let short = name.rsplit("::").next().unwrap_or(name).to_string();
+        cut = (!matches!(status.as_str(), "ok" | "FAILED" | "ignored" | "ignored,")).then(|| short.clone());
         m.insert(short, status);
     }
     m
@@ -1473,6 +1481,21 @@ mod tests {
             let report = on(root, other_log, windows);
             assert_eq!(report.violations.len(), 1, "{} windows={windows}", root.display());
             assert!(report.not_run.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_result_that_other_output_cut_off_is_found() {
+        let cut = "test a::when_alpha ... uno: handlers stopped: endless\n";
+        for (rest, status) in [
+            ("ok\n", "ok"),
+            ("more output\nok\n", "ok"),
+            ("FAILED\n", "FAILED"),
+            // The result of another test, or none at all.
+            ("test a::when_beta ... ok\nok\n", "uno:"),
+            ("test result: ok. 1 passed\n", "uno:"),
+        ] {
+            assert_eq!(parse_test_log(&format!("{cut}{rest}"))["when_alpha"], status, "{rest}");
         }
     }
 
