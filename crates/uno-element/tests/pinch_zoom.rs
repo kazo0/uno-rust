@@ -551,17 +551,18 @@ thread_local! {
 struct Hand<'a> {
     root: &'a support::TestRoot,
     places: RefCell<HashMap<u32, (f64, f64)>>,
+    down: support::FingersDown,
 }
 
 impl Hand<'_> {
     fn on(root: &support::TestRoot) -> Hand<'_> {
-        Hand { root, places: RefCell::default() }
+        Hand { root, places: RefCell::default(), down: Default::default() }
     }
 
     fn send(&self, kind: InputKind, id: u32) {
         self.wait(8);
         let (x, y) = self.places.borrow()[&id];
-        let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        let mut flags = UNO_INPUT_FLAG_IN_RANGE | self.down.primary_flag(kind, id);
         if matches!(kind, InputKind::PointerDown | InputKind::PointerMove) {
             flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
         }

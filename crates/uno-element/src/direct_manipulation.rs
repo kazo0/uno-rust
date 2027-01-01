@@ -13,9 +13,10 @@
 //! the hit element's ancestors (innermost first) before routed dispatch, and once a handler
 //! claims it the contact is driven by a `GestureRecognizer` configured with the modes the
 //! handler returned. When the manipulation starts (the finger crosses the start threshold), the
-//! pointer is stolen from the visual tree exactly as Uno's `CancelPointer` does: `PointerCanceled`
-//! is raised on the element under the pointer (or its capture owner), captures are released
-//! (`PointerCaptureLost`), and later moves and the release are not dispatched to the tree.
+//! pointer is stolen from the visual tree as WinUI does (PointerInputProcessor.cpp:395-470):
+//! `PointerCanceled`, then `PointerCaptureLost`, on the capture owner or else on the element under
+//! the pointer. Uno's `CancelPointer` raises only the second. Later moves and the release are not
+//! dispatched to the tree.
 //!
 //! **Inertia** is the Phase 5 `InertiaProcessor`'s pump-time `DispatcherTimer` (never a clock, no
 //! thread): `on_inertia_starting` lets a handler claim the coast, inertial deltas go to the
@@ -1056,9 +1057,9 @@ fn element_address(element: &DependencyObject) -> usize {
     element as *const DependencyObject as usize
 }
 
-/// Raises `PointerCanceled` on the element under the pointer (or its capture owner) and
-/// releases the capture (`PointerCaptureLost`), Uno's `CancelPointer` when a direct manipulation
-/// starts: from here the manipulation owns the contact.
+/// Raises `PointerCanceled` and `PointerCaptureLost` on the capture owner (or the element under
+/// the pointer) and drops the routed pointer state, Uno's `CancelPointer` when a direct
+/// manipulation starts: from here the manipulation owns the contact.
 fn steal_pointer(root: &ContentRoot, event: &InputEvent<'_>) {
     let root_state = root.state();
     let pointer_id = event.pointer_id;
@@ -1109,15 +1110,12 @@ fn steal_pointer(root: &ContentRoot, event: &InputEvent<'_>) {
     // A hold ends here too: its context request must not follow the pan.
     crate::gesture_input::feed_route(root_state, &contact, FeedKind::Cancel, &pointer, &current_point);
     crate::gesture_input::raise_pending(root_state);
-    crate::pointer_capture::release_for_pointer(
+    crate::pointer_capture::end_taken_pointer(
         root_state.input_state(),
         root_state.host_window(),
-        pointer_id,
-        Some(current_point),
-        true,
+        pointer,
+        current_point,
     );
-    // The manipulation owns the contact: drop the routed pointer state.
-    root_state.input_state().borrow_mut().pointers.remove(&pointer_id);
 }
 
 /// A handler above the pressed element, and what stands between the two.

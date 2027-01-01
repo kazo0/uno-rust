@@ -42,7 +42,7 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_TABVIEWITEM_CLOSEREQUESTED, EVENT_UIELEMENT_POINTERENTERED,
+    EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_TABVIEWITEM_CLOSEREQUESTED, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERENTERED,
     EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
     EVENT_UIELEMENT_POINTERRELEASED, PROP_CANVAS_ZINDEX, PROP_CONTENTPRESENTER_CONTENT,
     PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTROL_FOREGROUND, PROP_CONTROL_ISENABLED,
@@ -189,6 +189,7 @@ fn create_tab_view_item(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERRELEASED, on_pointer_released as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERCANCELED, on_pointer_canceled as RoutedEventHandlerFn),
         // `SizeChanged({ this, &TabViewItem::OnSizeChanged })` (TabViewItem.cpp:36).
         (EVENT_FRAMEWORKELEMENT_SIZECHANGED, on_size_changed as RoutedEventHandlerFn),
     ] {
@@ -507,6 +508,14 @@ extern "C" fn on_pointer_released(_ctx: *mut c_void, sender: &DependencyObject, 
     let Some(item) = Weak::from_ref(sender).upgrade() else { return };
     with_data_mut(&item, |data| data.is_pressed = false);
     update_visual_state(&item);
+}
+
+/// A pointer that is taken away (a pan of the tab strip) gives no Released and no Exited. WinUI's
+/// item ends its look in the base class (`ListViewBaseItem::OnPointerCaptureLost`,
+/// ListViewBaseItem_Partial.cpp:1100).
+extern "C" fn on_pointer_canceled(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    on_pointer_released(ctx, sender, args);
+    on_pointer_exited(ctx, sender, args);
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.TabViewItem`; instances are

@@ -1017,7 +1017,7 @@ fn a_pinch_raises_one_final_view_changed() {
         let flags = if kind == InputKind::PointerUp { 0 } else { UNO_INPUT_FLAG_IN_CONTACT } | UNO_INPUT_FLAG_IN_RANGE;
         let event = InputEvent::new(kind, (time * 1_000_000.0) as u64)
             .with_pointer(id, PointerDeviceKind::Touch, 100.0, y)
-            .with_flags(flags | UNO_INPUT_FLAG_PRIMARY);
+            .with_flags(flags | if id == 1 { UNO_INPUT_FLAG_PRIMARY } else { 0 });
         send(&root, if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) });
         root.layout().expect("layout");
         root.pump();
@@ -1196,9 +1196,10 @@ impl<'a> Fingers<'a> {
     fn send(&self, kind: InputKind, id: u32) {
         let side = if id == 1 { -0.5 } else { 0.5 };
         let in_contact = matches!(kind, InputKind::PointerDown | InputKind::PointerMove);
+        let primary = if id == 1 { UNO_INPUT_FLAG_PRIMARY } else { 0 };
         let event = InputEvent::new(kind, (self.ms * 1_000_000.0) as u64)
             .with_pointer(id, PointerDeviceKind::Touch, self.centre.0 + side * self.distance, self.centre.1)
-            .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY | if in_contact { UNO_INPUT_FLAG_IN_CONTACT } else { 0 });
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE | primary | if in_contact { UNO_INPUT_FLAG_IN_CONTACT } else { 0 });
         send(self.root, if in_contact { event.with_pressure(1.0) } else { event });
         self.root.layout().expect("layout");
         self.root.pump();

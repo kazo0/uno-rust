@@ -680,17 +680,19 @@ struct Hand<'a> {
     root: &'a support::TestRoot,
     now_ms: Cell<u64>,
     places: RefCell<HashMap<u32, (f64, f64)>>,
+    down: support::FingersDown,
 }
 
 impl Hand<'_> {
     fn on(root: &support::TestRoot) -> Hand<'_> {
-        Hand { root, now_ms: Cell::new(1000), places: RefCell::default() }
+        Hand { root, now_ms: Cell::new(1000), places: RefCell::default(), down: Default::default() }
     }
 
     fn send(&self, kind: InputKind, id: u32) {
         self.wait(8);
         let (x, y) = self.places.borrow()[&id];
         let mut event = touch(id, kind, x, y, self.now_ms.get() * MS);
+        event.flags = event.flags & !UNO_INPUT_FLAG_PRIMARY | self.down.primary_flag(kind, id);
         if event.flags & UNO_INPUT_FLAG_IN_CONTACT != 0 {
             event.flags |= UNO_INPUT_FLAG_LEFT_BUTTON;
         }
@@ -1262,6 +1264,55 @@ fn no_finger_joins_one_that_the_host_lost() {
     assert_total((-55.0, 0.0, 2.0), "a pinch");
 }
 
+/// A finger is gone, and its release never came (T-13-31): dropped by the host, or refused. The next
+/// first finger taps and pans as if it had come, and the lost one does nothing when it is seen again.
+#[test]
+fn a_finger_whose_end_got_lost_does_not_stay() {
+    for pans in [false, true] {
+        // The next finger has a new id, or the same one.
+        for next in [2, 1] {
+            let what = format!("the first one pans: {pans}, the next one is {next}");
+            let buttons = Buttons::new();
+            let hand = Hand::on(&buttons.root);
+            hand.down(1, LEFT);
+            if pans {
+                hand.by(1, 0.0, -10.0);
+                hand.by(1, 0.0, -20.0);
+            }
+            hand.down.lift(1);
+            let before = buttons.offset();
+            assert_eq!(before, if pans { 20.0 } else { 0.0 }, "{what}");
+
+            hand.down(next, RIGHT);
+            assert_eq!(routed(), ["Canceled", "CaptureLost"], "{what}: the first button lets go");
+            hand.up(next);
+            assert_eq!(clicks(), [2], "{what}: a tap");
+
+            hand.down(next, RIGHT);
+            hand.by(next, 0.0, -10.0);
+            hand.by(next, 0.0, -30.0);
+            assert_eq!(buttons.offset(), before + 30.0, "{what}: a pan goes with the finger");
+            routed();
+            if next != 1 {
+                hand.by(1, 0.0, 50.0);
+                assert!(routed().is_empty(), "{what}: the lost one comes back");
+            }
+            hand.by(next, 0.0, -5.0);
+            assert_eq!(buttons.offset(), before + 35.0, "{what}");
+            hand.up(next);
+            routed();
+            if next != 1 {
+                hand.by(1, 0.0, 50.0);
+                hand.up(1);
+                assert!(routed().is_empty(), "{what}: the lost one lifts last");
+                assert_eq!(buttons.offset(), before + 35.0, "{what}");
+            }
+            assert!(clicks().is_empty(), "{what}");
+            assert!(!ScrollViewer::is_in_manipulation(&buttons.viewer), "{what}");
+        }
+    }
+}
+
 #[test]
 fn a_pen_and_a_finger_stay_apart() {
     for pen_first in [true, false] {
@@ -1489,6 +1540,42 @@ fn list(count: usize) -> Strong<DependencyObject> {
 
 fn viewer_of(list: &DependencyObject) -> Strong<DependencyObject> {
     Control::template_root(list).expect("ScrollViewer")
+}
+
+/// A row captures nothing, and hears once that its finger is gone: of a pan, and of a finger that the
+/// system takes away. A handler cannot capture the pointer then (PointerInputProcessor.cpp:423-470).
+#[test]
+fn a_row_hears_that_its_finger_was_taken() {
+    extern "C" fn capture(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        let pointer = args.payload::<PointerRoutedEventArgs>().expect("a pointer").pointer();
+        let row = uno_base::Weak::from_ref(sender).upgrade().expect("the row");
+        assert!(!UIElement::capture_pointer(&row, &pointer), "the finger is gone");
+    }
+    for pan in [true, false] {
+        reset();
+        let list = list(100);
+        let root = load(&list);
+        // The finger is over the next row when the pan starts.
+        let rows = [0, 1].map(|index| {
+            templated(ItemsControl::container_from_index(&list, index).expect("a row"), button_template)
+        });
+        root.layout().expect("layout");
+        attach_routed(&rows[0]);
+        UIElement::add_handler(&rows[0], EventIndex(EVENT_UIELEMENT_POINTERCAPTURELOST), capture, std::ptr::null_mut(), None, false);
+        let hand = Hand::on(&root);
+        hand.down(1, (50.0, 25.0));
+        if pan {
+            hand.by(1, 0.0, 20.0);
+            hand.by(1, 0.0, -40.0);
+            hand.up(1);
+        } else {
+            hand.cancel(1);
+        }
+        let heard = routed();
+        assert_eq!(heard.first(), Some(&"Pressed"), "by a pan: {pan}");
+        assert_eq!(heard.iter().filter(|name| **name == "CaptureLost").count(), 1, "by a pan: {pan}: {heard:?}");
+        assert!(!heard.contains(&"Released"), "by a pan: {pan}: {heard:?}");
+    }
 }
 
 #[test]

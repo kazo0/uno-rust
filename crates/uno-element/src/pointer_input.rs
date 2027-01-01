@@ -20,7 +20,7 @@
 //! hit element and then, for touch only, exits the old over chain leaf-first and drops the
 //! pointer state (Uno `InputManager.Pointers.Managed.cs` `OnPointerReleasedCore`; a mouse stays
 //! over the element). PointerLeave exits the whole over chain and drops the state; PointerCancel
-//! raises Canceled on the over chain and drops the state.
+//! raises Canceled and then CaptureLost on the over chain and drops the state; no Exited follows.
 //!
 //! **Safety (T-05-09, T-05-10, ADR 0003).** Every element list is snapshotted out of the state
 //! cell before any handler runs and every element is re-checked (`is_live`, `is_hit_test_visible`)
@@ -741,15 +741,8 @@ fn process_cancel(
 ) -> InputResult {
     let point = pointer_point_from_event(event);
     let owner = capture_owner(state, event.pointer_id);
-    let old_chain = {
-        let mut input = state.borrow_mut();
-        let chain = stored_chain(&input, event.pointer_id);
-        remove_pointer(&mut input, event.pointer_id);
-        chain
-    };
-    let source = owner
-        .clone()
-        .or_else(|| old_chain.first().cloned());
+    let old_chain = stored_chain(&state.borrow(), event.pointer_id);
+    let source = owner.or_else(|| old_chain.first().cloned());
     let leaf = source.filter(can_receive);
     let mut handled = false;
     let cancel_route = leaf.as_ref().map(ancestor_chain).unwrap_or_default();
@@ -763,11 +756,12 @@ fn process_cancel(
         event,
         &point,
     );
-    if owner.is_some()
-        && let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point)
-    {
-        handled |= released;
-    }
+    handled |= crate::pointer_capture::end_taken_pointer(
+        state,
+        root.host_window(),
+        pointer_from_event(event),
+        point,
+    );
     let hit = top_most_element_at(root, event_point(event)).filter(can_receive);
     update_cursor(root, state, event, None, hit.as_ref());
     InputResult { handled }
