@@ -44,7 +44,7 @@ mod window {
     use std::rc::Rc;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
-    use std::time::{Duration, Instant};
+    use std::time::{Duration, Instant, SystemTime};
 
     use std::ffi::c_void;
 
@@ -256,6 +256,8 @@ mod window {
     static INPUTS: AtomicU32 = AtomicU32::new(0);
     /// The time of each call of the frame callback, and the input events before it.
     static CALLS: Mutex<Vec<(Instant, u32)>> = Mutex::new(Vec::new());
+    /// When the last call of the frame callback ended, and its number (from 1).
+    static ENDED: Mutex<Option<(SystemTime, usize)>> = Mutex::new(None);
     /// The number of the frame in each call of the frame callback.
     static NUMBERS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
     /// What `watch` found, with its reading of the window.
@@ -673,10 +675,17 @@ mod window {
         Ok(())
     }
 
-    /// Waits until no frame has come for [`REST`].
+    /// Waits until no frame has come for [`REST`]. A frame counts until the render thread is done with
+    /// it, which takes long in a debug build: it writes the capture before the frame is presented.
     fn wait_for_rest() -> Result<(), String> {
+        let capture = capture_path(std::process::id());
         wait_for("the page is at rest", || {
-            CALLS.lock().unwrap().last().is_some_and(|(at, _)| at.elapsed() >= REST)
+            let Some((ended, number)) = *ENDED.lock().unwrap() else { return false };
+            let written = std::fs::metadata(&capture).and_then(|file| file.modified());
+            number == calls()
+                // The time of a file is a little behind the clock.
+                && written.is_ok_and(|at| at + Duration::from_millis(50) >= ended && at.elapsed().is_ok_and(|it| it >= REST))
+                && ended.elapsed().is_ok_and(|it| it >= REST)
         })
     }
 
@@ -707,8 +716,8 @@ mod window {
     static STARTED: Mutex<Option<Instant>> = Mutex::new(None);
 
     extern "C" fn start_delayed(_: *mut c_void) {
-        // Three times 167 ms. At its end the page is opaque, as before.
-        fade_in(RepeatBehavior::Count(3.0), DELAY);
+        // 2 s, because a frame takes long in a debug build. At the end the page is opaque, as before.
+        fade_in(RepeatBehavior::Count(12.0), DELAY);
         *STARTED.lock().unwrap() = Some(Instant::now());
     }
 
@@ -734,7 +743,7 @@ mod window {
         let before = calls();
         queue.try_enqueue(DispatcherQueuePriority::Normal, start_delayed, std::ptr::null_mut());
         // One frame starts the clock of the animation.
-        wait_for("five frames of the animation", || calls() >= before + 6)?;
+        wait_for("three frames of the animation", || calls() >= before + 4)?;
         wait_for_rest()?;
         let started = STARTED.lock().unwrap().ok_or("the animation was not started")?;
         let frames: Vec<u128> = CALLS.lock().unwrap()[before..]
@@ -794,13 +803,9 @@ mod window {
         if (app.empty)(app.frame) {
             return None;
         }
-        match app.host.frame(info) {
-            Ok(snapshot) => Some(snapshot),
-            Err(error) => {
-                eprintln!("frame: {error}");
-                None
-            }
-        }
+        let snapshot = app.host.frame(info).inspect_err(|error| eprintln!("frame: {error}")).ok();
+        *ENDED.lock().unwrap() = Some((SystemTime::now(), calls()));
+        snapshot
     }
 
     /// The grid points in a client area of `size` pixels, each in the middle of its cell.

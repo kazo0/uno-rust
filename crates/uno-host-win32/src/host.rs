@@ -6,6 +6,10 @@
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/UI/Xaml/Window/Win32WindowWrapper.cs
 //!     (core `Window` bound to the native window: title, activation, close, size)
 //!
+//! The `HostDriver` of uno-element decides when a frame is drawn and when the host wakes. This file
+//! has the loop, the clock, the timer, the window and its surfaces, and [`Core::apply`] carries out
+//! what the driver says.
+//!
 //! [`run_application`] is the D-05 launch path for a Win32 app: it installs the core `Window`
 //! constructor, starts the `Application` subclass through `Application::start`, binds the
 //! framework-owned core `Window` to an [`ElementHost`]'s content root, and connects the winit
@@ -22,8 +26,9 @@ use std::time::{Duration, Instant};
 use uno_composition::FrameSnapshot;
 use uno_dispatch::DispatcherQueue;
 use uno_element::InputResult;
+use uno_element::host_driver::{FrameOutcome, HostDriver, Next};
 use uno_host::input_event::InputEvent;
-use uno_host::{HostCallbacks, PumpResult};
+use uno_host::HostCallbacks;
 use glutin::config::Config;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::HWND;
@@ -154,37 +159,44 @@ extern "C" fn on_wake(ctx: *mut c_void) {
     let _ = proxy.send_event(HostEvent::Wake);
 }
 
-extern "C" fn on_request_frame(_: *mut c_void) {
-    // Not through `with_core`: a frame request raised from app code that runs under the core
-    // borrow (input dispatch, dispatcher pump) would otherwise be dropped (06-REVIEW WR-09).
-    REDRAW_WINDOW.with(|cell| {
-        if let Some(window) = cell.borrow().as_ref() {
+/// Notes that a frame has to be drawn. Not through `with_core`: a frame request raised from app code
+/// that runs under the core borrow (input dispatch, dispatcher pump) would otherwise be dropped
+/// (06-REVIEW WR-09).
+fn owe_frame() {
+    DRIVER.with_borrow(|driver| {
+        if let Some(driver) = driver {
+            driver.owe_frame();
+        }
+    });
+}
+
+/// Asks for one frame, also while the core is borrowed.
+fn request_frame() {
+    owe_frame();
+    REDRAW_WINDOW.with_borrow(|window| {
+        if let Some(window) = window {
             window.request_redraw();
         }
     });
+}
+
+extern "C" fn on_request_frame(_: *mut c_void) {
+    request_frame();
 }
 
 /// `HostServices::request_frame` entry: reuses the host's redraw path.
 extern "C" fn on_services_frame(_: *mut c_void, _: u64) {
-    on_request_frame(std::ptr::null_mut());
+    request_frame();
 }
 
-/// Sink for the `WM_POINTER` hook (D-01): stamps the host clock, delivers the event to the app's
-/// element tree and requests a redraw.
-extern "C" fn on_pointer(ctx: *mut c_void, event: &InputEvent<'_>) {
-    let window = ctx as usize as u64;
-    let outcome = with_core(|core| {
+/// Sink for the `WM_POINTER` hook (D-01): stamps the host clock and delivers the event to the app's
+/// element tree.
+extern "C" fn on_pointer(_: *mut c_void, event: &InputEvent<'_>) {
+    with_core(|core| {
         let mut stamped = *event;
         stamped.timestamp_ns = core.now_ns();
-        let result = core.app.input(window, &stamped);
-        if let Some(window) = &core.window {
-            window.request_redraw();
-        }
-        result
+        core.deliver_input(&stamped);
     });
-    if let Some(Err(error)) = outcome {
-        eprintln!("input: {error}");
-    }
 }
 
 fn notify_render(ctx: usize, event: RenderEvent) {
@@ -199,6 +211,10 @@ thread_local! {
     static CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
     /// The native window, outside `CORE`, so a frame request never needs the core borrow.
     static REDRAW_WINDOW: RefCell<Option<Rc<Window>>> = const { RefCell::new(None) };
+    /// The driver of the run, outside `CORE` for the same reason.
+    static DRIVER: RefCell<Option<Rc<HostDriver>>> = const { RefCell::new(None) };
+    /// No [`ElementHost`] has taken the driver of the run yet.
+    static DRIVER_IS_FREE: Cell<bool> = const { Cell::new(false) };
     static TIMER_ID: Cell<usize> = const { Cell::new(0) };
     /// See [`ignore_platform_settings`].
     static IGNORE_SETTINGS: Cell<bool> = const { Cell::new(false) };
@@ -214,15 +230,24 @@ fn with_core<R>(f: impl FnOnce(&mut Core) -> R) -> Option<R> {
     })
 }
 
+/// The driver of the run, once: the first [`ElementHost`] of a run is the content of its window.
+pub(crate) fn take_driver() -> Option<Rc<HostDriver>> {
+    if !DRIVER_IS_FREE.take() {
+        return None;
+    }
+    DRIVER.with_borrow(Option::clone)
+}
+
 struct Core {
-    disp: DispatcherQueue,
+    /// Decides when a frame is drawn and when the host wakes.
+    driver: Rc<HostDriver>,
     app: Box<dyn FrameApp>,
     config: HostConfig,
     proxy_ctx: usize,
     start: Instant,
     window: Option<Rc<Window>>,
     hwnd: Option<HWND>,
-    /// `None`: software drawing failed and is made again at the end of the pause (`retry_at_ns`).
+    /// `None`: software drawing failed and is made again at the end of the pause of the driver.
     surface: Option<SurfaceState>,
     /// The number of GL surfaces made for this window, also those that failed.
     gl_attempts: u32,
@@ -231,13 +256,6 @@ struct Core {
     /// Frames presented on the present surface.
     surface_frames: u64,
     render: Option<RenderThread>,
-    in_flight: bool,
-    /// A redraw was asked for while a frame was in flight; the next frame callback takes it.
-    redraw_pending: bool,
-    /// When the pump asks for a redraw after an empty frame or a failure.
-    retry_at_ns: Option<u64>,
-    /// Empty frames and failures since the last presented frame.
-    failures: u32,
     next_frame_id: u64,
     /// The last picture of the app, for a new surface when nothing changed.
     last_snapshot: Option<Arc<FrameSnapshot>>,
@@ -284,16 +302,7 @@ fn next_step(gl_attempt: Option<u32>, frames: u64, bounded: bool) -> Step {
     }
 }
 
-const RETRY_FIRST_NS: u64 = 16_000_000;
-const RETRY_MAX_NS: u64 = 1_000_000_000;
-
-/// The pause before the next try after `failures` in a row (from 1): 16 ms, doubled each time, at
-/// most 1 s. So a fault that stays does not keep a processor core busy or fill the log.
-fn retry_delay(failures: u32) -> u64 {
-    (RETRY_FIRST_NS << failures.saturating_sub(1).min(6)).min(RETRY_MAX_NS)
-}
-
-/// Empty frames in a row that end a run with `max_frames`. With the pauses of [`retry_delay`] number
+/// Empty frames in a row that end a run with `max_frames`. With the pauses of the driver number
 /// 20 comes 14 s after the first one: an app that starts slowly has its first picture by then.
 const MAX_EMPTY_FRAMES: u32 = 20;
 
@@ -303,13 +312,26 @@ fn repeated(last: &FrameSnapshot, info: FrameInfo) -> FrameSnapshot {
     FrameSnapshot { size_px: info.size_px, scale: info.scale, ..last.clone() }
 }
 
-fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
-    a.into_iter().chain(b).min()
-}
-
 impl Core {
     fn now_ns(&self) -> u64 {
         self.start.elapsed().as_nanos() as u64
+    }
+
+    /// Carries out what the driver says. In a modal loop of Windows (drag, resize) winit brings no
+    /// `about_to_wait`, so each way that can change the answer calls this itself: a drain, an event
+    /// and the end of a frame.
+    fn apply(&self, next: Next) {
+        if next.draw
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
+        arm_timer(self.now_ns(), next.wake_at_ns);
+    }
+
+    /// The frame is done, or it cannot be made.
+    fn finished(&self, outcome: FrameOutcome) {
+        self.apply(self.driver.finished(outcome, self.now_ns()));
     }
 
     /// Delivers one host input event to the app's element tree with the host window token.
@@ -318,6 +340,7 @@ impl Core {
         if let Err(error) = self.app.input(window, event) {
             eprintln!("input: {error}");
         }
+        self.apply(self.driver.next(self.now_ns()));
     }
 
     /// Maps a winit key event to `KeyDown`/`KeyUp` and (on a press with text and no active IME
@@ -366,35 +389,9 @@ impl Core {
     /// Runs what is due and gives the time now and the next wake time.
     fn pump(&mut self) -> (u64, Option<u64>) {
         let now = self.now_ns();
-        let result = self.disp.pump(now).unwrap_or(PumpResult {
-            needs_frame: false,
-            next_wake_ns: None,
-        });
-        let retry = self.retry_at_ns.is_some_and(|at| at <= now);
-        if retry {
-            self.retry_at_ns = None;
-        }
-        if result.needs_frame || retry {
-            self.request_redraw();
-        }
-        let next_wake = earlier(result.next_wake_ns, self.retry_at_ns);
-        arm_timer(now, next_wake);
-        (now, next_wake)
-    }
-
-    fn request_redraw(&self) {
-        if let Some(window) = &self.window {
-            window.request_redraw();
-        }
-    }
-
-    /// Asks for the next redraw after a pause (see [`retry_delay`]); [`Core::pump`] makes it.
-    fn retry_later(&mut self) {
-        self.failures = self.failures.saturating_add(1);
-        let now = self.now_ns();
-        self.retry_at_ns = Some(now + retry_delay(self.failures));
-        // Windows may have its own loop now (a resize), where only the timer pumps.
-        arm_timer(now, earlier(self.disp.next_wake(), self.retry_at_ns));
+        let next = self.driver.drain(now).unwrap_or_else(|_| self.driver.next(now));
+        self.apply(next);
+        (now, next.wake_at_ns)
     }
 
     /// Creates the native window once; `Ok(true)` when this call created it.
@@ -438,7 +435,6 @@ impl Core {
                 window.set_title(&title);
             }
         }
-        arm_timer(0, self.disp.next_wake());
         Ok(true)
     }
 
@@ -472,14 +468,14 @@ impl Core {
             Step::Gl => self.attach_gl(),
             Step::Software => self.attach_software(),
             Step::Retry => {
-                self.retry_later();
+                self.finished(FrameOutcome::Later);
                 return false;
             }
             Step::End => return true,
         };
         match attached {
             Ok(()) => {
-                self.request_redraw();
+                self.finished(FrameOutcome::Again);
                 false
             }
             // Goes on with the next step, so this ends in software, a pause or the end.
@@ -531,41 +527,45 @@ impl Core {
 
     /// `true` when the run is over.
     fn redraw(&mut self) -> bool {
+        let metrics = self.window.as_ref().map(|window| (window.inner_size().into(), window.scale_factor() as f32));
+        self.draw(metrics)
+    }
+
+    /// Makes the frame when one is due, for a window of this size in pixels and this scale. After each
+    /// way out that draws nothing the driver rests, or the loop would come back at once for good:
+    /// `every_way_out_of_redraw_rests`. `true` when the run is over.
+    fn draw(&mut self, metrics: Option<((u32, u32), f32)>) -> bool {
+        if let Some(((width, height), _)) = metrics {
+            // Minimized (zero size): nothing is drawn until a non-zero size returns.
+            self.driver.set_visible(width != 0 && height != 0);
+        }
+        let now_ns = self.now_ns();
         // One frame in flight: the UI thread does not commit the next snapshot before Presented.
-        // A redraw request that arrives meanwhile is remembered and re-requested on Presented.
-        if self.in_flight {
-            self.redraw_pending = true;
+        // And nothing shortens a pause.
+        if !self.driver.next(now_ns).draw {
             return false;
         }
         if self.surface.is_none() {
-            // Software failed. Other requests do not shorten the pause; the pump ends it.
-            return self.retry_at_ns.is_none() && self.change_surface(Step::Software);
+            // Software failed, and the pause is over.
+            return self.change_surface(Step::Software);
         }
-        let Some(window) = &self.window else {
+        let Some((size_px, scale)) = metrics else {
+            self.finished(FrameOutcome::Later);
             return false;
         };
-        let size = window.inner_size();
-        if size.width == 0 || size.height == 0 {
-            // Minimized (zero size): skip commits and resume when a non-zero size returns.
-            return false;
-        }
-        let info = FrameInfo {
-            frame: self.presented + 1,
-            now_ns: self.now_ns(),
-            size_px: (size.width, size.height),
-            scale: window.scale_factor() as f32,
-        };
-        let pending = std::mem::take(&mut self.redraw_pending);
+        let info = FrameInfo { frame: self.presented + 1, now_ns, size_px, scale };
+        self.driver.begin_frame();
         let snapshot = self.app.frame(info).filter(|s| s.size_px.0 != 0 && s.size_px.1 != 0);
         // A new surface is empty, also when nothing changed for the app.
         let last = self.last_snapshot.as_ref().filter(|_| self.surface_frames == 0);
         let snapshot = snapshot.or_else(|| last.map(|last| repeated(last, info))).map(Arc::new);
         let Some(snapshot) = snapshot else {
-            return self.empty_frame(pending);
+            return self.empty_frame();
         };
         self.last_snapshot = Some(Arc::clone(&snapshot));
         self.next_frame_id += 1;
         let Some(render) = &self.render else {
+            self.finished(FrameOutcome::Later);
             return false;
         };
         if let Some((frame, path)) = &self.config.capture_at
@@ -579,22 +579,21 @@ impl Core {
             snapshot,
         };
         let _ = render.submit(job);
-        self.in_flight = true;
-        self.retry_at_ns = None;
         false
     }
 
-    /// The app gave no picture; `pending`: a redraw had waited for this frame. `true` when the run
-    /// is over.
-    fn empty_frame(&mut self, pending: bool) -> bool {
-        // No picture means "nothing changed", so only a run that wants the next frame anyway,
-        // or a redraw that waited for this one, asks again. A frame inside the pause does not
-        // count, or a mouse that moves would use up the tries.
-        if !(pending || self.config.continuous) || self.retry_at_ns.is_some() {
-            return false;
+    /// The app gave no picture. `true` when the run is over.
+    fn empty_frame(&mut self) -> bool {
+        // No picture means "nothing changed". Only a run that wants the next frame anyway, or an app
+        // that has asked for a frame in this one, comes again, and not at once.
+        let wanted = self.config.continuous
+            || self.driver.finished(FrameOutcome::Empty, self.now_ns()).draw;
+        if wanted {
+            self.finished(FrameOutcome::Later);
+        } else {
+            self.apply(self.driver.next(self.now_ns()));
         }
-        self.retry_later();
-        if self.config.max_frames.is_none() || self.failures < MAX_EMPTY_FRAMES {
+        if self.config.max_frames.is_none() || self.driver.failures() < MAX_EMPTY_FRAMES {
             return false;
         }
         self.failed = Some(format!("the app gave no picture, {MAX_EMPTY_FRAMES} times in a row"));
@@ -642,16 +641,15 @@ impl Core {
     /// `shown` is the number of the frame, or why the window does not show it. `true` when the run
     /// is over.
     fn finish_frame(&mut self, shown: Result<u64, String>) -> bool {
-        self.in_flight = false;
         let frame_id = match shown {
             Ok(frame_id) => frame_id,
             Err(message) => return self.surface_failed(message),
         };
-        self.failures = 0;
         self.surface_frames += 1;
-        if self.redraw_pending || self.config.continuous {
-            self.request_redraw();
+        if self.config.continuous {
+            self.driver.owe_frame();
         }
+        self.finished(FrameOutcome::Shown);
         self.presented += 1;
         let now = self.now_ns();
         if self.config.log_presents {
@@ -721,16 +719,12 @@ impl Handler {
         // and apply them outside the window procedure and any core borrow, then repaint.
         if wndproc_hook::take_settings_changed() {
             apply_platform_system_settings();
-            REDRAW_WINDOW.with(|window| {
-                if let Some(window) = window.borrow().as_ref() {
-                    window.request_redraw();
-                }
-            });
+            request_frame();
         }
         // A graphics driver that starts again changes the display. A page at rest draws nothing, so
         // nobody would ask the driver about its context: one frame does (Uno: WM_DISPLAYCHANGE).
         if wndproc_hook::take_display_changed() {
-            on_request_frame(std::ptr::null_mut());
+            request_frame();
         }
         let outcome = with_core(|core| {
             let (now, next_wake) = core.pump();
@@ -796,13 +790,11 @@ impl ApplicationHandler<HostEvent> for Handler {
                     if let Some(event) = key_map::resize_event(size.width, size.height, scale, now) {
                         core.deliver_input(&event);
                     } else if size.width == 0 || size.height == 0 {
-                        // Minimized: `redraw` draws nothing, while the pump goes on.
-                        uno_element::composition_target::window_hidden();
-                    }
-                    if let Some(window) = &core.window {
-                        window.request_redraw();
+                        // Minimized: nothing is drawn, while the pump goes on.
+                        core.driver.set_visible(false);
                     }
                 });
+                request_frame();
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 with_core(|core| {
@@ -810,10 +802,8 @@ impl ApplicationHandler<HostEvent> for Handler {
                     if let Some(event) = key_map::scale_event(scale_factor, now) {
                         core.deliver_input(&event);
                     }
-                    if let Some(window) = &core.window {
-                        window.request_redraw();
-                    }
                 });
+                request_frame();
             }
             WindowEvent::Focused(focused) => {
                 with_core(|core| {
@@ -834,6 +824,8 @@ impl ApplicationHandler<HostEvent> for Handler {
                 with_core(|core| core.on_keyboard_input(&event));
             }
             WindowEvent::RedrawRequested => {
+                // Windows wants the window painted, whatever the driver knows.
+                owe_frame();
                 let over = with_core(|core| core.redraw()).unwrap_or(false);
                 if over {
                     el.exit();
@@ -1187,6 +1179,10 @@ pub fn run<A: 'static>(
 
 /// Like [`run`], with an input callback that receives every pointer event from the `WM_POINTER`
 /// hook (D-01).
+///
+/// The host draws when its [`HostDriver`] says so, and the driver knows the changes of an
+/// [`ElementHost`]. An app that makes its snapshot without one asks for each frame with
+/// `HostServices::request_frame`, or runs with [`HostConfig::continuous`]: its input alone draws nothing.
 pub fn run_with_input<A: 'static>(
     make_app: impl FnOnce() -> Result<A, String>,
     frame: FrameCallback<A>,
@@ -1210,9 +1206,12 @@ pub fn run_with_input<A: 'static>(
     if let Err(error) = host_services::install(on_services_frame) {
         eprintln!("host services: {error}");
     }
-    let app = make_app()?;
+    let driver = Rc::new(HostDriver::new(disp));
+    DRIVER.set(Some(Rc::clone(&driver)));
+    DRIVER_IS_FREE.set(true);
+    let app = make_app().inspect_err(|_| release_driver())?;
     let core = Core {
-        disp,
+        driver,
         app: Box::new(AppAdapter {
             state: app,
             frame,
@@ -1228,10 +1227,6 @@ pub fn run_with_input<A: 'static>(
         gl_config: None,
         surface_frames: 0,
         render: None,
-        in_flight: false,
-        redraw_pending: false,
-        retry_at_ns: None,
-        failures: 0,
         next_frame_id: 0,
         last_snapshot: None,
         presented: 0,
@@ -1253,6 +1248,7 @@ pub fn run_with_input<A: 'static>(
     // target, which draws into the window (Uno: StopRenderThread before DestroyWindow).
     drop(core.render.take());
     REDRAW_WINDOW.with(|cell| cell.borrow_mut().take());
+    release_driver();
     if let Some(hwnd) = core.hwnd {
         // SAFETY: hwnd was installed by this host on this thread; a destroyed window is a no-op.
         unsafe { wndproc_hook::remove(hwnd) };
@@ -1264,6 +1260,12 @@ pub fn run_with_input<A: 'static>(
         Some(error) => Err(error),
         None => Ok(()),
     }
+}
+
+/// The run is over, and its driver goes with the app.
+fn release_driver() {
+    DRIVER_IS_FREE.set(false);
+    drop(DRIVER.take());
 }
 
 #[cfg(test)]
@@ -1460,36 +1462,18 @@ mod tests {
 
     const MS: u64 = 1_000_000;
 
-    #[test]
-    fn retry_delay_doubles_from_16_ms() {
-        let delays: Vec<u64> = (1..=7).map(|failures| retry_delay(failures) / MS).collect();
-        assert_eq!(delays, [16, 32, 64, 128, 256, 512, 1000]);
-    }
-
-    #[test]
-    fn retry_delay_is_never_above_a_second() {
-        assert_eq!(retry_delay(1000), 1000 * MS);
-        assert_eq!(retry_delay(u32::MAX), 1000 * MS);
-    }
-
-    #[test]
-    fn retry_delay_gives_at_most_70_retries_in_60_s() {
-        let mut at = 0;
-        let retries = (1..).take_while(|&failures| {
-            at += retry_delay(failures);
-            at <= 60_000 * MS
-        });
-        assert!(retries.count() <= 70);
-    }
-
     /// A core without a window and without a render thread: each surface fails to attach.
+    /// Its first frame is in flight.
     fn core_without_window(max_frames: Option<u64>) -> Core {
+        let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+            ctx: std::ptr::null_mut(),
+            wake: noop,
+            request_frame: noop,
+        });
+        let driver = Rc::new(HostDriver::new(queue));
+        driver.begin_frame();
         Core {
-            disp: DispatcherQueue::create_on_current_thread(HostCallbacks {
-                ctx: std::ptr::null_mut(),
-                wake: noop,
-                request_frame: noop,
-            }),
+            driver,
             app: Box::new(AppAdapter { state: (), frame: |_, _| None, input: None }),
             config: HostConfig { max_frames, ..HostConfig::default() },
             proxy_ctx: 0,
@@ -1501,10 +1485,6 @@ mod tests {
             gl_config: None,
             surface_frames: 0,
             render: None,
-            in_flight: true,
-            redraw_pending: false,
-            retry_at_ns: None,
-            failures: 0,
             next_frame_id: 0,
             last_snapshot: None,
             presented: 0,
@@ -1514,6 +1494,48 @@ mod tests {
             modifiers: ModifiersState::empty(),
             pressed_keys: PressedKeys::new(),
         }
+    }
+
+    /// The size of the window in pixels, and its scale.
+    const WINDOW: ((u32, u32), f32) = ((640, 400), 1.0);
+
+    /// The host clock of `core` stays at 0, and the time goes on only with [`end_pause`].
+    fn stop_clock(core: &mut Core) {
+        core.start = Instant::now() + Duration::from_secs(3_600);
+    }
+
+    /// A core that draws continuously, whose app never has a picture. No frame is in flight.
+    fn core_with_empty_frames(max_frames: Option<u64>) -> Core {
+        let mut core = core_without_window(max_frames);
+        core.config.continuous = true;
+        core.surface = Some(SurfaceState::Gl);
+        core.driver.finished(FrameOutcome::Again, 0);
+        stop_clock(&mut core);
+        core
+    }
+
+    /// The time of the driver: the later one of the host clock and the clock of the queue.
+    fn time(core: &Core) -> u64 {
+        core.now_ns().max(core.driver.queue().now_ns().expect("queue"))
+    }
+
+    /// How long nothing is drawn because of a pause; 0 without one.
+    fn pause(core: &Core) -> u64 {
+        let (now, next) = (time(core), core.driver.next(core.now_ns()));
+        if next.draw { 0 } else { next.wake_at_ns.map_or(0, |wake| wake - now) }
+    }
+
+    /// The time goes on to the end of the pause. Gives its length.
+    fn end_pause(core: &Core) -> u64 {
+        let pause = pause(core);
+        core.driver.queue().advance(time(core) + pause).expect("queue");
+        pause
+    }
+
+    /// Nobody can ask the driver, but one that waits for a frame has no draw and no pause.
+    fn in_flight(core: &Core) -> bool {
+        core.driver.owe_frame();
+        !core.driver.next(core.now_ns()).draw && pause(core) == 0
     }
 
     #[test]
@@ -1530,49 +1552,51 @@ mod tests {
     #[test]
     fn retry_delay_grows_when_the_pixels_do_not_reach_the_window() {
         let mut core = core_without_window(None);
+        stop_clock(&mut core);
         assert!(!core.finish_frame(Err("softbuffer present: lost".to_string())));
-        assert_eq!((core.presented, core.failures, core.in_flight), (0, 1, false));
-        assert!(core.retry_at_ns.is_some());
+        assert_eq!((core.presented, core.driver.failures(), in_flight(&core)), (0, 1, false));
+        assert!(pause(&core) > 0);
 
         // Another request for a redraw does not shorten the pause.
-        core.redraw();
-        assert_eq!(core.failures, 1);
+        core.driver.owe_frame();
+        core.draw(Some(WINDOW));
+        assert_eq!(core.driver.failures(), 1);
 
         assert!(!core.finish_frame(Err("softbuffer present: lost".to_string())));
-        assert_eq!((core.presented, core.failures), (0, 2));
+        assert_eq!((core.presented, core.driver.failures()), (0, 2));
 
         assert!(!core.finish_frame(Ok(1)));
-        assert_eq!((core.presented, core.failures), (1, 0), "a presented frame ends the pauses");
+        assert_eq!((core.presented, core.driver.failures()), (1, 0), "a presented frame ends the pauses");
     }
 
     #[test]
     fn empty_frames_in_a_row_end_only_a_bounded_run() {
         for bounded in [None, Some(3)] {
-            let mut core = core_without_window(bounded);
-            core.config.continuous = true;
+            let mut core = core_with_empty_frames(bounded);
             let mut waited = 0;
-            for _ in 1..MAX_EMPTY_FRAMES {
-                assert!(!core.empty_frame(false));
-                assert!(!core.empty_frame(false), "another request in the pause does not count");
-                waited += retry_delay(core.failures);
-                core.retry_at_ns = None; // As the pump does at the end of the pause.
+            for failures in 1..MAX_EMPTY_FRAMES {
+                assert!(!core.draw(Some(WINDOW)));
+                core.driver.owe_frame();
+                assert!(!core.draw(Some(WINDOW)));
+                assert_eq!(core.driver.failures(), failures, "another request in the pause does not count");
+                waited += end_pause(&core);
             }
             assert_eq!(waited / MS, 14_008, "the time that the comment of the limit names");
-            assert_eq!(core.empty_frame(false), bounded.is_some());
+            assert_eq!(core.draw(Some(WINDOW)), bounded.is_some());
             assert_eq!(core.failed.is_some(), bounded.is_some());
         }
     }
 
     #[test]
     fn a_presented_frame_starts_the_count_of_empty_frames_again() {
-        let mut core = core_without_window(Some(3));
-        core.config.continuous = true;
+        let mut core = core_with_empty_frames(Some(3));
         for _ in 1..MAX_EMPTY_FRAMES {
-            assert!(!core.empty_frame(false));
-            core.retry_at_ns = None;
+            assert!(!core.draw(Some(WINDOW)));
+            end_pause(&core);
         }
         assert!(!core.finish_frame(Ok(1)));
-        assert!(!core.empty_frame(false));
+        assert!(!core.draw(Some(WINDOW)));
+        assert_eq!(core.driver.failures(), 1);
     }
 
     #[test]
@@ -1584,7 +1608,7 @@ mod tests {
             let over = copy.finish_frame(Err(message.clone()));
             assert_eq!(over, bounded.is_some());
             assert_eq!(job.on_render_event(RenderEvent::Failed { message }), over);
-            assert_eq!((copy.failures, &copy.failed), (job.failures, &job.failed));
+            assert_eq!((copy.driver.failures(), &copy.failed), (job.driver.failures(), &job.failed));
             assert_eq!(copy.failed.is_some(), over);
         }
     }
@@ -1597,7 +1621,7 @@ mod tests {
             core.gl_attempts = 1;
             let event = RenderEvent::PresentedWithoutCapture { frame_id: 1, message: "write x.png".to_string() };
             assert_eq!(core.on_render_event(event), bounded.is_some());
-            assert_eq!((core.presented, core.surface_frames, core.failures, core.gl_attempts), (1, 1, 0, 1));
+            assert_eq!((core.presented, core.surface_frames, core.driver.failures(), core.gl_attempts), (1, 1, 0, 1));
             assert!(matches!(core.surface, Some(SurfaceState::Gl)));
             assert_eq!(core.failed.as_deref(), bounded.map(|_| "write x.png"));
         }
@@ -1611,8 +1635,8 @@ mod tests {
         core.gl_attempts = 1;
         core.surface_frames = 3;
         assert!(!core.surface_failed("lost".to_string()));
-        assert_eq!((core.gl_attempts, core.failures), (2, 1));
-        assert!(core.surface.is_none() && core.retry_at_ns.is_some());
+        assert_eq!((core.gl_attempts, core.driver.failures()), (2, 1));
+        assert!(core.surface.is_none() && pause(&core) > 0);
     }
 
     #[test]
@@ -1626,7 +1650,176 @@ mod tests {
         assert!(handler.deliver(), "the one frame of the run is presented");
         assert!(!handler.deliver(), "delivered once");
         let core = CORE.with(|cell| cell.borrow_mut().take()).expect("core");
-        assert_eq!((core.presented, core.in_flight), (1, false));
+        assert_eq!((core.presented, in_flight(&core)), (1, false));
+    }
+
+    /// A core at rest that could draw: its one frame was presented. The clock stands still.
+    fn core_at_rest(app: Box<dyn FrameApp>) -> Core {
+        let mut core = core_without_window(None);
+        core.app = app;
+        core.surface = Some(SurfaceState::Gl);
+        stop_clock(&mut core);
+        assert!(!core.finish_frame(Ok(1)));
+        assert_eq!(core.driver.next(0), Next::default());
+        core
+    }
+
+    fn ignores(frame: FrameCallback<()>) -> Box<dyn FrameApp> {
+        Box::new(AppAdapter { state: (), frame, input: None })
+    }
+
+    /// The loop draws while the driver says draw. So each way out of `draw` that draws nothing ends
+    /// it, or the host would come back at once for good, on one processor core.
+    #[test]
+    fn every_way_out_of_redraw_rests() {
+        let no_picture = || ignores(|_, _| None);
+        type Row = (&'static str, Option<((u32, u32), f32)>, fn() -> Core);
+        let rows: [Row; 9] = [
+            ("a frame is in flight", Some(WINDOW), || {
+                let core = core_at_rest(ignores(|_, _| panic!("no second frame")));
+                core.driver.begin_frame();
+                core
+            }),
+            ("the width is 0", Some(((0, 400), 1.0)), || core_at_rest(ignores(|_, _| panic!("hidden")))),
+            ("the height is 0", Some(((640, 0), 1.0)), || core_at_rest(ignores(|_, _| panic!("hidden")))),
+            ("no window", None, || core_at_rest(ignores(|_, _| panic!("no window")))),
+            ("no surface", Some(WINDOW), || {
+                let mut core = core_at_rest(ignores(|_, _| panic!("no surface")));
+                core.surface = None;
+                core
+            }),
+            ("no render thread", Some(WINDOW), || {
+                core_at_rest(ignores(|_, info| {
+                    let (items, damage) = (Vec::new(), Vec::new());
+                    Some(FrameSnapshot { items, damage, size_px: info.size_px, scale: info.scale })
+                }))
+            }),
+            ("no picture, in a run that wants the next frame", Some(WINDOW), || {
+                let mut core = core_at_rest(ignores(|_, _| None));
+                core.config.continuous = true;
+                core
+            }),
+            ("no picture, and the app asked for a frame in this one", Some(WINDOW), || {
+                core_at_rest(ignores(|_, _| {
+                    request_frame();
+                    None
+                }))
+            }),
+            ("inside of a pause", Some(WINDOW), || {
+                let core = core_at_rest(ignores(|_, _| panic!("in the pause")));
+                core.driver.finished(FrameOutcome::Later, 0);
+                core
+            }),
+        ];
+        for (way, window, make) in rows {
+            let mut core = make();
+            DRIVER.set(Some(Rc::clone(&core.driver)));
+            core.driver.owe_frame();
+            assert!(!core.draw(window), "{way}");
+            assert!(!core.driver.next(0).draw, "{way}: the driver goes on saying draw");
+            DRIVER.take();
+        }
+
+        // Nothing changed after a picture that was shown: no pause either.
+        let mut core = core_at_rest(no_picture());
+        core.driver.owe_frame();
+        assert!(!core.draw(Some(WINDOW)));
+        assert_eq!((core.driver.next(0), core.driver.failures()), (Next::default(), 0));
+    }
+
+    #[test]
+    fn a_window_of_size_zero_draws_again_when_it_is_back() {
+        let mut core = core_at_rest(ignores(|_, _| None));
+        core.driver.owe_frame();
+        core.draw(Some(((0, 0), 1.0)));
+        assert_eq!((core.driver.next(0), core.driver.frames()), (Next::default(), 1), "hidden, and nothing was drawn");
+        core.draw(Some(WINDOW));
+        assert_eq!(core.driver.frames(), 2, "the frame stayed owed");
+    }
+
+    #[test]
+    fn input_that_the_app_ignores_draws_nothing() {
+        let mut core = core_at_rest(ignores(|_, _| None));
+        let key = key_map::key_event_raw(0x41, true, false, 0x1E, false, 0, 0);
+        core.deliver_input(&key);
+        assert_eq!(core.driver.next(0), Next::default());
+    }
+
+    /// A core at rest with an empty [`ElementHost`] that has the driver of the run.
+    fn core_with_elements() -> Core {
+        let mut core = core_without_window(None);
+        DRIVER.set(Some(Rc::clone(&core.driver)));
+        DRIVER_IS_FREE.set(true);
+        let host = ElementHost::new(&ElementHostOptions { committed_fonts: true, package_root: None }).expect("host");
+        release_driver();
+        host.frame(FrameInfo { frame: 1, now_ns: 0, size_px: WINDOW.0, scale: WINDOW.1 }).expect("frame");
+        core.app = Box::new(AppAdapter {
+            state: host,
+            frame: |_, _| None,
+            input: Some(|host: &mut ElementHost, _, event: &InputEvent<'_>| host.input(event)),
+        });
+        stop_clock(&mut core);
+        // The change of the size owes one more frame.
+        core.finish_frame(Ok(1));
+        core.driver.begin_frame();
+        core.finish_frame(Ok(2));
+        assert_eq!(core.driver.next(0), Next::default());
+        core
+    }
+
+    #[test]
+    fn a_key_asks_for_a_frame() {
+        let mut core = core_with_elements();
+        core.deliver_input(&key_map::key_event_raw(0x41, true, false, 0x1E, false, 0, 0));
+        assert!(core.driver.next(0).draw);
+    }
+
+    #[test]
+    fn a_text_of_the_input_method_asks_for_a_frame() {
+        let core = core_with_elements();
+        let driver = Rc::clone(&core.driver);
+        CORE.set(Some(core));
+        let text = InputEvent::new(InputKind::CompositionUpdate, 0).with_text("にほん");
+        on_pointer(std::ptr::null_mut(), &text); // the sink of the window hook, as for a pointer
+        drop(CORE.take());
+        assert!(driver.next(0).draw);
+    }
+
+    #[test]
+    fn a_request_from_inside_the_core_is_kept() {
+        let core = core_at_rest(Box::new(AppAdapter {
+            state: (),
+            frame: |_, _| None,
+            input: Some(|_, _, _| {
+                assert!(with_core(|_| ()).is_none(), "the core is borrowed here");
+                on_request_frame(std::ptr::null_mut());
+                Ok(InputResult::default())
+            }),
+        }));
+        let driver = Rc::clone(&core.driver);
+        DRIVER.set(Some(Rc::clone(&driver)));
+        CORE.set(Some(core));
+        on_pointer(std::ptr::null_mut(), &InputEvent::new(InputKind::PointerMove, 0));
+        drop(CORE.take());
+        DRIVER.take();
+        assert!(driver.next(0).draw);
+    }
+
+    #[test]
+    fn the_first_element_host_takes_the_driver_of_the_run() {
+        let core = core_without_window(None);
+        let host =
+            || ElementHost::new(&ElementHostOptions { committed_fonts: true, package_root: None }).expect("host");
+        DRIVER.set(Some(Rc::clone(&core.driver)));
+        DRIVER_IS_FREE.set(true);
+        let (first, second) = (host(), host());
+        release_driver();
+        let after = host();
+        assert!(Rc::ptr_eq(&first.content_root(), core.driver.content_root()));
+        for other in [second, after] {
+            assert!(!Rc::ptr_eq(&other.content_root(), core.driver.content_root()));
+            other.input(&key_map::key_event_raw(0x41, true, false, 0x1E, false, 0, 0)).expect("input");
+        }
     }
 
     /// One key press: the modifiers that are down, the key and its scan code, and the unit that
