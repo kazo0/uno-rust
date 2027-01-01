@@ -82,6 +82,7 @@ coverage:
     human_judgment: true
     rationale: "Plan 13-10: the owner does it"
 
+duration: 80min
 completed: 2026-12-31
 status: complete
 ---
@@ -111,6 +112,8 @@ Release build of the catalog, in the same folder:
 | after, normal | 20,895,744 | not found | found |
 | after, with `touch-page` | 20,914,688 | found | found |
 
+`--page Touch` with the normal file ends with `unknown page Touch` and exit 1; with the other file it draws the page.
+
 `hello` (`cargo xtask size`): 6,965,760 bytes before and after; the limit is 7,119,974.
 
 ## Red runs
@@ -131,9 +134,11 @@ Each line is one fault that was put into a copy of the test, or into the page wh
 | Menu, plain page | the finger lifts after half a second | `open before the release`, 0 instead of 1 |
 | | no ContextFlyout | `open before the release`, 0 instead of 1 |
 | | the tap goes beside the item | the status is still `Nothing yet` |
+| | the menu goes away after the lift | `still open after the release`, 0 instead of 1 |
 | Menu, inside | the page cannot pan, so WinUI's extra wait is gone | `not open yet after one second`, 1 instead of 0 |
 | | the finger lifts after one second | `open before the release`, 0 instead of 1 |
 | | the tap goes beside the item | the status is still `Nothing yet` |
+| | the menu goes away after the lift | `still open after the release`, 0 instead of 1 |
 | List | the finger goes 5 % further than the test says | `the finger moved -100 px, the row -106` |
 | | the list cannot scroll, the page moves instead | `the page stands still`, 78 instead of 28 |
 | Flick | the finger rests before it lifts | `it glides on from 2.195 to 2.195` |
@@ -176,7 +181,7 @@ All on `cb2a773a`, the last commit that changes the program or a test:
 
 Skipped: `synthetic_touch_and_pen_streams_arrive_as_input_events` in crates/uno-host-win32. It takes the focus of the desktop here and is fixed on another branch.
 
-The page was also drawn at both sizes, light and dark, at three places of its scroll area, and looked at: nothing is cut off, nothing overlaps.
+The page was also drawn at both sizes, light and dark, at three places of its scroll area, and all twelve pictures were looked at: nothing is cut off, nothing overlaps. In the dark ones the window has no background of its own and the shell shows light text on white; the build of `1ad588bb` draws the page Lists in the same way.
 
 ## Deviations from Plan
 
@@ -196,6 +201,9 @@ The page was also drawn at both sizes, light and dark, at three places of its sc
 - A slow swipe turns the page only past the middle, a fast one always.
 - The first 10 px of a pinch are not made up for. So the number can stand a few pixels beside the middle of the fingers, and this way grows with the zoom. The point between the fingers stays.
 - The browser entry opens the page by itself with `--features touch-page`; build.ps1 needs no argument for it.
+- At the merge with 13-08: after the second finger lifts, `two_fingers_zoom` wants the same zoom factor and a number that follows the last finger. By the plan of 13-08 no zoom goes on there, because the last finger moves on for more than 100 ms. If that test fails after the merge, look there first.
+- `tools/wasm/scenarios/catalog.mjs` counts the pages of the shell, with Settings as number 10. With the feature Settings is number 11, so that scenario does not fit the package with the page.
+- No text on the page names a time.
 - The feature has no effect together with `compiled`.
 
 ## Findings outside this plan
