@@ -28,6 +28,9 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | The glide of a flicked list ends with the list and does not go on in the page | Keep it | 13-OWNER-CHECKS.md, decision 1 |
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
+| 20 | Nine choices for Linux, D-06 to D-14: animations stop while hidden, a finger on the GNOME title bar does nothing, 26 pictures, and others | Keep them | 20-CONTEXT.md |
+| 20 | The size limit of `hello` on Linux with its window; until then the window is behind a feature there, and CI prints both sizes | A number after the measurement | 20-CONTEXT.md, D-10 |
+| 20 | A PC with live USB sticks of Ubuntu 26.04 (GNOME) and Kubuntu 26.04 (KDE), best a laptop with trackpad and touch screen | Needed for the check by hand | 20-RESEARCH.md |
 
 ## Found on the way
 
