@@ -10,7 +10,10 @@
 //! drops the subscriptions and re-walks from the root, so a change to an intermediate source
 //! re-subscribes the child chain. Every notification is delivered in mutation order without
 //! coalescing; a change raised while the listener is dispatching (a re-entrant set from the
-//! consumer's callback) is queued and delivered after the current callback returns.
+//! consumer's callback) is queued and delivered after the current callback returns. WinUI drops
+//! such a change. Queueing it means that a callback which always answers with another change would
+//! never come to an end, so that loop is stopped (`uno_props::handler_nesting`) after one last
+//! delivery that no listener of the app hears of.
 //!
 //! No `RefCell` borrow is held across a source call or the consumer callback (ADR 0003): the
 //! root and subscriptions are moved out of the state cell before evaluation and the callback
@@ -26,7 +29,8 @@ use std::rc::{Rc, Weak};
 
 use smallvec::SmallVec;
 use uno_base::Strong;
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, declaring_type};
+use uno_props::handler_nesting::{self, MAX_HANDLER_ROUNDS, Raised};
 use uno_props::{CollectionChange, DependencyObject, Value, VectorChangedFn};
 
 use crate::bindable_object::{BindingSource, HeldSource, PropertyChangeFn, SourceError};
@@ -37,6 +41,10 @@ use crate::property_path_step::{Subscription, evaluate_path, leaf_property, set_
 /// property, out-of-range index, null intermediate source). A plain function pointer (never a
 /// stored closure, PROJECT.md binary-size rule); the borrow is valid only for the call.
 pub type ListenerCallbackFn = fn(ctx: *mut c_void, value: Option<&Value>);
+
+/// Deliveries that were answered with another change before a loop is stopped. With two or more
+/// changes in each answer the rounds grow so fast that their number alone is no limit.
+const MAX_ANSWERED_DELIVERIES: u32 = 10_000;
 
 struct ListenerState {
     root: Option<HeldSource>,
@@ -206,22 +214,58 @@ impl PropertyPathListener {
             }
             state.dispatching = true;
         }
+        // A round is all the changes that the round before it brought. Changes are no measure: an
+        // honest callback may make a thousand at once.
+        let (mut rounds, mut left_in_round, mut answered) = (0, 0, 0);
         loop {
+            let before = self.state.borrow().pending;
             self.reevaluate_and_deliver();
-            let more = {
-                let mut state = self.state.borrow_mut();
-                if state.pending > 0 {
-                    state.pending -= 1;
-                    true
-                } else {
+            let mut state = self.state.borrow_mut();
+            if state.pending > before {
+                answered += 1;
+            }
+            if left_in_round == 0 {
+                if state.pending == 0 {
                     state.dispatching = false;
-                    false
+                    return;
                 }
-            };
-            if !more {
+                left_in_round = std::mem::take(&mut state.pending);
+                rounds += 1;
+            }
+            left_in_round -= 1;
+            if rounds > MAX_HANDLER_ROUNDS || answered > MAX_ANSWERED_DELIVERIES {
                 break;
             }
         }
+        self.stop_loop();
+    }
+
+    /// Ends a loop that the app starts again at every delivery: what still waits is dropped, and the
+    /// last value goes through once more without a listener of the app, so that the target of a
+    /// binding is equal to its source.
+    fn stop_loop(self: &Rc<Self>) {
+        // The source itself is known when the path has one step only.
+        let object = match self.source() {
+            Some(BindingSource::Object(object)) if self.steps.len() == 1 => Some(object),
+            _ => None,
+        };
+        let raised = self.leaf_property().and_then(|property| {
+            let ty = object.as_ref().map(|object| object.type_index()).or_else(|| declaring_type(property))?;
+            Some(Raised::Property { ty, property })
+        });
+        let quiet = handler_nesting::without_app_listeners();
+        handler_nesting::loop_stopped(
+            object.as_deref(),
+            raised.unwrap_or(Raised::Text("The source of a binding changes again at each delivery, so it was stopped.")),
+        );
+        self.reevaluate_and_deliver();
+        {
+            let mut state = self.state.borrow_mut();
+            state.pending = 0;
+            state.dispatching = false;
+        }
+        // Last, because the app hears of the stop now and may change the source.
+        drop(quiet);
     }
 
     fn reevaluate_and_deliver(self: &Rc<Self>) {

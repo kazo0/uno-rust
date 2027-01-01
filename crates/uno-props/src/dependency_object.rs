@@ -30,6 +30,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use crate::class_vtable::ClassVTable;
 use crate::dependency_property::PropertyChange;
 use crate::expression::PropertyExpression;
+use crate::handler_nesting::{self, Listener};
 use crate::property_system::Entry;
 use crate::value::Value;
 
@@ -62,6 +63,7 @@ pub(crate) struct Observer {
     pub(crate) property: PropertyIndex,
     pub(crate) callback: PropertyChangedCallbackFn,
     pub(crate) ctx: *mut c_void,
+    pub(crate) listener: Listener,
 }
 
 thread_local! {
@@ -316,6 +318,29 @@ impl DependencyObject {
         callback: PropertyChangedCallbackFn,
         ctx: *mut c_void,
     ) -> u64 {
+        self.register_observer(property, callback, ctx, Listener::App)
+    }
+
+    /// [`Self::register_property_changed_callback`] for a listener that belongs to the port: the
+    /// guard against endless handlers leaves it out only at its hard limit.
+    pub fn register_framework_callback(
+        &self,
+        property: PropertyIndex,
+        callback: PropertyChangedCallbackFn,
+        ctx: *mut c_void,
+    ) -> u64 {
+        self.register_observer(property, callback, ctx, Listener::Framework)
+    }
+
+    fn register_observer(
+        &self,
+        property: PropertyIndex,
+        callback: PropertyChangedCallbackFn,
+        ctx: *mut c_void,
+        listener: Listener,
+    ) -> u64 {
+        // Every callback is registered before it runs, mostly from a place higher up on the stack.
+        handler_nesting::note_stack_top();
         let token = NEXT_TOKEN.with(|c| {
             let token = c.get();
             c.set(token.wrapping_add(1));
@@ -326,6 +351,7 @@ impl DependencyObject {
             property,
             callback,
             ctx,
+            listener,
         });
         token
     }

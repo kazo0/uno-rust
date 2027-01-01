@@ -21,6 +21,7 @@ use uno_meta::tables::{
 };
 use uno_props::{
     ClassVTable, CollectionChange, CollectionSource, DependencyObject, Value, VectorChangedFn,
+    handler_nesting,
 };
 
 use uno_binding::property_path_parser::{PathParseErrorKind, PathStep, parse};
@@ -593,6 +594,143 @@ fn listener_reentrant_set_is_delivered_after_current_callback() {
         "the re-entrant change is delivered after the current callback, not dropped"
     );
     REENTRANT_NODE.with(|slot| *slot.borrow_mut() = None);
+}
+
+thread_local! {
+    static REPORTS: Cell<u32> = const { Cell::new(0) };
+    /// What the callback of a loop adds at each delivery, and the delivery that starts a second loop.
+    static WRITES: Cell<u32> = const { Cell::new(1) };
+    static START_OTHER_AT: Cell<u32> = const { Cell::new(u32::MAX) };
+    static OTHER: RefCell<Option<Rc<Node>>> = const { RefCell::new(None) };
+    static DELIVERIES: Cell<u32> = const { Cell::new(0) };
+    /// The deliveries when the app heard of the stop.
+    static REPORTED_AT: Cell<u32> = const { Cell::new(0) };
+}
+
+fn count_report(_: &str) -> bool {
+    REPORTS.set(REPORTS.get() + 1);
+    // The listener is free again when the app hears of the stop.
+    if let Some(node) = REENTRANT_NODE.take() {
+        REPORTED_AT.set(DELIVERIES.get());
+        node.set_field("Value", Value::I32(-1));
+    }
+    true
+}
+
+fn add_one(node: &Node) {
+    if let Some(Value::I32(value)) = node.get_field("Value") {
+        node.set_field("Value", Value::I32(value + 1));
+    }
+}
+
+/// Writes its source again at every delivery.
+fn loop_callback(_: *mut c_void, value: Option<&Value>) {
+    DELIVERIES.set(DELIVERIES.get() + 1);
+    assert!(DELIVERIES.get() < 200_000, "this does not end");
+    if value == Some(&Value::I32(-1)) {
+        return;
+    }
+    let node = REENTRANT_NODE.with_borrow(Clone::clone).expect("node");
+    for _ in 0..WRITES.get() {
+        add_one(&node);
+    }
+    if DELIVERIES.get() == START_OTHER_AT.get()
+        && let Some(other) = OTHER.with_borrow(Clone::clone)
+    {
+        add_one(&other);
+    }
+}
+
+fn other_loop_callback(_: *mut c_void, _: Option<&Value>) {
+    if let Some(node) = OTHER.with_borrow(Clone::clone)
+        && node.get_field("Value") != Some(Value::I32(0))
+    {
+        add_one(&node);
+    }
+}
+
+/// A listener whose callback always writes the source again.
+fn endless_listener() -> Rc<PropertyPathListener> {
+    handler_nesting::set_reporter(count_report);
+    let node = Node::new();
+    node.set_field("Value", Value::I32(1));
+    REENTRANT_NODE.set(Some(node.clone()));
+    let listener = PropertyPathListener::from_path("Value", loop_callback, ptr::null_mut()).unwrap();
+    listener.start(wrapped(&node));
+    listener
+}
+
+#[test]
+fn runaway_listener_is_stopped_and_listens_again() {
+    let _listener = endless_listener();
+    // The first delivery, 250 rounds and the last transfer. Then the write of the report handler.
+    assert_eq!(REPORTED_AT.get(), 252);
+    assert_eq!((DELIVERIES.get(), handler_nesting::stops(), REPORTS.get()), (253, 1, 1));
+}
+
+#[test]
+fn runaway_listener_with_three_writes_in_each_round() {
+    WRITES.set(3);
+    let _listener = endless_listener();
+    // The rounds grow by three times each, so their number alone is no limit.
+    println!("{} deliveries", DELIVERIES.get());
+    assert!(DELIVERIES.get() < 50_000, "{}", DELIVERIES.get());
+    assert_eq!((handler_nesting::stops(), REPORTS.get()), (1, 1));
+}
+
+#[test]
+fn runaway_loop_in_the_last_transfer_gives_no_second_report() {
+    let other = Node::new();
+    other.set_field("Value", Value::I32(0));
+    OTHER.set(Some(other.clone()));
+    let second = PropertyPathListener::from_path("Value", other_loop_callback, ptr::null_mut()).unwrap();
+    second.start(wrapped(&other));
+    START_OTHER_AT.set(252);
+    let _listener = endless_listener();
+    assert_eq!((handler_nesting::stops(), REPORTS.get()), (2, 1));
+}
+
+fn burst_callback(_: *mut c_void, value: Option<&Value>) {
+    record_callback(ptr::null_mut(), value);
+    if value == Some(&Value::I32(1)) {
+        let node = REENTRANT_NODE.with_borrow(Clone::clone).expect("node");
+        for value in 2..=1_001 {
+            node.set_field("Value", Value::I32(value));
+        }
+    }
+}
+
+#[test]
+fn a_thousand_writes_from_one_callback_are_all_delivered() {
+    let node = Node::new();
+    node.set_field("Value", Value::I32(1));
+    REENTRANT_NODE.set(Some(node.clone()));
+    let listener = PropertyPathListener::from_path("Value", burst_callback, ptr::null_mut()).unwrap();
+    listener.start(wrapped(&node));
+    let delivered = take_delivered();
+    assert_eq!(delivered.len(), 1_001, "one delivery for each change");
+    assert_eq!(delivered[0], Some(Value::I32(1)));
+    // A delivery reads the source, which has its last value by then.
+    assert!(delivered[1..].iter().all(|value| *value == Some(Value::I32(1_001))));
+    assert_eq!(handler_nesting::stops(), 0);
+}
+
+#[test]
+fn two_hundred_and_fifty_rounds_are_allowed() {
+    fn callback(_: *mut c_void, value: Option<&Value>) {
+        record_callback(ptr::null_mut(), value);
+        if value != Some(&Value::I32(251)) {
+            add_one(&REENTRANT_NODE.with_borrow(Clone::clone).expect("node"));
+        }
+    }
+    let node = Node::new();
+    node.set_field("Value", Value::I32(1));
+    REENTRANT_NODE.set(Some(node.clone()));
+    let listener = PropertyPathListener::from_path("Value", callback, ptr::null_mut()).unwrap();
+    listener.start(wrapped(&node));
+    let expected: Vec<_> = (1..=251).map(|value| Some(Value::I32(value))).collect();
+    assert_eq!(take_delivered(), expected);
+    assert_eq!(handler_nesting::stops(), 0);
 }
 
 #[test]

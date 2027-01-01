@@ -294,7 +294,7 @@ impl BindingExpression {
         {
             return true;
         }
-        let token = target.register_property_changed_callback(
+        let token = target.register_framework_callback(
             self.property,
             target_property_changed,
             self.id as usize as *mut c_void,
@@ -435,7 +435,7 @@ impl BindingExpression {
         let Some(owner) = self.data_context_owner(target) else {
             return;
         };
-        let token = owner.register_property_changed_callback(
+        let token = owner.register_framework_callback(
             self.data_context_event(),
             data_context_changed,
             self.id as usize as *mut c_void,
