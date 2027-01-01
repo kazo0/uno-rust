@@ -26,11 +26,11 @@ created: "2027-01-01"
 
 ## What only a Mac can prove
 
-This PC has no Apple target (`rustup target list --installed`, 2027-01-01), so it does not even compile the Mac code. A hosted Mac does.
+This PC has the target `aarch64-apple-darwin` since 2027-01-01. `cargo check` and `cargo clippy` read the Mac code with it, without linking and without running anything. That is a check of the form before a push, and never a result of a Mac. A hosted Mac links and runs it.
 
 | Only on a hosted Mac | Only by the owner |
 |---|---|
-| compiling, linking, every live scenario, the 26 pictures, Metal against software, frame times there | fingers on a trackpad, a hand on the edge, colours and sharpness on a real screen, 120 Hz, the Dock, a second screen, approval of pictures |
+| linking, every live scenario, the 26 pictures, Metal against software, frame times there | fingers on a trackpad, a hand on the edge, colours and sharpness on a real screen, 120 Hz, the Dock, a second screen, approval of pictures |
 
 No summary names a result of a Mac without the number of the run or the date of the run on the Mac.
 
@@ -40,8 +40,8 @@ No summary names a result of a Mac without the number of the run or the date of 
 
 - **After every task commit:** the quick run, and clippy of the crate
 - **After every push:** `macos-window.yml` of that commit
-- **After every plan:** the full suite, clippy for Windows and Linux, `port-status` with the test log, `stub-gate`, `core-purity`, `skia-gate`, `image-diff --all`, `size`; ci.yml green on the pull request
-- **Live scenarios:** three runs in a row; the lane five times (22-08)
+- **After every plan:** the full suite, clippy for Windows, Linux and `aarch64-apple-darwin`, `port-status` with the test log, `stub-gate`, `core-purity`, `skia-gate`, `image-diff --all`, `size`; ci.yml green on the pull request. `macos-window.yml` green too; from 22-08 on the one job `metal-pictures` may be red, and only when "criterion 1 open" is written down
+- **Live scenarios:** three runs in a row; the lane five times (22-08), with the fixed clock for window and headless alike
 - **Before `/gsd:verify-work`:** all of it on one commit (22-09 Task 1), then the owner
 
 ## Per-Task Verification Map
@@ -54,23 +54,25 @@ No summary names a result of a Mac without the number of the run or the date of 
 | 22-02-01 | 02 | 1 | APP-14 | T-22-04, T-22-05, T-22-06 | A size of 0 is refused; a run without a device says so | unit, device in CI, wasm build | `cargo test -p uno-gfx-skia`; the lines `metal: device` and `red_square` in the log of `tests (macos-26)` | no, Task 1 makes it | pending |
 | 22-02-02 | 02 | 1 | APP-14 | T-22-SC | Only approved crates | workspace, CI | the full suite and the gates; ci.yml, three attempts of the Mac job | yes | pending |
 | 22-03-01 | 03 | 1 | APP-14 | T-22-09, T-22-10 | The workflow has no secret and no right to write | form, CI | grep for rights and pins; the lines `probe:` of a run | no, Task 1 makes it | pending |
-| 22-03-02 | 03 | 1 | APP-14 | T-22-11, T-22-12 | Only sizes, rates and the device are printed | CI | 20 lines for each way of the resize | no, Task 1 makes it | pending |
+| 22-03-02 | 03 | 1 | APP-14 | T-22-11, T-22-12 | Only sizes, rates and the device are printed | CI | 20 lines for each way of the resize; eight parts, none for the wheel | no, Task 1 makes it | pending |
 | 22-10-01 | 10 | 1 | APP-14 | T-22-13, T-22-14 | Only one letter or digit of the layout counts; no key stays held | unit | `cargo test -p uno-host-winit` (`layout_key`, 4 or more); `cargo test -p uno-host-win32 --lib` | no, Task 1 makes it | pending |
-| 22-10-02 | 10 | 1 | APP-14 | T-22-15, T-22-SC | The new row never waits | unit, real window, workspace | `resize_done` (3 or more); `surface_loss_win32`; the full suite and the gates | no, Task 2 makes it | pending |
-| 22-04-01 | 04 | 2 | APP-14 | T-22-16, T-22-17, T-22-18, T-22-21, T-22-SC | Sizes are bounded; objects outlive their use; the render thread has no window | unit, program in CI | `cargo test -p uno-host-macos --lib`; the lines `surface: Metal, ...` and `surface: software` | no, Task 1 makes it | pending |
-| 22-04-02 | 04 | 2 | APP-14 | T-22-19 | A program without a scenario is red | live in CI | both programs without `--live` here, `live scenarios: N passed, 0 failed` twice in CI | no, Task 2 makes them | pending |
+| 22-10-02 | 10 | 1 | APP-14 | T-22-15, T-22-40, T-22-SC | The new row never waits; a host is told when nobody waits | unit, real window | `resize_done` (6 or more, with the three cases without a wait); `surface_loss_win32` | no, Task 2 makes it | pending |
+| 22-10-03 | 10 | 1 | APP-14 | T-22-41 | The line has no text of the app | unit, workspace | `host::tests::report` (5 or more); the full suite and the gates | no, Task 3 makes it | pending |
+| 22-04-01 | 04 | 2 | APP-14 | T-22-16, T-22-17, T-22-18, T-22-21, T-22-SC | Sizes are bounded; objects outlive their use; the render thread has no window | unit, program in CI | `cargo test -p uno-host-macos --lib`, and `layer_size` in it; the lines `surface: Metal, ...` and `surface: software` of a green run | no, Task 1 makes it | pending |
+| 22-04-02 | 04 | 2 | APP-14 | T-22-19, T-22-42 | A program without a scenario is red; no dead layer covers the picture | live in CI | both programs without `--live` here, `live scenarios: N passed, 0 failed` twice in CI, `falls_back_later` | no, Task 2 makes them | pending |
 | 22-04-03 | 04 | 2 | APP-14 | T-22-20 | Rights stay `contents: read` | workspace, CI | the full suite and the gates; both workflows green | yes | pending |
 | 22-05-01 | 05 | 2 | APP-14 | T-22-22, T-22-23 | The name is made from the keys that work | unit | `cargo test -p uno-element --test keyboard_accelerators mac_`; no `target_os` in the file | files yes, tests no | pending |
 | 22-05-02 | 05 | 2 | APP-14 | T-22-SC | No package is added | unit, workspace, wasm build | `text_context_menu`; no name of a key in text_command_bar_flyout.rs; the full suite and the gates | yes | pending |
-| 22-06-01 | 06 | 3 | APP-14 | T-22-25, T-22-26 | The copy stays inside of both textures | unit, live in CI | scenarios `resize`, `no_drawable`, `same_numbers` | no, Task 1 makes them | pending |
-| 22-06-02 | 06 | 3 | APP-14 | T-22-24, T-22-27 | No wait without a limit; no old picture after a new one | unit, live in CI | `cargo test -p uno-host-macos --lib slot` (4 or more); scenario `resize_transaction` | no, Task 2 makes them | pending |
+| 22-06-01 | 06 | 3 | APP-14 | T-22-25, T-22-26 | The copy stays inside of both textures | unit, live in CI | `copy_size` in pacing.rs; scenarios `resize`, `no_drawable`, `same_numbers`, `first_look` | no, Task 1 makes them | pending |
+| 22-06-02 | 06 | 3 | APP-14 | T-22-24, T-22-27, T-22-43 | No wait without a limit; no old picture after a new one; a frame that nobody waits for is shown | unit, live in CI | `cargo test -p uno-host-macos --lib slot` (5 or more, pacing.rs); scenarios `resize_transaction`, `not_waited` | no, Task 2 makes them | pending |
 | 22-06-03 | 06 | 3 | APP-14 | T-22-25, T-22-SC | A hidden window draws nothing | live in CI, workspace | scenarios `pace`, `fullscreen`, `hidden`, `scale`; the full suite and the gates | no, Task 3 makes them | pending |
 | 22-07-01 | 07 | 3 | APP-14 | T-22-28, T-22-29 | Quit ends in time and leaves its report | live in CI | scenarios `menu`, `quit`, `quit_twice`, `close`, `hide` | no, Task 1 makes them | pending |
-| 22-07-02 | 07 | 3 | APP-14 | T-22-30, T-22-32 | A wheel value that is not a number is dropped | unit, live in CI | `cargo test -p uno-host-macos --lib input` (5 or more); scenarios `click`, `cursor`, `scroll` | no, Task 2 makes them | pending |
+| 22-07-02 | 07 | 3 | APP-14 | T-22-30, T-22-32 | A wheel value that is not a number is dropped | unit, live in CI | `cargo test -p uno-host-macos --lib input` (5 or more); scenarios `click`, `cursor`; no live wheel | no, Task 2 makes them | pending |
 | 22-07-03 | 07 | 3 | APP-14 | T-22-31, T-22-SC | Nothing is copied from a password box | live in CI, workspace | scenarios `text_box`, `list`, `accelerator`, `held`; the full suite and the gates | no, Task 3 makes them | pending |
-| 22-08-01 | 08 | 4 | APP-14 | T-22-33, T-22-35, T-22-36 | Software, a missing page or one colour is red | pictures in CI | `bash -n tools/macos/lane.sh`; 26 and 15 pictures in the artifact; the run green | no, Task 1 makes it | pending |
-| 22-08-02 | 08 | 4 | APP-14 | T-22-34, T-22-SC | No policy changes | CI | `minos 12.0`, `max=none`; no change against main in tests, policies and budget | yes | pending |
-| 22-09-01 | 09 | 5 | APP-14 | T-22-37, T-22-39 | No name or folder in the paper, no installation | everything on one commit, CI | the check of the paper; the full suite and the gates; both workflows | no, Task 1 makes the paper | pending |
+| 22-08-01 | 08 | 4 | APP-14 | T-22-33 | A run without a capture has the real clock | real window here, pictures in CI | two window runs of RangeProgress are the same byte for byte; the page is compared in `metal-pictures` | no, Task 1 makes it | pending |
+| 22-08-02 | 08 | 4 | APP-14 | T-22-33, T-22-35, T-22-36, T-22-44 | Software, a missing page or one colour is red; a red comparison is written down | pictures in CI | `bash -n tools/macos/lane.sh`; 26, 15 and 15 pictures in the artifact; all jobs green apart from `metal-pictures`, which needs "criterion 1 open" to be red | no, Task 2 makes it | pending |
+| 22-08-03 | 08 | 4 | APP-14 | T-22-34, T-22-SC | No policy changes | CI | `minos 12.0`, `max=none`; no change against main in tests, policies and budget | yes | pending |
+| 22-09-01 | 09 | 5 | APP-14 | T-22-37, T-22-39, T-22-44, T-22-45 | No name or folder in the paper, no installation | everything on one commit, CI | the check of the paper and of its row in OWNER-RETURN.md; the full suite and the gates; both workflows; the job `downloaded` without a checkout | no, Task 1 makes the paper | pending |
 | 22-09-02 | 09 | 5 | APP-14 | T-22-38 | Only the owner's own answer is recorded | person | none: `checkpoint:human-verify`, gate `blocking-human` | no, Task 1 makes the paper | pending |
 | 22-09-03 | 09 | 5 | APP-14 | T-22-38, T-22-SC | Only approved pictures are references | pictures in CI | manifest with "approved", pictures in LFS; both workflows; no other reference changed | no, Task 3 makes it | pending |
 
@@ -78,8 +80,8 @@ No summary names a result of a Mac without the number of the run or the date of 
 
 | Criterion | On this PC | Hosted Mac | Person |
 |---|---|---|---|
-| 1 every page, Metal, own approved pictures | - | 22-02, 22-04, 22-08, 22-09 Task 3 | 22-09, points 1 and 2 |
-| 2 trackpad one to one; resize and full screen without a blank or stretched frame | recorded values (22-07), the slot (22-06) | 22-06; 22-07 `scroll` if the probe allows it | 22-09, points 3, 4, 5, 8 |
+| 1 every page, Metal, own approved pictures | the fixed clock (22-08 Task 1) | 22-02, 22-04, 22-08, 22-09 Task 3. Open as long as `metal-pictures` is red | 22-09, points 1 and 2 |
+| 2 trackpad one to one; resize and full screen without a blank or stretched frame | recorded values of a trackpad (22-07), the slot (22-06), `waited` (22-10) | 22-06. No live trackpad | 22-09, points 3, 4, 5, 8 |
 | 3 menu, Cmd shortcuts, names of the keys | 22-01, 22-05, 22-10 | 22-07, the screenshot of 22-08 | 22-09, points 6 and 7 |
 | 4 a person | - | - | 22-09 |
 
@@ -93,8 +95,8 @@ No summary names a result of a Mac without the number of the run or the date of 
 | D-04 | 08, 09 | D-12 | 04, 09 |
 | D-05 | 08, 09 | D-13 | 07 |
 | D-06 | 03, 04, 06, 08, 09 | D-14 | 05 |
-| D-07 | 04, 06, 09 | D-15 | 07 |
-| D-08 | 03, 06, 09, 10 | D-90 to D-95 | 90, 91 in all; 92: 01, 05, 07, 09; 93: 09; 94: 01, 02, 04 to 07, 10; 95: 04, 06, 10 |
+| D-07 | 04, 06, 09, 10 | D-15 | 07 |
+| D-08 | 03, 06, 09, 10 | D-90 to D-95 | 90, 91 in all; 92: 01, 05, 07, 09; 93: 09; 94: 01, 02, 04 to 07, 10; 95: 04, 06, 08, 10 |
 
 CO-108: 22-01, 22-05, closed in 22-09. CO-152: APP-14 exists; closed in 22-09.
 
