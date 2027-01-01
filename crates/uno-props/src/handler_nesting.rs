@@ -320,3 +320,37 @@ pub fn stops() -> u32 {
 pub fn deepest() -> (usize, usize) {
     STATE.with(|state| (state.deepest_level.get(), state.deepest_bytes.get()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOOP: Raised = Raised::Text("A list never comes to its end.");
+
+    thread_local! {
+        static REPORTS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    fn count(text: &str) -> bool {
+        assert_eq!(text, "A list never comes to its end. Do not undo a change in the handler that reports it.");
+        REPORTS.set(REPORTS.get() + 1);
+        false
+    }
+
+    #[test]
+    fn runaway_loop_is_reported_when_no_handler_runs() {
+        set_reporter(count);
+        loop_stopped(None, LOOP);
+        assert_eq!((stops(), REPORTS.get()), (1, 1), "at once");
+
+        let outer = enter(LOOP, 1, 0, None, Listener::App).expect("the first handler");
+        let inner = enter(LOOP, 2, 0, None, Listener::App).expect("the second handler");
+        loop_stopped(None, LOOP);
+        // No other handler is switched off, also not one that is running already.
+        drop(enter(LOOP, 1, 0, None, Listener::App).expect("the first handler again"));
+        drop(inner);
+        assert_eq!((stops(), REPORTS.get()), (2, 1), "the outermost handler still runs");
+        drop(outer);
+        assert_eq!((stops(), REPORTS.get()), (2, 2));
+    }
+}

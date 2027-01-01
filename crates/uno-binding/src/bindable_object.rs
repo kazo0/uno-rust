@@ -147,7 +147,7 @@ pub(crate) fn subscribe_property_observer(
         next.set(id.wrapping_add(1));
         id
     });
-    let observer_token = object.register_property_changed_callback(
+    let observer_token = object.register_framework_callback(
         property,
         observer_bridge,
         id as usize as *mut c_void,

@@ -405,6 +405,8 @@ pub(crate) fn update_layout_of(element: &DependencyObject) {
 
 /// [`update_layout`] for the frame, which raises Loaded itself and needs no work item for it.
 pub(crate) fn layout_pass(root: &ContentRootState) -> Result<(), LayoutError> {
+    // Handlers run in the middle of a measure; the stack above them counts too.
+    uno_props::handler_nesting::note_stack_top();
     let Some(content) = root.root_visual() else {
         // A root with no content still lays out open popups (a parentless popup opens against
         // its XamlRoot's origin).

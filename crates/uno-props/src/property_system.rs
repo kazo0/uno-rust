@@ -31,6 +31,7 @@
 //! returns before any callout, so a callback may set properties, register or unregister
 //! observers, and drop objects without a borrow panic (ADR 0003, ARCHITECTURE §7.7 rule 5).
 
+use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{
     PropRef, PropertyIndex, TypeIndex, declaring_type, is_assignable_from, property_info,
     type_info,
@@ -51,8 +52,10 @@ use uno_meta::tables::{
 
 use uno_base::Strong;
 
+use crate::class_vtable::ClassVTable;
 use crate::dependency_object::{ANY_PROPERTY, DependencyObject, LocalValue, Observer};
 use crate::dependency_property::{PropertyChange, PropertyError, with_metadata};
+use crate::handler_nesting::{self, Listener, Raised};
 use crate::inherited_properties;
 use crate::modified_value::{BaseSource, ModifiedValue};
 use crate::theming;
@@ -922,17 +925,44 @@ impl DependencyObject {
         let property = change.property;
         crate::visual_sync::on_property_changed(self, change);
         if let Some(callback) = with_metadata(property, |m| m.changed).flatten() {
-            callback(self, change);
+            let raised = Raised::Property { ty: self.type_index, property };
+            let ctx = property.0 as usize;
+            let nested = handler_nesting::enter(raised, callback as usize, ctx, Some(self), Listener::App);
+            if nested.is_some() {
+                callback(self, change);
+            }
         }
-        if let Some(callback) = self.class.find_property_changed() {
-            callback(self, change);
-        }
+        self.call_class_hook(change);
         // `UpdateEffectiveValue` (PropertySystem.cpp:1897-1900) triggers the theme handling for
         // the new value; a `RequestedTheme` change starts the theme walk here (Theming.cpp).
         if property == PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME) {
             theming::on_requested_theme_changed(self);
         }
         self.notify_observers(property, change);
+    }
+
+    /// Runs the nearest `on_property_changed` hook of the class. The hook of a built-in class always
+    /// runs. When the one of a class of the app is refused, the hook of its nearest built-in base
+    /// runs in its place, so the control itself hears of every change.
+    fn call_class_hook(&self, change: &PropertyChange) {
+        let is_of_app = |class: &ClassVTable| class.type_index.0 >= DYNAMIC_BASE;
+        let mut classes = std::iter::successors(Some(self.class), |class| class.base);
+        let Some((class, hook)) = classes.find_map(|class| Some((class, class.on_property_changed?))) else {
+            return;
+        };
+        if !is_of_app(class) {
+            return hook(self, change);
+        }
+        let raised = Raised::Property { ty: self.type_index, property: change.property };
+        let ctx = change.property.0 as usize;
+        let nested = handler_nesting::enter(raised, hook as usize, ctx, Some(self), Listener::App);
+        if nested.is_some() {
+            hook(self, change);
+        } else if let Some(hook) =
+            classes.find(|class| !is_of_app(class)).and_then(ClassVTable::find_property_changed)
+        {
+            hook(self, change);
+        }
     }
 
     /// Runs the observers registered for `property`, in registration order.
@@ -956,7 +986,17 @@ impl DependencyObject {
                 .borrow()
                 .iter()
                 .any(|current| current.token == observer.token && current.property == observer.property);
-            if still_registered {
+            if !still_registered {
+                continue;
+            }
+            let nested = handler_nesting::enter(
+                Raised::Property { ty: self.type_index, property: change.property },
+                observer.callback as usize,
+                observer.ctx.addr(),
+                Some(self),
+                observer.listener,
+            );
+            if nested.is_some() {
                 (observer.callback)(observer.ctx, sender, change);
             }
         }

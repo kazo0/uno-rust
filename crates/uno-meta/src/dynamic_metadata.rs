@@ -175,7 +175,8 @@ pub(crate) fn type_by_name(name: &str) -> Option<TypeIndex> {
 }
 
 pub(crate) fn type_by_index(index: TypeIndex) -> Option<DynamicTypeRef> {
-    REGISTRY.with(|registry| {
+    // While the thread ends the registry may be gone already.
+    REGISTRY.try_with(|registry| {
         registry
             .borrow()
             .types
@@ -188,11 +189,13 @@ pub(crate) fn type_by_index(index: TypeIndex) -> Option<DynamicTypeRef> {
                 flags: ty.flags,
             })
     })
+    .ok()
+    .flatten()
 }
 
 /// The base of a dynamic type, without cloning its name; `None` when it is not registered.
 pub(crate) fn base_of(index: TypeIndex) -> Option<TypeIndex> {
-    REGISTRY.with(|registry| {
+    REGISTRY.try_with(|registry| {
         registry
             .borrow()
             .types
@@ -200,6 +203,8 @@ pub(crate) fn base_of(index: TypeIndex) -> Option<TypeIndex> {
             .filter(|ty| ty.index == index)
             .map(|ty| ty.base)
     })
+    .ok()
+    .flatten()
 }
 
 /// The runtime-registered property called `name` that `owner` itself declares.
