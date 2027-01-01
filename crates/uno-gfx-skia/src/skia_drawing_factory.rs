@@ -51,6 +51,21 @@ impl SkiaDrawingFactory {
     ) -> Result<crate::SkiaGlTarget, GfxError> {
         crate::SkiaGlTarget::new(Arc::clone(&self.lib), get_proc, ctx)
     }
+
+    /// `create_effect_filter` with the reason when there is no filter, for example the message of
+    /// the compiler (Uno logs it).
+    pub fn try_create_effect_filter(
+        &self,
+        tree: &EffectNode,
+        bounds: &RectF,
+    ) -> Result<Arc<dyn EffectFilter>, String> {
+        let mut fuser = SkiaEffectFuser::new(Arc::clone(&self.lib));
+        let raw = fuser.fuse_graph(tree, bounds);
+        match SkiaEffectFilter::from_raw(&self.lib, raw) {
+            Some(filter) => Ok(Arc::new(filter)),
+            None => Err(fuser.failure_reason().unwrap_or_default().to_owned()),
+        }
+    }
 }
 
 impl DrawingFactory for SkiaDrawingFactory {
@@ -182,12 +197,7 @@ impl DrawingFactory for SkiaDrawingFactory {
         tree: &EffectNode,
         bounds: &RectF,
     ) -> Option<Arc<dyn EffectFilter>> {
-        let mut fuser = SkiaEffectFuser::new(Arc::clone(&self.lib));
-        let raw = fuser.fuse_graph(tree, bounds);
-        // Uno logs the fuser's failure reason and returns null; this seam returns None.
-        let _reason = fuser.failure_reason();
-        let filter = SkiaEffectFilter::from_raw(&self.lib, raw)?;
-        Some(Arc::new(filter))
+        self.try_create_effect_filter(tree, bounds).ok()
     }
 
     fn create_drop_shadow_filter(

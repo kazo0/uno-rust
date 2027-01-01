@@ -187,6 +187,23 @@ fn null_effect_pre_m88_sksl_effects_return_none() {
 }
 
 #[test]
+fn a_failed_effect_says_why() {
+    let factory = factory();
+    let bounds = rect(0.0, 0.0, 16.0, 16.0);
+    let reason = |node: &EffectNode| factory.try_create_effect_filter(node, &bounds).err();
+    let contrast = EffectNode::Contrast {
+        source: Box::new(EffectNode::SourceInput),
+        contrast: 0.8,
+        clamp: true,
+    };
+    // The message of Skia names the line of the program.
+    let message = reason(&contrast).expect("the program does not compile");
+    assert!(message.contains("error: "), "{message:?}");
+    let message = reason(&EffectNode::SourceInput).expect("nothing to apply");
+    assert!(message.contains("bare backdrop source"), "{message:?}");
+}
+
+#[test]
 fn save_layer_effect_applies_a_color_matrix_effect() {
     let factory = factory();
     let tree = EffectNode::ColorMatrix {
