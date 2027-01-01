@@ -19,9 +19,9 @@ base is `db64f0e0`.
 | Finding | Commit | Status |
 |---|---|---|
 | WR-01 | `21172f21` | fixed: requires human verification (a real input method) |
-| WR-02 | `5cc8e0c2` | fixed, in another place than planned |
+| WR-02 | `5cc8e0c2` | fixed, in another place than planned: requires human verification (the picture of a pressed element) |
 | IN-01 | `f9813c13` | fixed |
-| T-14-14 | `900bea36`, `ecc75613` | fixed, with a recorded deviation |
+| T-14-14 | `900bea36`, `ecc75613` | fixed, with a recorded deviation: requires human verification (WinUI does not enter the state) |
 | T-14-09 | `9add2e2c` | fixed for the name; a guessed number still works |
 | T-14-21 | `993711f8` | comment and test only, as in WinUI and Uno |
 | T-14-30 | none | open, for the owner |
@@ -41,6 +41,10 @@ function and the constants are in the feature of `windows-sys` that the crate ha
   the client hears of the cancel once, from the core.
 - An empty composition string that comes later, when nothing is open, gives no event either. Before, it started a composition.
 - A composition in another window and a moved caret do not call it.
+
+**Uno completes the word** (`CPS_COMPLETE`, `Win32ImeTextBoxExtension.cs:65-88`), so it stays in the old box. The port drops an open word since plan
+11-10, and it still does. Uno's comment there says that the messages come back inside of the call. **Record:** point 8 of
+`tracking/deviations/11-10-text-composition-events.md`, brought up to date.
 
 **Red before the change.** `a_composition_does_not_go_on_in_the_next_text_box`: left `["cancelled", "ime:on"]`, right `["cancelled", "ime:off", "ime:on"]`.
 `off_ends_the_open_composition_of_the_window_once`: `off: once, before the context goes`, left `[]`, right `[(1, [])]`. With only the part for the messages
@@ -126,7 +130,7 @@ The comment of `letters_and_digits_of_a_password_run_no_accelerator` says now th
 
 ## Checks
 
-On `ecc75613`, all in the worktree of the fix. The base was run with the same commands.
+On `ecc75613`, all in the worktree of the fix; what comes after it is documents. The base was run with the same commands.
 
 | Check | Result |
 |---|---|
@@ -141,7 +145,7 @@ On `ecc75613`, all in the worktree of the fix. The base was run with the same co
 | `cargo test -p uno-theme-fluent --features compiled` | exit 0; 540 passed |
 | `cargo test -p catalog --features compiled` | exit 0; 110 passed |
 | `tools/wasm/build.ps1 -Mode Adapter` | exit 0, `ADAPTER_SMOKE_OK groups=5` |
-| `input-fonts --case editing` and `--case page` (headless Chrome, compositions) | exit 0 |
+| `input-fonts --case editing` and `--case page` (headless Chrome, compositions) | exit 0; 69 and 27 checks. They show that the browser is as before, not the fix. `input-fonts` has no case `surface` |
 
 No golden, reference, tolerance, limit or size budget changed, no expectation of an existing test changed, and no crate was added.
 
@@ -153,7 +157,7 @@ No golden, reference, tolerance, limit or size budget changed, no expectation of
   - what comes back, and when. Inside of the call everything is left out; the tests play it with messages of their own, and not through the window
     procedure. An end that comes only after the next composition began would cancel that one, and a result that comes late would go into the next box.
 - **The browser host has the same fault, from reading.** It keeps only the last state, and `input.js` only moves the text field, so "off" and "on"
-  in one call end nothing there. It is in `deferred-items.md`.
+  in one call end nothing there. This was known: point 8 of `tracking/deviations/11-10-text-composition-events.md`.
 - **A commit with a new composition in one message** gives two events. When a handler of the first moves the focus, the second still goes to the new
   element. It was so before, and there is no test.
 - **A `CurrentStateChanging` handler that goes to another state** while the change takes no time: the outer state is the current one at the end. Seen
