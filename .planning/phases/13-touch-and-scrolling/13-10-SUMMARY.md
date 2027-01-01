@@ -118,7 +118,7 @@ status: checkpoint
 
 In the package of today 171 bytes of catalog.js and 2856 of catalog.wasm are overwritten. The name was 136 times in the wasm, always in paths of the crates and of the Rust library.
 
-**Red first.** With the cases in place and a plain file server behind them, 81 cases failed, and then an encoded `%` ended the process.
+**Red first.** With the cases in place and a plain file server behind them, 81 cases failed: all 18 refused addresses, 23 messages with the name of the user folder in them, all 18 forms of the two folders, the 3 other forms of the name, the 7 bad manifests, the page itself and HEAD (no headers), and 8 requests that gave out the manifest or a secret file. Then an encoded `%` ended the process.
 
 **Each protection was taken out once** in a copy, and the check run again:
 
@@ -196,9 +196,14 @@ In `build.ps1` only the two lists of allowed names changed; all else is added.
 3. **The check against diagnostic exports stands in a line of its own for `Touch`,** because the line of Release must not change.
 4. **`deferred-items.md` has a new row,** for the finding below.
 
+5. **Task 1 is one commit.** The red run was made before it and is above; a commit with an open file server was not made.
+6. **One sentence in the header of `input-fonts.mjs` was reworded** to name the new case. All else there is added, in `routing`.
+
+The line "the first 10 pixels of a drag do not count" in the owner's list comes from 13-09: its test of the list expects the same.
+
 ## Findings
 
-- **A dragged row keeps its pressed look.** After a list is dragged, the row where the drag began stays light grey until the next drag. A start of a pan raises only PointerCanceled, and list items end the look at PointerExited and PointerCaptureLost, as in WinUI (read, not tried). The owner will see it; it stands under "Known" in the list. Not repaired, because it is in the core.
+- **A dragged row stays highlighted.** After a list is dragged, the row where the drag began stays light grey until the next drag. A start of a pan raises only PointerCanceled, and list items end their look at PointerExited and PointerCaptureLost, as in WinUI (read, not tried). Not repaired, because it is in the core. The owner will see it, so the list names it under "Known" as a fault that is written down. To decide: keep that line, drop it so that the owner judges for themselves, or repair it before the check.
 - **The hidden text field has the focus from the start** and not only after a press. Whether the keyboard of a phone opens is still not known; the list asks for it.
 
 ## Not checked
@@ -210,6 +215,117 @@ In `build.ps1` only the two lists of allowed names changed; all else is added.
 ## For the merge
 
 Phases 14 and 28 change `build.ps1`, and phase 14 `input-fonts.mjs`. Keep both sides, then run the modes Adapter, Release and Touch, and `routing`. After a change of `index.html`, `input.js` or the page, `serve-lan.mjs --check` needs a new package first.
+
+## The output of --check
+
+With the package of `4a946e62`. It has no path of the PC in it.
+
+```text
+PASS address "127.0.0.1" is allowed
+PASS address "10.0.0.1" is allowed
+PASS address "172.16.0.1" is allowed
+PASS address "172.31.255.254" is allowed
+PASS address "192.168.0.1" is allowed
+PASS address "0.0.0.0" is refused
+PASS address "::" is refused
+PASS address "::1" is refused
+PASS address "169.254.1.1" is refused
+PASS address "172.15.0.1" is refused
+PASS address "172.32.0.1" is refused
+PASS address "192.169.0.1" is refused
+PASS address "11.0.0.1" is refused
+PASS address "100.64.0.1" is refused
+PASS address "8.8.8.8" is refused
+PASS address "010.0.0.1" is refused
+PASS address "10.0.0" is refused
+PASS address "10.0.0.1.example.com" is refused
+PASS address "::ffff:10.0.0.1" is refused
+PASS address "167772161" is refused
+PASS address "localhost" is refused
+PASS address "" is refused
+PASS address none is refused
+PASS the home folder with /, as it is, is overwritten and the length stays
+PASS the home folder with /, in capitals, is overwritten and the length stays
+PASS the home folder with /, in small letters, is overwritten and the length stays
+PASS the home folder with \, as it is, is overwritten and the length stays
+PASS the home folder with \, in capitals, is overwritten and the length stays
+PASS the home folder with \, in small letters, is overwritten and the length stays
+PASS the home folder with doubled \, as it is, is overwritten and the length stays
+PASS the home folder with doubled \, in capitals, is overwritten and the length stays
+PASS the home folder with doubled \, in small letters, is overwritten and the length stays
+PASS the folder of the repository with /, as it is, is overwritten and the length stays
+PASS the folder of the repository with /, in capitals, is overwritten and the length stays
+PASS the folder of the repository with /, in small letters, is overwritten and the length stays
+PASS the folder of the repository with \, as it is, is overwritten and the length stays
+PASS the folder of the repository with \, in capitals, is overwritten and the length stays
+PASS the folder of the repository with \, in small letters, is overwritten and the length stays
+PASS the folder of the repository with doubled \, as it is, is overwritten and the length stays
+PASS the folder of the repository with doubled \, in capitals, is overwritten and the length stays
+PASS the folder of the repository with doubled \, in small letters, is overwritten and the length stays
+PASS the name of the user folder in another form stops the server, and is not printed
+PASS the name of the user folder in another form stops the server, and is not printed
+PASS the name of the user folder in another form stops the server, and is not printed
+PASS a longer word with that name in it does not stop it
+PASS a manifest that lists "../secret.txt" stops the server
+PASS a manifest that lists "folder/secret.txt" stops the server
+PASS a manifest that lists "folder\secret.txt" stops the server
+PASS a manifest that lists ".." stops the server
+PASS a manifest that lists "manifest.json" stops the server
+PASS a manifest that lists "Manifest.JSON" stops the server
+PASS a manifest that lists "" stops the server
+PASS the lifetime is 30 minutes
+PASS GET / gives the page
+PASS GET /index.html gives the page
+PASS GET /?a=b gives the page
+PASS HEAD / gives no body
+PASS GET /manifest.json gives 404
+PASS GET /unlisted.txt gives 404
+PASS GET /nothing.txt gives 404
+PASS GET /../secret.txt gives 404
+PASS GET /%2e%2e/secret.txt gives 404
+PASS GET /..%2fsecret.txt gives 404
+PASS GET /..%5csecret.txt gives 404
+PASS GET /folder/../../secret.txt gives 404
+PASS GET /folder gives 404
+PASS GET /folder/ gives 404
+PASS GET /folder/secret.txt gives 404
+PASS GET //secret.txt gives 404
+PASS GET /% gives 404
+PASS GET /index%2ehtml gives 404
+PASS GET http://127.0.0.1:PORT/ gives 404
+PASS POST / gives 405
+PASS PUT / gives 405
+PASS DELETE / gives 405
+PASS OPTIONS / gives 405
+PASS Host example.com gives 421
+PASS Host example.com:PORT gives 421
+PASS Host 127.0.0.1 gives 421
+PASS Host 127.0.0.1:OTHER gives 421
+PASS Host localhost:PORT gives 421
+PASS a connection from 8.8.8.8 is closed
+PASS a connection from undefined is closed
+PASS a connection from 10.0.0.1 is kept
+PASS /catalog.data comes with its length, 0 bytes are an x now and all others as they were
+PASS /catalog.data has no path of this PC
+PASS /catalog.js comes with its length, 171 bytes are an x now and all others as they were
+PASS /catalog.js has no path of this PC
+PASS /catalog.wasm comes with its length, 2856 bytes are an x now and all others as they were
+PASS /catalog.wasm has no path of this PC
+PASS /index.html comes with its length, 0 bytes are an x now and all others as they were
+PASS /index.html has no path of this PC
+PASS /input.js comes with its length, 0 bytes are an x now and all others as they were
+PASS /input.js has no path of this PC
+PASS /NOTICES.txt comes with its length, 0 bytes are an x now and all others as they were
+PASS /NOTICES.txt has no path of this PC
+PASS /pump.js comes with its length, 0 bytes are an x now and all others as they were
+PASS /pump.js has no path of this PC
+PASS /surface.js comes with its length, 0 bytes are an x now and all others as they were
+PASS /surface.js has no path of this PC
+PASS /manifest.json of the package gives 404
+PASS after its lifetime of one second all connections are closed
+PASS and the port does not answer any more
+SERVE_LAN_OK 103 cases
+```
 
 ## Self-Check: PASSED
 
