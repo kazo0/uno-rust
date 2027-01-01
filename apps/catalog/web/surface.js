@@ -119,7 +119,7 @@
     if (!w || !h) return; // not laid out yet; the observer's next callback resizes
     if (dpr !== s.dpr || w !== s.width || h !== s.height) {
       s.dpr = dpr; s.width = w; s.height = h;
-      if (Module._uno_resize(w, h, dpr) !== 0) note('resize-rejected');
+      if (host.resize(w, h, dpr) !== 0) note('resize-rejected');
       else note('resize');
       host.dispatchSignals();
     }
@@ -195,8 +195,12 @@
     s.listeners = [];
     if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null; }
     if (dprQuery) dprQuery.removeEventListener('change', requery);
+    dprQuery = null;
     s.hooks.beforeFrame = s.hooks.afterFrame = null;
     teardown();
+    // The next host has its first size again.
+    s.width = 1024; s.height = 720; s.dpr = window.devicePixelRatio || 1;
+    s.lost = false;
   };
 
   // Evidence: dimensions and the GL renderer, read from the context only while WebGL presents

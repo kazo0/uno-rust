@@ -78,12 +78,14 @@
     if (!(bits & WAKE) && host.started && !host.hidden && !host.wakeQueued) host.recheck();
   };
 
-  // Rereads the next deadline after a call that may have posted work or started or stopped a
-  // timer. Time 0 is clamped to the host's last clock, so nothing becomes due inside the
-  // foreign turn; anything already due was signalled and queued as a turn of its own.
+  // Asks for the next deadline after a call that may have posted work or started or stopped a
+  // timer. `uno_next` runs nothing, so nothing becomes due inside the foreign turn: what is due
+  // queues a turn of its own. The delay counts from now, not from the last call with a time.
   host.recheck = function () {
+    var t = now();
+    if (t < 0 || !host.started) return;
     host.pumpStats.rechecks++;
-    var delay = Module._uno_drain(0);
+    var delay = Module._uno_next(t);
     takeSignals();
     host.schedule(delay);
   };
@@ -147,7 +149,7 @@
     var s = currentSize();
     if (!(s.w > 0 && s.h > 0)) return;
     if (host.size && host.size.w === s.w && host.size.h === s.h && host.size.dpr === s.dpr) return;
-    if (Module._uno_resize(s.w, s.h, s.dpr) === 0) host.size = s;
+    if (host.resize(s.w, s.h, s.dpr) === 0) host.size = s;
     takeSignals();
   }
 

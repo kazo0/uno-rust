@@ -91,8 +91,6 @@ pub fn startup() -> Result<Strong<DependencyObject>, String> {
 
 /// Lets go of the shell and sets the settings back, for an app that has ended. Another [`startup`] can
 /// follow on the same thread.
-// The browser part calls it from 15-06 on.
-#[cfg(not(target_os = "emscripten"))]
 pub fn shutdown() {
     drop(SHELL.take()); // outside the borrow: the handlers of the shell read it
     settings::apply(&settings::CatalogSettings::DEFAULT);

@@ -2,7 +2,8 @@
 //! creates the retained `uno-host-wasm` host over the statically linked Skia, sets the same Fluent
 //! catalog shell the Desktop hosts show (`shell::startup`, then `shell::navigate(FIRST_PAGE)`)
 //! and returns to the page with the runtime alive. The page drives frames, wakes and input
-//! through the exported contract (`apps/catalog/web/index.html`).
+//! through the exported contract (`apps/catalog/web/index.html`). After `uno_teardown` it starts the
+//! same app again with `uno_start`.
 //!
 //! Diagnostic packages (`browser-diagnostic`, never public) also accept:
 //! - `--scene shell` — the same shell plus the `uno_shell_*` identity exports the `catalog live`
@@ -11,7 +12,9 @@
 //! - `--case <stem> --backend raster|webgl` — one frozen golden case (`capture.rs`) rendered on the
 //!   case fake clock into a separate capture buffer (`uno_case_*`); `--case list` prints the keys.
 
-use uno_host_wasm::{BrowserHost, browser};
+use std::cell::RefCell;
+
+use uno_host_wasm::{BrowserHost, page};
 
 use crate::{pages, shell};
 #[cfg(feature = "browser-diagnostic")]
@@ -27,8 +30,13 @@ const BUILD_ID: &str = match option_env!("UNO_WASM_BUILD_ID") {
 const FIRST_PAGE: &str =
     if cfg!(all(feature = "touch-page", not(feature = "compiled"))) { "Touch" } else { pages::FAMILIES[0] };
 
+thread_local! {
+    /// What `main` was asked to show, for the starts after it.
+    static MODE: RefCell<Option<Mode>> = const { RefCell::new(None) };
+}
+
 /// What the module shows.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Mode {
     /// The production Fluent shell (the only Release mode).
     Shell,
@@ -102,31 +110,83 @@ fn parse(args: &[String]) -> Result<Args, String> {
     Ok(parsed)
 }
 
-fn start(args: &[String]) -> Result<(), String> {
+/// Ends the app that runs, if any, and starts the one of `mode` at `scale`.
+fn start(mode: &Mode, scale: f64) -> Result<(), String> {
+    page::retain(
+        || {
+            // The host installs the image decoder and services before any content exists. It refuses a
+            // bad scale before it makes anything.
+            let mut host = BrowserHost::new(shell::WINDOW.0.into(), shell::WINDOW.1.into(), scale).map_err(|e| e.to_string())?;
+            match show(&mut host, mode, scale) {
+                Ok(()) => Ok(host),
+                Err(error) => {
+                    host.end();
+                    ended();
+                    Err(error)
+                }
+            }
+        },
+        ended,
+    )
+}
+
+fn show(host: &mut BrowserHost, mode: &Mode, scale: f64) -> Result<(), String> {
+    match mode {
+        Mode::Shell => {
+            host.set_content(shell::startup()?).map_err(|e| e.to_string())?;
+            shell::navigate(FIRST_PAGE)
+        }
+        #[cfg(feature = "browser-diagnostic")]
+        Mode::Diagnostic => host.set_content(diagnostic::scene()?).map_err(|e| e.to_string()),
+        #[cfg(feature = "browser-diagnostic")]
+        Mode::Case(key, gl) => cases::run(host, key, *gl, scale),
+    }
+}
+
+/// Lets go of what the app itself keeps, after its end.
+fn ended() {
+    shell::shutdown();
+    #[cfg(feature = "browser-diagnostic")]
+    {
+        drop(diag::MARKER.take());
+        controls::shutdown();
+        probe::shutdown();
+        animation::shutdown();
+    }
+}
+
+/// Starts the app again after `uno_teardown`, at the display scale of now. `0` when the module has a
+/// host after the call, else `-1`, with the reason on the console.
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_start(scale: f64) -> i32 {
+    if page::with_host(|_| ()).is_some() {
+        return 0;
+    }
+    let mode = MODE.with_borrow(Clone::clone).ok_or_else(|| "the first start failed".to_string());
+    match mode.and_then(|mode| start(&mode, scale)) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("catalog: {error}");
+            -1
+        }
+    }
+}
+
+/// The first start. The fonts and the package stay for all later ones.
+fn first_start(args: &[String]) -> Result<(), String> {
     let args = parse(args)?;
     // The committed Desktop font set and package (10-04-3), verified before the first layout;
     // a missing or corrupt face stops startup here.
     uno_host_wasm::assets::install_from_fs(uno_host_wasm::assets::PACKAGE_ROOT).map_err(|e| e.to_string())?;
-    // The host installs the image decoder and services before any content exists.
-    let mut host = BrowserHost::new(shell::WINDOW.0.into(), shell::WINDOW.1.into(), args.scale).map_err(|e| e.to_string())?;
-    match args.mode {
-        Mode::Shell => {
-            host.set_content(shell::startup()?).map_err(|e| e.to_string())?;
-            shell::navigate(FIRST_PAGE)?;
-        }
-        #[cfg(feature = "browser-diagnostic")]
-        Mode::Diagnostic => host.set_content(diagnostic::scene()?).map_err(|e| e.to_string())?,
-        #[cfg(feature = "browser-diagnostic")]
-        Mode::Case(key, gl) => cases::run(&mut host, &key, gl, args.scale)?,
-    }
-    browser::retain(host);
+    start(&args.mode, args.scale)?;
+    MODE.set(Some(args.mode));
     Ok(())
 }
 
 pub fn main() {
     println!("UNO_BUILD {BUILD_ID}");
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Err(error) = start(&args) {
+    if let Err(error) = first_start(&args) {
         eprintln!("catalog: {error}");
         std::process::exit(1);
     }
@@ -141,7 +201,7 @@ mod shell_probe {
     use uno_element::navigation::NavigationView;
     use uno_element::text_editing::text_box::TextBox;
     use uno_element::{FocusManager, FrameworkElement, ItemCollection};
-    use uno_host_wasm::browser::with_host;
+    use uno_host_wasm::page::with_host;
     use uno_props::{DependencyObject, Value};
     use crate::{capture, pages, settings, shell};
 
@@ -432,7 +492,7 @@ mod controls {
 
     use uno_base::Strong;
     use uno_element::{EventIndex, FocusManager, FrameworkElement, RoutedEventArgs, UIElement};
-    use uno_host_wasm::browser::with_host;
+    use uno_host_wasm::page::with_host;
     use uno_meta::metadata_api::PropertyIndex;
     use uno_meta::tables::{EVENT_BUTTONBASE_CLICK, PROP_SCROLLVIEWER_VERTICALOFFSET};
     use uno_props::{DependencyObject, Value};
@@ -470,6 +530,10 @@ mod controls {
         super::place(canvas, &controls, 0.0, 0.0)?;
         ROOT.with(|root| *root.borrow_mut() = Some(controls));
         Ok(())
+    }
+
+    pub fn shutdown() {
+        drop(ROOT.take());
     }
 
     fn named(name: &str) -> Option<Strong<DependencyObject>> {
@@ -572,6 +636,10 @@ mod probe {
     pub(super) fn set_indicator(indicator: Strong<DependencyObject>) -> Result<(), String> {
         PROBE.with(|p| p.borrow_mut().indicator = Some(indicator));
         toggle()
+    }
+
+    pub(super) fn shutdown() {
+        drop(PROBE.take()); // outside the borrow
     }
 
     /// Flips the indicator's width and colour: a layout change, so the drain reports dirty.
@@ -722,7 +790,7 @@ mod animation {
 
     use uno_base::Strong;
     use uno_element::Image;
-    use uno_host_wasm::browser::with_host;
+    use uno_host_wasm::page::with_host;
     use uno_imaging::{BitmapImage, WicAnimatedGifDecoder};
     use uno_meta::tables::PROP_IMAGE_SOURCE;
     use uno_props::{DependencyObject, Value};
@@ -742,6 +810,10 @@ mod animation {
 
     thread_local! {
         static ANIMATION: RefCell<Animation> = RefCell::new(Animation::default());
+    }
+
+    pub fn shutdown() {
+        drop(ANIMATION.take());
     }
 
     /// The address of a buffer of `len` bytes for the file, valid until the next call; null when `len`
