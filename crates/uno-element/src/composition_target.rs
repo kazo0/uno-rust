@@ -137,8 +137,8 @@ fn perform_phased_work(now_ns: u64) -> (bool, bool) {
 
 /// Removes the Rendering handlers and the phased work of an app that ends.
 pub(crate) fn clear_callbacks() {
-    RENDERING_HANDLERS.take();
-    PHASED_WORK.take();
+    RENDERING_HANDLERS.with_borrow_mut(Vec::clear);
+    PHASED_WORK.with_borrow_mut(Vec::clear);
     crate::repeater::build_tree_scheduler::reset();
 }
 

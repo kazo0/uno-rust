@@ -101,7 +101,7 @@ fn stop_waiting(matches: impl Fn(&Strong<DependencyObject>) -> bool) {
 
 /// No element waits any longer, for an app that ends.
 pub(crate) fn clear_waiting() {
-    stop_waiting(|_| true);
+    DATA_CONTEXT_WAITING.take();
 }
 
 /// `element` hears its current `DataContext` now, or leaves: its entry has nothing to add.

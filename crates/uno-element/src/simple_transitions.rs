@@ -608,7 +608,7 @@ pub fn has_active_brush_transitions() -> bool {
 
 /// Ends every background transition, for an app that ends.
 pub(crate) fn clear_background_transitions() {
-    BACKGROUND_TRANSITIONS.take();
+    BACKGROUND_TRANSITIONS.with_borrow_mut(Vec::clear);
 }
 
 /// `Compositor.TryGetEffectiveBackgroundColor`: the colour an active transition renders for

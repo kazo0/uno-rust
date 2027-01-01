@@ -502,7 +502,7 @@ pub(crate) fn on_window_hidden() {
 
 /// The window went with its app; the one of the next app is not hidden.
 pub(crate) fn on_window_gone() {
-    WINDOW_HIDDEN.set(false);
+    WINDOW_HIDDEN.with(|hidden| hidden.set(false));
 }
 
 fn ticks(ns: u64) -> i64 {

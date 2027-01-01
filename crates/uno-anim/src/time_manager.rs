@@ -206,8 +206,8 @@ pub fn reset() {
     }
     // Dropped without a borrow, and before the clock: a drop can ask for a frame.
     drop((timelines, ANIMATIONS.take(), timeline::take_pending_completed()));
-    LAST_TICK_NS.set(0);
-    NEXT_FRAME_NS.set(None);
+    LAST_TICK_NS.with(|t| t.set(0));
+    NEXT_FRAME_NS.with(|t| t.set(None));
 }
 
 /// `CTimeManager::GetAnimationOnProperty`.

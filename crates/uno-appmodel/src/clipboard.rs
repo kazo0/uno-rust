@@ -20,7 +20,8 @@ use crate::{ApiError, ChangedFn, ChangedHandlers, EventToken};
 
 thread_local! {
     static BUFFER: RefCell<Option<DataPackage>> = const { RefCell::new(None) };
-    static CONTENT_CHANGED: RefCell<ChangedHandlers> = RefCell::new(ChangedHandlers::default());
+    static CONTENT_CHANGED: RefCell<ChangedHandlers> =
+        const { RefCell::new(ChangedHandlers { next: 0, handlers: Vec::new() }) };
 }
 
 /// `Windows.ApplicationModel.DataTransfer.Clipboard` (a static class).

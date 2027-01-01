@@ -29,8 +29,10 @@ const DEFAULT_DISPLAY: DisplayInfo = DisplayInfo {
 };
 
 thread_local! {
-    static DPI_CHANGED: RefCell<ChangedHandlers> = RefCell::new(ChangedHandlers::default());
-    static ORIENTATION_CHANGED: RefCell<ChangedHandlers> = RefCell::new(ChangedHandlers::default());
+    static DPI_CHANGED: RefCell<ChangedHandlers> =
+        const { RefCell::new(ChangedHandlers { next: 0, handlers: Vec::new() }) };
+    static ORIENTATION_CHANGED: RefCell<ChangedHandlers> =
+        const { RefCell::new(ChangedHandlers { next: 0, handlers: Vec::new() }) };
 }
 
 /// `Windows.Graphics.Display.DisplayInformation`: a snapshot of the current view's display.
