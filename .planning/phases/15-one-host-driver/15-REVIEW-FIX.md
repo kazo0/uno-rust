@@ -13,7 +13,7 @@ status: partial
 
 **Source review:** 15-REVIEW.md (WR-01 to WR-03, IN-01 to IN-03) and 15-SECURITY.md (T-15-09, T-15-35, T-15-36, T-15-37), and the time limit of `pump` in the
 browser job.
-**Summary:** 11 points in scope, 10 done. IN-03 needs a new rule in the C contract and was not changed. T-15-18 was not in scope; phase 28 takes it.
+**Summary of the first round:** 11 points in scope, 10 done. IN-03 needs a new rule in the C contract and was not changed. T-15-18 was not in scope; phase 28 takes it.
 **Second round:** an independent audit at `1542eb7c` found that T-15-09 and T-15-37 were not closed, and a new point, N2. They are fixed in the section "Second round" below.
 The auditor has not read these fixes yet. All above that section is the first round.
 **Where it was checked (first round):** in the isolated worktree of the fix, on Windows, on `5c43c180`. `2520c035` is the last commit that changes the program; `5c43c180`
@@ -178,8 +178,9 @@ The first four commits were split from one state that was tested as a whole. The
 ### T-15-09: the tables that were missed
 
 The audit named ten: `PENDING` (images that load), `CORE`, `REGISTRY`, `COMPILED`, `INSTALLED`, `METADATA`, `EDITS`, `SYSTEM_BRUSHES`, `SYMBOL_FONT_FALLBACK` and
-`FROZEN_FOREGROUND`. A search over all thread-locals found five more of the same kind: `DECODER`, `FORCE_LOADS`, `PROVIDER`, the `CACHE` of the fonts, and `SHELL` of
-the catalog. All fifteen have no destructor now (`ManuallyDrop`).
+`FROZEN_FOREGROUND`. A search over all thread-locals found four more of the same kind: `DECODER`, `PROVIDER`, the `CACHE` of the fonts, and `SHELL` of the catalog.
+`FORCE_LOADS` was changed with them, but it did not need it: its subscriptions have only weak references to their images. All fifteen have no destructor now
+(`ManuallyDrop`).
 
 **The normal end** empties all that it emptied before. New: `HostDriver::end` also lets go of the frozen foregrounds of elements that are
 gone. The one of an element that lives on stays, because its text still needs the color.
@@ -187,7 +188,7 @@ gone. The one of an element that lives on stays, because its text still needs th
 **`CORE` and the render thread.** A panic in the frame callback, in the input callback or in a Rust function of a class leaves `run_with_input` before the line that
 takes the core, so the destructor of `CORE` dropped the state of the app. (A panic inside an `extern "C"` function, like a handler or a tick of a timer, never comes
 so far: it ends the process at once.) The drop of the core also joined the render thread. Now nobody joins it in this case: it waits for work until the process
-ends. It has pictures of the app and no object of it, and Windows ends the other threads of a process before the destructors of the last one run. The normal end
+ends. The window stays as well. The thread has pictures of the app and no object of it, and Windows ends the other threads of a process before the destructors of the last one run. The normal end
 still takes the core and joins the thread.
 
 **Red before the change.**
@@ -199,7 +200,7 @@ still takes the core and joins the thread.
 - `a_thread_that_ends_keeps_the_theme` and `_the_compiled_theme` (`uno-theme-fluent/tests/thread_end.rs`, the second with the feature `compiled`): 1, wanted 0.
 - `a_thread_that_ends_with_a_core_drops_nothing` (`host.rs`, with a render thread that has nothing to do): 1, wanted 0.
 - `a_frozen_foreground_ends_with_its_element` (`tests/host_driver.rs`): the brush still lived.
-- `SHELL` has no test of its own; the gate below finds it.
+- `SHELL` and `FORCE_LOADS` have no test of their own. The gate below finds both.
 
 ### T-15-37: the timer
 
@@ -217,8 +218,9 @@ eight rounds (T-15-35). A reader never takes a dead entry for a live one.
 
 ### All thread-locals that can hold something of an app
 
-350 thread-locals of `crates/*/src` and `apps/*/src` were read, without those of tests. 59 of them can hold a strong object, a boxed closure, the state of an app or a
-type with a drop. 43 have no destructor, 16 keep it with a reason.
+350 thread-locals of `crates/*/src` and `apps/*/src` were read, without those of tests. 61 of them can hold a strong object, a boxed closure, the state of an app or a
+type with a drop. 43 have no destructor, 18 keep it with a reason. The gate below finds 59 of them by itself; the other two, `REDRAW_WINDOW` and
+`INSTALLED_FONT_SOURCE`, have a type of another package.
 
 **No destructor: what is in them when the thread ends stays in memory, and no code of the app runs.**
 
@@ -232,7 +234,7 @@ type with a drop. 43 have no destructor, 16 keep it with a reason.
 | uno-element | `SYMBOL_FONT_FALLBACK`, `EDITS` | a font object; what the sample editor of a list keeps | this round |
 | uno-host-win32 | `BOUND_WINDOW`, `DRIVER` | the window object, the driver of the run | first round |
 | uno-host-win32 | `CORE` | the state and the closures of the app, its window and the render thread | this round |
-| uno-imaging | `PENDING`, `FORCE_LOADS`, `DECODER` | images that load and who waits for them, subscriptions, the decoder that was installed | this round |
+| uno-imaging | `PENDING`, `FORCE_LOADS`, `DECODER` | images that load and who waits for them, subscriptions with weak references, the decoder that was installed | this round |
 | uno-props | `METADATA`, `FROZEN_FOREGROUND` | defaults of properties, brushes of text | this round |
 | uno-styling | `CURRENT`, `WINDOW` | the application and its window | first round |
 | uno-styling | `REGISTRY`, `SYSTEM_BRUSHES`, `PROVIDER` | default styles, brushes, the settings that were installed | this round |
@@ -252,14 +254,17 @@ type with a drop. 43 have no destructor, 16 keep it with a reason.
 | `CACHE` (`bitmap_image.rs`) | only pictures; the sources that wait are weak references |
 | `STATE` (`pending_image_releases.rs`) | pictures, weak references and a timer. The waits go without their release |
 | `ROOT` (`namescope/mod.rs`) | names and weak references |
+| `REDRAW_WINDOW` (`uno-host-win32/src/host.rs`) | the native window. Each normal end empties it. After a panic `CORE` has the window too and is leaked, so the window stays |
+| `INSTALLED_FONT_SOURCE` (`font_source.rs`) | the fonts of the system and nothing of an app |
 | `HOST` (`uno-host-wasm`), `ROOT`, `PROBE`, `MARKER`, `ANIMATION` (`catalog/src/browser.rs`) | the thread of a page does not end: the package is built with `-sEXIT_RUNTIME=0` |
 
-**The other 291** hold numbers, names, weak references, `&'static` tables or functions. Some hold a function with its context, like the subscriptions of `uno-capi`,
+**The other 289** hold numbers, names, weak references, `&'static` tables or functions, and maps of these. The event loop of Windows (`LOOP`) is a `&'static`
+reference too. Some hold a function with its context, like the subscriptions of `uno-capi`,
 the clients of text input and the static handlers of focus. These types have no `Drop`, so nothing is called when such a table goes.
 
 **The check.** `cargo xtask stub-gate`, which CI runs, looks at each `thread_local!` of `crates/*/src` and `apps/*/src`. When its type can reach a `Strong`, a `dyn` or
 a type with a `Drop`, it has to be in a `ManuallyDrop`, or a comment above it has to say why not, after `Thread end:`. On the code of `1542eb7c` it reports 31, among
-them all ten of the audit; the other 21 are the five above and the 16 with a reason. A limit: it reads names and not types. It does not know the types of other
+them all ten of the audit; the other 21 are the five above and 16 with a reason. A limit: it reads names and not types. It does not know the types of other
 packages, and it cannot tell whether a reason is true.
 
 ### Seen and not changed
@@ -271,7 +276,7 @@ packages, and it cannot tell whether a reason is true.
 
 ### Checks of the second round
 
-On `6dd0a267`, in the isolated worktree of the fix, on Windows. After it only the name of a type in the gate (`51b90488`) and papers changed; clippy, `stub-gate` and the tests
+On `6dd0a267`, in the isolated worktree of the fix, on Windows. After it only the name of a type in the gate (`51b90488`), two comments and papers changed; clippy, `stub-gate` and the tests
 of the gate ran again on that.
 
 | Check | Result |
@@ -285,7 +290,7 @@ of the gate ran again on that.
 | `cargo xtask size` | 7,019,520 bytes; 7,020,544 after the first round (-1,024); limit 7,119,974 |
 
 Not run, because a full run follows on the merged state: the pictures (`image-diff --all`), the browser package and its scenarios. In the crates that only the browser
-uses, only comments changed.
+uses, only comments changed. That no code which only the browser compiles uses a changed table in the old way was checked with a search and not with a build.
 
 No golden, reference, tolerance or size budget changed, no expectation of a test from upstream changed, `Cargo.lock` is the same, and no crate was added. There is no
 new difference from Uno: no API of WinUI behaves otherwise.
@@ -295,6 +300,7 @@ new difference from Uno: no API of WinUI behaves otherwise.
 - **T-15-09, T-15-37 and N2** wait for the auditor.
 - **`surface_loss_win32`** has to run once when the screen can be read, see the checks.
 - **T-15-09:** a root or an element that the app keeps in a thread-local of its own goes with that, in the destructor of the app.
-- **T-15-11** is the accepted leak. It is the whole app now, when nobody ended it, and not only its waiting events. No decision of the owner is recorded for it.
+- **T-15-11** is the accepted leak. It is the whole app now, when nobody ended it, and not only its waiting events.
+  After a panic in a callback of the Windows host, the window and a render thread that waits stay too, until the process ends. No decision of the owner is recorded for it.
 - **T-15-36:** whether a real driver answers 0x0507 for good is not known, and the loop in Skia was not run with it.
 - **T-15-18** stays open for phase 28, and **IN-03** for the C# milestone.
