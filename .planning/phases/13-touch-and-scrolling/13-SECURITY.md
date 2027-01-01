@@ -14,7 +14,7 @@ created: "2027-01-01"
 
 The gsd-security-auditor wrote this register on 2027-01-01. It holds 34 threats: 29 closed (one of them by transfer to phase 28), 1 accepted by its plan, 1 pending and 3 open. None is open at the blocking severity (high). Open are T-13-31 (medium, a finger whose end never arrives), T-13-32 (low, the firewall rule that stays) and T-13-33 (low, needs a real finger on Windows). Pending is T-13-27 (medium, the owner's check).
 
-**Before the owner starts:** 13-OWNER-CHECKS.md names a commit without the fixes of the code review. See T-13-27.
+**After the audit** (2027-01-01): the commit in 13-OWNER-CHECKS.md is corrected, T-13-31 and T-13-32 are closed, and T-13-33 waits for the owner like T-13-27. The sections below describe the state at the audit.
 
 ## Scope and method
 
@@ -75,9 +75,9 @@ Category: S spoofing, T tampering, R repudiation, I information disclosure, D de
 | T-13-29 | 13-10 | I | paths with the user's name go to other devices | medium | mitigate | `serve-lan.mjs` 51-71, 81-89: overwritten in memory at each start; the server does not start when the name is left. Cases 172-188, 233-245. Missing clause: the short form of a folder name (six letters, `~1`) is not looked for; five packages on this PC do not have it | closed |
 | T-13-30 | 13-10 | I | server open to the internet | high | mitigate | `serve-lan.mjs` 30, 38-45: only 127/8, 10/8, 172.16/12 and 192.168/16, compared as numbers; checked before anything else (92-95). The only `listen` (112) takes this address; no option allows more. The sender (108) and the host name (99) are checked too. Cases 125-170 refuse 18 values, with 0.0.0.0, `::` and none; 225-231 | closed |
 | T-13-SC | all ten | T | package installs | high | mitigate | `Cargo.lock` is identical to `6f9894a0`. One `Cargo.toml` changed, by a feature without a dependency. The server uses modules of Node only | closed |
-| T-13-31 | added by the audit | D | finger whose end never reaches the core | medium | mitigate | See new threats | **open (non-blocking)** |
-| T-13-32 | added by the audit | I | firewall rule for Node stays after the check | low | mitigate | See new threats | **open (non-blocking)** |
-| T-13-33 | added by the audit | T, D | own change of the capture taken for a loss, or the other way round | low | mitigate | See new threats. Only a finger on a touch screen can decide it, and no point of the owner's list does | **open (non-blocking)** |
+| T-13-31 | added by the audit | D | finger whose end never reaches the core | medium | mitigate | `fb690239`: a press that is the first finger, or uses an id again, cancels what is left over (`input_manager.rs` `end_lost_contacts`); tests in `tests/direct_manipulation.rs`, red before | closed |
+| T-13-32 | added by the audit | I | firewall rule for Node stays after the check | low | mitigate | 13-OWNER-CHECKS.md says how to take the rule away | closed |
+| T-13-33 | added by the audit | T, D | own change of the capture taken for a loss, or the other way round | low | mitigate | See new threats. Only a finger on a touch screen can decide it, and point 6 of the owner's list asks for it | **pending** |
 
 ## Open threats by severity
 
@@ -152,3 +152,4 @@ Both are written down in `tracking/deviations/13-04-a-lost-finger-is-a-cancel.md
 | Audit date | Threats total | Closed | Accepted | Pending | Open | Run by |
 |---|---|---|---|---|---|---|
 | 2027-01-01, at `c84cb653` | 34 | 29 (one by transfer) | 1 | 1 (T-13-27, medium) | 3 (T-13-31 medium, T-13-32 and T-13-33 low) | gsd-security-auditor |
+| 2027-01-01, after the fixes, at `6271a6dd` | 34 | 31 (one by transfer) | 1 | 2 (T-13-27 medium, T-13-33 low) | 0 | the orchestrator, only the open rows |
