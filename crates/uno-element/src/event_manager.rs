@@ -34,6 +34,10 @@
 //! root has its own frame, so a pass raises the entries of the roots it is given and the others
 //! keep their place.
 //!
+//! **Loaded handlers that add elements without an end.** In WinUI `RaiseLoadedEvent` never comes
+//! back then. Here a pass has a limit of rounds ([`raise_loaded_events`]). The rest waits, and each
+//! later pass raises one round of it, so the window draws and hears its input in between.
+//!
 //! **Loading.** `CFrameworkElement::MeasureCore` raises it synchronously (framework.cpp:1493,
 //! 1702-1724) through `Raise` with a sender, so only the element's own handlers run. One flag
 //! per element (`EventList::loading_fired`) limits it to once per live session.
@@ -60,6 +64,7 @@ use std::rc::{Rc, Weak};
 use uno_base::Strong;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_props::DependencyObject;
+use uno_props::handler_nesting::{self, MAX_HANDLER_ROUNDS, Raised};
 use uno_props::events::{
     EventIndex, EventList, HandlerSnapshot, HandlerToken, ReleaseFn, RoutedEventArgs,
     RoutedEventHandlerFn, invoke_handlers, invoke_snapshot,
@@ -74,11 +79,24 @@ const LOADED: EventIndex = FrameworkElement::LOADED;
 const LOADING: EventIndex = FrameworkElement::LOADING;
 const UNLOADED: EventIndex = FrameworkElement::UNLOADED;
 
+/// Loaded events in one pass that were answered with a new entry, before the loop is stopped. With
+/// two new elements for each event the rounds grow so fast that their number alone is no limit.
+const MAX_ANSWERED_LOADED: u32 = 10_000;
+
+/// An element that waits for its Loaded event.
+struct LoadedEntry {
+    id: u64,
+    element: Strong<DependencyObject>,
+    /// Loaded handlers that go on without an end brought it. While there is such an entry, the list
+    /// is in the slow state.
+    endless: bool,
+}
+
 /// Pending Loaded/Unloaded state for this thread's UI.
 struct Pending {
     /// `m_pLoadedEventList`, in request order. The ids increase along the list and are not
     /// reused, so a pass keeps its place while handlers and nested passes remove entries.
-    loaded_list: VecDeque<(u64, Strong<DependencyObject>)>,
+    loaded_list: VecDeque<LoadedEntry>,
     next_loaded_id: u64,
     /// `m_fRaiseLoadedEventNeeded`.
     raise_loaded_needed: bool,
@@ -108,7 +126,7 @@ fn append_to_loaded_list(element: &Strong<DependencyObject>) {
         let mut p = p.borrow_mut();
         let id = p.next_loaded_id;
         p.next_loaded_id += 1;
-        p.loaded_list.push_back((id, element.clone()));
+        p.loaded_list.push_back(LoadedEntry { id, element: element.clone(), endless: false });
     });
 }
 
@@ -200,7 +218,7 @@ fn remove_from_loaded_list(element: &DependencyObject) {
     // At thread exit the table may already be destroyed: nothing is left to remove then.
     let _ = PENDING.try_with(|p| {
         let list = &mut p.borrow_mut().loaded_list;
-        while let Some(index) = list.iter().position(|(_, e)| same(e, element)) {
+        while let Some(index) = list.iter().position(|entry| same(&entry.element, element)) {
             removed.extend(list.remove(index));
         }
     });
@@ -312,8 +330,9 @@ fn schedule() -> Result<(), LiveTreeError> {
 }
 
 /// The work item run by the pump: the queued events, then Loaded for the roots that are laid
-/// out. It never enqueues itself again: a root with dirty layout already needs a frame, and that
-/// frame raises its entries.
+/// out. A root with dirty layout already needs a frame, and that frame raises its entries. The item
+/// enqueues itself again in the slow state only, after a round that left entries behind: once for
+/// each pass, with input and drawing in between.
 extern "C" fn raise_pending_events(_ctx: *mut c_void) {
     PENDING.with(|p| p.borrow_mut().work_queued = false);
     raise_queued_events();
@@ -348,37 +367,101 @@ pub(crate) fn raise_queued_events() {
 /// and keep the raise requested. Returns whether an entry was due, so whether handlers may have
 /// changed layout. No borrow is held while a handler runs or a reference drops (ADR 0003): a
 /// handler may change the tree or pump.
+///
+/// A round is the entries that are in the list when it begins, so a thousand elements from one
+/// handler are one round. After [`MAX_HANDLER_ROUNDS`] the app gets one error, and what is left
+/// waits for the next passes, which raise one round each (the slow state).
 pub(crate) fn raise_loaded_events(is_due: &mut dyn FnMut(&Rc<ContentRootState>) -> bool) -> bool {
     if !PENDING.with(|p| p.borrow().raise_loaded_needed) || crate::layout_manager::is_in_layout() {
         return false;
     }
+    let new_id = || PENDING.with(|p| p.borrow().next_loaded_id);
     let mut raised = false;
     let mut next_id = 0;
+    let first_new_id = new_id();
+    let (mut rounds, mut round_end, mut answered) = (0, 0, 0);
+    let mut slow = false;
+    let mut stopped_at = None;
     while let Some((id, element)) = PENDING.with(|p| {
         let list = &p.borrow().loaded_list;
-        list.get(list.partition_point(|(id, _)| *id < next_id)).cloned()
+        list.get(list.partition_point(|entry| entry.id < next_id)).map(|entry| (entry.id, entry.element.clone()))
     }) {
         next_id = id + 1;
         if !root_state_for_element(&element).is_none_or(|root| is_due(&root)) {
             continue;
         }
+        if id >= round_end {
+            // A handler that draws a frame may have come to the limit there.
+            slow |= PENDING.with(|p| p.borrow().loaded_list.iter().any(|entry| entry.endless));
+            if slow && rounds > 0 {
+                break;
+            }
+            if rounds == MAX_HANDLER_ROUNDS {
+                stopped_at = Some(element);
+                break;
+            }
+            rounds += 1;
+            round_end = new_id();
+        }
+        if slow && answered > MAX_HANDLER_ROUNDS {
+            break;
+        }
+        if answered > MAX_ANSWERED_LOADED {
+            stopped_at = Some(element);
+            break;
+        }
         // Take the entry out before raising, guarding re-entrant removal.
         let entry = PENDING.with(|p| {
             let list = &mut p.borrow_mut().loaded_list;
-            list.binary_search_by_key(&id, |(id, _)| *id).ok().and_then(|index| list.remove(index))
+            list.binary_search_by_key(&id, |entry| entry.id).ok().and_then(|index| list.remove(index))
         });
         drop(entry);
+        if slow && loaded_is_too_deep(&element) {
+            continue;
+        }
         raised = true;
+        let last_id = new_id();
         let snapshot = element
             .event_list::<EventList, _>(|list| list.take_unfired(LOADED))
             .unwrap_or_default();
         invoke_snapshot(&element, snapshot, &mut RoutedEventArgs::new());
+        if new_id() > last_id {
+            answered += 1;
+        }
     }
-    PENDING.with(|p| {
+    let slow = slow || stopped_at.is_some();
+    let entries_left = PENDING.with(|p| {
         let mut p = p.borrow_mut();
+        if slow {
+            p.loaded_list.iter_mut().rev().take_while(|entry| entry.id >= first_new_id).for_each(|entry| entry.endless = true);
+        }
         p.raise_loaded_needed = !p.loaded_list.is_empty();
+        p.raise_loaded_needed
     });
+    // An entry whose root waits for a layout does not count as slow, so it does not keep the
+    // dispatcher awake. Its frame asks.
+    if slow && entries_left {
+        let _ = schedule();
+    }
+    // Last, because the app hears of the stop now and may add elements.
+    if let Some(element) = stopped_at {
+        handler_nesting::loop_stopped(
+            Some(&element),
+            Raised::Text(
+                "The handlers of Loaded add elements with a handler for Loaded without an end, so each pass \
+                 raises only one round of them from now on.",
+            ),
+        );
+    }
     raised
+}
+
+/// Whether the slow state leaves `element` out: handlers that put each new element into the last one
+/// would make the tree one level deeper with each pass, until a walk over it fills the stack. WinUI
+/// raises no Loaded there either, because its layout fails at 250 levels. The element keeps nothing
+/// from this. When it enters the tree again, it waits for Loaded as usual.
+fn loaded_is_too_deep(element: &DependencyObject) -> bool {
+    std::iter::successors(element.parent(), |element| element.parent()).nth(MAX_HANDLER_ROUNDS as usize).is_some()
 }
 
 /// Raises a bubbling routed event from `source` up through its parents
