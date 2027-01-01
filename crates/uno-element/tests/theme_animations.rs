@@ -2708,6 +2708,57 @@ fn pointer_up_needs_a_tilt_of_the_layer_and_not_a_transform_of_the_app() {
     assert_eq!(f64_property(&of_the_app, PROP_COMPOSITETRANSFORM_CENTERX), 0.0);
 }
 
+/// All of them share the layer: the press leaves a centre in it, the others bring an origin.
+#[test]
+fn a_press_does_not_move_the_middle_of_another_animation() {
+    for name in ["DragItem", "DropTargetItem", "DrillIn", "DrillOut"] {
+        for (still_pressed, wait) in [(false, 0), (true, 0), (true, 300)] {
+            let what = format!("{name} after {wait} ms, still pressed: {still_pressed}");
+            let (scene, sut) = layer_setup();
+            let second = border();
+            support::append_child(&sut.parent().expect("the page"), &second);
+            // The left end of the element. The right one is as far from the middle, so the middle stays.
+            let left = |at: &str| {
+                let (first, last) = (visual_point(&sut, 0.0, 0.0), visual_point(&sut, 100.0, 100.0));
+                for (first, last) in [(first.0, last.0), (first.1, last.1)] {
+                    assert!((first + last - 100.0).abs() < 0.01, "{what}, {at}: {first} to {last}");
+                }
+                f64::from(first.0)
+            };
+            let press = |start: u64| {
+                let storyboard = begin(&PointerDownThemeAnimation::create(), &sut);
+                for time in (0..=200).step_by(20) {
+                    scene.frame(start + time);
+                    left("the press");
+                }
+                assert_near(left("the press"), 1.5);
+                storyboard
+            };
+            let down = press(100);
+            if !still_pressed {
+                Storyboard::stop(&down).expect("stop");
+            }
+            let animation = configured(name, &sut, &second, &second, &second);
+            set_if_present(&animation, "BeginTime", Value::Struct(StructValue::TimeSpan(wait * 10_000)));
+            let storyboard = begin(&animation, &sut);
+            let mut moved = false;
+            for time in (0..=1400).step_by(20) {
+                scene.frame(1000 + time);
+                moved |= left(&format!("at {time} ms")).abs() > 1.6;
+            }
+            assert!(moved, "{what}");
+            // The other way round.
+            let again = press(3000);
+            for storyboard in [storyboard, again, down] {
+                Storyboard::stop(&storyboard).expect("stop");
+                scene.frame(4000);
+                left("after a stop");
+            }
+            assert_eq!(visual_point(&sut, 0.0, 0.0), (0.0, 0.0), "{what}: at rest");
+        }
+    }
+}
+
 /// Success criterion 4 of phase 14: every theme animation is a timeline (`DynamicTimeline.cpp`).
 #[test]
 fn a_storyboard_takes_every_theme_animation_and_no_element() {

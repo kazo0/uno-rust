@@ -409,8 +409,8 @@ fn change_visual_state(
             &destination_setters,
         )
     });
+    let token = next_token();
     if !zero_duration {
-        let token = next_token();
         let mut subscriptions = Vec::new();
         for storyboard in dynamic.iter().chain(transition_storyboard.iter()) {
             let ctx = std::ptr::without_provenance_mut::<c_void>(token as usize);
@@ -432,8 +432,11 @@ fn change_visual_state(
         });
     }
 
-    if let Some(storyboard) = &transition_storyboard {
-        start_transition_storyboard(storyboard, root, animations);
+    let mut failed = Vec::new();
+    if let Some(storyboard) = &transition_storyboard
+        && !start_transition_storyboard(storyboard, root, animations)
+    {
+        failed.push(storyboard);
     }
     if zero_duration {
         apply_setters(root, &destination_setters);
@@ -441,8 +444,10 @@ fn change_visual_state(
             start_storyboard(storyboard, root);
         }
     }
-    if let Some(storyboard) = &dynamic {
-        start_transition_storyboard(storyboard, root, animations);
+    if let Some(storyboard) = &dynamic
+        && !start_transition_storyboard(storyboard, root, animations)
+    {
+        failed.push(storyboard);
     }
 
     let mut active: Vec<_> = transition_storyboard.iter().cloned().collect();
@@ -468,6 +473,12 @@ fn change_visual_state(
     // the previous setters the new state does not own.
     stop_storyboards(&previous_storyboards, &active);
     clear_setters(&previous_setters, &destination_setters);
+
+    // A storyboard that cannot begin never completes, and the state would wait for it. WinUI does not
+    // enter the state at all (`tracking/deviations/14-failed-transition-begin.md`).
+    for storyboard in failed {
+        storyboard_completed(token, Some(storyboard));
+    }
 }
 
 fn stop_storyboards(storyboards: &[Strong<DependencyObject>], kept: &[Strong<DependencyObject>]) {
@@ -516,7 +527,12 @@ extern "C" fn on_transition_completed(
     _sender: &DependencyObject,
     _args: &mut uno_props::RoutedEventArgs,
 ) {
-    let token = ctx as usize as u64;
+    storyboard_completed(ctx as usize as u64, None);
+}
+
+/// Counts one storyboard of the transition `token`, which is over already when a handler went on to
+/// another state. `failed` did not begin: a later run of it says nothing about this transition.
+fn storyboard_completed(token: u64, failed: Option<&Strong<DependencyObject>>) {
     let group = PENDING_LINKS.with(|links| {
         links
             .borrow()
@@ -527,6 +543,16 @@ extern "C" fn on_transition_completed(
     let Some(group) = group else {
         return;
     };
+    if let Some(failed) = failed {
+        let handler = with_data(&group, |data| {
+            let pending = data.pending.as_ref().filter(|pending| pending.token == token)?;
+            let mut subscriptions = pending.subscriptions.iter();
+            subscriptions.find(|(storyboard, _)| storyboard.ptr_eq(failed)).map(|(_, handler)| *handler)
+        });
+        if let Some(handler) = handler.flatten() {
+            unregister_completed_callback(failed, handler);
+        }
+    }
     let finished = with_data(&group, |data| {
         let pending = data.pending.as_mut().filter(|pending| pending.token == token)?;
         pending.remaining = pending.remaining.saturating_sub(1);
@@ -828,15 +854,16 @@ fn set_storyboard_scope(storyboard: &Strong<DependencyObject>, root: &Dependency
     }
 }
 
-/// `AttemptStartStoryboard`: the storyboard begins with its first frame applied.
-pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Strong<DependencyObject>) {
+/// `AttemptStartStoryboard`: the storyboard begins with its first frame applied. Returns whether it
+/// did begin.
+pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Strong<DependencyObject>) -> bool {
     set_storyboard_scope(storyboard, root);
     // A deferred (`x:Load` / `x:DeferLoadStrategy="Lazy"`) target is realized while the
     // timelines resolve, so the animation runs on the real element. WinUI's storyboard ignores
     // a timeline whose target element or property still does not resolve in the template
     // namescope instead of failing the whole storyboard; drop those timelines before starting.
     prune_unresolved_timelines(storyboard, root);
-    let _ = Storyboard::begin_with_first_frame(storyboard);
+    Storyboard::begin_with_first_frame(storyboard).is_ok()
 }
 
 /// `AttemptStartStoryboard` for the storyboard of a transition or a generated one: without
@@ -846,11 +873,12 @@ fn start_transition_storyboard(
     storyboard: &Strong<DependencyObject>,
     root: &Strong<DependencyObject>,
     animations: bool,
-) {
-    start_storyboard(storyboard, root);
-    if !animations && !Storyboard::is_essential(storyboard) {
+) -> bool {
+    let begins = start_storyboard(storyboard, root);
+    if begins && !animations && !Storyboard::is_essential(storyboard) {
         let _ = Storyboard::complete(storyboard, false);
     }
+    begins
 }
 
 /// Makes the children of every theme animation in `storyboard`

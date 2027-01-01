@@ -153,6 +153,12 @@ pub(crate) fn require_ui_thread() -> Result<(), i32> {
     }
 }
 
+/// Whether `name` is one of the core's own properties that are no API: their names hold the character
+/// U+0001 (`uno_element::theme_layer`).
+fn is_hidden(name: &str) -> bool {
+    name.contains('\u{1}')
+}
+
 /// Reads a UTF-8 string from a pointer + length pair. A null pointer with length 0 is the
 /// empty string; a null pointer with a non-zero length is `UNO_ERR_NULL_POINTER`.
 fn read_utf8(ptr: *const u8, len: usize) -> Result<String, i32> {
@@ -993,6 +999,9 @@ pub unsafe extern "C" fn uno_register_property(
                 return Err(fail(UNO_ERR_NULL_POINTER, "null out_prop_id"));
             }
             let name = read_utf8(name_ptr, name_len)?;
+            if is_hidden(&name) {
+                return Err(fail(UNO_ERR_INVALID_ARGUMENT, "a property name holds no control character U+0001"));
+            }
             let index = DependencyProperty::register(
                 TypeIndex(owner_type_id),
                 &name,
@@ -1281,6 +1290,7 @@ pub unsafe extern "C" fn uno_property_by_name(
                 return Err(fail(UNO_ERR_UNKNOWN_TYPE, "unknown type id"));
             }
             let property = uno_meta::metadata_api::property_by_name(TypeIndex(type_id), &name)
+                .filter(|_| !is_hidden(&name))
                 .ok_or_else(|| fail(UNO_ERR_UNKNOWN_PROPERTY, format!("unknown property {name}")))?;
             // SAFETY: non-null checked above; the caller guarantees one u32 write.
             unsafe { *out_prop_id = property.0 };

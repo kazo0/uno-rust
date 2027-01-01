@@ -1203,7 +1203,9 @@ pub(crate) fn on_list_placed(popup: &Strong<DependencyObject>) {
         // The clip that the animation leaves fits the list of before. In WinUI the list covers the
         // box and the clip has room to spare. Here the list is beside the box, so a list that gets
         // shorter would lose its end. A list that only moves keeps its clip and opens on.
-        theme_layer::remove_clip(&list);
+        // The animation clips `PopupBorder`, which a template can have deeper in the popup.
+        let border = with_data(&control, |data| data.popup_border.clone()).flatten();
+        theme_layer::remove_clip(&border.unwrap_or(list));
     }
 }
 
