@@ -69,6 +69,11 @@ impl DirectManipulationCollection {
         removed
     }
 
+    /// The manipulations, without the one whose handlers run right now.
+    pub(crate) fn instances(&self) -> impl Iterator<Item = &DirectManipulation> {
+        self.instances.iter()
+    }
+
     /// The active manipulations, for `CancelDirectManipulations`.
     pub(crate) fn instances_mut(&mut self) -> impl Iterator<Item = &mut DirectManipulation> {
         self.instances.iter_mut()

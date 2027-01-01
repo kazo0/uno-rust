@@ -36,6 +36,10 @@
 //! presses, so each change of the number of fingers takes a new one (`restart`). A third finger is
 //! swallowed.
 //!
+//! A finger that an inner handler claims has a manipulation of its own, which has the outer handlers too. So
+//! two manipulations can move one handler, and each of them ends. `is_still_held` tells the handler that the
+//! other one goes on.
+//!
 //! **Safety (T-07-18, ADR 0003).** Handlers live in a thread-local registry keyed by never-reused
 //! ids and hold their element only through a `Weak` reference; the handler snapshot is copied out
 //! before any callback runs, no registry borrow is held across a callback, and no borrow of the
@@ -72,6 +76,7 @@ use crate::event_manager::raise_routed_event;
 use crate::gesture_input::FeedKind;
 use crate::hit_test::top_most_element_at;
 use crate::input_manager::InputResult;
+use crate::scrolling::scroll_velocity_tracker::ScrollVelocityTracker;
 use crate::pointer::{
     Pointer, PointerDeviceType, PointerPoint, PointerPointProperties, PointerRoutedEventArgs,
 };
@@ -143,6 +148,10 @@ pub struct DmDeltaArgs {
     pub pointer_distance: f64,
     /// `position` before this movement: without the translation that no handler has used yet.
     pub previous_position: Point,
+    /// `pointer_count` and `position` of the last movement that this handler got.
+    pub(crate) last: (u32, Point),
+    /// What all its handlers claimed: on any other axis the recogniser reports no movement.
+    pub(crate) claimed_modes: ManipulationModes,
 }
 
 /// The inertia offered to a handler's `on_inertia_starting`
@@ -159,6 +168,13 @@ pub struct DmInertiaStartingArgs {
     pub velocities: ManipulationVelocities,
     /// The release's input time, in microseconds (`Manipulation.CurrentTimestampInMicroseconds`).
     pub timestamp_us: u64,
+    /// The speed of the last finger, fitted over the movements that this handler got, in pixels per
+    /// millisecond of the window. `None` when they were too few to tell.
+    pub(crate) fitted_velocity: Option<(f64, f64)>,
+    /// The same for the distance of two fingers, until the first one left.
+    pub(crate) distance_speed: Option<f64>,
+    /// The fingers of another manipulation are still on this handler, so its gesture goes on.
+    pub(crate) is_still_held: bool,
 }
 
 /// The completion passed to a handler's `on_completed` (`ManipulationCompletedEventArgs`).
@@ -176,6 +192,9 @@ pub struct DmCompletedArgs {
     pub is_cancelled: bool,
     /// The input time of the last sample, in microseconds.
     pub timestamp_us: u64,
+    /// As in [`DmInertiaStartingArgs`].
+    pub(crate) distance_speed: Option<f64>,
+    pub(crate) is_still_held: bool,
 }
 
 /// `IDirectManipulationHandler` as a static table of function pointers plus a context.
@@ -390,6 +409,17 @@ enum DmState {
     Completed,
 }
 
+/// The movements that one handler got from one manipulation (Uno `_velocityTracker`, which the
+/// ScrollContentPresenter has there). Two manipulations that move one handler have one each.
+struct HandlerTrack {
+    handler: DmHandlerId,
+    /// The places of the last finger.
+    velocity: ScrollVelocityTracker,
+    /// The distance of two fingers, as its first coordinate.
+    distance: ScrollVelocityTracker,
+    last: (u32, Point),
+}
+
 /// One finger of a manipulation.
 #[derive(Clone, Copy)]
 struct Contact {
@@ -451,6 +481,8 @@ pub(crate) struct DirectManipulation {
     distance_at_join: f64,
     state: DmState,
     handlers: Vec<DmHandlerId>,
+    /// The handlers that its fingers have moved, or tried to.
+    moved: Vec<HandlerTrack>,
     recognizer: GestureRecognizer,
     inertia_handler: Option<DmHandlerId>,
     has_started: bool,
@@ -489,6 +521,7 @@ impl DirectManipulation {
             distance_at_join: 0.0,
             state: DmState::Preparing,
             handlers,
+            moved: Vec::new(),
             recognizer: new_recognizer(key, modes),
             inertia_handler: None,
             has_started: false,
@@ -527,6 +560,61 @@ impl DirectManipulation {
                 .contacts
                 .iter()
                 .all(|contact| contact.press.device == HostDevice::Touch && !contact.is_lost)
+    }
+
+    fn track(&self, handler: DmHandlerId) -> Option<&HandlerTrack> {
+        self.moved.iter().find(|track| track.handler == handler)
+    }
+
+    /// Without the release time: two fingers leave one after the other.
+    fn distance_speed(&self, handler: DmHandlerId) -> Option<f64> {
+        self.track(handler)?.distance.velocity(None).map(|(speed, _)| speed)
+    }
+
+    /// Writes down a movement that `handler` gets. Returns what [`DmDeltaArgs::last`] names.
+    fn follow_for(&mut self, handler: DmHandlerId, args: &DmDeltaArgs) -> (u32, Point) {
+        let index = self.moved.iter().position(|track| track.handler == handler).unwrap_or_else(|| {
+            self.moved.push(HandlerTrack {
+                handler,
+                velocity: ScrollVelocityTracker::default(),
+                distance: ScrollVelocityTracker::default(),
+                last: (1, args.position),
+            });
+            self.moved.len() - 1
+        });
+        let track = &mut self.moved[index];
+        // Input time, not dispatch time.
+        let time_ms = args.timestamp_us as f64 / 1000.0;
+        if track.last.0 != args.pointer_count {
+            // The position jumps between the one finger and the centre of two.
+            track.velocity.reset();
+            if args.pointer_count > 1 {
+                track.distance.reset();
+            }
+        } else if args.pointer_count == 1 {
+            track.velocity.add_position(time_ms, args.position.x, args.position.y);
+        }
+        if args.pointer_count > 1 {
+            track.distance.add_position(time_ms, args.pointer_distance, 0.0);
+        }
+        std::mem::replace(&mut track.last, (args.pointer_count, args.position))
+    }
+
+    /// Whether its fingers are on the content of `handler` and can move it further. One that was
+    /// cancelled cannot, nor can a finger of which the host may never say again that it lifts.
+    fn holds(&self, handler: DmHandlerId) -> bool {
+        self.state == DmState::Interacting
+            && self.track(handler).is_some()
+            && self.contacts.iter().any(|contact| !contact.is_lost)
+    }
+
+    /// Whether another manipulation [`holds`](Self::holds) `handler`. This one is out of the
+    /// collection while its handlers run, and input that comes meanwhile waits.
+    fn is_still_held(&self, handler: DmHandlerId) -> bool {
+        dm_root(self.key).is_some_and(|root_state| {
+            let input = root_state.input_state().borrow();
+            input.direct_manipulations.instances().any(|other| other.holds(handler))
+        })
     }
 
     fn is_full(&self) -> bool {
@@ -759,6 +847,8 @@ impl DirectManipulation {
                             x: position.x - delta.translation.x,
                             y: position.y - delta.translation.y,
                         },
+                        last: (1, position),
+                        claimed_modes: self.settings,
                     };
                     if is_inertial {
                         // Once inertia starts only the handler that claimed it receives updates.
@@ -769,7 +859,10 @@ impl DirectManipulation {
                         }
                     } else {
                         // Each handler consumes part of the delta; the remainder passes up.
-                        for (_id, fns, ctx) in snapshot_handlers(&self.handlers) {
+                        for (id, fns, ctx) in snapshot_handlers(&self.handlers) {
+                            if !args.delta.is_empty() {
+                                args.last = self.follow_for(id, &args);
+                            }
                             args.delta = (fns.on_delta)(ctx, &args);
                         }
                     }
@@ -789,6 +882,11 @@ impl DirectManipulation {
                             cumulative,
                             velocities,
                             timestamp_us: self.current_timestamp_us,
+                            fitted_velocity: self.track(id).and_then(|track| {
+                                track.velocity.velocity(Some(self.current_timestamp_us as f64 / 1000.0))
+                            }),
+                            distance_speed: self.distance_speed(id),
+                            is_still_held: self.is_still_held(id),
                         };
                         if (fns.on_inertia_starting)(ctx, &args, is_handled) {
                             self.inertia_handler.get_or_insert(id);
@@ -811,15 +909,17 @@ impl DirectManipulation {
                     is_inertial,
                     ..
                 } => {
-                    let args = DmCompletedArgs {
-                        position,
-                        cumulative,
-                        velocities,
-                        is_inertial,
-                        is_cancelled: self.is_cancelled,
-                        timestamp_us: self.current_timestamp_us,
-                    };
-                    for (_id, fns, ctx) in snapshot_handlers(&self.handlers) {
+                    for (id, fns, ctx) in snapshot_handlers(&self.handlers) {
+                        let args = DmCompletedArgs {
+                            position,
+                            cumulative,
+                            velocities,
+                            is_inertial,
+                            is_cancelled: self.is_cancelled,
+                            timestamp_us: self.current_timestamp_us,
+                            distance_speed: self.distance_speed(id),
+                            is_still_held: self.is_still_held(id),
+                        };
                         (fns.on_completed)(ctx, Some(&args));
                     }
                 }

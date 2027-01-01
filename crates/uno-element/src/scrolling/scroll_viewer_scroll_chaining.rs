@@ -138,16 +138,15 @@ fn chain_scroll(
             // `ChangeView` would arm an offset intent that the post-layout recompute keeps
             // re-applying against the drag; go through the presenter as touch instead.
             scroll_viewer::clear_offset_intents(&scroll_viewer);
-            if is_release {
-                scroll_content_presenter_managed::hold(&presenter);
-            }
+            // Fingers that hold it already end their gesture themselves.
+            let is_end = is_release && !scroll_content_presenter_managed::hold(&presenter);
             let (consumed_h, consumed_v) = scroll_content_presenter_managed::scroll_by_pixels(
                 &presenter,
                 if scrolls_horizontally { remaining.translation.x } else { 0.0 },
                 if scrolls_vertically { remaining.translation.y } else { 0.0 },
                 ScrollOptions { disable_animation: true, is_intermediate, ..Default::default() },
             );
-            if is_release {
+            if is_end {
                 scroll_content_presenter_managed::lift(&presenter);
             }
             remaining.translation.x -= consumed_h;
