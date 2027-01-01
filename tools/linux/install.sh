@@ -22,10 +22,13 @@ case "${1:-}" in
 esac
 
 # The downloads may hang or fail, so they have a limit and three tries. The installation has one.
-apt() { sudo timeout -k 10 "$1" apt-get -o DPkg::Lock::Timeout=60 "${@:2}"; }
+apt() {
+  sudo NEEDRESTART_SUSPEND=1 timeout -k 10 "$1" \
+    apt-get -o DPkg::Lock::Timeout=60 -o Acquire::http::Timeout=20 "${@:2}"
+}
 for try in 1 2 3; do
-  if apt 120 -qq update &&
-    apt 300 -qq -y --no-install-recommends --download-only install "${packages[@]}"; then
+  if apt 60 -qq update &&
+    apt 120 -qq -y --no-install-recommends --download-only install "${packages[@]}"; then
     break
   fi
   echo "install.sh: try $try failed" >&2

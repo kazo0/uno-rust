@@ -59,8 +59,8 @@ END
 sway_window() { swaymsg -t get_tree | jq -r ".. | objects | select(.app_id? == \"uno-probe\") | $1"; }
 
 in_x11() {
-  xdotool search --onlyvisible --name '^uno-probe$' > "$events.id"
-  read -r id < "$events.id"
+  # Asked once: a hidden window is not found.
+  [ -n "${id:-}" ] || id=$(xdotool search --onlyvisible --name '^uno-probe$')
   case $1 in
     move) act xdotool mousemove 5 5 && act xdotool mousemove --window "$id" 200 150 ;;
     click) act xdotool click 1 ;;
@@ -97,10 +97,10 @@ inside() {
   events=$logs/$4.events
   /usr/bin/python3 "$here/probe_window.py" > "$events" 2> "$events.err" &
   program=$!
-  trap 'kill "$program" 2> /dev/null || true' EXIT
+  trap 'code=$?; kill "$program" 2> /dev/null || true; [ $code -eq 0 ] || echo "probe: ended with $code after: ${action:-the start}"' EXIT
 
   # On X11 the scale is a number of dots per inch; on Wayland the window hears the exact scale.
-  shown="scale $scale "
+  shown="scale $scale$"
   [ "$lane" != x11 ] || shown="dpi $(awk -v s="$scale" 'BEGIN { printf "%g", 96 * s }')$"
   expect "^window "
   date +%s%3N > "$logs/$4.first"

@@ -1,6 +1,6 @@
 """A window of 400 x 300 that prints what it sees, one line each, for probe.sh.
 
-  window WxH scale S dpi D         after a frame, when one of them has changed
+  window WxH scale S [dpi D]       after a frame, when one of them has changed; dpi on X11 only
   state focused=0|1 minimized=0|1 suspended=0|1
   motion X,Y / button N down|up / wheel down|up NOTCHES / key NAME down|up
   touch-begin|touch-move|touch-end|touch-cancel X,Y
@@ -42,7 +42,8 @@ def place(event):
     return f"{x:g},{y:g}"
 
 
-def on_event(_controller, event):
+def on_event(controller, _event):
+    event = controller.get_current_event()  # the argument is None in PyGObject 3.56
     kind = event.get_event_type()
     if kind in (TYPE.ENTER_NOTIFY, TYPE.MOTION_NOTIFY):
         say(f"motion {place(event)}")
@@ -62,8 +63,9 @@ def on_event(_controller, event):
 
 def on_frame(_clock):
     dpi = Gtk.Settings.get_default().props.gtk_xft_dpi / 1024
+    dpi = f" dpi {dpi:g}" if dpi > 0 else ""
     size = f"{content.get_width()}x{content.get_height()}"
-    say_new("window", f"window {size} scale {window.get_surface().get_scale():g} dpi {dpi:g}")
+    say_new("window", f"window {size} scale {window.get_surface().get_scale():g}{dpi}")
 
 
 def on_state(surface, _property):
