@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const CRATES: [&str; 4] = ["uno-element", "uno-binding", "uno-styling", "uno-host-win32"];
+const CRATES: [&str; 5] = ["uno-element", "uno-binding", "uno-styling", "uno-host-win32", "uno-xamlc"];
 
 /// Public functions that register code of the app and are not named `add_<name>_handler`.
 const PUBLIC: [&str; 7] = [
@@ -39,6 +39,8 @@ const FROM_A_TICK: &str = "comes from a tick, never from inside itself";
 const KNOWN: &[(&str, &str, usize, &str)] = &[
     ("add_app_handler_record", "uno-element/src/ui_element.rs", 1, "`UIElement::add_handler` itself"),
     ("add_handler", "uno-element/src/sample_edit.rs", 2, "the sample control for the input method, which stands for an app"),
+    ("add_handler", "uno-xamlc/src/emit/events.rs", 1, "generated code: a handler that the page names"),
+    ("add_handler", "uno-xamlc/src/emit/page.rs", 1, "generated code: Loading of a page, which cannot run inside itself"),
     ("add_handler_record", "uno-element/src/event_manager.rs", 1, "the work of `UIElement::add_handler`"),
     ("add_handler_record", "uno-element/src/commands/command_bar.rs", 1, PUBLIC_FUNCTION),
     ("add_handler_record", "uno-element/src/dialogs/content_dialog.rs", 1, PUBLIC_FUNCTION),

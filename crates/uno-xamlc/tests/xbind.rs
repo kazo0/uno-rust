@@ -1831,3 +1831,161 @@ fn a_number_without_an_edit_is_not_written_back_when_the_page_leaves() {
         assert!(NUMBERS.take().is_empty(), "focused: {focused}");
     }
 }
+
+// ---- bindings that feed themselves (OBJM-10, CO-85) ----
+
+thread_local! {
+    /// Answers that [`answer`] still gives, and how many it gave.
+    static ANSWERS: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
+    static STOPS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+extern "C" fn keep_stop(_: *mut std::ffi::c_void, args: &mut uno_props::UnhandledExceptionEventArgs) {
+    STOPS.with_borrow_mut(|stops| stops.push(args.message.clone()));
+}
+
+/// The next new title for an observer of the app, as long as it may still answer.
+fn next_answer() -> Option<String> {
+    let (left, given) = ANSWERS.get();
+    ANSWERS.set((left.checked_sub(1)?, given + 1));
+    Some(format!("answer {}", given + 1))
+}
+
+/// An observer of the app on a target of a [`LoadingPage`]: it changes the source.
+extern "C" fn answer(
+    ctx: *mut std::ffi::c_void,
+    _: *const DependencyObject,
+    _: *const uno_props::PropertyChange,
+) {
+    let owner = generated::helpers::events::owner::<LoadingPage>(ctx as usize).unwrap();
+    if let Some(title) = next_answer() {
+        owner.set_title(title);
+    }
+}
+
+/// A page whose target `Observed` has [`answer`] as an observer, with the number of its answers.
+fn answering_page(answers: u32) -> (Strong<DependencyObject>, Rc<LoadingPage>, uno_element::ContentRoot) {
+    uno_styling::Application::add_unhandled_exception(keep_stop, std::ptr::null_mut());
+    let (page, owner) = loading_page();
+    let window = show(&page);
+    let ctx = generated::helpers::events::insert(Rc::downgrade(&owner) as std::rc::Weak<dyn std::any::Any>);
+    let shown = PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_TEXT);
+    owner.observed.register_property_changed_callback(shown, answer, ctx);
+    ANSWERS.set((answers, 0));
+    (page, owner, window)
+}
+
+#[track_caller]
+fn assert_one_stop() {
+    let stops = STOPS.take();
+    assert_eq!(stops.len(), 1, "{stops:?}");
+    assert!(stops[0].contains("x:Bind"), "{stops:?}");
+}
+
+#[test]
+fn runaway_binding_ends() {
+    let _queue = queue();
+    let (_page, owner, _window) = answering_page(10_000);
+    owner.set_title("start".into());
+    assert_eq!(ANSWERS.get().1, 250);
+    assert_eq!(owner.get_title(), "answer 250");
+    assert_eq!(text(&owner.observed), "answer 250");
+    assert_one_stop();
+    // The observer only looks on from now on: a change of the source reaches the target once.
+    ANSWERS.set((1, 0));
+    owner.set_title("end".into());
+    assert_eq!(ANSWERS.get(), (0, 1));
+    assert_eq!(text(&owner.observed), "answer 1");
+    owner.set_title("quiet".into());
+    assert_eq!(text(&owner.observed), "quiet");
+    assert!(STOPS.take().is_empty());
+}
+
+#[test]
+fn a_binding_whose_source_is_corrected_ends_with_the_last_value() {
+    let _queue = queue();
+    for answers in [1, 200, 249] {
+        let (_page, owner, _window) = answering_page(answers);
+        owner.set_title("start".into());
+        assert_eq!(ANSWERS.get(), (0, answers));
+        assert_eq!(owner.get_title(), format!("answer {answers}"));
+        assert_eq!(text(&owner.observed), owner.get_title());
+        assert!(STOPS.take().is_empty());
+    }
+}
+
+/// What a function does that writes the property it reads: each run asks for another one.
+#[test]
+fn runaway_function_that_writes_its_own_source() {
+    uno_styling::Application::add_unhandled_exception(keep_stop, std::ptr::null_mut());
+    let link = generated::helpers::Link::default();
+    let (source, target) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+    link.refresh(|| {
+        if source.get() < 10_000 {
+            source.set(source.get() + 1);
+            link.refresh(|| unreachable!("a refresh inside another one only asks for the next round"));
+        }
+        target.set(source.get());
+    });
+    assert_eq!((source.get(), target.get()), (251, 251));
+    assert_one_stop();
+    link.refresh(|| target.set(-1));
+    assert_eq!(target.get(), -1);
+    assert!(STOPS.take().is_empty());
+}
+
+/// Two targets of one source, each with an observer that writes the source: the loop of the second
+/// binding runs inside of each round of the first one.
+#[test]
+fn runaway_nested_with_a_binding_in_the_chain() {
+    extern "C" fn answer(
+        ctx: *mut std::ffi::c_void,
+        _: *const DependencyObject,
+        _: *const uno_props::PropertyChange,
+    ) {
+        let owner = generated::helpers::events::owner::<EditPage>(ctx as usize).unwrap();
+        if let Some(title) = next_answer() {
+            owner.set_title(title);
+        }
+    }
+    let _queue = queue();
+    uno_styling::Application::add_unhandled_exception(keep_stop, std::ptr::null_mut());
+    let (_page, c, _window) = edit_page();
+    for target in [&c.editor, &c.live, &c.manual] {
+        let ctx = generated::helpers::events::insert(Rc::downgrade(&c) as std::rc::Weak<dyn std::any::Any>);
+        target.register_property_changed_callback(PropertyIndex(PROP_TEXTBOX_TEXT), answer, ctx);
+    }
+    ANSWERS.set((10_000, 0));
+    // As in an app, where such a write is in a handler: the report comes when that one returns.
+    use uno_props::handler_nesting::{Listener, Raised, enter};
+    let handler = enter(Raised::Text("a click"), 1, 0, None, Listener::App).unwrap();
+    TextBox::set_text(&c.live, "typed").unwrap();
+    drop(handler);
+    assert!(ANSWERS.get().1 < 2_000, "{} answers", ANSWERS.get().1);
+    assert_one_stop();
+    for target in [&c.editor, &c.live, &c.manual] {
+        assert_eq!(TextBox::text(target), c.get_title());
+    }
+    ANSWERS.set((0, 0));
+    c.set_title("end".into());
+    for target in [&c.editor, &c.live, &c.manual] {
+        assert_eq!(TextBox::text(target), "end");
+    }
+    assert!(STOPS.take().is_empty());
+}
+
+#[test]
+fn runaway_binding_when_the_report_changes_the_source() {
+    extern "C" fn change(ctx: *mut std::ffi::c_void, _: &mut uno_props::UnhandledExceptionEventArgs) {
+        let owner = generated::helpers::events::owner::<LoadingPage>(ctx as usize).unwrap();
+        ANSWERS.set((0, 0));
+        owner.set_title("from the report".into());
+    }
+    let _queue = queue();
+    let (_page, owner, _window) = answering_page(10_000);
+    let ctx = generated::helpers::events::insert(Rc::downgrade(&owner) as std::rc::Weak<dyn std::any::Any>);
+    uno_styling::Application::add_unhandled_exception(change, ctx);
+    owner.set_title("start".into());
+    assert_eq!(text(&owner.observed), "from the report");
+    assert_one_stop();
+}
