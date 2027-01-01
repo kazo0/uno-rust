@@ -29,7 +29,7 @@ use uno_host::input_event::{
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_UIELEMENT_HOLDING, PROP_BORDER_BACKGROUND, PROP_BUTTONBASE_CLICKMODE, PROP_BUTTONBASE_COMMAND,
+    EVENT_BUTTONBASE_CLICK, EVENT_UIELEMENT_HOLDING, EVENT_UIELEMENT_POINTERMOVED, PROP_BORDER_BACKGROUND, PROP_BUTTONBASE_CLICKMODE, PROP_BUTTONBASE_COMMAND,
     PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED, PROP_USERCONTROL_CONTENT, TYPE_XAMLUICOMMAND,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALMARGIN, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_STYLE, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
@@ -409,12 +409,12 @@ fn context_flyout_button(in_scroll_viewer: bool) -> (support::TestRoot, (f64, f6
     (root, (matrix.offset_x + 100.0, matrix.offset_y + 25.0))
 }
 
-/// Presses or releases a finger, `at` milliseconds after the start of the test.
+/// Presses, moves or releases a finger, `at` milliseconds after the start of the test.
 fn finger(root: &support::TestRoot, kind: InputKind, (x, y): (f64, f64), at: u64) {
     pump_to(root, at);
     let mut event = support::pointer_event(kind, 7, PointerDeviceKind::Touch, x, y, at * TS);
     let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
-    if kind == InputKind::PointerDown {
+    if kind != InputKind::PointerUp {
         flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
         event = event.with_pressure(1.0);
     }
@@ -487,4 +487,220 @@ fn when_context_flyout_right_click_opens_flyout_without_click() {
     support::drain_posted_work();
     assert_eq!(FLYOUT_OPENED.get(), 1, "the flyout opens from the right click");
     assert_eq!(clicks(), 0, "a right click must not click the button");
+}
+
+// ---------------------------------------------------------------------------------------------
+// A press that is taken back (`ButtonBase::OnPointerMoved`, ButtonBase_Partial.cpp:613-645)
+
+const INSIDE: (f64, f64) = (50.0, 50.0);
+/// 20 px to the right of the button of `laid_out_button`.
+const OUTSIDE: (f64, f64) = (140.0, 50.0);
+
+/// A pointer of any device; its button or contact is down except for the release.
+fn held(root: &support::TestRoot, device: PointerDeviceKind, kind: InputKind, (x, y): (f64, f64)) {
+    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    if kind != InputKind::PointerUp {
+        flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+    }
+    send(root, support::pointer_event(kind, 1, device, x, y, TS).with_flags(flags));
+}
+
+fn let_go_outside(device: PointerDeviceKind) {
+    let (root, button) = laid_out_button();
+    let before = clicks();
+    held(&root, device, InputKind::PointerDown, INSIDE);
+    assert!(ButtonBase::is_pressed(&button));
+    assert_eq!(current_state(&button).as_deref(), Some("Pressed"));
+    held(&root, device, InputKind::PointerMove, OUTSIDE);
+    assert!(!ButtonBase::is_pressed(&button), "{device:?}: the pointer has left the button");
+    assert_eq!(current_state(&button).as_deref(), Some("Normal"), "{device:?}: the pressed look is gone");
+    held(&root, device, InputKind::PointerUp, OUTSIDE);
+    assert!(!ButtonBase::is_pressed(&button));
+    assert_eq!(clicks(), before, "{device:?}: let go outside");
+
+    held(&root, device, InputKind::PointerDown, INSIDE);
+    held(&root, device, InputKind::PointerUp, INSIDE);
+    assert_eq!(clicks(), before + 1, "{device:?}: the next press clicks");
+}
+
+/// The mouse; the finger and the pen follow.
+#[test]
+fn let_go_outside_does_not_click() {
+    let_go_outside(PointerDeviceKind::Mouse);
+}
+
+#[test]
+fn let_go_outside_does_not_click_by_finger() {
+    let_go_outside(PointerDeviceKind::Touch);
+}
+
+#[test]
+fn let_go_outside_does_not_click_by_pen() {
+    let_go_outside(PointerDeviceKind::Pen);
+}
+
+#[test]
+fn a_press_that_comes_back_clicks_once() {
+    for device in [PointerDeviceKind::Touch, PointerDeviceKind::Pen, PointerDeviceKind::Mouse] {
+        let (root, button) = laid_out_button();
+        let before = clicks();
+        held(&root, device, InputKind::PointerDown, INSIDE);
+        held(&root, device, InputKind::PointerMove, OUTSIDE);
+        assert!(!ButtonBase::is_pressed(&button), "{device:?}");
+        held(&root, device, InputKind::PointerMove, INSIDE);
+        assert!(ButtonBase::is_pressed(&button), "{device:?}: back over the button");
+        assert_eq!(current_state(&button).as_deref(), Some("Pressed"), "{device:?}");
+        assert_eq!(clicks(), before, "{device:?}: no click before the release");
+        held(&root, device, InputKind::PointerUp, INSIDE);
+        assert_eq!(clicks(), before + 1, "{device:?}");
+    }
+}
+
+/// `IsValidPointerPosition` (ButtonBase_Partial.cpp:584-610): 0.05 more on each side.
+#[test]
+fn a_held_pointer_counts_as_inside_up_to_the_tolerance() {
+    let (root, button) = laid_out_button();
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerDown, INSIDE);
+    for (side, at) in [
+        ("left", (|d| (20.0 - d, 50.0)) as fn(f64) -> (f64, f64)),
+        ("top", |d| (50.0, 20.0 - d)),
+        ("right", |d| (120.0 + d, 50.0)),
+        ("bottom", |d| (50.0, 120.0 + d)),
+    ] {
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, at(0.06));
+        assert!(!ButtonBase::is_pressed(&button), "{side}: 0.06 px outside");
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, at(0.04));
+        assert!(ButtonBase::is_pressed(&button), "{side}: 0.04 px outside");
+    }
+}
+
+#[test]
+fn click_mode_press_clicks_once_wherever_it_is_let_go() {
+    for end in [INSIDE, OUTSIDE] {
+        let (root, button) = laid_out_button();
+        button.set_value(PropertyIndex(PROP_BUTTONBASE_CLICKMODE), Value::Enum(1)).expect("ClickMode.Press");
+        let before = clicks();
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerDown, INSIDE);
+        assert_eq!(clicks(), before + 1, "at the press");
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, end);
+        assert_eq!(ButtonBase::is_pressed(&button), end == INSIDE);
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerUp, end);
+        assert_eq!(clicks(), before + 1, "not at the release at {end:?}");
+    }
+}
+
+#[test]
+fn click_mode_hover_follows_enter_and_exit_only() {
+    let (root, button) = laid_out_button();
+    button.set_value(PropertyIndex(PROP_BUTTONBASE_CLICKMODE), Value::Enum(2)).expect("ClickMode.Hover");
+    let before = clicks();
+    send(&root, mouse(InputKind::PointerMove, 50.0, 50.0, false));
+    assert_eq!(clicks(), before + 1, "at the enter");
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerDown, INSIDE);
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, (60.0, 60.0));
+    assert!(ButtonBase::is_pressed(&button));
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, OUTSIDE);
+    assert!(!ButtonBase::is_pressed(&button), "at the exit");
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerUp, OUTSIDE);
+    assert_eq!(clicks(), before + 1);
+}
+
+/// `KeyPress::ButtonBase::KeyUp` leaves `IsPressed` alone while the pointer is down
+/// (ButtonBaseKeyProcess.h:105-120): the next move of the pointer decides.
+#[test]
+fn a_held_key_keeps_the_button_pressed_when_the_pointer_leaves() {
+    for key in [32, 13] {
+        let (root, button) = laid_out_button();
+        assert!(UIElement::focus(&button, FocusState::Keyboard));
+        support::drain_posted_work();
+        let before = clicks();
+        send(&root, InputEvent::new(InputKind::KeyDown, TS).with_key(key, 0, 1));
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerDown, INSIDE);
+        support::drain_posted_work();
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, OUTSIDE);
+        assert!(ButtonBase::is_pressed(&button), "key {key}: the key holds the button");
+        send(&root, InputEvent::new(InputKind::KeyUp, TS).with_key(key, 0, 1));
+        assert!(ButtonBase::is_pressed(&button), "key {key}: the key up does not look at the pointer");
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, (141.0, 50.0));
+        assert!(!ButtonBase::is_pressed(&button), "key {key}: now the pointer decides");
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerUp, OUTSIDE);
+        assert_eq!(clicks(), before, "key {key}");
+    }
+}
+
+#[test]
+fn a_move_without_a_press_or_over_a_disabled_button_presses_nothing() {
+    let (root, button) = laid_out_button();
+    let before = clicks();
+    send(&root, mouse(InputKind::PointerMove, 50.0, 50.0, false));
+    send(&root, mouse(InputKind::PointerMove, 60.0, 60.0, false));
+    assert!(!ButtonBase::is_pressed(&button), "no button is down");
+
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerDown, INSIDE);
+    set_enabled(&button, false);
+    assert!(!ButtonBase::is_pressed(&button), "disabled while it is held");
+    for at in [OUTSIDE, INSIDE] {
+        held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, at);
+        assert!(!ButtonBase::is_pressed(&button), "disabled, moved to {at:?}");
+        assert_eq!(current_state(&button).as_deref(), Some("Disabled"));
+    }
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerUp, INSIDE);
+    assert_eq!(clicks(), before);
+}
+
+/// A capture that the app takes away ends the press; a move over the button does not start it again.
+#[test]
+fn a_press_without_its_capture_does_not_come_back() {
+    let (root, button) = laid_out_button();
+    let before = clicks();
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerDown, INSIDE);
+    UIElement::release_pointer_captures(&button);
+    assert!(!ButtonBase::is_pressed(&button));
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, (60.0, 60.0));
+    assert!(!ButtonBase::is_pressed(&button), "no capture, no press");
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerUp, (60.0, 60.0));
+    assert_eq!(clicks(), before);
+}
+
+/// `OnPointerMoved` does not set `Handled`, so the handlers of an app still run.
+#[test]
+fn a_move_of_a_held_pointer_reaches_the_app_unhandled() {
+    thread_local! {
+        static MOVES: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+    }
+    extern "C" fn count_move(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        let (moves, handled) = MOVES.get();
+        MOVES.set((moves + 1, handled + usize::from(args.handled())));
+    }
+    let (root, button) = laid_out_button();
+    let grid = button.parent().expect("grid");
+    for element in [&button, &grid] {
+        UIElement::add_handler(element, EventIndex(EVENT_UIELEMENT_POINTERMOVED), count_move, std::ptr::null_mut(), None, false);
+    }
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerDown, INSIDE);
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, (60.0, 60.0));
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, OUTSIDE);
+    assert_eq!(MOVES.get(), (4, 0), "two moves on the button and on its parent, none of them handled");
+}
+
+/// The pan takes the capture away. The finger is over the button the whole time.
+#[test]
+fn a_button_in_a_scroll_viewer_does_not_click_when_the_finger_pans() {
+    let (root, button) = laid_out_button();
+    let grid = button.parent().expect("grid");
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_HEIGHT, 1000.0);
+    let host = Grid::create();
+    root.set_content(&host);
+    support::append_child(&host, &scroll_viewer(&grid));
+    root.layout().expect("layout");
+    let before = clicks();
+    finger(&root, InputKind::PointerDown, (60.0, 150.0), 1000);
+    assert!(ButtonBase::is_pressed(&button));
+    for step in 1..=5 {
+        finger(&root, InputKind::PointerMove, (60.0, 150.0 - 10.0 * f64::from(step)), 1000 + 16 * u64::try_from(step).unwrap());
+    }
+    assert!(!ButtonBase::is_pressed(&button), "the pan has taken the finger");
+    finger(&root, InputKind::PointerUp, (60.0, 100.0), 1100);
+    assert!(!ButtonBase::is_pressed(&button));
+    assert_eq!(clicks(), before);
 }
