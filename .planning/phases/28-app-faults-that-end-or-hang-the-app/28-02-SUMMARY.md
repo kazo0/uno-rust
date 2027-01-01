@@ -53,6 +53,7 @@ patterns-established: []
 requirements: [OBJM-10]
 requirements-completed: []
 
+duration: about 200min, with the checks run twice
 completed: 2027-01-01
 status: complete
 ---
@@ -65,7 +66,7 @@ OBJM-10 is not ticked; the orchestrator does that.
 
 ## Open: many dashes that overlap can still hang the drawing
 
-The sentence "no dash array of an app can hang the drawing" is **not yet true**. The loop of CO-47 is repaired, but behind it there is a second cause that the research did not name.
+The sentence "no dash array of an app can hang the drawing" is **not yet true**, so the `done` line of Task 1 and the success criterion of the plan about dashes are not met. The truths of the plan about tiny, huge and not finite dashes are met. The loop of CO-47 is repaired, but behind it there is a second cause that the research did not name.
 
 When the cap of the dashes is not flat and differs from the cap at the end of the line, `cut_half_plane` cuts the last dash cap away. It gives the path of all dashes to Skia's `sk_pathop_op`. With a few thousand overlapping dashes this one call takes very long. Uno makes the same call (`SkiaGeometrySource2D.Stroke.cs:255, 288`). Measured with thickness 4, round dashes and a square end, debug build of the port, release build of Skia:
 
@@ -189,11 +190,25 @@ BASE is 087226e2.
 
 **5. The "known colour" test draws through a shader, not a colour filter.** See the second finding.
 
+**6. The key link `remove_dependent`.** The setters call `release_dependent`, which calls `remove_dependent`. So `composition_shape.rs` does not contain the name that the plan gives as the pattern.
+
+## Threat Flags
+
+| Flag | File | Description |
+|------|------|-------------|
+| threat_flag: denial of service | crates/uno-gfx-skia/src/skia_geometry_factory.rs, `cut_half_plane` | A few thousand overlapping dashes with another cap at the end keep the drawing busy. Older than the plan and not in its register. T-28-07 covers only the walk, so it must not be read as closing this |
+
 ## Findings
 
 1. The hang with overlapping dashes, at the top.
 2. The four effects of D-09 need more than a new text. The port compiles them as shader programs, and this Skia makes no colour filter of a shader program even with numbers of the right size. They need `sk_runtimeeffect_make_for_color_filter`.
 3. A line with flat dash caps and more than 1,000,000 dashes draws nothing; with other caps it is solid. This was so before, and it does not hang. It stayed, because each pattern has to look as it did.
+
+## Notes for later plans
+
+- A new setter in uno-composition that replaces an object calls `release_dependent`.
+- The list is cleaned when somebody registers or unregisters, not when a user goes. After many users went, their entries stay until the next one comes.
+- The reason of a failed effect can be read from `SkiaDrawingFactory`, not through `&dyn DrawingFactory`, which the acrylic brush has.
 
 ## Not checked
 
