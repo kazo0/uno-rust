@@ -123,6 +123,17 @@ Keys with Alt cannot be tried here: the catalog has none. Tests cover them.
 Two movements of this phase cannot be seen in the catalog, so they are not in the list. Its tabs cannot be dragged. The first, third and fourth line on
 RangeProgress slide to their length when the page opens, but this is as good as over in the first picture of the page. Tests cover both.
 
+## Questions
+
+Nothing to try here; only an answer. "Keep" is the recommendation for 1 to 3.
+
+| Question | Answer | Date |
+|---|---|---|
+| 1. Alt with the access key of a Button clicks it also when it is behind an open ContentDialog. WinUI's code does the same. Keep it, or block it? | TO FILL | TO FILL |
+| 2. With Ctrl+C, X, V and Insert in a text box the box acts, and a shortcut of the app on the same key runs as well. Uno does the same. Keep it, or only the box? | TO FILL | TO FILL |
+| 3. The bar of a ProgressBar slides to its length for 200 ms each time its page opens, as in WinUI. Keep it, or show it at its length at once? | TO FILL | TO FILL |
+| 4. 17 rules of the kind "must not" have no test; the verifier read the code for each and found it kept. Two fixes of the review cannot be seen in the catalog: a pressed element keeps its middle when another animation takes over (WR-02), and a state change whose animation cannot begin still ends (T-14-14). Agreed? | TO FILL | TO FILL |
+
 ## Results
 
 Result is one of: ok, not ok (with what you saw), not done. Only the owner's answer goes in here. For the device, write only the kind, for example
