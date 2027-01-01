@@ -13,7 +13,7 @@ use uno_element::{
     ManipulationDeltaRoutedEventArgs, ManipulationInertiaStartingRoutedEventArgs,
     ManipulationStartedRoutedEventArgs, ManipulationStartingRoutedEventArgs, ManipulationVelocities,
     Panel, Pointer, Rectangle, RoutedEventArgs, ScrollContentPresenter, TemplateContext,
-    TemplateFactory, UIElement, UIElementCollection, window_input,
+    TemplateFactory, UIElement, UIElementCollection, VisualTreeHelper, prepare_frame, window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
@@ -1180,4 +1180,70 @@ fn an_element_without_system_mode_keeps_its_finger() {
     send(&root, &touch(1, InputKind::PointerUp, PAGE.0, PAGE.1 + 50.0, 1500 * MS));
     pan_up(&root, 1, PAGE, 900.0, 2000);
     assert_eq!((offset(&root, &inner), offset(&root, &outer)), (800.0, 0.0), "no rest goes to the outer one");
+}
+
+/// A ScrollViewer with inertia, 12 px before its end, in an outer one. Returns the offsets of both
+/// when a finger has lifted 30 px further on, at once and after the glide. `modes` are those of the
+/// root of the inner one's template, of the inner one, of an element between the two and of the outer one.
+fn release_past_the_end(modes: [Option<i64>; 4]) -> [(f64, f64); 2] {
+    let page = Grid::create();
+    top_left(&page, 200.0, 1000.0);
+    set_panel_background(&page);
+    let inner = viewer(200.0, &page);
+    inner.set_value(PropertyIndex(PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED), Value::Bool(true)).expect("inertia");
+    let between = Grid::create();
+    support::append_child(&between, &inner);
+    let outer_page = Grid::create();
+    top_left(&outer_page, 200.0, 1000.0);
+    support::append_child(&outer_page, &between);
+    let outer = viewer(200.0, &outer_page);
+    let root = load(&outer);
+    let part = VisualTreeHelper::get_child(&inner, 0).expect("root of the template");
+    for (element, mode) in [&part, &inner, &between, &outer].into_iter().zip(modes) {
+        if let Some(mode) = mode {
+            set_mode(element, mode);
+        }
+    }
+    ScrollViewer::change_view_with_animation(&inner, None, Some(758.0), None, true).expect("ChangeView");
+    assert_eq!(offset(&root, &inner), 758.0);
+
+    pan_up(&root, 1, (100.0, 190.0), 30.0, 1000);
+    assert_eq!((offset(&root, &inner), offset(&root, &outer)), (788.0, 0.0), "12 px before its end");
+    send(&root, &touch(1, InputKind::PointerUp, 100.0, 120.0, 1024 * MS));
+    let at_once = (offset(&root, &inner), offset(&root, &outer));
+    for frame in 1..=120 {
+        let now = 1024 * MS + frame * FRAME_STEP;
+        prepare_frame(&root.content_root(), now).expect("frame");
+        root.pump_at(now);
+    }
+    [at_once, (offset(&root, &inner), offset(&root, &outer))]
+}
+
+/// Truth 32 of 13-VERIFICATION.md: the movement that comes with the release follows the rule too.
+#[test]
+fn a_release_stops_at_an_element_without_system_mode() {
+    for mode in [MODE_NONE, MODE_SCALE, MODE_TRANSLATE_X, MODE_TRANSLATE_Y, MODE_ALL] {
+        for keeper in 0..3 {
+            let mut modes = [None; 4];
+            modes[keeper] = Some(mode);
+            assert_eq!(release_past_the_end(modes), [(800.0, 0.0); 2], "element {keeper} keeps it, mode {mode}");
+        }
+    }
+    for mode in [None, Some(MODE_SYSTEM), Some(MODE_SYSTEM | MODE_TRANSLATE_X)] {
+        assert_eq!(release_past_the_end([mode, mode, mode, None]), [(800.0, 18.0); 2], "the rest goes on, mode {mode:?}");
+    }
+    // The mode of the outer area counts for the areas above it only.
+    assert_eq!(release_past_the_end([None, None, None, Some(MODE_NONE)]), [(800.0, 18.0); 2]);
+}
+
+/// A movement that did not come from a finger of ours goes past it, as in Uno.
+#[test]
+fn a_movement_of_a_descendant_goes_past_an_element_without_system_mode() {
+    let (root, viewer) = keeper_in_viewer(Some(MODE_NONE));
+    let page = ContentControl::content(&viewer);
+    let Value::Object(page) = page else { panic!("the page") };
+    let keeper = VisualTreeHelper::get_child(&page, 0).expect("keeper");
+    let child = VisualTreeHelper::get_child(&keeper, 0).expect("child");
+    assert!(ScrollViewer::chain_scroll_from_descendant(&child, 0.0, 30.0, false, false).did_scroll);
+    assert_eq!(offset(&root, &viewer), 30.0);
 }
