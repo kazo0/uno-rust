@@ -84,11 +84,11 @@ first, the tied way second, and the owner looks.
 tests is ported. What is missing is the text of a key, and the tooltip made from it. **CO-152 is settled** by APP-14 itself. Neither WinUI nor Uno
 has names for the Mac keys, so "⌘C" is a deviation of ours.
 
-**GitHub's Macs have a Metal device**, called "Apple Paravirtual device". Whether Skia draws correctly on it is not known: there are open reports of
-faults. A probe must come first. Uno runs its whole Skia suite with Metal on such machines.
+**GitHub's Macs most likely have a Metal device**: code of other projects names it "Apple Paravirtual device". We have not seen it ourselves, and
+whether Skia draws correctly on it is not known: there are open reports of faults. A probe must come first. Uno runs its whole Skia suite with Metal on such machines.
 
-**Primary recommendation:** Start three things now that need no other phase: the accelerator texts, the Metal target of Skia with a test that runs in
-the existing macOS job, and a probe of the CI Mac. Build `uno-host-macos` as a thin table on the loop of phase 16 when that is merged. Give the
+**Primary recommendation:** Start the probe of the CI Mac now; it needs no other phase. The accelerator texts and the Metal target of Skia, with a
+test in the existing macOS job, can be written now as well, but are merged after phases 15 and 28, which change a few lines of the same files. Build `uno-host-macos` as a thin table on the loop of phase 16 when that is merged. Give the
 planner of phase 16 the list in section 9 before its plans are written.
 
 ## Architectural Responsibility Map
@@ -124,7 +124,7 @@ There is no server, browser or database tier in this phase.
 |---|---|---|
 | APP-14 | Yes, nothing exists. The catalog on a Mac says `the window host is Windows-only; use --headless PATH` [VERIFIED: apps/catalog/src/main.rs:187-190]. `hello` has the same switch (apps/hello/src/main.rs:311-315) | `uno-host-win32` is the only window host. Phase 16 makes the shared loop |
 | CO-108, placement mode "not ported" | **No longer true as written.** See section 7 | the property works, its effect is missing |
-| CO-108, "five tests wait" | **True**, five rows, listed in section 7 | `GetStringRepresentation` and the accelerator tooltip are not ported |
+| CO-108, "five tests wait" | **True** for five rows that can be ported, listed in section 7. A sixth waits for the Pivot control | `GetStringRepresentation` and the accelerator tooltip are not ported |
 | CO-152, no requirement for macOS | **Settled.** APP-14 exists in REQUIREMENTS.md:74 and covers it | none. The last plan writes "done by APP-14" into the carry-over list |
 
 What works on a Mac today: all tests and the headless pictures. The jobs `tests (macos-26)` and `tests-compiled (macos-26)` are green and required.
@@ -202,8 +202,9 @@ pub struct gr_mtl_textureinfo_t {
   the format or "other properties are invalid" [CITED: developer.apple.com/documentation/quartzcore/cametallayer/nextdrawable(),
   .../maximumdrawablecount, .../allowsnextdrawabletimeout].
 - Uno draws into a texture of its own and copies it: holding a drawable across the work of the frame "starves the pool and makes every later
-  nextDrawable block for ~1s and then return nil" [VERIFIED: uno@src/Uno.UI.Runtime.MacOS, MacOSGraphicsContext.cs, comment].
-- Uno tries again after nil: three times at the normal pace, then with a pause that doubles from 16 ms to at most 1 s (MacOSWindowHost.cs, commits
+  nextDrawable block for ~1s and then return nil" [VERIFIED:
+  uno@src/Uno.UI.Runtime.MacOS/UI/Xaml/Window/MacOSGraphicsContext.cs:14-15].
+- Uno tries again after nil: three times at the normal pace, then with a pause that doubles from 16 ms to at most 1 s (`MacOSWindowHost.cs` in the same folder, commits
   `3759cbf999`, `3d9731b874`).
 - Uno puts an autorelease pool around every frame of the render thread (commit `6ee16f225c`). Without it drawables and command buffers pile up,
   because a plain thread has no pool.
@@ -248,7 +249,7 @@ there if a check is wanted; the error state of the command buffer is the other s
 | A timer on the render thread | `NSScreen.maximumFramesPerSecond`, macOS 12.0 [CITED: .../appkit/nsscreen/maximumframespersecond] | **yes**, as Uno does |
 
 Uno's reason, in its own words: "A timer drives the pace rather than the display, so the render clock keeps ticking even when the display does not
-(occluded window, headless CI agent)" (MacOSWindowHost.cs). Before that change frames without a pace "dominated the run" on hosted machines
+(occluded window, headless CI agent)" (`MacOSWindowHost.cs:1053`). Before that change frames without a pace "dominated the run" on hosted machines
 (`f0b23321f0`).
 
 The pace fits `after_present`, which `DwmFlush` uses on Windows: wait until the start of this frame plus one interval. When the window moves to another
@@ -394,8 +395,9 @@ Two comments in the code and `tracking/deviations/08-11-menu-flyout.md` name the
 - One function in `keyboard_accelerator.rs`: text of (key, modifiers), and one for an element. A flat `match` with the English names. Languages are not
   in this milestone; the other texts of our controls are English constants too.
 - The hook: `on_enter_tree` of the class exists (`crates/uno-props/src/class_vtable.rs:205`), but an accelerator is in a collection, not in the tree.
-  So the element sets the tooltip when it enters and when its collection, or a key, modifier or `IsEnabled` in it, changes while it is live. WinUI does
-  it only on entering. Do that and no more, because a later change shows the old text there too.
+  `EnterImpl` of the accelerator runs in two cases: the element with its accelerators enters the live tree, or an accelerator is added to an element
+  that is live already. So there are two places: the enter of the element, and `KeyboardAcceleratorCollection::add`. A later change of key, modifier or
+  `IsEnabled` keeps the old tooltip in WinUI, so it does here.
 - No new property. `ToolTipService` already keeps the real tooltip in a table by owner (`tool_tip_service.rs`, module text "Lifetime"). A second slot
   there is enough, and the lookup takes the public one first.
 - The catalog's pages have no accelerator (a search finds only `apps/catalog/tests/compiled_popups.rs`), so **no picture changes** [VERIFIED by
@@ -473,8 +475,8 @@ to change the loop again.
     there. It must be safe to be called once from each way, and it must finish before it returns, because on the Mac the process may be gone after it.
 26. No timer of Windows' modal loop in shared code. On the Mac the normal events go on during a resize.
 27. The table of services has `get_command_modifier`: 8 on the Mac, 1 elsewhere (as 17-08 expects).
-28. The opaque window number of item 1 is the `NSView` pointer on the Mac. Phase 23 puts its text view on top of that view and phase 24 or later its
-    screen reader; both must be able to reach it on the main thread only.
+28. The opaque window number of item 1 is the `NSView` pointer on the Mac. Phase 23 puts its text view on top of that view and attaches
+    VoiceOver to it; both must be able to reach it on the main thread only.
 29. The app gives a name for menus beside the title of the window. The title is the default.
 
 ## 10. Testing, CI and pictures
@@ -516,6 +518,11 @@ policy that exists: `channel_threshold = 6`, `max_diff_fraction = 0.0007` [VERIF
 share of the pixels, so it should fit better than at 100 % [ASSUMED]. If it does not fit, the number goes to the owner; no policy changes by itself.
 Criterion 1 asks that the Metal window matches, so this comparison must become blocking in the end.
 
+**The scale of the window in CI is not known** (A15). The headless run can draw both scales anywhere, so the 26 pictures do not depend on it. A
+window has the scale of its screen, and macOS offers no way to ask for another one. So the lane can compare the Metal window only with the half that
+fits the screen, most likely the 100 % pictures. For the other half a Metal texture without a window is drawn at that scale (the target of 22-02 needs
+no screen), and the real 200 % window is seen by the owner.
+
 ### Nothing else changes
 
 No Windows, browser or Linux picture, no tolerance and no Windows budget changes by this phase. `size-budget.toml` has **no entry for macOS** and the
@@ -537,9 +544,10 @@ The behaviour of Uno's host has no tests of its own to port beyond these. Its fa
 
 | File | Phase | Rule |
 |---|---|---|
-| `keyboard_accelerator.rs`, `menu_flyout_item.rs`, `commands/app_bar_button_helpers.rs`, `tool_tip_service.rs` | no open plan changes them (17-06 changes `keyboard_accelerator_utility.rs`, 14 is merged) | 22-01 can start now |
+| `keyboard_accelerator.rs`, `menu_flyout_item.rs`, `commands/app_bar_button_helpers.rs`, `tool_tip_service.rs` | the branches of **15 and 28** have changed `tool_tip_service.rs`, and 15-11 and 28-03 name it. The other three are untouched in all open branches. 17-06 changes only `keyboard_accelerator_utility.rs` | 22-01 is merged after 15 and 28 |
 | `text_editing/text_command_bar_flyout.rs` | 17-09 | 22-05 comes after it |
-| `skia_handles.rs`, `skia_drawing_factory.rs`, `skia_gl_target.rs` | none found | 22-02 can start now. If a later plan of 15 or 20 moves the GL version parser, merge by hand |
+| `skia_handles.rs`, `skia_drawing_factory.rs`, `skia_gl_target.rs` | the branch of **28** has changed `skia_handles.rs` and `skia_drawing_factory.rs` (28-02). Nobody changes `skia_gl_target.rs` | 22-02 is merged after 28. If a later plan of 20 moves the GL version parser, merge by hand |
+| `Cargo.lock` | 19-03, 19-06, 19-07, 19-11 name it or `Cargo.toml` | 22-02 and 22-04 add crates; the second to merge lets Cargo write the file again |
 | `ci.yml` | 20-07, and 23, 24 | this phase uses a file of its own, `macos-window.yml` |
 | `apps/*/src/main.rs`, `Cargo.toml`, `Cargo.lock` | 16, 20-03 | 22-04 after 16; if 20-03 runs at the same time, one of both merges second |
 | `uno-host-winit` | 16, 20-04 | 22 should not touch it. If it must, the list in section 9 was not followed |
@@ -770,19 +778,27 @@ nothing there.
 
 | Plan | Wave | Needs | Content | Limit |
 |------|:---:|---|---------|:---:|
-| **22-01** Texts and tooltips of accelerators | 1 | nothing | CO-108: red tests first, the text of a key, the second tooltip, menu items and app bar buttons. Five waiting rows and the `n/a` row; comments, `08-11` deviation. Files: `keyboard_accelerator.rs`, `tool_tip_service.rs`, `menu_flyout_item.rs`, `toggle_menu_flyout_item.rs` and `radio_menu_flyout_item.rs` if they need it, `commands/app_bar_button_helpers.rs`, `tests/keyboard_accelerators.rs`, `tests/tool_tip.rs`, two tracker files | 8,000 |
-| **22-02** Skia on Metal | 1 | nothing | `skia_metal_target.rs`, `skia_handles.rs`, `skia_drawing_factory.rs`, `skia_gl_target.rs`, `lib.rs`; shared `read_pixels`. A test under macOS with a device and a texture, no window: red square, one scene, read back, prints the device. `objc2-metal` as a dev-dependency there. Runs in the existing job `tests (macos-26)`. Files also: `crates/uno-gfx-skia/Cargo.toml`, `Cargo.lock` | 500 |
-| **22-03** Probe of the CI Mac | 1 | nothing | `.github/workflows/macos-window.yml`, `tools/macos/probe.swift`: device, a layer with 120 frames and their presented times, number of nil, `setFrame`, full screen, covered window, screenshot, injected mouse, wheel and keys, the pin and the transaction way side by side. 20 runs. Settles A1 to A5 | 0 |
-| **22-04** The crate `uno-host-macos` | 2 | 16, 17, 22-02, 22-03 | Table, layer, order of one frame, software fallback, report with device. `menu.rs`, `input.rs` and `pacing.rs` in a first working form. `hello` and `catalog` open. Files: the new crate, `Cargo.toml`, `Cargo.lock`, the two `main.rs` | 0 |
+| **22-01** Texts and tooltips of accelerators | 1 | merge after 15, 28 | CO-108: red tests first, the text of a key, the second tooltip, menu items and app bar buttons. Five waiting rows and the `n/a` row; comments, `08-11` deviation. Files: `keyboard_accelerator.rs`, `tool_tip_service.rs`, `menu_flyout_item.rs`, `toggle_menu_flyout_item.rs` and `radio_menu_flyout_item.rs` if they need it, `commands/app_bar_button_helpers.rs`, `tests/keyboard_accelerators.rs`, `tests/tool_tip.rs`, two tracker files | 8,000 |
+| **22-02** Skia on Metal | 1 | merge after 28 | `skia_metal_target.rs`, `skia_handles.rs`, `skia_drawing_factory.rs`, `skia_gl_target.rs`, `lib.rs`; shared `read_pixels`. A test under macOS with a device and a texture, no window: red square, one scene, read back, prints the device. `objc2-metal` as a dev-dependency there. Runs in the existing job `tests (macos-26)`. Files also: `crates/uno-gfx-skia/Cargo.toml`, `Cargo.lock` | 500 |
+| **22-03** Probe of the CI Mac | 1 | nothing | `.github/workflows/macos-window.yml`, `tools/macos/probe.swift`: device, a layer with 120 frames and their presented times, number of nil, `backingScaleFactor` and the sizes of the screen, `setFrame`, full screen, covered window, screenshot, injected mouse, wheel and keys, the pin and the transaction way side by side. 20 runs. Settles A2 to A5 and A15 | 0 |
+| **22-04** The crate `uno-host-macos` | 2 | 16, 17, 22-02, 22-03 | Table, layer, order of one frame, software fallback, report with device. `menu.rs`, `input.rs` and `pacing.rs` in a first working form, with their calls in `lib.rs` already wired, and **both test programs declared** in `Cargo.toml` with one small test each. `hello` and `catalog` open. Files: the new crate, `Cargo.toml`, `Cargo.lock`, the two `main.rs` | 0 |
 | **22-05** Names of the Mac keys | 2 | 17-05, 17-09, 22-01 | One function for both kinds, the context menu uses it too, deviation file. Files: `keyboard_accelerator.rs`, `text_command_bar_flyout.rs`, their tests | 1,000 |
 | **22-06** Pace, nil, resize, screens, full screen | 3 | 22-04 | `metal_surface.rs`, `pacing.rs`, `tests/window_macos.rs`. Section 5 in both steps, the second behind a constant. Hidden window | 0 |
 | **22-07** Menu, quit, mouse and keys | 3 | 20-04, 22-04 | `menu.rs`, `input.rs`, `tests/input_macos.rs`. Cmd shortcuts in a text box and a list, Ctrl+click, precise wheel, Quit with a capture | 0 |
 | **22-08** The blocking lane | 4 | 22-06, 22-07 | `macos-window.yml`, `tools/macos/lane.sh`: all pages with Metal against headless, device and scale checked, screenshot, makes the 26 pictures as an artifact, measures the program size | 0 |
 | **22-09** Pictures and the owner's check | 5 | 22-05, 22-08 | `tests/golden-macos/`, page for the review, program to download, list below, CO-108 and CO-152 closed. **Waits for the owner** | 0 |
 
-Together at most 9,500 bytes. 22-01, 22-02 and 22-03 can start today and share no file. 22-05 can run as soon as phase 17 is merged, also before 16. If
+Together at most 9,500 bytes. **22-03 can start today** and meets no open branch. 22-01 and 22-02 need nothing
+of 15 and 28 in content. They can be written today too, but are merged after those phases. The overlap is small: about ten lines in
+`tool_tip_service.rs`, four added rows in `skia_handles.rs` and about twenty lines in `skia_drawing_factory.rs` [MEASURED, diff of the branches]. The
+three plans of wave 1 share no file. 22-06 and 22-07 share none either, because 22-04 declares both test programs and all wiring; if one of them must
+change `lib.rs` or the `Cargo.toml` of the crate, they run one after the other. 22-05 can run as soon as phase 17 is merged, also before 16. If
 20-04 is not merged yet, 22-07 takes it over and phase 20 uses the result. Phase 18 is needed only for system fonts and settings at the start; the
 pictures use the committed fonts.
+
+**The first proof of A1 is 22-02 itself.** Its device test joins `tests (macos-26)`, which is a required check. So it runs on its own pull request
+first, three times. Red or not steady: the test moves into `macos-window.yml`, which blocks nobody, the finding is written down, and the target is
+merged with the tests that need no device. No skip without a word: a run without a device says so in the log.
 
 **Where it is built and run.** Nobody can build for macOS on the Windows PC. The loop is: change, push the branch of the plan, read the workflow. So keep
 logic in pure functions that run on Windows, and plan few, larger steps. The owner's Mac may be used in a folder of its own, without installing
@@ -805,6 +821,7 @@ anything, but not by this research.
 | A11 | The names of 22-01 cost at most 8,000 bytes | 75 % | the plan measures, and shortens rare keys |
 | A12 | Rows 1 and 2 of CO-108 are green without new code | 85 % | a small fault in the inherited path |
 | A13 | The signs of the Mac keys are in the font or the fallback | 75 % | words instead of signs for keys |
+| A15 | The screen of the CI Mac has the scale 1.0 | 60 % | the other scale, then the other half of the pictures |
 | A14 | Phase 16 takes over the list of section 9 | - | this phase changes the shared loop, after agreement with phase 20 |
 
 ## Open Choices
