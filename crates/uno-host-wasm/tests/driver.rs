@@ -177,6 +177,13 @@ fn a_hidden_page_asks_for_nothing_of_its_own() {
     host.set_visible(true);
     assert_eq!(take_signals(), 0, "nothing changed");
     assert!(host.drain(5300.0).expect("drain").dirty);
+    let moved = (0..50).any(|step| {
+        let now = 5300.0 + f64::from(step) * 20.0;
+        host.drain(now).expect("drain");
+        host.frame(now).expect("frame");
+        Image::frame_index(&image) != shown
+    });
+    assert!(moved, "the image plays again");
 }
 
 fn display() -> Display {
