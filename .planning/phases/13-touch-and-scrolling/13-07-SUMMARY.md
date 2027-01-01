@@ -18,11 +18,11 @@ provides:
 affects: [13-08, 13-09, 13-10, 28]
 
 actuals:
-  tokens: 27284
+  tokens: 31325
   tasks: 2
-  commits: 3
+  commits: 5
   plan_head_before: 31e126d51f7c120cbaba1c9a4e9d501161bdebc9
-  plan_head_after: 54bec1debdd6e4d085a594533b4714e0fe5ae011
+  plan_head_after: 49062899cbb21c780f6f1a580b892a65338255df
 
 tech-stack:
   added: []
@@ -87,7 +87,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: not measured as a whole; 49 min from the first commit to the last
+duration: not measured as a whole; 77 min from the first code commit to the last
 completed: 2026-12-31
 status: complete
 ---
@@ -105,6 +105,7 @@ Both tasks are done. No expectation of an older test was changed.
 | `7a49a0a7` | Task 1, red. It has the two structs of the args as plain data, so that the tests compile |
 | `3f9492c1` | Task 1, green |
 | `54bec1de` | Task 2: the tests and the record. Its code was part of Task 1 already |
+| `49062899` | A fault of Task 1: a gesture whose content is taken away had no end |
 
 ## The order of the events
 
@@ -119,6 +120,7 @@ Both tasks are done. No expectation of an older test was changed.
 | Unload, finger down | `iiiiF` | `SgigigigiFC` |
 | Unload in the coast | `iiiiiiiiF` | `S(gi)…FC` |
 | Press on the coast | `iiiiiiiiF` | `S(gi)…FC` |
+| The content is taken away, finger down | not measured | `SgigigigigFC` |
 | The template is taken away, finger down | `iiii`, no end | `SgigigigiFC` |
 | `ChangeView` in the coast | `i…F` | `S(gi)…gFC` |
 | `ChangeView` to where the coast is | `i…FF` | `S(gi)…FC` |
@@ -138,7 +140,7 @@ Both tasks are done. No expectation of an older test was changed.
 | `a_pinch_raises_one_final_view_changed` | left `FFFFFFFFFFF`, right `SgigigigigigigigigigiFC` |
 | `a_pan_and_its_coast_are_one_gesture` | `the finger`: left `iiii`, right `Sgigigigi` |
 | `a_coast_names_the_edge_where_it_stops` | no ViewChanging with `is_inertial` |
-| `every_end_of_a_gesture_comes_once` | all 13 ends, see the table above; `no template: iiii` had no end, `ChangeView: iiiiFF` had two. A 14th came with the green commit |
+| `every_end_of_a_gesture_comes_once` | all 13 ends, see the table above; `no template: iiii` had no end, `ChangeView: iiiiFF` had two. A 14th came with the green commit, two more with `49062899`: without its source `no content: Sgigigigi` and `no content in the coast: Sgigigigigigigigi` had no end |
 | `only_the_scroll_viewer_that_moves_raises` | `the inner one stands at its end`: left `i`, right nothing |
 | `a_scroll_without_a_finger_is_no_gesture` | `ChangeView`: left `F`, right `gF` |
 | `an_item_panel_raises_the_same_events` | left `iiiF`, right `SgigigiFC` |
@@ -181,6 +183,8 @@ All at 14364e6c.
 
 ## Checks
 
+All on `49062899`, after the last change of a source file:
+
 | Check | Result |
 | --- | --- |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
@@ -193,7 +197,7 @@ All at 14364e6c.
 | `cargo xtask image-diff --all` | 83 goldens, 0 failed |
 | Pictures byte for byte against those of `31e126d5` | 84 and 65 (compiled) files, all the same |
 | `stub-gate`, `core-purity`, `skia-gate`, `size-report --check` | pass |
-| `cargo xtask size` | 6964736 of 7119974 bytes; before 6957056, so 7680 bytes more |
+| `cargo xtask size` | 6965248 of 7119974 bytes; before 6957056, so 8192 bytes more |
 | `tools/wasm/build.ps1 -Mode Adapter` | `ADAPTER_SMOKE_OK` |
 | `Cargo.lock`, goldens, policies | no diff |
 
@@ -202,19 +206,21 @@ Skipped: `synthetic_touch_and_pen_streams_arrive_as_input_events` in `uno-host-w
 ## Deviations from Plan
 
 1. **The flag goes off before the final ViewChanged, not after Completed.** The plan wants it after Completed. WinUI does it before, and a handler of the last events that scrolls again could otherwise end the same gesture twice.
-2. **Two more source files:** `scroll_viewer_scroll_chaining.rs`, because the last movement of a release can also move an outer ScrollViewer, which then needs its Started and its end; and `scroll_viewer_snap_points.rs`, whose `resting_snap_offsets` now takes the offsets, as the ScrollViewer does not have them yet.
+2. **Files outside the list of the plan.** The task says to stop when something outside the files has to change; this was done without a stop, so it is for the owner to confirm. The files are two sources in the same folder, a test helper, and one sentence of an older record (point 9). Two sources: `scroll_viewer_scroll_chaining.rs`, because the last movement of a release can also move an outer ScrollViewer, which then needs its Started and its end; and `scroll_viewer_snap_points.rs`, whose `resting_snap_offsets` now takes the offsets, as the ScrollViewer does not have them yet. Without the first, a release that chains outwards gives the outer ScrollViewer a movement without a gesture. The helper is `tests/support/view_events.rs`.
 3. **[Rule 1 - Bug] `ChangeView` to the place where the coast just is** was dropped, and the coast went on. Now it stops there.
 4. **[Rule 1 - Bug] `ChangeView` while a finger is down** left an offset that pulled the content back after the gesture. The next movement clears it, and so does Started.
 5. **[Rule 1 - Bug] A release with no movement** stopped an animated `ChangeView`. It leaves it alone now.
 6. **[Rule 1 - Bug] A template that is taken away** under a finger left the gesture without an end. `ScrollViewer` now ends it before the base class takes the template.
-7. **Task 2 has no code commit of its own,** because the one end function of Task 1 had to know the snap and the layout from the start. `selectors.rs` needed no change.
-8. **The sentence on ViewChanging in `tracking/deviations/07-06-no-scroll-presenter.md`** was no longer true and points to the new record.
+7. **[Rule 1 - Bug] Content that is taken away** in the middle left the gesture without an end, because the presenter published nothing without content. Found in a review after Task 2, commit `49062899`.
+8. **Task 2 has no code commit of its own,** because the one end function of Task 1 had to know the snap and the layout from the start. `selectors.rs` needed no change.
+9. **The sentence on ViewChanging in `tracking/deviations/07-06-no-scroll-presenter.md`** was no longer true and points to the new record.
 
 What still differs from WinUI stands in `tracking/deviations/13-07-view-events.md`, eight points.
 
 ## Open
 
 - **T-13-21, for phase 28:** ViewChanging is a second way into the nesting of handlers that scroll again without end. Each `ChangeView` in a handler of ViewChanging raises the next ViewChanging inside the first one, on the stack. `raise_view_changing` in `scroll_viewer.rs` is the place for the limit, next to the one of ViewChanged; Started and Completed can nest in the same way.
+- A handler of ViewChanging that asks for the view that the properties still have gets `ggF`: a ViewChanging whose `next_view` is the current view, and a final ViewChanged without a change. What WinUI raises there was not looked up.
 - A tap on content that glides to its snap point does not stop it, as before.
 - With `IsScrollInertiaEnabled` false the movement that comes with the release is still lost (`deferred-items.md`, 13-06).
 - No real finger and no browser with touch was used.
@@ -229,6 +235,6 @@ What still differs from WinUI stands in `tracking/deviations/13-07-view-events.m
 ## Self-Check: PASSED
 
 - All files of `key-files` exist, and every changed file is named there.
-- The three commits are ancestors of HEAD.
+- The commits of the table are ancestors of HEAD.
 - The four commands of the plan that ask for one test by its exact name pass.
 - The numbers of the tables were read from the logs of the runs.
