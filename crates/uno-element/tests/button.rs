@@ -648,6 +648,20 @@ fn a_move_without_a_press_or_over_a_disabled_button_presses_nothing() {
     assert_eq!(clicks(), before);
 }
 
+/// A capture that the app takes away ends the press; a move over the button does not start it again.
+#[test]
+fn a_press_without_its_capture_does_not_come_back() {
+    let (root, button) = laid_out_button();
+    let before = clicks();
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerDown, INSIDE);
+    UIElement::release_pointer_captures(&button);
+    assert!(!ButtonBase::is_pressed(&button));
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerMove, (60.0, 60.0));
+    assert!(!ButtonBase::is_pressed(&button), "no capture, no press");
+    held(&root, PointerDeviceKind::Mouse, InputKind::PointerUp, (60.0, 60.0));
+    assert_eq!(clicks(), before);
+}
+
 /// `OnPointerMoved` does not set `Handled`, so the handlers of an app still run.
 #[test]
 fn a_move_of_a_held_pointer_reaches_the_app_unhandled() {
