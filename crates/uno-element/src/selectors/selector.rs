@@ -55,6 +55,7 @@ use uno_meta::tables::{
     TYPE_LISTVIEWBASEHEADERITEM, TYPE_SELECTOR,
 };
 use uno_props::events::RoutedEventArgs;
+use uno_props::handler_nesting::{self, Raised};
 use uno_props::{
     ClassVTable, CollectionChange, DependencyObject, PropertyChange, PropertyError, Value,
 };
@@ -66,6 +67,7 @@ use crate::focus_manager::{focus_state_of, focused_element_for, has_focused_elem
 use crate::focus_properties;
 use crate::item_collection::ItemCollection;
 use crate::items_control::{ITEMS_CONTROL_VTABLE, ItemsControl, ItemsControlOverrides};
+use crate::observable_vector::Rounds;
 use crate::routed_event::EventIndex;
 use crate::routed_event_args::BringIntoViewOptions;
 use crate::scrolling::scroll_viewer::{ScrollViewer, scroll_in_direction};
@@ -660,14 +662,41 @@ fn request(control: &Strong<DependencyObject>, op: Op) {
         with_state(control, |state| state.queued.push_back(op));
         return;
     }
+    let mut rounds = Rounds::default();
+    rounds.go_on(1);
     perform(control, op);
     loop {
-        let next = with_state(control, |state| state.queued.pop_front()).flatten();
-        match next {
-            Some(op) => perform(control, op),
-            None => break,
+        let waiting = with_state(control, |state| state.queued.len()).unwrap_or(0);
+        if waiting == 0 {
+            break;
+        }
+        if !rounds.go_on(waiting) {
+            stop_loop(control);
+            break;
+        }
+        if let Some(op) = with_state(control, |state| state.queued.pop_front()).flatten() {
+            perform(control, op);
         }
     }
+}
+
+/// Ends a loop of `SelectionChanged` handlers that answer each change with another one. What waits
+/// in the queue is dropped, with the check of the selection against the items that may be in it, so
+/// that check runs here in any case. The app hears of it when an item is gone; what it selects then
+/// is dropped too. The second check hears no code of the app. It writes the properties back from the
+/// selection that is shown, because the last write of a handler is in them.
+fn stop_loop(control: &Strong<DependencyObject>) {
+    let drop_queue = || drop(with_state(control, |state| std::mem::take(&mut state.queued)));
+    drop_queue();
+    perform(control, Op::Revalidate);
+    drop_queue();
+    let quiet = handler_nesting::without_app_listeners();
+    perform(control, Op::Revalidate);
+    drop_queue();
+    let event = EventIndex(EVENT_SELECTOR_SELECTIONCHANGED);
+    handler_nesting::loop_stopped(Some(control), Raised::Event { ty: control.type_index(), event });
+    // Last, because the app hears of the stop now and may select something.
+    drop(quiet);
 }
 
 fn perform(control: &Strong<DependencyObject>, op: Op) {
