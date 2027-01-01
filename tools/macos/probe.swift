@@ -256,6 +256,7 @@ final class Job: @unchecked Sendable {
     var drawable: CAMetalDrawable?
     var took = 0.0
     var late = false
+    var starts: [Double] = []
 }
 
 @MainActor final class Surface: NSView {
@@ -332,7 +333,10 @@ final class Job: @unchecked Sendable {
             autoreleasepool {
                 switch part {
                 case "machine": Out.line(part, machine(device))
-                case "frames": Out.line(part, stream(120, budget: 12))
+                case "frames":
+                    var report = stream(120, budget: 12)
+                    report["held_shown"] = heldIsShown()
+                    Out.line(part, report)
                 case "covered": Out.line(part, covered())
                 case "queue": Out.line(part, self.queue())
                 case "pin": Out.line(part, resize(.pin))
@@ -438,6 +442,7 @@ final class Job: @unchecked Sendable {
             var due = now()
             for step in 0..<count where now() - began < budget {
                 let start = now()
+                job.starts.append(start)
                 autoreleasepool { _ = renderer.draw(step, size, tally, transaction: false) }
                 tally.drew(now() - start)
                 due = max(due + interval, now())
@@ -451,8 +456,26 @@ final class Job: @unchecked Sendable {
         var report = tally.report()
         report["frames"] = count
         report["took_ms"] = ms(job.took)
+        report["between_starts_ms"] = middleAndMost(
+            zip(job.starts.dropFirst(), job.starts).map { $0 - $1 })
         report["visible"] = window.occlusionState.contains(.visible)
         return report
+    }
+
+    /// Whether one drawable that is kept for half a second has a time in the end. So a 0 in the
+    /// handler cannot mean that the handler only asked too early.
+    func heldIsShown() -> Bool {
+        let size = view.fit()
+        let job = Job()
+        let renderer = self.renderer!
+        thread.async {
+            job.drawable = renderer.draw(0, size, Tally(), transaction: true)
+            job.done.signal()
+        }
+        pump(2) { job.done.wait(timeout: .now()) == .success }
+        job.drawable?.present()
+        pump(0.5)
+        return (job.drawable?.presentedTime ?? 0) > 0
     }
 
     func covered() -> [String: Any] {
