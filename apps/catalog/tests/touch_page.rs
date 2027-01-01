@@ -75,18 +75,23 @@ fn the_page_loads_at_both_sizes() {
 #[cfg(all(feature = "touch-page", not(feature = "compiled")))]
 #[test]
 fn every_check_of_the_owner_works_headless() {
-    for size in SIZES {
-        println!("{size:?}");
-        let mut owner = owner::Owner::open(size);
-        owner.a_hold_opens_the_menu("TouchHoldPlain", "(plain page)");
-        owner.the_list_follows_the_finger();
-        owner.a_flick_glides_and_stops();
-        owner.the_mouse_clicks_the_scroll_bar();
-        owner.one_swipe_turns_one_page();
-        owner.a_button_counts_only_over_it();
-        owner.two_fingers_zoom();
-        owner.a_hold_opens_the_menu("TouchHoldInside", "(inside)");
-    }
+    // Each window on a thread of its own, as the host belongs to one thread. Its name is in the message
+    // of a failure.
+    let windows = SIZES.map(|size| {
+        let checks = move || {
+            let mut owner = owner::Owner::open(size);
+            owner.a_hold_opens_the_menu("TouchHoldPlain", "(plain page)");
+            owner.the_list_follows_the_finger();
+            owner.a_flick_glides_and_stops();
+            owner.the_mouse_clicks_the_scroll_bar();
+            owner.one_swipe_turns_one_page();
+            owner.a_button_counts_only_over_it();
+            owner.two_fingers_zoom();
+            owner.a_hold_opens_the_menu("TouchHoldInside", "(inside)");
+        };
+        std::thread::Builder::new().name(format!("window {size:?}")).spawn(checks).expect("thread")
+    });
+    assert!(windows.map(|window| window.join().is_ok()).iter().all(|ok| *ok), "see the message of the window");
 }
 
 #[cfg(all(feature = "touch-page", not(feature = "compiled")))]
@@ -199,7 +204,7 @@ mod owner {
             VisualTreeHelper::get_open_popups(self.host.content_root()).len()
         }
 
-        /// Check 2: one second on the element opens the menu, it stays open, and each item runs.
+        /// Check 2: a hold opens the menu, it stays open after the release, and each item runs.
         pub fn a_hold_opens_the_menu(&mut self, name: &str, menu: &str) {
             if name == "TouchHoldInside" {
                 self.bring(name);
@@ -208,7 +213,13 @@ mod owner {
                 let before = self.text("TouchStatus");
                 let finger = self.press(center(self.place(name)));
                 self.frames(60);
-                assert_eq!(self.menus(), 1, "{name}: open after one second, before the release");
+                if name == "TouchHoldInside" {
+                    // WinUI waits 500 ms more in something that can pan, so that a pan can still start
+                    // (winui@14364e6c ContextMenuProcessor.cpp:21, 78-113).
+                    assert_eq!(self.menus(), 0, "{name}: not open yet after one second");
+                    self.frames(24);
+                }
+                assert_eq!(self.menus(), 1, "{name}: open before the release");
                 self.lift(finger);
                 self.frames(30);
                 assert_eq!(self.menus(), 1, "{name}: still open after the release");
