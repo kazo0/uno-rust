@@ -57,7 +57,7 @@ that come back switched off, left `[(1, [Update { text: "か", .. }, Commit { te
 - When `input.js` sees another count during a composition, it counts a cancel, sends nothing more of it, and ends it in the browser with a blur and a focus of
   the hidden text field. Chrome then sends `compositionend` with the whole text; that and a later one stay in the page.
 - Inside of a composition event the blur waits for the end of the event. Chrome goes on with its update after the handler, so an earlier blur would come
-  before the text, and nothing would end what follows.
+  before the text, and the input method would not hear of the end after it.
 - Each composition event looks at the count before it does anything. A timer of the app can have ended the composition since the page last looked; without
   this its next update would open one in the core that nobody ends, and an old "off" would end a new composition.
 
@@ -66,6 +66,11 @@ that come back switched off, left `[(1, [Update { text: "か", .. }, Commit { te
 `page.boxes.next_box.next_one_commits_once` (3 characters, want 1). With parts of the change switched off: without the wait `page.composition.inside_start`
 and `inside_update`; without the blur `page.composition.button`, `text_by_code` and the two of `page.boxes`; without the look before each event
 `page.composition.text_by_a_timer` and `off_before_the_start`.
+
+**What the browser checks do not show.** The blur and the wait are checked by order only: the last thing the browser does is to leave the text field. Without
+them the packets, the text and the next composition in headless Chrome are the same; they are there for the input method behind the browser. "Other code" is
+a paste through `uno_clipboard_command`, and inside of a composition event it comes right after the packet, not in a handler inside of the call. Only the Rust
+test sets `Text`. A Button stands for "no text box"; a press on an empty spot and the Tab key in a composition were not run.
 
 ### WR-02: A pressed element scales about its corner in a later theme animation
 
