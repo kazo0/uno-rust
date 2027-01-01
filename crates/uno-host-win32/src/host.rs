@@ -36,7 +36,7 @@ use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW};
-use windows_sys::Win32::UI::WindowsAndMessaging::SetTimer;
+use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
@@ -704,16 +704,28 @@ impl Core {
     }
 }
 
+/// The time from `now` until the thread timer fires: rounded up, so that it does not come before the
+/// work is due, and never 0. `None`: nothing is due, and there is no timer (CO-73).
+fn timer_ms(now: u64, next_wake: Option<u64>) -> Option<u32> {
+    next_wake.map(|due| due.saturating_sub(now).div_ceil(1_000_000).clamp(1, i32::MAX as u64) as u32)
+}
+
 /// SPIKE-04 deviation (D-04): a Win32 thread timer (`hwnd = NULL`) is dispatched by the
 /// system modal loops too, so the core keeps pumping during a window drag/resize (winit #3272).
 fn arm_timer(now: u64, next_wake: Option<u64>) {
-    let ms = match next_wake {
-        Some(due) => (due.saturating_sub(now) / 1_000_000).clamp(1, 1000) as u32,
-        None => 1000,
-    };
     TIMER_ID.with(|id| {
-        // SAFETY: null hwnd is a thread timer; the proc is a valid extern "system" fn.
-        let new = unsafe { SetTimer(std::ptr::null_mut(), id.get(), ms, Some(timer_proc)) };
+        // SAFETY: a null hwnd is a thread timer; the id is 0 or that of the timer of this thread, and
+        // the proc is a valid extern "system" fn.
+        let new = unsafe {
+            match timer_ms(now, next_wake) {
+                Some(ms) => SetTimer(std::ptr::null_mut(), id.get(), ms, Some(timer_proc)),
+                None if id.get() != 0 => {
+                    KillTimer(std::ptr::null_mut(), id.get());
+                    0
+                }
+                None => 0,
+            }
+        };
         id.set(new);
     });
 }
@@ -742,7 +754,8 @@ unsafe extern "system" fn timer_proc(_: HWND, _: u32, _: usize, _: u32) {
 fn control_flow(start: Instant, now: u64, next_wake_ns: Option<u64>) -> ControlFlow {
     match next_wake_ns {
         Some(due) if due <= now => ControlFlow::Poll,
-        Some(due) => ControlFlow::WaitUntil(start + Duration::from_nanos(due)),
+        // A time that the clock does not have is no wake: only an event ends the wait.
+        Some(due) => start.checked_add(Duration::from_nanos(due)).map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
         None => ControlFlow::Wait,
     }
 }
@@ -1337,8 +1350,9 @@ fn first_metrics(driver: &HostDriver, (width, height): (u32, u32), scale: f64) {
     driver.set_metrics(key_map::size_in_dips(pixels.into(), scale as f32), scale as f32, 0);
 }
 
-/// The run is over, and its driver goes with the app.
+/// The run is over: no timer comes back, and the driver goes with the app.
 fn release_driver() {
+    arm_timer(0, None);
     DRIVER_IS_FREE.set(false);
     drop(DRIVER.take());
 }
@@ -1357,7 +1371,7 @@ mod tests {
     use uno_host::services::{DisplayInfo, HostServices};
     use uno_host::input_event::InputKind;
     use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-    use uno_meta::tables::{PROP_TEXTBOX_ACCEPTSRETURN, TYPE_APPLICATION};
+    use uno_meta::tables::{PROP_TEXTBOX_ACCEPTSRETURN, PROP_TIMELINE_BEGINTIME, TYPE_APPLICATION};
     use uno_props::{ClassVTable, LaunchActivatedEventArgs, RoutedEventArgs};
     use uno_types::SizeF;
     use windows_sys::Win32::Foundation::LPARAM;
@@ -2105,6 +2119,127 @@ mod tests {
         draw(&mut core, WINDOW.0, 1.0);
         assert_eq!(HEARD.take(), ["Loaded 640 640x400"]);
         end_app(core);
+    }
+
+    #[test]
+    fn the_timer_waits_as_long_as_nothing_is_due() {
+        const NOW: u64 = 5_000 * MS;
+        let day = 86_400_000 * MS;
+        for (next_wake, expected) in [
+            (None, None),
+            (Some(0), Some(1)),
+            (Some(NOW), Some(1)),
+            (Some(NOW + 400_000), Some(1)),
+            (Some(NOW + 1_400_000), Some(2)),
+            (Some(NOW + 600_000 * MS), Some(600_000)),
+            (Some(NOW + 60 * day), Some(i32::MAX as u32)),
+            (Some(u64::MAX), Some(i32::MAX as u32)),
+        ] {
+            assert_eq!(timer_ms(NOW, next_wake), expected, "{next_wake:?}");
+        }
+    }
+
+    #[test]
+    fn the_loop_waits_until_the_work_is_due() {
+        let start = Instant::now();
+        assert_eq!(control_flow(start, 5, None), ControlFlow::Wait);
+        assert_eq!(control_flow(start, 5, Some(5)), ControlFlow::Poll);
+        assert_eq!(control_flow(start, 5, Some(6)), ControlFlow::WaitUntil(start + Duration::from_nanos(6)));
+        // No panic, also where the clock cannot count so far.
+        assert_ne!(control_flow(start, 5, Some(u64::MAX)), ControlFlow::Poll);
+    }
+
+    #[test]
+    fn nothing_due_stops_the_timer() {
+        let mut core = core_at_rest(ignores(|_, _| None));
+        assert_eq!(TIMER_ID.get(), 0, "at rest");
+        core.driver.finished(FrameOutcome::Later, 0);
+        core.pump();
+        assert_ne!(TIMER_ID.get(), 0, "in a pause");
+        end_pause(&core);
+        core.driver.begin_frame();
+        core.finish_frame(Ok(2));
+        assert_eq!(TIMER_ID.get(), 0, "at rest again");
+    }
+
+    /// The clock of the host runs for ten seconds already. A time counted from 0 would come after that.
+    #[test]
+    fn the_timer_counts_from_the_clock_of_the_host() {
+        let mut core = core_at_rest(ignores(|_, _| None));
+        core.start = Instant::now().checked_sub(Duration::from_secs(10)).expect("a PC that runs for 10 s");
+        let driver = Rc::clone(&core.driver);
+        core.finished(FrameOutcome::Later); // a pause of 16 ms
+        CORE.set(Some(core));
+        let (drains, asked) = (driver.drains(), Instant::now());
+        while driver.drains() == drains {
+            assert!(asked.elapsed() < Duration::from_secs(5), "the timer has not come");
+            // SAFETY: the messages of this thread; `msg` is only read after PeekMessageW has filled it.
+            unsafe {
+                let mut msg: MSG = std::mem::zeroed();
+                if PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    DispatchMessageW(&msg);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        drop(CORE.take());
+        arm_timer(0, None);
+    }
+
+    extern "C" fn nothing(_: *mut c_void) {}
+
+    /// New content that fades in after `delay_ms`.
+    fn begin_delayed(driver: &HostDriver, delay_ms: i64) {
+        let content = uno_element::Border::create();
+        driver.content_root().set_root_visual(Some(content.clone())).expect("content");
+        let fade = uno_element::FadeInThemeAnimation::create();
+        uno_element::Storyboard::set_target(&fade, &content).expect("target");
+        let storyboard = uno_element::Storyboard::create();
+        uno_element::Storyboard::add_child(&storyboard, &fade).expect("child");
+        let delay = uno_props::Value::Struct(uno_props::StructValue::TimeSpan(delay_ms * 10_000));
+        storyboard.set_value(PropertyIndex(PROP_TIMELINE_BEGINTIME), delay).expect("BeginTime");
+        uno_element::Storyboard::begin(&storyboard).expect("begin");
+    }
+
+    /// While a person drags the window, only the thread timer comes. The wake of an animation that is
+    /// due then asks for the redraw and sets the timer again, without the event loop.
+    #[test]
+    fn the_modal_loop_keeps_drawing() {
+        let core = core_with_elements();
+        let driver = Rc::clone(&core.driver);
+        // The caret, a delayed animation and a timer of the app all are such a time of the driver.
+        let timer = uno_dispatch::DispatcherTimer::new();
+        timer.set_interval(5_000_000).expect("500 ms");
+        timer.add_tick(nothing, std::ptr::null_mut());
+        timer.start().expect("start");
+        begin_delayed(&driver, 200);
+        CORE.set(Some(core));
+        let tick = || {
+            // SAFETY: as Windows calls it from a modal loop.
+            unsafe { timer_proc(std::ptr::null_mut(), 0, TIMER_ID.get(), 0) };
+        };
+        tick();
+        let clock_starts = driver.next(0);
+        assert!(clock_starts.draw, "the first frame starts the clock of the animation");
+        with_core(|core| {
+            core.driver.begin_frame();
+            core.driver.frame(0, &uno_gfx_skia::SkiaDrawingFactory::load_default().expect("factory"), 8).expect("frame");
+            core.finish_frame(Ok(1));
+        });
+        let wake = driver.next(0);
+        assert_eq!((wake.draw, wake.wake_at_ns), (false, Some(200 * MS)));
+        assert_ne!(TIMER_ID.get(), 0);
+
+        with_core(|core| core.driver.queue().advance(200 * MS).expect("queue"));
+        let drains = driver.drains();
+        tick();
+        assert_eq!(driver.drains(), drains + 1);
+        assert!(driver.next(0).draw, "the redraw that the timer asked for");
+        assert_ne!(TIMER_ID.get(), 0, "the timer is set again, for the timer of the app");
+        drop(CORE.take());
+        release_driver();
+        assert_eq!(TIMER_ID.get(), 0, "no timer stays after the run");
+        timer.stop().expect("stop");
     }
 
     /// One key press: the modifiers that are down, the key and its scan code, and the unit that
