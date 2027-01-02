@@ -217,7 +217,7 @@ thread_local! {
     static CORE: ManuallyDrop<RefCell<Option<Core>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     /// The native window, outside `CORE`, so a frame request never needs the core borrow.
     /// Thread end: after a panic `CORE` has the window too, so it stays.
-    static REDRAW_WINDOW: RefCell<Option<Rc<Window>>> = const { RefCell::new(None) };
+    static REDRAW_WINDOW: RefCell<Option<Arc<Window>>> = const { RefCell::new(None) };
     /// The driver of the run, outside `CORE` for the same reason.
     /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
     static DRIVER: ManuallyDrop<RefCell<Option<Rc<HostDriver>>>> = const { ManuallyDrop::new(RefCell::new(None)) };
@@ -253,7 +253,7 @@ struct Core {
     config: HostConfig,
     proxy_ctx: usize,
     start: Instant,
-    window: Option<Rc<Window>>,
+    window: Option<Arc<Window>>,
     hwnd: Option<HWND>,
     /// `None`: software drawing failed and is made again at the end of the pause of the driver.
     surface: Option<SurfaceState>,
@@ -443,7 +443,7 @@ impl Core {
             .with_inner_size(LogicalSize::new(self.config.width as f64, self.config.height as f64))
             .with_active(self.config.activate);
         let platform = platform();
-        let window = Rc::new(open_window(platform, el, attrs, "")?);
+        let window = Arc::new(open_window(platform, el, attrs, "")?);
         let number = (platform.window_number)(&window);
         self.hwnd = (number != 0).then_some(number as HWND);
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));

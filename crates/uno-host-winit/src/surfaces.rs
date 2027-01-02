@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::ffi::{CStr, c_char, c_void};
 use std::num::NonZeroU32;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use glutin::config::{Config, ConfigTemplateBuilder, GlConfig as _};
 use glutin::context::{
@@ -32,13 +32,13 @@ use crate::render_thread::{FramePixels, RenderTarget};
 /// so the render thread produces pixels and the UI thread copies them into the window buffer
 /// (RESEARCH assumption A4, recorded in the README).
 pub struct SoftwareSurface {
-    _context: softbuffer::Context<Rc<Window>>,
-    surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
+    _context: softbuffer::Context<Arc<Window>>,
+    surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
     size: (u32, u32),
 }
 
 impl SoftwareSurface {
-    pub fn new(window: Rc<Window>) -> Result<Self, String> {
+    pub fn new(window: Arc<Window>) -> Result<Self, String> {
         let context = softbuffer::Context::new(window.clone())
             .map_err(|e| format!("softbuffer context: {e}"))?;
         let surface = softbuffer::Surface::new(&context, window)
