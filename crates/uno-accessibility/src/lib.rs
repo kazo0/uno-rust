@@ -58,6 +58,9 @@ impl AccessTree {
 
     /// Replace action targets only after validation of the whole update.
     pub fn update(&mut self, root: &ContentRoot, scale: f64) -> Result<TreeUpdate, TreeFault> {
+        if !scale.is_finite() || scale <= 0.0 {
+            return Err(TreeFault { rule: Rule::Numbers, node: ROOT.0, count: 0 });
+        }
         let mut entries = HashMap::new();
         let mut controls = Vec::new();
         let mut dialog = None;
@@ -71,6 +74,7 @@ impl AccessTree {
                 continue;
             }
             if nodes.len() >= check::LIMIT {
+                self.ids.collect();
                 return Err(TreeFault { rule: Rule::Limit, node: id.0, count: nodes.len() + 1 });
             }
             nodes[parent].1.push_child(id);
@@ -118,10 +122,10 @@ impl AccessTree {
         let update = TreeUpdate {
             nodes, tree: Some(TreeInfo::new(ROOT)), tree_id: TreeId::ROOT, focus,
         };
+        self.ids.collect();
         check::check(&update)?;
         self.dialog = dialog;
         self.entries = entries;
-        self.ids.collect();
         Ok(update)
     }
 }

@@ -270,11 +270,12 @@ pub(crate) fn node(peer: &Element, owner: &Element, scale: f64) -> Node {
     if let Ok(position @ 1..) = Peer::get_position_in_set(peer) {
         node.set_position_in_set(position as usize - 1);
     }
-    if let Ok(r) = Peer::get_bounding_rectangle(peer) {
-        let bounds = Rect::new(r.x * scale, r.y * scale, (r.x + r.width) * scale, (r.y + r.height) * scale);
-        if [bounds.x0, bounds.y0, bounds.x1, bounds.y1].into_iter().all(f64::is_finite) {
-            node.set_bounds(bounds);
-        }
+    // Omit invalid peer data. A bad conversion to client pixels must
+    // instead fail validation of the whole update.
+    if let Ok(r) = Peer::get_bounding_rectangle(peer)
+        && [r.x, r.y, r.width, r.height].into_iter().all(f64::is_finite)
+    {
+        node.set_bounds(Rect::new(r.x * scale, r.y * scale, (r.x + r.width) * scale, (r.y + r.height) * scale));
     }
     patterns(&mut node, peer, owner, value);
     node

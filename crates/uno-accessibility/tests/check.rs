@@ -163,8 +163,10 @@ fn failed_update_keeps_the_previous_action_targets() {
     let request = ActionRequest { target_tree: TreeId::ROOT, action: Action::Click, target_node: id, data: None };
     // A different window must not replace the current entries on failure.
     let other = support::show(&uno_element::Button::create());
-    let result = support::try_build(&mut tree, &other, f64::NAN);
-    assert!(matches!(result, Err(TreeFault { rule: Rule::Numbers, .. })));
-    assert!(tree.perform(host.content_root(), &request));
-    assert!(!tree.perform(other.content_root(), &request));
+    for scale in [f64::NAN, 0.0, -1.0, f64::MAX] {
+        let result = support::try_build(&mut tree, &other, scale);
+        assert!(matches!(result, Err(TreeFault { rule: Rule::Numbers, .. })), "scale {scale}");
+        assert!(tree.perform(host.content_root(), &request));
+        assert!(!tree.perform(other.content_root(), &request));
+    }
 }
