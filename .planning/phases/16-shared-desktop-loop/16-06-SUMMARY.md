@@ -39,7 +39,7 @@ status: checkpoint
 
 # Phase 16 plan 06 — Desktop entry and Linux size measurement
 
-Local implementation is committed. HOST-04 remains open. The parent handles publishing, CI and phase tracking. No push, workflow dispatch, interactive run, real pointer injection or browser reference scenario took place here.
+Local implementation is committed. HOST-04 remains open. The implementation run used no interactive desktop input and did not regenerate browser references. The publication checkpoint follows the local evidence.
 
 ## Changes and red tests
 
@@ -67,10 +67,13 @@ The disconnected desktop returned **0 readable points out of 100** for all eleve
 
 Windows default size was **7,055,872 → 7,055,872 bytes**, zero growth against 500 allowed, with **64,102 bytes free** under the unchanged 7,119,974 maximum. See `size-before.log`, `size-after.log` and `size-final.log`.
 
-## Local blockers and CI checkpoint
+## Recovery and CI checkpoint
 
-The X drive began with 4.13 GiB free and ran out during linking. No cache was removed. The locked workspace test command with `--no-fail-fast -- --skip synthetic_touch_and_pen_streams_arrive_as_input_events` exited 101 before running tests. MSVC reported LNK1180 (insufficient space) on panels_canvas and LNK1140 (program database limit) on context_requested_input. No full-suite counts, ignores, filters or port-status result can be claimed. The skip was requested only for the real desktop input test. Re-run with enough space, then check port status for closed phases 1–9 against the full log. See `test.log`.
+The first workspace test run exhausted the X drive while linking. It exited 101 before tests ran. The first Linux Clippy, API drift, Emscripten and window and canary builds also ran out of space. After moving generated debug symbols off that drive, the workspace linked and began executing tests. The full results and port status are pending. The only requested filter is `synthetic_touch_and_pen_streams_arrive_as_input_events` to avoid injecting desktop input.
 
-Strict Linux workspace Clippy failed twice writing uno-theme-fluent metadata (OS error 112). The extra default Emscripten check and API generator check also need retry. The Windows `cargo xtask size --features window --report` build failed with no space and returned 3. Both canary attempts also failed to build. Retry these with space. See `clippy-linux*.log`, `check-catalog-wasm.log`, `api-check.log`, `size-window.log`, `size-canary*.log`.
+The following retries passed. The logs use the `target/16-06-parent-` prefix.
 
-The parent still needs the dispatched CI run link and results for the four tests runners and both size runners, including Windows surface and pointer tests, macOS entry output and both Linux hello configurations. Record Linux default and window bytes, difference and default headroom under 7,621,622 bytes. Record the exact winit, softbuffer and glutin sizes from bloat-window.txt and investigate growth below 500,000 bytes. Only the default build enforces the budget.
+- Strict Linux x64 Clippy for all workspace targets, API generator drift and the default Emscripten catalog check passed. The latter still warns about the unused `scale` parameter in the unchanged browser entry. The extra strict default browser Clippy run remains red.
+- Windows `hello` measured 7,055,872 bytes in both the default build and the window feature build. The canary measured 7,580,160 bytes. The normal check rejected that 460,186-byte overrun with exit 1 and report mode printed the same size with exit 0. All six verdict tests passed, including rejection of a failed build.
+
+The CI checkpoint needs all four test runners, Windows surface and pointer results, macOS entry output, both size jobs and the Linux default and window builds. Record the size difference, default headroom under 7,621,622 bytes and the exact winit, softbuffer and glutin sizes from `bloat-window.txt`. Investigate growth below 500,000 bytes. Only the default build enforces the budget.

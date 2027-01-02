@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 16
 current_phase_name: Shared Desktop Loop
 status: executing
-stopped_at: Plan 16-05 verified, next 16-06
-last_updated: "2027-01-02T17:49:02.510971+00:00"
+stopped_at: Plan 16-06 implemented, awaiting desktop CI and size measurements
+last_updated: "2027-01-02T18:17:08.396831+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the shared desktop loop in four CI jobs
-state_head: 87cea8c9f6e14891d475580247a1c68ec15d052c
+last_activity_desc: Verified desktop entry, cross-target builds and the size canary
+state_head: 0cdb5a9a6c0da4287ec2157538400a6e583772f0
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 16 — Shared Desktop Loop
-Plan: 6 of 13 implemented. Next is 16-06 for the desktop entry point and Linux sizes.
-Status: All 15 Windows surface scenarios and the touch and pen test passed in CI. Display timing, monitor scale and the Phase 15 owner checks remain open.
-Last activity: 2027-01-02 — Verified Clippy, tests and catalog builds on all four runners at 87cea8c9. See 16-05-SUMMARY.md. Phase 28 owner checks, stack reserve and event cost remain open.
+Plan: 7 of 13 implemented. Verify 16-06 before 16-07.
+Status: Windows passed the screen and input checks for 16-05. Check them again for 16-06. Display timing, monitor scale and the Phase 15 owner checks remain open.
+Last activity: 2027-01-02 — Verified the Windows size canary and Linux Clippy. See 16-06-SUMMARY.md. Phase 28 owner checks, stack reserve and event cost remain open.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,7 +236,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 16-06.
+Stopped at: Check four desktop runners and both size jobs for 16-06.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
