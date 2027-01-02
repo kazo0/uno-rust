@@ -24,6 +24,8 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::rc::Rc;
 
+use uno_props::handler_nesting::{self, Listener, Raised};
+
 use crate::focus_events::FocusMovementResult;
 
 /// `Windows.Foundation.AsyncStatus` for a focus operation. A focus operation never reports
@@ -109,9 +111,21 @@ impl FocusAsyncOperation {
     /// operation has already completed.
     pub fn set_completed(&self, handler: FocusAsyncCompletedFn, ctx: *mut c_void) {
         if self.0.completed.get() {
-            handler(ctx, self.0.results.get().unwrap_or_default());
+            self.call_completed(handler, ctx);
         } else {
             self.0.handler.set(Some((handler, ctx)));
+        }
+    }
+
+    fn call_completed(&self, handler: FocusAsyncCompletedFn, ctx: *mut c_void) {
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of FocusAsyncOperation.Completed keep calling each other."),
+            handler as usize,
+            ctx.addr(),
+            None,
+            Listener::App,
+        ) {
+            handler(ctx, self.0.results.get().unwrap_or_default());
         }
     }
 
@@ -138,7 +152,7 @@ impl FocusAsyncOperation {
             return;
         }
         if let Some((handler, ctx)) = self.0.handler.take() {
-            handler(ctx, self.0.results.get().unwrap_or_default());
+            self.call_completed(handler, ctx);
         }
     }
 

@@ -1,0 +1,7 @@
+kind: behaviour
+files: crates/uno-props/src/property_system.rs, crates/uno-anim/src/animation.rs, crates/uno-anim/src/key_frame_collection.rs
+upstream: winui@14364e6c src/dxaml/xcp/components/DependencyObject/PropertySystem.cpp:1504-1560, src/dxaml/xcp/core/animation/animation.cpp:1109-1155
+reason: An animation can give a number that the property refuses, for example NaN, or a Width below 0 from an ease that swings. In WinUI `SetAnimatedValue` stores the value first and then fails in `SetEffectiveValue`. `DoAnimationValueOperation` turns that into an error of its own (`AG_E_PARSER_INVALID_ATTR_VALUE`), which leaves the animation, so the rest of the tick does not run. When `ShouldFailFast` is set, the process ends. In the port `set_animated_value` refuses the number before anything is stored, and the animation goes on. Such a number may not end the app, nor stop the other animations.
+evidence: crates/uno-anim/tests/key_frames.rs (an_animation_to_a_number_that_is_refused_keeps_the_last_value, an_animation_that_has_only_refused_numbers_writes_nothing, an_ease_that_swings_below_zero_leaves_the_last_width); crates/uno-props/tests/number_checks.rs
+
+While the number is refused, the property keeps the last value that the animation gave, or its own value when the animation gave none yet. When the storyboard stops, the property has its own value again. The port refuses the numbers that WinUI refuses for the same property, as far as it lists the property (`validate_float_value` and the functions beside it).

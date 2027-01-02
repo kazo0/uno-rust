@@ -343,11 +343,11 @@ Plans:
   2. A test shows that no tree is built while no reader is on, and the cost for a list of 1,000 items is measured and written down.
   3. Narrator says each focus change, each announcement and the place of the caret in a text box.
   4. A person reads and operates every catalog page with Narrator, including the flyouts and menus of check 4.
-**Plans**: 14 plans
+**Plans**: 1/14 plans executed
 
 Plans:
 - [ ] 19-01-PLAN.md (wave 1, after phase 15): fast peer lookup; notifications keep their text; InfoBar and Expander make no peer for nobody
-- [ ] 19-02-PLAN.md (wave 1): "3 of 12" for lists, combo, tabs, flip view and command bars
+- [x] 19-02-PLAN.md (wave 1): "3 of 12" for lists, combo, tabs, flip view and command bars
 - [ ] 19-03-PLAN.md (wave 1): crate `uno-accessibility`; controls become a checked AccessKit tree
 - [ ] 19-13-PLAN.md (wave 1): the text of a box can be asked for, never that of a password box
 - [ ] 19-04-PLAN.md (wave 2): all reader actions and their refusals
@@ -498,7 +498,31 @@ Plans:
   2. A handler that changes its own control again, or sets the first `ItemTemplate` during measure, does not end the app.
   3. Numbers that are not finite, very small or far too large in dashes, effects, sizes and item widths neither hang the app nor use up its memory.
   4. An app that uses one shared brush for a long time does not grow in memory.
-**Plans**: TBD
+**Plans**: 10/10 plans implemented in 5 waves. Plans 28-06, 28-09 and 28-10 await CI. The owner checks in 28-10 remain open.
+
+**Wave 1**
+- [x] 28-01-PLAN.md — One guard and its report stop handlers that undo each other, also through property changes, tracer
+- [x] 28-02-PLAN.md — Dashes, number sizes in effects, list of dependents of a shared brush
+
+**Wave 2** *(blocked on Wave 1)*
+- [x] 28-03-PLAN.md — Listeners of the framework are never refused; measured limits, cost and size
+
+**Wave 3** *(blocked on Wave 2)*
+- [x] 28-04-PLAN.md — ItemsRepeater takes changes during its layout; debug check for open borrows
+- [x] 28-05-PLAN.md — A layout cycle is reported and the window is drawn; limit for the depth
+- [x] 28-06-PLAN.md — WinUI's number checks, sizes that are not finite, memory of the wrap grid
+- [x] 28-07-PLAN.md — Limits for Loaded, x:Bind, selection and collections
+
+**Wave 4** *(blocked on Wave 3)*
+- [x] 28-08-PLAN.md — All other pairs of controls, nested Loaded, the C interface
+- [x] 28-09-PLAN.md — Handlers that are called directly
+
+**Wave 5** *(blocked on Wave 4)*
+- [x] 28-10-PLAN.md — Measurement in Chrome, example program, the owner's check
+
+**Cross-cutting constraints**
+- No golden, tolerance, policy or budget change; no new crate; tests that force a stop begin with `runaway_`
+- `tool_tip.rs`, `scroll_viewer.rs` and the hosts stay untouched; after the merge with phase 14 two lines of `tool_tip.rs` use the function for the framework
 
 ### Phase 29: Android Host
 **Goal**: The catalog runs on the Pixel, survives rotation, Home and lock, and respects system bars and back.
@@ -576,7 +600,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
 | 18. System Settings, Services and Fonts | v2.0 | 0/TBD | Not started | - |
-| 19. Screen Reader Core and Windows Bridge | v2.0 | 0/TBD | Not started | - |
+| 19. Screen Reader Core and Windows Bridge | v2.0 | 1/14 | In Progress | - |
 | 20. Linux Window, Drawing and Input | v2.0 | 0/TBD | Not started | - |
 | 21. Linux Typing, Services and Orca | v2.0 | 0/TBD | Not started | - |
 | 22. macOS Window with Metal | v2.0 | 0/TBD | Not started | - |
@@ -585,7 +609,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 25. Phone Width and Long Lists | v2.0 | 0/TBD | Not started | - |
 | 26. Phone Behaviour in the Core | v2.0 | 0/TBD | Not started | - |
 | 27. Touch Editing and Popups | v2.0 | 0/TBD | Not started | - |
-| 28. App Faults That End or Hang the App | v2.0 | 0/TBD | Not started | - |
+| 28. App Faults That End or Hang the App | v2.0 | 10/10 | In Progress | - |
 | 29. Android Host | v2.0 | 0/TBD | Not started | - |
 | 30. Android Typing, Services and TalkBack | v2.0 | 0/TBD | Not started | - |
 | 31. iOS Host | v2.0 | 0/TBD | Not started | - |

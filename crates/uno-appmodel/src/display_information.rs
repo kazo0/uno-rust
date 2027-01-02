@@ -113,11 +113,11 @@ impl DisplayInformation {
 
     /// Host entry: the display's DPI changed; raises `DpiChanged`.
     pub fn notify_dpi_changed() {
-        ChangedHandlers::raise(&DPI_CHANGED);
+        ChangedHandlers::raise(&DPI_CHANGED, "The handlers of DisplayInformation.DpiChanged keep calling each other.");
     }
 
     /// Host entry: the display's orientation changed; raises `OrientationChanged`.
     pub fn notify_orientation_changed() {
-        ChangedHandlers::raise(&ORIENTATION_CHANGED);
+        ChangedHandlers::raise(&ORIENTATION_CHANGED, "The handlers of DisplayInformation.OrientationChanged keep calling each other.");
     }
 }

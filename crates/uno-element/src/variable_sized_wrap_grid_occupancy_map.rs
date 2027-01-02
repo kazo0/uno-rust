@@ -7,17 +7,20 @@
 //!
 //! `OccupancyMap` always arranges items in its internal row/column orientation (rows are the
 //! direct dimension of the panel's `Orientation`); the public entry points swap spans when the
-//! panel is horizontal (`VariableSizedWrapGrid_OccupancyMap.cpp:396-423`). `OccupancyBlock`
-//! stores a fixed number of rows and grows in column blocks of [`BLOCK_SIZE`] columns.
+//! panel is horizontal (`VariableSizedWrapGrid_OccupancyMap.cpp:396-423`). So in this file a row is
+//! a place within a line of the panel and a column is a line, for both orientations.
 //!
-//! T-03-39: `FindNextAvailableRectInternal` clamps a span to `max_row`/`max_col`
-//! (`VariableSizedWrapGrid_OccupancyMap.cpp:435-443`) and `FillCurrentItemRect` checks every cell
-//! against the map bounds (`:371-373`), so huge spans never allocate or index past the map.
+//! The map needs memory for its items and not for its numbers (T-03-39, T-28-18): a column is
+//! stored when an item stands in it, and [`MAX_LINE`] and [`MAX_CELLS`] limit what the spans and the
+//! size of the panel can ask for. WinUI has no such limit, see
+//! `tracking/deviations/28-06-cells-of-a-wrap-grid.md`.
 
 use uno_types::{Rect, Size};
 
-/// `OccupancyBlock::BLOCK_SIZE` (`VariableSizedWrapGrid_Partial.h:60`).
-pub const BLOCK_SIZE: u32 = 50;
+/// The most rows (places in one line) of a map that has fewer items than that.
+pub const MAX_LINE: u32 = 65_536;
+/// The most cells of a map, 16 MB. It has at most this number divided by its rows as columns.
+pub const MAX_CELLS: u32 = 4_194_304;
 
 /// `KeyNavigationAction` enum values (`KeyNavigationAction` in the API model).
 pub const KEY_NAVIGATION_NEXT: i64 = 0;
@@ -29,84 +32,55 @@ pub const KEY_NAVIGATION_RIGHT: i64 = 5;
 pub const KEY_NAVIGATION_UP: i64 = 6;
 pub const KEY_NAVIGATION_DOWN: i64 = 7;
 
-/// `VariableSizedWrapGrid::OccupancyBlock` (`VariableSizedWrapGrid_Partial.h:39-97`).
+/// `VariableSizedWrapGrid::OccupancyBlock` (`VariableSizedWrapGrid_Partial.h:39-97`). WinUI chains
+/// blocks of 50 columns; this is one list, which grows with the columns that are used.
 pub struct OccupancyBlock {
     max_row: u32,
     max_col: u32,
-    /// `m_pOccupancyArray`: `max_row` rows of `min(max_col, BLOCK_SIZE)` element indices.
-    occupancy_array: Vec<Vec<u32>>,
-    next_block: Option<Box<OccupancyBlock>>,
+    /// `m_pOccupancyArray`: column after column, each with `max_row` element indices. 0 is a free
+    /// cell, and so is one that is not stored yet.
+    occupancy_array: Vec<u32>,
 }
 
 impl OccupancyBlock {
     /// `OccupancyBlock::CreateOccupancyBlock` (`VariableSizedWrapGrid_OccupancyMap.cpp:32-61`).
     pub fn create_occupancy_block(max_row: u32, max_col: u32) -> OccupancyBlock {
-        let column_size = max_col.min(BLOCK_SIZE);
-        OccupancyBlock {
-            max_row,
-            max_col,
-            occupancy_array: (0..max_row)
-                .map(|_| vec![0_u32; column_size as usize])
-                .collect(),
-            next_block: None,
-        }
+        OccupancyBlock { max_row, max_col, occupancy_array: Vec::new() }
+    }
+
+    fn index_of(&self, row_index: u32, col_index: u32) -> Option<usize> {
+        (col_index < self.max_col && row_index < self.max_row)
+            .then(|| col_index as usize * self.max_row as usize + row_index as usize)
     }
 
     /// `OccupancyBlock::SetItem` (`VariableSizedWrapGrid_OccupancyMap.cpp:77-92`).
     pub fn set_item(&mut self, row_index: u32, col_index: u32, element_index: u32) {
-        if col_index >= self.max_col || row_index >= self.max_row {
+        let Some(index) = self.index_of(row_index, col_index) else {
             return;
+        };
+        let cells = &mut self.occupancy_array;
+        if index >= cells.len() {
+            let needed = (col_index as usize + 1) * self.max_row as usize;
+            if needed > cells.capacity() {
+                let grown = (cells.capacity() * 2).min(MAX_CELLS as usize).max(needed);
+                cells.reserve_exact(grown - cells.len());
+            }
+            cells.resize(needed, 0);
         }
-        let mut col = col_index;
-        let block = self.get_block(&mut col);
-        if let Some(slot) = block
-            .occupancy_array
-            .get_mut(row_index as usize)
-            .and_then(|row| row.get_mut(col as usize))
-        {
-            *slot = element_index;
-        }
+        cells[index] = element_index;
     }
 
     /// `OccupancyBlock::IsOccupied` (`VariableSizedWrapGrid_OccupancyMap.cpp:96-110`).
-    pub fn is_occupied(&mut self, row_index: u32, col_index: u32) -> bool {
+    pub fn is_occupied(&self, row_index: u32, col_index: u32) -> bool {
         self.get_item(row_index, col_index) != 0
     }
 
     /// `OccupancyBlock::GetItem` (`VariableSizedWrapGrid_OccupancyMap.cpp:113-129`): 0 (empty)
     /// for an out-of-range cell.
-    pub fn get_item(&mut self, row_index: u32, col_index: u32) -> u32 {
-        if col_index >= self.max_col || row_index >= self.max_row {
-            return 0;
-        }
-        let mut col = col_index;
-        let block = self.get_block(&mut col);
-        block
-            .occupancy_array
-            .get(row_index as usize)
-            .and_then(|row| row.get(col as usize))
-            .copied()
+    pub fn get_item(&self, row_index: u32, col_index: u32) -> u32 {
+        self.index_of(row_index, col_index)
+            .and_then(|index| self.occupancy_array.get(index).copied())
             .unwrap_or(0)
-    }
-
-    /// `OccupancyBlock::GetBlock` (`VariableSizedWrapGrid_OccupancyMap.cpp:132-158`): walks (and
-    /// lazily creates) the block chain until the block containing `col_index`, subtracting
-    /// `BLOCK_SIZE` from the column index at each block.
-    fn get_block(&mut self, col_index: &mut u32) -> &mut OccupancyBlock {
-        let mut max_col = self.max_col;
-        let mut block = self;
-        while *col_index >= BLOCK_SIZE {
-            *col_index -= BLOCK_SIZE;
-            if block.next_block.is_none() {
-                max_col = max_col.saturating_sub(BLOCK_SIZE);
-                block.next_block = Some(Box::new(OccupancyBlock::create_occupancy_block(
-                    block.max_row,
-                    max_col,
-                )));
-            }
-            block = block.next_block.as_mut().expect("next block was created");
-        }
-        block
     }
 }
 
@@ -127,12 +101,17 @@ pub struct OccupancyMap {
     occupancy_block: OccupancyBlock,
     element_location: Vec<MapLocation>,
     element_count: u32,
+    /// The rows and the columns that are used by now.
     max_used_row: u32,
     max_used_col: u32,
+    /// [`MAX_CELLS`] gives the map fewer columns than it was asked for.
+    fewer_columns: bool,
+    is_cut: bool,
 }
 
 impl OccupancyMap {
-    /// `OccupancyMap::CreateOccupancyMap` (`VariableSizedWrapGrid_OccupancyMap.cpp:182-210`).
+    /// `OccupancyMap::CreateOccupancyMap` (`VariableSizedWrapGrid_OccupancyMap.cpp:182-210`), with
+    /// the limits [`MAX_LINE`] and [`MAX_CELLS`].
     pub fn create_occupancy_map(
         max_row: u32,
         max_col: u32,
@@ -140,6 +119,12 @@ impl OccupancyMap {
         item_size: Size,
         item_count: u32,
     ) -> OccupancyMap {
+        let most_rows = MAX_LINE.max(item_count);
+        let is_cut = max_row > most_rows;
+        let max_row = max_row.clamp(1, most_rows);
+        let most_columns = (MAX_CELLS / max_row).max(1);
+        let fewer_columns = max_col > most_columns;
+        let max_col = max_col.min(most_columns);
         OccupancyMap {
             is_horizontal_orientation,
             max_col,
@@ -152,7 +137,14 @@ impl OccupancyMap {
             element_count: item_count,
             max_used_row: 0,
             max_used_col: 0,
+            fewer_columns,
+            is_cut,
         }
+    }
+
+    /// Whether a limit of the map changed the place or the size of an item.
+    pub fn is_cut(&self) -> bool {
+        self.is_cut
     }
 
     /// `OccupancyMap::GetCurrentElementIndex` (`VariableSizedWrapGrid_OccupancyMap.cpp:213-221`).
@@ -266,26 +258,19 @@ impl OccupancyMap {
     }
 
     /// `OccupancyMap::FillCurrentItemRect` (`VariableSizedWrapGrid_OccupancyMap.cpp:359-393`):
-    /// occupies the current rect and advances the cursor.
-    pub fn fill_current_item_rect(
-        &mut self,
-        row_span: u32,
-        column_span: u32,
-        element_index: u32,
-    ) {
+    /// occupies the current rect, which is inside of the map, and advances the cursor.
+    fn fill_current_item_rect(&mut self, row_span: u32, column_span: u32, element_index: u32) {
         for column in 0..column_span {
             for row in 0..row_span {
-                if self.current_column_index + column < self.max_col
-                    && self.current_row_index + row < self.max_row
-                {
-                    self.occupancy_block.set_item(
-                        self.current_row_index + row,
-                        self.current_column_index + column,
-                        element_index,
-                    );
-                }
+                self.occupancy_block.set_item(
+                    self.current_row_index + row,
+                    self.current_column_index + column,
+                    element_index,
+                );
             }
         }
+        self.max_used_row = self.max_used_row.max(self.current_row_index + row_span);
+        self.max_used_col = self.max_used_col.max(self.current_column_index + column_span);
 
         // Saving the RowIndex and ColIndex for given element (FromAdjustedIndex).
         let location = MapLocation {
@@ -306,126 +291,77 @@ impl OccupancyMap {
 
     /// `OccupancyMap::FindAndFillNextAvailableRect`
     /// (`VariableSizedWrapGrid_OccupancyMap.cpp:396-423`): swaps the spans for horizontal
-    /// orientation, then finds and fills the next available rect.
+    /// orientation, then finds and fills the next available rect. Both steps use the same spans,
+    /// cut to the map.
     pub fn find_and_fill_next_available_rect(
         &mut self,
         row_span: u32,
         column_span: u32,
         value: u32,
     ) -> bool {
-        let (row_span_oriented, column_span_oriented) = if self.is_horizontal_orientation {
+        let (row_span, column_span) = if self.is_horizontal_orientation {
             (column_span, row_span)
         } else {
             (row_span, column_span)
         };
+        let row_span = row_span.min(self.max_row);
 
-        let is_map_full = self.find_next_available_rect_internal(
-            row_span_oriented,
-            column_span_oriented,
-        );
-        if !is_map_full {
-            self.fill_current_item_rect(row_span_oriented, column_span_oriented, value);
+        if self.find_next_available_rect_internal(row_span) {
+            self.is_cut |= self.fewer_columns;
+            return true;
         }
-        is_map_full
+        let mut column_span = column_span;
+        let columns_left = self.max_col - self.current_column_index;
+        if column_span > columns_left {
+            column_span = columns_left;
+            // Here the map ends because of MAX_CELLS, and not because the panel does: the items that
+            // are left share the columns that are left, so that the first one does not take them all.
+            if self.fewer_columns {
+                let items_left = (self.element_count + 1).saturating_sub(value).max(1);
+                column_span = ((self.max_col - self.max_used_col) / items_left).max(1);
+                self.is_cut = true;
+            }
+        }
+        self.fill_current_item_rect(row_span, column_span, value);
+        false
     }
 
     /// `OccupancyMap::FindNextAvailableRectInternal`
-    /// (`VariableSizedWrapGrid_OccupancyMap.cpp:427-517`).
-    fn find_next_available_rect_internal(&mut self, mut row_span: u32, mut column_span: u32) -> bool {
-        if row_span > self.max_row {
-            row_span = self.max_row;
-        }
-        if column_span > self.max_col {
-            column_span = self.max_col;
-        }
-
+    /// (`VariableSizedWrapGrid_OccupancyMap.cpp:427-517`): moves the cursor to the next place with
+    /// `row_span` free cells and returns whether the map is full.
+    ///
+    /// WinUI looks at the cells of the later columns too. Behind the cursor they are free when those
+    /// of this column are: an item that covers one of them began in an earlier column, so it
+    /// covers the one in this column as well.
+    fn find_next_available_rect_internal(&mut self, row_span: u32) -> bool {
         while self.current_column_index < self.max_col {
-            let mut is_occupied = true;
-
-            if self.current_row_index == self.max_row {
+            if self.current_row_index + row_span > self.max_row {
                 self.current_row_index = 0;
                 self.current_column_index += 1;
+                continue;
             }
-
-            for j in 0..column_span {
-                if j + self.current_column_index >= self.max_col {
-                    column_span = self.max_col - self.current_column_index;
-                    break;
-                }
-
-                for i in 0..row_span {
-                    is_occupied = true;
-                    if self.current_row_index + i < self.max_row
-                        && self.current_column_index + j < self.max_col
-                    {
-                        is_occupied = self.occupancy_block.is_occupied(
-                            self.current_row_index + i,
-                            self.current_column_index + j,
-                        );
-                    }
-
-                    if is_occupied {
-                        break;
-                    }
-                }
-
-                if is_occupied {
-                    break;
-                }
-            }
-
-            if is_occupied {
-                self.current_row_index += 1;
-                if self.current_row_index == self.max_row
-                    || self.current_row_index + row_span > self.max_row
-                {
-                    self.current_row_index = 0;
-                    self.current_column_index += 1;
-                }
-            } else {
-                break;
+            let occupied = (0..row_span).find(|row| {
+                self.occupancy_block.is_occupied(self.current_row_index + row, self.current_column_index)
+            });
+            match occupied {
+                // Each start up to this cell would meet it again.
+                Some(row) => self.current_row_index += row + 1,
+                None => return false,
             }
         }
-
-        if self.current_column_index >= self.max_col || self.current_row_index >= self.max_row {
-            self.current_column_index = 0;
-            self.current_row_index = 0;
-            true
-        } else {
-            false
-        }
+        self.current_column_index = 0;
+        self.current_row_index = 0;
+        true
     }
 
     /// `OccupancyMap::FindUsedGridSize` (`VariableSizedWrapGrid_OccupancyMap.cpp:520-573`):
     /// returns `(max_col_index, max_row_index)` as the upstream out-parameters
-    /// (`pMaxColIndex`, `pMaxRowIndex`) are passed in that order by `CalculateOccupancyMap`.
+    /// (`pMaxColIndex`, `pMaxRowIndex`) are passed in that order by `CalculateOccupancyMap`. The
+    /// fill step keeps both numbers, so no cell is read here.
     pub fn find_used_grid_size(&mut self) -> (u32, u32) {
-        let mut colindex = 0_u32;
-        let mut rowindex = 0_u32;
-
-        for j in 0..self.max_col {
-            for i in 0..self.max_row {
-                if self.occupancy_block.is_occupied(i, j) {
-                    colindex = j;
-                    break;
-                }
-            }
-        }
-
-        for j in 0..self.max_row {
-            for i in 0..self.max_col {
-                if self.occupancy_block.is_occupied(j, i) {
-                    rowindex = j;
-                    break;
-                }
-            }
-        }
-
-        let max_col_index = colindex + 1;
-        let max_row_index = rowindex + 1;
-        self.max_used_row = rowindex + 1;
-        self.max_used_col = colindex + 1;
-        (max_col_index, max_row_index)
+        self.max_used_row = self.max_used_row.max(1);
+        self.max_used_col = self.max_used_col.max(1);
+        (self.max_used_col, self.max_used_row)
     }
 
     /// `OccupancyMap::GetTargetIndexFromNavigationAction`

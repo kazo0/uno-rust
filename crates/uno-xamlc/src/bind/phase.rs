@@ -203,7 +203,7 @@ impl TemplateBindings {
 
     fn listen(&self) {
         if self.token.get().is_none() && let Some(root) = self.root.upgrade() {
-            self.token.set(Some(root.register_property_changed_callback(DATA_CONTEXT, context_changed, self.slot.get())));
+            self.token.set(Some(root.register_framework_callback(DATA_CONTEXT, context_changed, self.slot.get())));
         }
     }
 

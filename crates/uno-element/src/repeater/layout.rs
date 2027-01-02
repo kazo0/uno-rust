@@ -45,6 +45,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_LAYOUT_INDEXBASEDLAYOUTORIENTATION, TYPE_LAYOUT,
 };
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::SizeF;
 
@@ -402,7 +403,15 @@ impl Layout {
             .class_data::<LayoutData, _>(|data| data.measure_invalidated.clone())
             .unwrap_or_default();
         for (_, callback, ctx) in handlers {
-            callback(ctx);
+            if let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of Layout.MeasureInvalidated keep calling each other."),
+                callback as usize,
+                ctx.addr(),
+                Some(layout),
+                Listener::Framework,
+            ) {
+                callback(ctx);
+            }
         }
     }
 
@@ -412,7 +421,15 @@ impl Layout {
             .class_data::<LayoutData, _>(|data| data.arrange_invalidated.clone())
             .unwrap_or_default();
         for (_, callback, ctx) in handlers {
-            callback(ctx);
+            if let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of Layout.ArrangeInvalidated keep calling each other."),
+                callback as usize,
+                ctx.addr(),
+                Some(layout),
+                Listener::Framework,
+            ) {
+                callback(ctx);
+            }
         }
     }
 

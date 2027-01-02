@@ -166,7 +166,7 @@ fn create_navigation_view_item(type_index: TypeIndex) -> Strong<DependencyObject
     let menu_items = ItemCollection::create();
     // `MenuItemsSource` is mirrored into this collection, so its changes arrive here too. The
     // handler is not removed: it lives as long as the collection and finds the item by its link.
-    ItemCollection::add_vector_changed(&menu_items, on_menu_items_changed, link_ctx(link));
+    ItemCollection::add_framework_vector_changed(&menu_items, on_menu_items_changed, link_ctx(link));
     item.class_data_mut::<ControlData, _>(|data| {
         data.extra = Some(Box::new(ItemData {
             menu_items: Some(menu_items),
@@ -461,7 +461,7 @@ fn on_menu_items_source_changed(item: &Strong<DependencyObject>, value: &Value) 
         _ => None,
     };
     if let Some(source) = &source {
-        let token = source.add_vector_changed(on_source_vector_changed, link_ctx(NavigationViewItem::link_of(item)));
+        let token = source.add_framework_vector_changed(on_source_vector_changed, link_ctx(NavigationViewItem::link_of(item)));
         with_data_mut(item, |data| data.source = Some((Rc::clone(source), token)));
     }
     mirror_menu_items_source(item, source.as_deref());

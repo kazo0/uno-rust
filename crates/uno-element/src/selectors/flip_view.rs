@@ -214,7 +214,7 @@ fn create_flip_view(type_index: TypeIndex) -> Strong<DependencyObject> {
     });
     // Registered after `Selector`'s own items observer, so it runs once the base
     // `OnItemsChanged` processing has settled the selection.
-    ItemCollection::add_vector_changed(&ItemsControl::items(&control), after_items_changed, link_ctx(link));
+    ItemCollection::add_framework_vector_changed(&ItemsControl::items(&control), after_items_changed, link_ctx(link));
     for (event, handler) in [
         (EVENT_UIELEMENT_POINTERWHEELCHANGED, on_pointer_wheel_changed as crate::routed_event::RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered),
@@ -222,7 +222,7 @@ fn create_flip_view(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_GOTFOCUS, on_got_focus),
         (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus),
     ] {
-        UIElement::add_handler(&control, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+        UIElement::add_framework_handler(&control, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
     control
 }
@@ -412,9 +412,9 @@ fn flip_view_on_apply_template(control: &Strong<DependencyObject>) {
         }
         let click = if index % 2 == 0 { on_previous_button_click } else { on_next_button_click };
         let tokens = [
-            UIElement::add_handler(&button, EventIndex(EVENT_BUTTONBASE_CLICK), click, ctx, None, false),
-            UIElement::add_handler(&button, EventIndex(EVENT_UIELEMENT_POINTERENTERED), on_pointer_entered_navigation_buttons, ctx, None, false),
-            UIElement::add_handler(&button, EventIndex(EVENT_UIELEMENT_POINTEREXITED), on_pointer_exited_navigation_buttons, ctx, None, false),
+            UIElement::add_framework_handler(&button, EventIndex(EVENT_BUTTONBASE_CLICK), click, ctx, None, false),
+            UIElement::add_framework_handler(&button, EventIndex(EVENT_UIELEMENT_POINTERENTERED), on_pointer_entered_navigation_buttons, ctx, None, false),
+            UIElement::add_framework_handler(&button, EventIndex(EVENT_UIELEMENT_POINTEREXITED), on_pointer_exited_navigation_buttons, ctx, None, false),
         ];
         // `UIA_FLIPVIEW_PREVIOUS` / `UIA_FLIPVIEW_NEXT` when the template names nothing.
         if automation_properties::get_name(&button).is_empty() {
@@ -464,8 +464,8 @@ fn initialize_scroll_viewer(control: &Strong<DependencyObject>, ctx: *mut c_void
     let _ = sv.set_value(PropertyIndex(PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE), Value::Enum(horizontal));
     let _ = sv.set_value(PropertyIndex(PROP_SCROLLVIEWER_VERTICALSCROLLMODE), Value::Enum(vertical));
     let tokens = [
-        UIElement::add_handler(&sv, EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED), on_scrolling_host_size_changed, ctx, None, false),
-        UIElement::add_handler(&sv, EventIndex(EVENT_SCROLLVIEWER_VIEWCHANGED), on_scroll_viewer_view_changed, ctx, None, false),
+        UIElement::add_framework_handler(&sv, EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED), on_scrolling_host_size_changed, ctx, None, false),
+        UIElement::add_framework_handler(&sv, EventIndex(EVENT_SCROLLVIEWER_VIEWCHANGED), on_scroll_viewer_view_changed, ctx, None, false),
     ];
     with_state(control, |state| state.scroll_viewer = Some((sv.downgrade(), tokens)));
 }

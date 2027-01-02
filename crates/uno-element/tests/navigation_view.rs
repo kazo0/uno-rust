@@ -1935,6 +1935,54 @@ fn getting_focus_from_outside_redirects_to_selected_item() {
     assert!(is_focused(&items[0]), "with the selection in the footer, Tab enters the menu at its first item");
 }
 
+// ---- a handler that loses the payload of its event (28-04) ----
+
+/// Takes the payload, or puts one of another type there.
+extern "C" fn lose_payload(ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if ctx.is_null() {
+        drop(args.take_payload());
+    } else {
+        args.set_payload("another type");
+    }
+}
+
+/// The NavigationView cannot move the focus to its selected item then. The focus goes where Tab asked.
+#[test]
+fn getting_focus_without_a_payload_is_not_redirected() {
+    for ctx in [0, 1] {
+        let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+        let items: Vec<_> = ["A", "B"].into_iter().map(make_item).collect();
+        for item in &items {
+            add_menu_item(&nav, item);
+        }
+        let root = layout(&nav);
+        NavigationView::set_selected_item(&nav, Value::Object(items[1].clone())).expect("SelectedItem");
+        relayout(&root);
+        let event = EventIndex(uno_meta::tables::EVENT_UIELEMENT_GETTINGFOCUS);
+        UIElement::add_handler(&items[0], event, lose_payload, std::ptr::without_provenance_mut(ctx), None, false);
+        let before_menu = part(&nav, "NavigationViewBackButton").expect("NavigationViewBackButton");
+        assert!(UIElement::focus(&before_menu, FocusState::Keyboard));
+        press_key_with(&root, 9, 0);
+        assert!(is_focused(&items[0]), "{ctx}");
+        assert!(NavigationView::selected_item(&nav) == Value::Object(items[1].clone()), "{ctx}");
+    }
+}
+
+#[test]
+fn pane_closing_without_a_payload_closes_the_pane() {
+    for ctx in [0, 1] {
+        let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+        let _root = layout(&nav);
+        NavigationView::set_is_pane_open(&nav, true).expect("IsPaneOpen");
+        let event = EventIndex(uno_meta::tables::EVENT_NAVIGATIONVIEW_PANECLOSING);
+        UIElement::add_handler(&nav, event, lose_payload, std::ptr::without_provenance_mut(ctx), None, false);
+        NavigationView::set_is_pane_open(&nav, false).expect("IsPaneOpen");
+        assert!(!NavigationView::is_pane_open(&nav), "{ctx}");
+        let split_view = part(&nav, "RootSplitView").expect("RootSplitView");
+        assert!(!SplitView::is_pane_open(&split_view), "{ctx}");
+    }
+}
+
 // ---- the mapping between a container and its item (261227-pyl) ----
 
 /// winui@14364e6c NavigationViewTests.cs:970 VerifyMenuItemAndContainerMappingMenuItemsSource.

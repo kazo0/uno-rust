@@ -67,8 +67,8 @@ impl SpriteVisual {
             let old = std::mem::replace(&mut v.brush, new_object.clone());
             (true, Some(old))
         });
-        // Drop the replaced brush outside the visual borrow.
-        drop(old_brush);
+        // The replaced brush is dropped here, outside the visual borrow.
+        CompositionObject::release_dependent(old_brush.flatten(), None, &self.container.visual.object);
         if changed
             && let Some(new) = brush
         {

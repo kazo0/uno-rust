@@ -25,6 +25,7 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::{TYPE_BITMAPSOURCE, TYPE_DEPENDENCYOBJECT, TYPE_IMAGESOURCE};
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::{ClassVTable, DependencyObject};
 use uno_types::Uri;
 
@@ -586,7 +587,15 @@ fn deliver(source: &Strong<DependencyObject>, id: u64, data: &ImageData) {
         Some((handler, ctx))
     })
     .flatten();
-    if let Some((handler, ctx)) = call {
+    if let Some((handler, ctx)) = call
+        && let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of ImageSource.Subscribe keep calling each other."),
+            handler as usize,
+            ctx.addr(),
+            Some(source),
+            Listener::Framework,
+        )
+    {
         handler(ctx, source, data);
     }
 }
@@ -758,7 +767,15 @@ pub(crate) fn raise_invalidated(source: &DependencyObject) {
             core.invalidated.iter().any(|record| record.token == token)
         })
         .unwrap_or(false);
-        if registered {
+        if registered
+            && let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of ImageSource.Invalidated keep calling each other."),
+                handler as usize,
+                ctx.addr(),
+                Some(source),
+                Listener::Framework,
+            )
+        {
             handler(ctx);
         }
     }

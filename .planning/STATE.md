@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 19
 current_phase_name: Screen Reader Core and Windows Bridge
 status: executing
-stopped_at: Start 19-02 for position and size in automation sets
-last_updated: "2027-01-02T16:34:08.807984+00:00"
+stopped_at: Plan 19-02 implemented, next 19-01
+last_updated: "2027-01-02T17:07:14.988298+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Integrated Phase 15 and checked the independent automation peer files for 19-02
-state_head: d0e03073b106318c8c0d9538e2f4ff5e2f394912
+last_activity_desc: Verified set positions and sizes with Phase 28 integrated
+state_head: 8dfc5a6ef5f954f5a0f0f80af764d33eb7410965
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 19 — Screen Reader Core and Windows Bridge
-Plan: 0 of 14 implemented. Start with 19-02 for item positions and set sizes.
-Status: The Windows bridge awaits Phase 16. Phase 28 also changes automation_event_sink.rs. Preserve its callback guards when integrating 19-01.
-Last activity: 2027-01-02 — Integrated main at d0e03073. Phase 15 owner checks remain open.
+Plan: 1 of 14 implemented. Next is 19-01 for peer lookup and notifications.
+Status: The Windows bridge awaits Phase 16. Preserve the Phase 28 callback guards in automation_event_sink.rs when implementing 19-01.
+Last activity: 2027-01-02 — Integrated main at d7ab2bc8 and verified 298 focused tests. See 19-02-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Start 19-02.
+Stopped at: Continue with 19-01.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify positions and set sizes for each peer type. Keep the hands-on checks for Phases 13, 14 and 15 open.
+- Verify peer lookup and notification delivery. Keep the owner checks and Phase 28 performance decisions open.

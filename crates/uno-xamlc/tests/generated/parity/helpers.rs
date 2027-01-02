@@ -579,9 +579,12 @@ impl Changes {
             .filter(|(_, o)| o.field == field).map(|(&id, &o)| (id, o)).collect();
         for (id, o) in snapshot {
             // A prior callback may have unsubscribed and released this context.
-            if self.observers.borrow().contains_key(&id) {
-                (o.callback)(o.ctx);
-            }
+            if !self.observers.borrow().contains_key(&id) { continue; }
+            // Bindings listen here, so only the hard limit of the guard leaves one out.
+            let raised = uno_props::handler_nesting::Raised::Text("The bindings of a property change that property again without an end.");
+            let listener = uno_props::handler_nesting::Listener::Framework;
+            let Some(_running) = uno_props::handler_nesting::enter(raised, o.callback as usize, o.ctx.addr(), None, listener) else { continue };
+            (o.callback)(o.ctx);
         }
     }
 }

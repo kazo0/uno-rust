@@ -35,7 +35,7 @@ impl Clipboard {
         // package's `Text` (06-REVIEW WR-04).
         let text = content.get_view().get_text().unwrap_or_default();
         uno_host::services::clipboard_set(&text);
-        ChangedHandlers::raise(&CONTENT_CHANGED);
+        ChangedHandlers::raise(&CONTENT_CHANGED, "The handlers of Clipboard.ContentChanged keep calling each other.");
     }
 
     /// `Clipboard.GetContent()`.
@@ -58,7 +58,7 @@ impl Clipboard {
     pub fn clear() {
         BUFFER.with(|buffer| *buffer.borrow_mut() = None);
         uno_host::services::clipboard_set("");
-        ChangedHandlers::raise(&CONTENT_CHANGED);
+        ChangedHandlers::raise(&CONTENT_CHANGED, "The handlers of Clipboard.ContentChanged keep calling each other.");
     }
 
     /// `Clipboard.Flush()`: unsupported (D-08).

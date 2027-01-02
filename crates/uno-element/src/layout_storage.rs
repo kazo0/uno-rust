@@ -44,6 +44,10 @@ pub struct LayoutStorage {
     /// `LF_SIZE_CHANGED`: the element's render size changed and it is queued for the
     /// `SizeChanged` event (`uielement.h:1353`).
     pub size_changed: bool,
+    /// The last new constraint had a number that cannot be used, which is on record.
+    pub measure_number_replaced: bool,
+    /// The same for the last new slot.
+    pub arrange_number_replaced: bool,
     /// The effective-viewport values last reported for the element (WinUI's internal
     /// `FrameworkElement_EffectiveViewport`/`MaxViewport`/`BringIntoViewDistanceX/Y`
     /// properties): the pass raises `EffectiveViewportChanged` only when they change.
@@ -69,6 +73,8 @@ impl Default for LayoutStorage {
             on_arrange_stack: false,
             needs_clip: false,
             size_changed: false,
+            measure_number_replaced: false,
+            arrange_number_replaced: false,
             effective_viewport: EffectiveViewportChangedEventArgs::default(),
         }
     }

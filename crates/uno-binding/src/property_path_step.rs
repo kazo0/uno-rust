@@ -196,7 +196,7 @@ fn subscribe_collection_once(
     if already {
         return;
     }
-    let token = source.subscribe_collection(callback, ctx);
+    let token = source.subscribe_framework_collection(callback, ctx);
     if token != 0 {
         subscriptions.push(Subscription::Collection {
             source: held.clone(),

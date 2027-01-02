@@ -147,7 +147,7 @@ pub(crate) fn subscribe_property_observer(
         next.set(id.wrapping_add(1));
         id
     });
-    let observer_token = object.register_property_changed_callback(
+    let observer_token = object.register_framework_callback(
         property,
         observer_bridge,
         id as usize as *mut c_void,
@@ -361,6 +361,16 @@ impl BindingSource {
     /// Subscribes to the current source's `VectorChanged` notification.
     pub fn subscribe_collection(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
         self.bindable().subscribe_collection(callback, ctx)
+    }
+
+    /// An indexer must refresh even when app observers are quiet during a final Reset.
+    pub(crate) fn subscribe_framework_collection(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
+        if let Self::Object(object) = self
+            && let Some(source) = object.class().find_collection().and_then(|hook| hook(object))
+        {
+            return source.add_framework_vector_changed(callback, ctx);
+        }
+        self.subscribe_collection(callback, ctx)
     }
 
     /// Removes the `VectorChanged` subscription registered under `token`.

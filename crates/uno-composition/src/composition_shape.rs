@@ -718,7 +718,7 @@ impl CompositionSpriteShape {
             let old = std::mem::replace(&mut s.geometry, new_object.clone());
             (true, Some(old))
         });
-        drop(old);
+        CompositionObject::release_dependent(old.flatten(), None, &self.shape.object);
         if changed {
             if let Some(geometry) = geometry {
                 geometry.object.add_dependent(&self.shape.object);
@@ -749,7 +749,7 @@ impl CompositionSpriteShape {
             let old = std::mem::replace(&mut s.fill_brush, new_object.clone());
             (true, Some(old))
         });
-        drop(old);
+        CompositionObject::release_dependent(old.flatten(), self.stroke_brush().map(|b| b.object), &self.shape.object);
         if changed {
             if let Some(brush) = brush {
                 brush.object.add_dependent(&self.shape.object);
@@ -780,7 +780,7 @@ impl CompositionSpriteShape {
             let old = std::mem::replace(&mut s.stroke_brush, new_object.clone());
             (true, Some(old))
         });
-        drop(old);
+        CompositionObject::release_dependent(old.flatten(), self.fill_brush().map(|b| b.object), &self.shape.object);
         if changed {
             if let Some(brush) = brush {
                 brush.object.add_dependent(&self.shape.object);
