@@ -987,6 +987,66 @@ fn a_sink_that_does_not_listen_gets_nothing() {
 }
 
 #[test]
+fn notification_receivers_can_change_registration_and_raise_inside_delivery() {
+    use std::cell::{Cell, RefCell};
+    use uno_element::automation::automation_event_sink as sink;
+    use uno_element::layout_controls::InfoBarAutomationPeer;
+
+    thread_local! {
+        static CALLS: RefCell<Vec<(usize, String)>> = const { RefCell::new(Vec::new()) };
+        static OTHER: Cell<Option<sink::SinkId>> = const { Cell::new(None) };
+    }
+    fn receive(ctx: usize, peer: &Strong<DependencyObject>, message: &sink::Notification) {
+        CALLS.with_borrow_mut(|calls| calls.push((ctx, message.text.to_owned())));
+        if ctx == 1 && message.text == "first" {
+            sink::unregister_automation_event_sink(OTHER.take().unwrap());
+            OTHER.set(Some(sink::register_notification_receiver(receive, 3)));
+            InfoBarAutomationPeer::raise_opened_event(peer, 0, "");
+        }
+    }
+    let peer = InfoBarAutomationPeer::create(&uno_element::layout_controls::InfoBar::create());
+    let first = sink::register_notification_receiver(receive, 1);
+    OTHER.set(Some(sink::register_notification_receiver(receive, 2)));
+    InfoBarAutomationPeer::raise_opened_event(&peer, 0, "first");
+    InfoBarAutomationPeer::raise_opened_event(&peer, 0, "second");
+    assert_eq!(CALLS.take(), vec![
+        (1, "first".into()), (1, "".into()), (3, "".into()), (2, "first".into()),
+        (1, "second".into()), (3, "second".into()),
+    ]);
+    sink::unregister_automation_event_sink(first);
+    sink::unregister_automation_event_sink(OTHER.take().unwrap());
+    assert!(!AutomationPeer::listener_exists(30));
+}
+
+#[test]
+fn runaway_notification_receiver_stops_and_can_receive_again() {
+    use std::cell::Cell;
+    use uno_element::automation::automation_event_sink as sink;
+    use uno_element::layout_controls::InfoBarAutomationPeer;
+    use uno_props::handler_nesting::{self, HARD_LEVELS, MAX_NESTED_HANDLERS};
+
+    thread_local! {
+        static CALLS: Cell<usize> = const { Cell::new(0) };
+    }
+    let peer = InfoBarAutomationPeer::create(&uno_element::layout_controls::InfoBar::create());
+    let id = sink::register_notification_receiver(|_, peer, message| {
+        CALLS.set(CALLS.get() + 1);
+        // Bound the test independently even if the nesting guard regresses.
+        if message.text == "repeat" && CALLS.get() <= MAX_NESTED_HANDLERS + HARD_LEVELS {
+            InfoBarAutomationPeer::raise_opened_event(peer, 0, "repeat");
+        }
+    }, 0);
+    let before = handler_nesting::stops();
+    InfoBarAutomationPeer::raise_opened_event(&peer, 0, "repeat");
+    assert_eq!(handler_nesting::stops(), before + 1);
+    let calls = CALLS.get();
+    assert!((2..=MAX_NESTED_HANDLERS + HARD_LEVELS).contains(&calls));
+    InfoBarAutomationPeer::raise_opened_event(&peer, 0, "after");
+    assert_eq!(CALLS.get(), calls + 1);
+    sink::unregister_automation_event_sink(id);
+}
+
+#[test]
 fn a_sink_may_raise_from_inside_a_delivery() {
     use recording_sink::{P, REENTRANT_FOLLOW_UP, REENTRANT_TRIGGER, Record};
     use uno_element::automation::automation_event_sink as sink;

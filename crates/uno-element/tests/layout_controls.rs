@@ -704,7 +704,7 @@ use uno_element::scrolling::RepeatButton;
 use uno_element::automation::automation_properties;
 use uno_element::automation::automation_event_sink::{
     AutomationEventSinkFns, EVENT_PROPERTY_CHANGED, register_automation_event_sink,
-    unregister_automation_event_sink,
+    register_notification_receiver, unregister_automation_event_sink,
 };
 use uno_element::{ContentPresenter, ElementCompositionPreview, RowDefinition, RowDefinitionCollection};
 use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_GRID_ROW, PROP_ROWDEFINITION_HEIGHT};
@@ -1366,6 +1366,18 @@ fn infobar_automation_peer_reports_status_bar_and_notifies() {
     assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "InfoBar");
     assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("control type"), 17);
 
+    type Message = (i64, i64, String, String);
+    thread_local! {
+        static MESSAGES: RefCell<Vec<Message>> = const { RefCell::new(Vec::new()) };
+    }
+    let receiver = register_notification_receiver(|_, _, message| {
+        MESSAGES.with_borrow_mut(|messages| messages.push((
+            message.kind, message.processing, message.text.to_owned(), message.activity_id.to_owned(),
+        )));
+    }, 0);
+    InfoBar::set_severity(&info_bar, InfoBarSeverity::Error).expect("Severity");
+    InfoBar::set_title(&info_bar, "Error").expect("Title");
+    InfoBar::set_message(&info_bar, "Something went wrong.").expect("Message");
     NOTIFICATIONS.with(|count| count.set(0));
     InfoBar::set_is_open(&info_bar, true).expect("open");
     root.layout().expect("layout");
@@ -1374,6 +1386,29 @@ fn infobar_automation_peer_reports_status_bar_and_notifies() {
     root.layout().expect("layout");
     assert_eq!(NOTIFICATIONS.with(std::cell::Cell::get), 2, "closing raises a notification");
     unregister_automation_event_sink(id);
+    let opened = "InfoBarOpenedActivityId";
+    let closed = "InfoBarClosedActivityId";
+    assert_eq!(MESSAGES.take(), vec![
+        (4, 0, "Error icon Error Something went wrong.".into(), opened.into()),
+        (4, 0, "InfoBar dismissed".into(), closed.into()),
+    ]);
+
+    // The receiver alone is sufficient. Closing uses the severity too.
+    for (severity, processing) in [
+        (InfoBarSeverity::Warning, 0),
+        (InfoBarSeverity::Informational, 4),
+        (InfoBarSeverity::Success, 4),
+    ] {
+        InfoBar::set_severity(&info_bar, severity).expect("Severity");
+        InfoBar::set_is_open(&info_bar, true).expect("open");
+        InfoBar::set_is_open(&info_bar, false).expect("close");
+        let messages = MESSAGES.take();
+        assert_eq!(messages.len(), 2);
+        assert_eq!((messages[0].1, messages[0].3.as_str()), (processing, opened));
+        assert_eq!((messages[1].1, messages[1].3.as_str()), (processing, closed));
+    }
+    unregister_automation_event_sink(receiver);
+    assert!(!AutomationPeer::listener_exists(30));
 }
 
 #[test]

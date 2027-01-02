@@ -83,27 +83,50 @@ pub struct AutomationEventSinkFns {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SinkId(u64);
 
+/// The arguments of `RaiseNotificationEvent`, borrowed for synchronous delivery.
+pub struct Notification<'a> {
+    pub kind: i64,
+    pub processing: i64,
+    pub text: &'a str,
+    pub activity_id: &'a str,
+}
+
+type Receiver = fn(usize, &Peer, &Notification);
 type Sink = (&'static AutomationEventSinkFns, usize);
 
 thread_local! {
     static SINKS: RefCell<Vec<(u64, &'static AutomationEventSinkFns, usize)>> =
         const { RefCell::new(Vec::new()) };
+    static RECEIVERS: RefCell<Vec<(u64, Receiver, usize)>> = const { RefCell::new(Vec::new()) };
     static NEXT_ID: Cell<u64> = const { Cell::new(1) };
+}
+
+fn next_id() -> u64 {
+    NEXT_ID.with(|next| {
+        let id = next.get();
+        next.set(id + 1);
+        id
+    })
+}
+
+/// Registers a host receiver for notification payloads. Remove it with
+/// [`unregister_automation_event_sink`].
+pub fn register_notification_receiver(receiver: Receiver, ctx: usize) -> SinkId {
+    let id = next_id();
+    RECEIVERS.with_borrow_mut(|receivers| receivers.push((id, receiver, ctx)));
+    SinkId(id)
 }
 
 /// Registers a sink; it receives events raised after this call.
 pub fn register_automation_event_sink(sink: &'static AutomationEventSinkFns, ctx: usize) -> SinkId {
-    let id = NEXT_ID.with(|next| {
-        let id = next.get();
-        next.set(id + 1);
-        id
-    });
+    let id = next_id();
     SINKS.with(|sinks| sinks.borrow_mut().push((id, sink, ctx)));
     SinkId(id)
 }
 
-/// Unregisters the sink `id` names; an unknown or already removed id is ignored.
+/// Unregisters the sink or receiver `id` names; an unknown or already removed id is ignored.
 pub fn unregister_automation_event_sink(id: SinkId) {
+    RECEIVERS.with_borrow_mut(|receivers| receivers.retain(|(receiver, ..)| *receiver != id.0));
     SINKS.with(|sinks| sinks.borrow_mut().retain(|(sink, ..)| *sink != id.0));
 }
 
