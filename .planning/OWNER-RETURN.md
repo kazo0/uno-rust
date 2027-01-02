@@ -21,6 +21,7 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | `phases/13-touch-and-scrolling/13-OWNER-CHECKS.md` | open, about ten minutes, a Windows touch screen or a phone is needed |
 | 14 | `phases/14-text-keys-and-theme-animations/14-OWNER-CHECKS.md` | open, about ten minutes, a Japanese input method is needed |
 | 15 | `phases/15-one-host-driver/15-OWNER-CHECKS.md` | Open. Use commit `560e0c00` on a local Windows desktop with a graphics card and a browser. |
+| 25 | `phases/25-phone-width-and-long-lists/25-03-SUMMARY.md` | Open. Check the default focus ring at the 15 stops without a system overlay and the four partially off-screen stops. At 1024 px with the pane open, check the long button, Lists and TabView Add. Lists needs 852 px of content width and can overflow between 900 and about 1170 px. Check the grouped list arrows at 150% and, at 390 px, Add at 150% and Add and Pinned at 200%. A page moved from a wide root to a narrow window can retain its wide state when no trigger matches. |
 | 28 | `phases/28-app-faults-that-end-or-hang-the-app/28-OWNER-CHECKS.md` | Open. Try the ten faults on Windows, repeat them, optionally run the Chrome measurement and close the example normally. |
 
 ## Decisions

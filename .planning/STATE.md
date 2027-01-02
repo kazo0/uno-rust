@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 25
 current_phase_name: Phone Width and Long Lists
 status: executing
-stopped_at: Plan 25-02 implemented, next 25-03
-last_updated: "2027-01-02T16:59:13.257438+00:00"
+stopped_at: Plan 25-03 implemented, next 25-04
+last_updated: "2027-01-02T17:44:23.325835+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the list item interaction tests with Phase 28 integrated
-state_head: 8893213e2c8312ec2e1fbd16edd7d1b98ec84f24
+last_activity_desc: Verified phone layouts, accessibility checks and unchanged desktop captures
+state_head: eb61f9e6dcd1ee0b2d2fbcbc9e66cf191a5fd79b
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Narrow catalog layouts on the Phase 25 branch
+**Current focus:** Phone navigation and effective viewport changes on the Phase 25 branch
 
 ## Current Position
 
 Phase: 25 — Phone Width and Long Lists
-Plan: 2 of 9 implemented. Next is 25-03 for narrow layouts and accessibility checks.
-Status: Phases 15 and 28 are on the branch. Eleven Win32 screen checks still require a readable desktop.
-Last activity: 2027-01-02 — Integrated main at d7ab2bc8. See 25-02-SUMMARY.md.
+Plan: 3 of 9 implemented. Next is 25-04 for effective viewports after transforms.
+Status: Browser references await CI. Eleven Win32 screen checks still require a readable desktop. See OWNER-RETURN.md for the focus and text findings.
+Last activity: 2027-01-02 — Verified 11 pages at three widths in both builds and matched all 132 desktop captures. See 25-03-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 25-03.
+Stopped at: Continue with 25-04.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify the catalog at phone widths. Keep the outstanding owner checks and Phase 28 performance decisions open.
+- Check the first menu opening and measure page times before and after viewport changes. Keep the outstanding owner checks and Phase 28 performance decisions open.
