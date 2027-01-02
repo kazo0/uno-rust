@@ -1301,9 +1301,6 @@ fn on_opening(bar: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
     app_bar::measure_content_height(bar);
     app_bar::update_template_settings_base(bar);
     update_template_settings(bar);
-    // WinUI's layout raises SizeChanged of the menu with every opening, because an element loses
-    // its layout state when it leaves the tree. Here the size of a second opening is no change.
-    update_overflow_presenter_state(bar);
     let opened_with_expand_button = app_bar::with_data(bar, |data| data.opened_with_expand_button).unwrap_or(false);
     let has_secondary_part = data(bar, |data| data.secondary_items_control.is_some()).unwrap_or(false);
     if opened_with_expand_button && overflow_popup(bar).is_some() && has_secondary_part {

@@ -127,14 +127,7 @@ impl<'a> RenderTargetBitmap<'a> {
         &mut self,
         element: &Strong<DependencyObject>,
     ) -> Result<BitmapOperation<()>, CaptureError> {
-        let size = UIElement::render_size(element);
-        let scale = content_root::rasterization_scale_for(element)
-            .min(MAX_DIMENSION as f32 / size.width.max(size.height));
-        self.render_to_size_async(
-            element,
-            ((size.width * scale).ceil() as u32).min(MAX_DIMENSION),
-            ((size.height * scale).ceil() as u32).min(MAX_DIMENSION),
-        )
+        self.capture(element, None)
     }
 
     /// Explicit dimensions are target pixels, as in Uno's PrepareRender.
@@ -144,10 +137,31 @@ impl<'a> RenderTargetBitmap<'a> {
         width: u32,
         height: u32,
     ) -> Result<BitmapOperation<()>, CaptureError> {
+        self.capture(element, Some((width, height)))
+    }
+
+    fn capture(
+        &mut self,
+        element: &Strong<DependencyObject>,
+        dimensions: Option<(u32, u32)>,
+    ) -> Result<BitmapOperation<()>, CaptureError> {
+        // WinUI queues RequestRender for a frame. Our synchronous snapshot also
+        // needs the first arrange of an element that just entered the tree.
+        if live_tree::is_live(element) && UIElement::layout_slot(element).is_none() {
+            crate::layout_manager::update_layout_of(element);
+        }
         if !live_tree::is_live(element) {
             return Err(CaptureError::DetachedElement);
         }
         let size = UIElement::render_size(element);
+        let (width, height) = dimensions.unwrap_or_else(|| {
+            let scale = content_root::rasterization_scale_for(element)
+                .min(MAX_DIMENSION as f32 / size.width.max(size.height));
+            (
+                ((size.width * scale).ceil() as u32).min(MAX_DIMENSION),
+                ((size.height * scale).ceil() as u32).min(MAX_DIMENSION),
+            )
+        });
         if !(1..=MAX_DIMENSION).contains(&width)
             || !(1..=MAX_DIMENSION).contains(&height)
             || !size.width.is_finite()

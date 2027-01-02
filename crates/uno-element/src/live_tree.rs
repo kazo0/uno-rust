@@ -237,6 +237,18 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
             // out before runs MeasureCore again, and raises Loading, in its new stay.
             UIElement::invalidate_measure(&element);
             UIElement::invalidate_arrange(&element);
+            // ResetLayoutInformation (uielement.cpp:1494, LayoutStorage.cpp:11-22).
+            // The next arrange compares against zero, even at the same size. Keep
+            // the layout stack, queued events, viewport and diagnostic flags intact.
+            element.with_layout_storage::<crate::layout_storage::LayoutStorage, _>(|state| {
+                state.previous_available_size = None;
+                state.desired_size = Default::default();
+                state.final_rect = None;
+                state.offset = Default::default();
+                state.unclipped_desired_size = Default::default();
+                state.render_size = Default::default();
+                state.needs_clip = false;
+            });
             // `CUIElement::EnterImpl` (uielement.cpp:1485-1490): an entering element joins the
             // access-key scope while display mode is on.
             crate::access_keys::on_element_entering(&element);

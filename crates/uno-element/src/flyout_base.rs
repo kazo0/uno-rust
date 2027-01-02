@@ -25,10 +25,8 @@
 //!
 //! **Placement.** The presenter rectangle is computed by [`flyout_base_placement`] and written
 //! to the popup's `HorizontalOffset`/`VerticalOffset` in root coordinates; the available
-//! rectangle is always the root bounds (in-window only, D-10). A presenter has its style and
-//! template only once it is live, so the flyout is placed right after the popup put it in the
-//! tree, and again when its size changes (`OnPresenterSizeChanged`). Both happen before the
-//! first frame is drawn.
+//! rectangle is always the root bounds (in-window only, D-10). The first SizeChanged after
+//! each opening places the styled presenter before drawing. Later size changes place it again.
 //!
 //! **Show modes** (`UpdateStateToShowMode`, FlyoutBase_partial.cpp:3903-3957): `Standard` takes
 //! focus into the presenter and light-dismisses on an outside press; `Transient` leaves focus
@@ -1061,6 +1059,12 @@ fn open_flyout(
     if state(flyout, |state| state.opening_canceled).unwrap_or(false) {
         return Ok(());
     }
+    // FlyoutBase::ApplyTargetPosition seeds the popup with the requested point.
+    // A zero-size presenter never raises SizeChanged to refine these offsets.
+    if let Some(point) = state(flyout, |s| s.is_target_position_set.then_some(s.target_position)).flatten() {
+        Popup::set_horizontal_offset(&popup, f64::from(point.x))?;
+        Popup::set_vertical_offset(&popup, f64::from(point.y))?;
+    }
     // WinUI follows the target from here on; an `Opening` handler may have changed its theme.
     forward_theme_to_presenter(flyout);
 
@@ -1236,12 +1240,7 @@ fn snapshot_open_flyouts() -> Vec<Strong<DependencyObject>> {
 }
 
 /// `FlyoutBase::OnPresenterLoaded` (FlyoutBase_partial.cpp:2206-2294): called after the popup
-/// opened; places the presenter, moves focus into its first focusable element in `Standard`
-/// mode, then raises `Opened`.
-///
-/// WinUI places on the first SizeChanged, which every open raises because an element's layout
-/// information is cleared when it enters the tree (uielement.cpp:1494). The port keeps the old
-/// size, and a reopen at that size raises nothing, so each open is placed here.
+/// opened. Moves focus into the first focusable element in `Standard` mode, then raises `Opened`.
 pub(crate) fn on_popup_opened(flyout: &Strong<DependencyObject>) {
     // A `Popup.Opened` handler closed the flyout and showed it again: this is the older call.
     if snapshot_open_flyouts().iter().any(|open| open.ptr_eq(flyout)) {
@@ -1260,13 +1259,13 @@ pub(crate) fn on_popup_opened(flyout: &Strong<DependencyObject>) {
         );
         state_mut(flyout, |state| state.target_theme_token = Some(token));
     }
-    if let Some(presenter) = presenter(flyout) {
-        perform_placement(flyout, natural_presenter_size(&presenter));
-    }
     let should_take_focus = state(flyout, |state| state.should_take_focus).unwrap_or(true);
     if should_take_focus
         && let Some(presenter) = state(flyout, |state| state.presenter.clone()).flatten()
     {
+        // WinUI moves focus on Loaded, after the template has realized the menu items.
+        // Popup.Opened runs earlier here, so realize the focus targets before the walk.
+        UIElement::measure(&presenter, SizeF { width: f32::INFINITY, height: f32::INFINITY });
         let focus_target = focus_properties::first_focusable_element(&presenter).unwrap_or(presenter);
         let _ = focus_element(&focus_target, FocusState::Programmatic);
     }
