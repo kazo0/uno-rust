@@ -1,7 +1,8 @@
 //! Repo automation.
 //!
-//! `cargo xtask size [--features F] [--target T]` exit codes: 0 within budget, 1 over budget,
-//! 2 no budget entry for the target (never a silent pass), 3 usage or build error.
+//! `cargo xtask size [--features F] [--target T] [--report]` exit codes: 0 within budget, 1 over budget,
+//! 2 no budget entry for the target, 3 usage or build error.
+//! `--report` measures even without a budget and skips only the budget failure.
 //! `cargo xtask image-diff ...`: see `image_diff.rs`.
 //! `cargo xtask stub-gate`: see `stub_gate.rs`.
 //! `cargo xtask plan-gate --base <rev> --head <rev>`: see `plan_gate.rs`.
@@ -50,7 +51,7 @@ fn main() -> ExitCode {
         Some("capi-harness") => capi::harness(&workspace_root()),
         Some("capi-readiness-gate") => capi::readiness_gate(&workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | size-report [--check] | image-diff ... | stub-gate | plan-gate --base <rev> --head <rev> | skia-gate | core-purity | port-status [--capture] [--check] | xaml-gen | xaml-check | xaml-strict | corpus-unknowns [--check] | template-contract [--check | --extract <Control> ...] | capi-header-check | capi-harness | capi-readiness-gate"
+            "usage: cargo xtask size [--features F] [--target T] [--report] | size-report [--check] | image-diff ... | stub-gate | plan-gate --base <rev> --head <rev> | skia-gate | core-purity | port-status [--capture] [--check] | xaml-gen | xaml-check | xaml-strict | corpus-unknowns [--check] | template-contract [--check | --extract <Control> ...] | capi-header-check | capi-harness | capi-readiness-gate"
                 .into(),
         ),
     };
@@ -65,9 +66,14 @@ fn main() -> ExitCode {
 
 fn size(args: &[String]) -> Result<ExitCode, String> {
     let (mut features, mut target) = (None, None);
+    let mut report = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let slot = match a.as_str() {
+            "--report" => {
+                report = true;
+                continue;
+            }
             "--features" => &mut features,
             "--target" => &mut target,
             _ => return Err(format!("unknown argument `{a}`")),
@@ -82,11 +88,12 @@ fn size(args: &[String]) -> Result<ExitCode, String> {
     let root = workspace_root();
     let budget_text = std::fs::read_to_string(root.join(BUDGET_FILE))
         .map_err(|e| format!("cannot read {BUDGET_FILE}: {e}"))?;
-    // Look the budget up before building: a target without an entry fails fast.
-    let Some(max) = max_bytes(&budget_text, &target)? else {
+    let max = max_bytes(&budget_text, &target)?;
+    // A normal check still fails before building for an unbudgeted target.
+    if max.is_none() && !report {
         eprintln!("size: no [targets.{target}] max_bytes in {BUDGET_FILE}; refusing to pass");
-        return Ok(ExitCode::from(2));
-    };
+        return Ok(size_verdict(0, max, report));
+    }
 
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let mut cmd = Command::new(cargo);
@@ -116,13 +123,26 @@ fn size(args: &[String]) -> Result<ExitCode, String> {
     let actual = std::fs::metadata(&artefact)
         .map_err(|e| format!("cannot stat {}: {e}", artefact.display()))?
         .len();
-    let delta = actual as i64 - max as i64;
-    println!("size: {target} actual={actual} max={max} delta={delta:+}");
-    if delta > 0 {
-        println!("OVER BUDGET by {delta} bytes");
-        return Ok(ExitCode::from(1));
+    let features = features.as_deref().unwrap_or("default");
+    if let Some(limit) = max {
+        let delta = i128::from(actual) - i128::from(limit);
+        println!("size: {target} actual={actual} max={limit} delta={delta:+} features={features}");
+        if delta > 0 && !report {
+            println!("OVER BUDGET by {delta} bytes");
+        }
+    } else {
+        println!("size: {target} actual={actual} max=none features={features}");
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(size_verdict(actual, max, report))
+}
+
+fn size_verdict(actual: u64, max: Option<u64>, report: bool) -> ExitCode {
+    match max {
+        _ if report => ExitCode::SUCCESS,
+        None => ExitCode::from(2),
+        Some(limit) if actual > limit => ExitCode::from(1),
+        Some(_) => ExitCode::SUCCESS,
+    }
 }
 
 fn host_triple() -> Result<String, String> {
@@ -170,7 +190,39 @@ fn max_bytes(text: &str, target: &str) -> Result<Option<u64>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::max_bytes;
+    use super::{ExitCode, max_bytes, size, size_verdict};
+
+    #[test]
+    fn size_verdict_accepts_the_limit() {
+        assert_eq!(size_verdict(100, Some(100), false), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn size_verdict_rejects_growth_over_the_limit() {
+        assert_eq!(size_verdict(101, Some(100), false), ExitCode::from(1));
+    }
+
+    #[test]
+    fn size_verdict_requires_a_budget_by_default() {
+        assert_eq!(size_verdict(100, None, false), ExitCode::from(2));
+    }
+
+    #[test]
+    fn size_verdict_reports_growth_over_the_limit() {
+        assert_eq!(size_verdict(101, Some(100), true), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn size_verdict_reports_without_a_limit() {
+        assert_eq!(size_verdict(100, None, true), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn size_verdict_report_still_fails_a_broken_build() {
+        let args = ["--report", "--features", "invalid-size-test-feature"].map(String::from);
+        let error = size(&args).expect_err("cargo must reject the unknown feature");
+        assert!(error.contains("cargo build failed"), "{error}");
+    }
 
     const T: &str = "# comment\n[targets.a]\nmax_bytes = 1_000 # note\nother_key = 5\n\n[targets.b]\nother_key = 5\n";
 
