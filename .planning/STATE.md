@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 16
 current_phase_name: Shared Desktop Loop
 status: executing
-stopped_at: Plan 16-12 implemented, next 16-05
-last_updated: "2027-01-02T15:53:30.967544+00:00"
+stopped_at: Plan 16-05 implemented, awaiting cross-platform CI
+last_updated: "2027-01-02T16:14:21.632709+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified display scale, GPU fallback, window metrics and all 84 candidate hashes
-state_head: f9462f81db80fc82e95b3bb786eef093780a96a2
+last_activity_desc: Verified desktop host renames, all 76 shared-host tests and 84 candidate hashes
+state_head: 080ba3e347e3f877d60805d0ffae85fd1d975373
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 16 — Shared Desktop Loop
-Plan: 5 of 13 implemented. Next is 16-05 to move the desktop host into uno-host-winit.
-Status: 16-02 through 16-04 and 16-12 await 11 screen checks and touch and pen injection. Live frame timing also remains open. Phase 15 owner checks remain open.
-Last activity: 2027-01-02 — Verified f9462f81. See 16-12-SUMMARY.md.
+Plan: 6 of 13 implemented. Verify 16-05 on all four CI runners before 16-06.
+Status: 16-02 through 16-05 and 16-12 await 11 screen checks and touch and pen injection. Live frame timing also remains open. Phase 15 owner checks remain open.
+Last activity: 2027-01-02 — Verified the local host move at 080ba3e3. See 16-05-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,7 +236,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 16-05. Recheck Windows on CI after 16-05.
+Stopped at: Check Windows, Linux x64, Linux ARM64 and macOS CI for 16-05. Then continue with 16-06.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
