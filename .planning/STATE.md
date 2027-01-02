@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 16
 current_phase_name: Shared Desktop Loop
 status: executing
-stopped_at: Plan 16-01 passed on four systems, next 16-02
-last_updated: "2027-01-02T13:35:57.797637+00:00"
+stopped_at: Plan 16-02 implemented, next 16-03
+last_updated: "2027-01-02T14:13:03.397235+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the shared desktop loop in run 53300026046
-state_head: 6d0487eec77d9e8d5e4bb19833edbd70a524a8bf
+last_activity_desc: Verified shared host dependencies, all 84 candidate hashes and the three package tests
+state_head: 651e3398a4092b00d1428872f09c1c9c8298bfe5
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 16 — Shared Desktop Loop
-Plan: 1 of 13 complete. Next is 16-02, shared host setup.
-Status: Clippy and workspace tests passed on all four platforms. The Windows runner passed all 15 surface scenarios and the input test. Phase 15 owner checks remain open.
-Last activity: 2027-01-02 — Verified 6d0487ee. See 16-01-SUMMARY.md for the Windows resource counts.
+Plan: 2 of 13 implemented. Next is 16-03 for desktop surfaces, pacing and keys.
+Status: 16-02 awaits a readable Windows runner for 11 screen checks and touch and pen injection. Phase 15 owner checks remain open.
+Last activity: 2027-01-02 — Verified 651e3398. See 16-02-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,7 +236,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Plan 16-01 passed. Continue with 16-02 on the Phase 16 branch.
+Stopped at: Continue with 16-03 and recheck 16-02 during the next CI run.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
