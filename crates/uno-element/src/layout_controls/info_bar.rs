@@ -58,7 +58,8 @@ use uno_props::namescope;
 use uno_props::{ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, Value};
 
 use crate::automation::automation_properties::{self, ACCESSIBILITY_VIEW_CONTROL, ACCESSIBILITY_VIEW_RAW};
-use crate::automation::FrameworkElementAutomationPeer;
+use crate::automation::automation_event_sink::EVENT_NOTIFICATION;
+use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use crate::content_control::ContentControl;
 use crate::control::{
     CONTROL_VTABLE, Control, ControlData, control_drain_class_data, create_control_with,
@@ -445,12 +446,14 @@ fn update_visibility(info_bar: &Strong<DependencyObject>, notify: bool, force: b
     if !(force || is_open != is_visible) {
         return;
     }
-    let peer = FrameworkElementAutomationPeer::from_element(info_bar)
-        .filter(|peer| peer.type_index() == TypeIndex(TYPE_INFOBARAUTOMATIONPEER));
+    let peer = if notify && AutomationPeer::listener_exists(EVENT_NOTIFICATION) {
+        FrameworkElementAutomationPeer::from_element(info_bar)
+            .filter(|peer| peer.type_index() == TypeIndex(TYPE_INFOBARAUTOMATIONPEER))
+    } else {
+        None
+    };
     if is_open {
-        if notify
-            && let Some(peer) = &peer
-        {
+        if let Some(peer) = &peer {
             let severity = prop_enum(info_bar, PROP_INFOBAR_SEVERITY, INFO_BAR_SEVERITY_INFORMATIONAL);
             #[cfg(test)]
             MESSAGE_BUILDS.set(MESSAGE_BUILDS.get() + 1);
@@ -466,9 +469,7 @@ fn update_visibility(info_bar: &Strong<DependencyObject>, notify: bool, force: b
         let _ = automation_properties::set_accessibility_view(info_bar, ACCESSIBILITY_VIEW_CONTROL);
         with_data_mut(info_bar, |data| data.is_visible = true);
     } else {
-        if notify
-            && let Some(peer) = &peer
-        {
+        if let Some(peer) = &peer {
             let severity = prop_enum(info_bar, PROP_INFOBAR_SEVERITY, INFO_BAR_SEVERITY_INFORMATIONAL);
             InfoBarAutomationPeer::raise_closed_event(peer, severity, CLOSED_NOTIFICATION);
         }
