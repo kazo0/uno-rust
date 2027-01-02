@@ -19,13 +19,18 @@ use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_APPBARTOGGLEBUTTONAUTOMATIONPEER;
 use uno_props::{ClassVTable, DependencyObject};
 
-use super::app_bar_button_automation_peer::{get_accelerator_key_core, get_name_core, is_keyboard_focusable_core};
+use super::app_bar_button_automation_peer::{
+    get_accelerator_key_core, get_name_core, get_position_in_set_core, get_size_of_set_core,
+    is_keyboard_focusable_core,
+};
 use crate::automation::{AutomationPeerOverrides, AutomationResult, FrameworkElementAutomationPeer};
 use crate::buttons::toggle_button_automation_peer::TOGGLE_BUTTON_AUTOMATION_PEER_VTABLE;
 
 static APP_BAR_TOGGLE_BUTTON_AUTOMATION_PEER_OVERRIDES: AutomationPeerOverrides = AutomationPeerOverrides {
     get_class_name_core: Some(get_class_name_core),
     get_name_core: Some(get_name_core),
+    get_position_in_set_core: Some(get_position_in_set_core),
+    get_size_of_set_core: Some(get_size_of_set_core),
     get_localized_control_type_core: Some(get_localized_control_type_core),
     get_accelerator_key_core: Some(get_accelerator_key_core),
     is_keyboard_focusable_core: Some(is_keyboard_focusable_core),

@@ -319,3 +319,194 @@ fn tab_row_recounts_after_close_and_excludes_add_button() {
     assert_eq!(set_numbers(&second), (1, 2));
     assert_eq!(set_numbers(&peer(&row[2])), (2, 2));
 }
+
+mod commands {
+    use super::*;
+    use std::cell::Cell;
+    use std::ffi::c_void;
+    use uno_element::commands::command_bar::{
+        OVERFLOW_BUTTON_VISIBILITY_COLLAPSED, OVERFLOW_BUTTON_VISIBILITY_VISIBLE,
+    };
+    use uno_element::commands::{
+        AppBarButton, AppBarSeparator, AppBarToggleButton, CommandBar, CommandBarOverflowPresenter,
+    };
+    use uno_element::{Button, Grid, Popup};
+    use uno_meta::tables::{
+        PROP_AUTOMATIONPROPERTIES_POSITIONINSET, PROP_AUTOMATIONPROPERTIES_SIZEOFSET,
+        PROP_FRAMEWORKELEMENT_WIDTH, PROP_STACKPANEL_ORIENTATION, PROP_UIELEMENT_VISIBILITY,
+    };
+    use uno_props::PropertyChange;
+
+    fn horizontal() -> Element {
+        let panel = StackPanel::create();
+        support::set_enum(&panel, PROP_STACKPANEL_ORIENTATION, 1);
+        panel
+    }
+
+    fn bar() -> Element {
+        let bar = CommandBar::create();
+        template(&bar, |cx| {
+            let layout = Grid::create();
+            cx.register_name("LayoutRoot", &layout).unwrap();
+            let content = horizontal();
+            cx.register_name("ContentRoot", &content).unwrap();
+            let primary = ItemsControl::create();
+            let panel = ItemsPanelTemplate::create(TemplateFactory::new(|_| horizontal()));
+            ItemsControl::set_items_panel(&primary, Some(&panel)).unwrap();
+            cx.register_name("PrimaryItemsControl", &primary).unwrap();
+            support::append_child(&content, &primary);
+            let more = Button::create();
+            support::set_f64(&more, PROP_FRAMEWORKELEMENT_WIDTH, 48.0);
+            support::set_f64(&more, PROP_FRAMEWORKELEMENT_HEIGHT, 48.0);
+            cx.register_name("MoreButton", &more).unwrap();
+            support::append_child(&content, &more);
+            support::append_child(&layout, &content);
+
+            let overflow = Grid::create();
+            cx.register_name("OverflowContentRoot", &overflow).unwrap();
+            let secondary = CommandBarOverflowPresenter::create();
+            cx.register_name("SecondaryItemsControl", &secondary).unwrap();
+            support::append_child(&overflow, &secondary);
+            let popup = Popup::create();
+            Popup::set_child(&popup, Some(&overflow)).unwrap();
+            cx.register_name("OverflowPopup", &popup).unwrap();
+            support::append_child(&layout, &popup);
+            layout
+        });
+        bar
+    }
+
+    fn add(collection: &Element, command: &Element) {
+        support::set_f64(command, PROP_FRAMEWORKELEMENT_WIDTH, 68.0);
+        support::set_f64(command, PROP_FRAMEWORKELEMENT_HEIGHT, 48.0);
+        DependencyObjectCollection::append(collection, Value::Object(command.clone())).unwrap();
+    }
+
+    fn primary_buttons(bar: &Element, count: usize) -> Vec<Element> {
+        let primary = CommandBar::primary_commands(bar);
+        (0..count).map(|i| {
+            let command = if i + 1 == count {
+                add(&primary, &AppBarSeparator::create());
+                AppBarToggleButton::create()
+            } else {
+                AppBarButton::create()
+            };
+            add(&primary, &command);
+            command
+        }).collect()
+    }
+
+    #[test]
+    fn only_visible_buttons_count_and_attached_values_win() {
+        let bar = bar();
+        CommandBar::set_overflow_button_visibility(&bar, OVERFLOW_BUTTON_VISIBILITY_COLLAPSED).unwrap();
+        let commands = primary_buttons(&bar, 4);
+        let root = show(&bar);
+        for (i, command) in commands.iter().enumerate() {
+            check_overrides(command, i as i32 + 1, 4);
+        }
+        // A collapsed element cannot create a new peer. Query the original peers.
+        let peers: Vec<_> = commands.iter().map(peer).collect();
+        support::set_enum(&commands[1], PROP_UIELEMENT_VISIBILITY, 1);
+        settle(&root);
+        for (i, expected) in [(1, 3), (-1, -1), (2, 3), (3, 3)].into_iter().enumerate() {
+            assert_eq!(set_numbers(&peers[i]), expected);
+        }
+    }
+
+    #[test]
+    fn detached_commands_have_no_set() {
+        check_overrides(&AppBarButton::create(), -1, -1);
+        check_overrides(&AppBarToggleButton::create(), -1, -1);
+    }
+
+    thread_local! {
+        static CHANGES: Cell<u32> = const { Cell::new(0) };
+    }
+
+    extern "C" fn changed(_: *mut c_void, _: *const DependencyObject, _: *const PropertyChange) {
+        CHANGES.with(|count| count.set(count.get() + 1));
+    }
+
+    /// winui@14364e6c CommandBarFlyoutTests.cs:466-504, VerifyPrimaryCommandsAutomationSet.
+    #[test]
+    fn verify_primary_commands_automation_set() {
+        let bar = bar();
+        let commands = primary_buttons(&bar, 6);
+        let secondary = CommandBar::secondary_commands(&bar);
+        let undo = AppBarButton::create();
+        let redo = AppBarToggleButton::create();
+        add(&secondary, &undo);
+        add(&secondary, &AppBarSeparator::create());
+        add(&secondary, &redo);
+        let root = show(&bar);
+        let more = Control::get_template_child(&bar, "MoreButton").unwrap();
+        for property in [PROP_AUTOMATIONPROPERTIES_SIZEOFSET, PROP_AUTOMATIONPROPERTIES_POSITIONINSET] {
+            more.register_property_changed_callback(PropertyIndex(property), changed, std::ptr::null_mut());
+        }
+        CHANGES.with(|count| count.set(0));
+        let first = peer(&commands[0]);
+        assert_eq!(AutomationPeer::get_position_in_set(&first).unwrap(), 1);
+        assert_eq!(CHANGES.with(Cell::get), 0);
+        assert_eq!(AutomationPeer::get_size_of_set(&first).unwrap(), 7);
+        assert_eq!(CHANGES.with(Cell::get), 2);
+        assert_eq!(set_numbers(&first), (1, 7));
+        assert_eq!(set_numbers(&peer(&commands[5])), (6, 7));
+        assert_eq!(set_numbers(&peer(&more)), (7, 7));
+        assert_eq!(CHANGES.with(Cell::get), 2);
+        CommandBar::set_is_open(&bar, true).unwrap();
+        settle(&root);
+        assert!(Popup::is_open(&CommandBar::overflow_popup(&bar).unwrap()));
+        let undo_peer = peer(&undo);
+        assert_eq!(set_numbers(&undo_peer), (1, 2));
+        assert_eq!(set_numbers(&peer(&redo)), (2, 2));
+        support::set_enum(&undo, PROP_UIELEMENT_VISIBILITY, 1);
+        settle(&root);
+        assert_eq!(set_numbers(&undo_peer), (-1, -1));
+        assert_eq!(set_numbers(&peer(&redo)), (1, 1));
+    }
+
+    /// winui@14364e6c CommandBarFlyoutTests.cs:810-833, VerifyPrimaryCommandsAutomationSetWithAlwaysExpanded.
+    #[test]
+    fn verify_primary_commands_automation_set_with_always_expanded() {
+        let bar = bar();
+        CommandBar::set_overflow_button_visibility(&bar, OVERFLOW_BUTTON_VISIBILITY_COLLAPSED).unwrap();
+        let commands = primary_buttons(&bar, 6);
+        let root = show(&bar);
+        CommandBar::set_is_open(&bar, true).unwrap();
+        settle(&root);
+        assert_eq!(set_numbers(&peer(&commands[0])), (1, 6));
+        assert_eq!(set_numbers(&peer(&commands[5])), (6, 6));
+    }
+
+    #[test]
+    fn dynamic_overflow_recounts_both_sets_and_more() {
+        let bar = bar();
+        CommandBar::set_overflow_button_visibility(&bar, OVERFLOW_BUTTON_VISIBILITY_VISIBLE).unwrap();
+        support::set_f64(&bar, PROP_FRAMEWORKELEMENT_WIDTH, 380.0);
+        let primary = CommandBar::primary_commands(&bar);
+        let commands = [AppBarButton::create(), AppBarButton::create(), AppBarButton::create(), AppBarToggleButton::create()];
+        for command in &commands {
+            add(&primary, command);
+        }
+        let end = AppBarButton::create();
+        add(&CommandBar::secondary_commands(&bar), &end);
+        let panel = StackPanel::create();
+        support::append_child(&panel, &bar);
+        let root = show(&panel);
+        let more = peer(&Control::get_template_child(&bar, "MoreButton").unwrap());
+        let last = peer(&commands[3]);
+        assert_eq!(set_numbers(&last), (4, 5));
+        assert_eq!(set_numbers(&more), (5, 5));
+        support::set_f64(&bar, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+        settle(&root);
+        assert_eq!(CommandBar::dynamic_primary_commands(&bar).len(), 2);
+        CommandBar::set_is_open(&bar, true).unwrap();
+        settle(&root);
+        assert_eq!(set_numbers(&peer(&commands[1])), (2, 3));
+        assert_eq!(set_numbers(&more), (3, 3));
+        assert_eq!(set_numbers(&peer(&commands[2])), (1, 3));
+        assert_eq!(set_numbers(&last), (2, 3));
+        assert_eq!(set_numbers(&peer(&end)), (3, 3));
+    }
+}
