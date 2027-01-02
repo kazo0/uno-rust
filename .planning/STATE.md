@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 28
 current_phase_name: App Faults That End or Hang the App
 status: executing
-stopped_at: Phase 28, nine plans integrated and 28-10 in progress
-last_updated: "2027-01-02T12:49:35.343780+00:00"
+stopped_at: All ten Phase 28 plans implemented, CI and owner verification pending
+last_updated: "2027-01-02T14:03:01.466597+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Integrated deep tree and callback guards with the hosts and verified 194 tests
-state_head: 237d17f3ae093204d7193af2ac56304516ae62ea
+last_activity_desc: Verified Chrome nesting and Windows recovery, including the optimized mixed-scroll test at 37227b19
+state_head: 37227b19ab200cbe492da4f15ba60bf47f1e7683
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phases 13, 14, 15 and 28, side by side on own branches
+**Current focus:** Phase 28 app fault recovery and verification
 
 ## Current Position
 
 Phase: 28 — App Faults That End or Hang the App
-Plan: 9 of 10 implemented. Plans 28-06 and 28-09 still need CI verification.
-Status: Executing. Phase 15 owner checks remain open.
-Last activity: 2027-01-02 — The integrated branch passed the workspace build, Clippy and 194 focused tests.
+Plan: 10 of 10 implemented. Plans 28-06, 28-09 and 28-10 await CI.
+Status: The browser and automated example passed. Windows screen reads and the owner checks remain open.
+Last activity: 2027-01-02 — Verified the mixed scroll test in debug and release. See 28-10-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Phase 28 host tests pass. Continue with the browser measurement and example in 28-10.
+Stopped at: Phase 28 awaits review, unfiltered CI and hands-on verification.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Continue Phases 28 and 16 with the reviewed driver. Keep the hands-on checks for Phases 13, 14 and 15 open.
+- Verify all 15 Windows surface scenarios and the touch and pen test in CI. Keep 28-OWNER-CHECKS.md open for the owner.

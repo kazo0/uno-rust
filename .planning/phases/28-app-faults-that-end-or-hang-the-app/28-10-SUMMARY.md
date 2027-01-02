@@ -16,13 +16,14 @@ key-files:
     - tools/wasm/build.ps1
     - tools/wasm/scenarios/measure.mjs
     - crates/uno-element/tests/host_driver.rs
+    - crates/uno-element/tests/app_faults.rs
     - crates/uno-host-headless/tests/idle.rs
     - crates/uno-host-wasm/tests/driver.rs
 ---
 
 # Phase 28, plan 10 — recovery checks
 
-**Checkpoint.** Chrome and the automated example passed. The custom Windows screen checks and one additional release test are red. Task 3 and all owner results remain open. No requirement is marked complete.
+**Checkpoint.** Chrome and the automated example passed. The mixed-scroll release failure was corrected in `37227b19`. Eleven Windows screen checks still need a readable desktop. Task 3 and all owner results remain open. No requirement is marked complete.
 
 The host integration started at `46870f74`. This continuation started at `df02cc44`. The phase comparison uses `087226e2` from 28-01.
 
@@ -30,8 +31,9 @@ The host integration started at `46870f74`. This continuation started at `df02cc
 | --- | --- |
 | `237d17f3` | Earlier integration of the three host suites with Phase 15 |
 | `21bee086` | Diagnostic export and optional Chrome measurement |
-| `d0e6ce5d` | Fluent Win32 recovery example, last code change |
+| `d0e6ce5d` | Fluent Win32 recovery example |
 | `94d1fa1b` | Four-point owner checklist, including the open collection limit decision |
+| `37227b19` | Separate repeated scroll targets from nested reversals in the mixed event test |
 
 ## 1. Browser stack
 
@@ -80,7 +82,13 @@ All local workspace commands filter `synthetic_touch_and_pen_streams_arrive_as_i
 
 The ignored doctest is control_template.rs line 13. The separate `surface_loss_win32` harness passed four scenarios and failed eleven with “only 0 of 100 points of the window were readable” in each run. This matches the known baseline and accounts for the nonzero workspace exits. The failing scenarios are creation_fails, lost_then_software, lost_then_again, reset_reported, empty_frames, close_order, ten_starts, first_frame_fails, delayed_animation, idle and idle_minimised. A readable Windows session is still needed. The first debug scan overlapped the regular suite and hit LNK1104 on the running goldens_catalog executable. The complete retry followed the regular run. Each ordinary scan logs 32 missing Fluent symbol font warnings for host test executables. The example uses the catalog package root.
 
-**Additional release failure.** The release library and focused test run including all intentional probes passed 718 and failed `uno-element::runaway_view_changing_and_view_changed`. Standalone `cargo test --release -p uno-element --test app_faults -- --nocapture` reproduced it with 24 passes and one failure. The test counts total calls to the two handlers and stops answering after 300. It reached 302 calls at 201 nested levels, using 475,528 bytes in the workspace and 520,552 standalone. Neither reached 250 nested levels or 524,288 bytes before the test cut off the loop. Debug stopped at 244 calls and 163 levels. The release example's two mixed-scroll runs each reported once and recovered. The three files app_faults.rs, scroll_viewer.rs and handler_nesting.rs have no diff from `15cb7048`. The discrepancy remains open. The framework thresholds and test cap remain unchanged.
+**Initial release failure.** The release library and focused test run including all intentional probes passed 718 and failed `uno-element::runaway_view_changing_and_view_changed`. Standalone `cargo test --release -p uno-element --test app_faults -- --nocapture` reproduced it with 24 passes and one failure. The test counts total calls to the two handlers and stops answering after 300. It reached 302 calls at 201 nested levels, using 475,528 bytes in the workspace and 520,552 standalone. Neither reached 250 nested levels or 524,288 bytes before the test cut off the loop. Debug stopped at 244 calls and 163 levels. The release example's two mixed-scroll runs each reported once and recovered. The retained executables reproduced both failures before the following correction.
+
+**Mixed scroll rerun at `37227b19`.** A reversal to 100 raises another ViewChanging for the same offset. This confirmation returns before ViewChanged starts the next reversal. The test now records confirmations separately, still requests 100 on both paths and bounds each counter at 300. It checks the ratio of confirmations to reversals, peak depth, exactly one report, wheel recovery and event order. The production guard, stack limits and scrolling code are unchanged.
+
+- The three workspace `app_faults` targets passed 32 tests in each profile. Standalone `uno-element` passed 25 in each. Workspace release reached 220 reversals and 110 confirmations. Standalone release reached 201 and 100. Both debug runs reached 163 and 81.
+- The focused release rerun passed all 719 tests across 40 harnesses with zero failed, ignored or filtered. The host tests still logged 32 warnings for the missing Fluent symbol font.
+- The locked workspace build and all-target Clippy with warnings denied passed again. The earlier full workspace and ordinary scans predate this test-only correction.
 
 - Workspace build and Clippy over all targets with warnings denied passed. The closed-phase 1–9 `port-status --check --test-log target/28-10-test.log` passed.
 - `image-diff --all` passed all 83 rendered goldens plus the stored s01-scene spike. The spike was not rendered again. XAML, stub, core purity and Skia gates passed. The plan gate against `d0e03073` had zero findings with the ten phase plan lines supplied.
@@ -92,7 +100,7 @@ The ignored doctest is control_template.rs line 13. The separate `surface_loss_w
 
 | Decision | Evidence |
 | --- | --- |
-| D-01 | `app_faults.rs` and the example check one report and subsequent use. The mixed-scroll release test is open above. |
+| D-01 | `app_faults.rs` and the example check one report and subsequent use. The mixed-scroll test passed in both profiles after the correction above. |
 | D-02 | `handler_borrows.rs` and the debug open-accessor panic test in `handler_nesting.rs`. |
 | D-03 | `dashes.rs`, `effects.rs`, `number_checks.rs`, `layout.rs` and `panels_vswg.rs` cover invalid inputs. |
 | D-04 | Composition `dependents.rs` and five repeated Brush runs check dead users of a shared brush. |

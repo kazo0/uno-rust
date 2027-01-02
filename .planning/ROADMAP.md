@@ -482,7 +482,7 @@ Plans:
   2. A handler that changes its own control again, or sets the first `ItemTemplate` during measure, does not end the app.
   3. Numbers that are not finite, very small or far too large in dashes, effects, sizes and item widths neither hang the app nor use up its memory.
   4. An app that uses one shared brush for a long time does not grow in memory.
-**Plans**: 9/10 plans implemented in 5 waves. Plans 28-06 and 28-09 still need CI verification.
+**Plans**: 10/10 plans implemented in 5 waves. Plans 28-06, 28-09 and 28-10 await CI. The owner checks in 28-10 remain open.
 
 **Wave 1**
 - [x] 28-01-PLAN.md — One guard and its report stop handlers that undo each other, also through property changes, tracer
@@ -502,7 +502,7 @@ Plans:
 - [x] 28-09-PLAN.md — Handlers that are called directly
 
 **Wave 5** *(blocked on Wave 4)*
-- [ ] 28-10-PLAN.md — Measurement in Chrome, example program, the owner's check
+- [x] 28-10-PLAN.md — Measurement in Chrome, example program, the owner's check
 
 **Cross-cutting constraints**
 - No golden, tolerance, policy or budget change; no new crate; tests that force a stop begin with `runaway_`
@@ -593,7 +593,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 25. Phone Width and Long Lists | v2.0 | 0/TBD | Not started | - |
 | 26. Phone Behaviour in the Core | v2.0 | 0/TBD | Not started | - |
 | 27. Touch Editing and Popups | v2.0 | 0/TBD | Not started | - |
-| 28. App Faults That End or Hang the App | v2.0 | 9/10 | In Progress | - |
+| 28. App Faults That End or Hang the App | v2.0 | 10/10 | In Progress | - |
 | 29. Android Host | v2.0 | 0/TBD | Not started | - |
 | 30. Android Typing, Services and TalkBack | v2.0 | 0/TBD | Not started | - |
 | 31. iOS Host | v2.0 | 0/TBD | Not started | - |
