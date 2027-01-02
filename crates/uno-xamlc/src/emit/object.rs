@@ -164,9 +164,8 @@ pub struct Graph<'a> {
     pub(super) replay: bool,
     // Only names registered against the outer page by a deferred builder.
     pub(super) replay_names: Vec<String>,
-    // A plain inline UserControl is a runtime namescope boundary even though
-    // its named content belongs to the enclosing compiled component.
-    inline_scope: Option<String>,
+    // A Page has its own scope even when its content belongs to the outer component.
+    inline_page: Option<String>,
     pub fields: String,
     pub init: String,
     pub body: String,
@@ -374,10 +373,10 @@ impl<'a> Graph<'a> {
         if self.context == Context::Page && ty.0 == TYPE_STORYBOARD {
             self.line(format!("{var}.set_parent(Some(&page))"));
         }
-        if self.context == Context::Page && matches!(ty.0, TYPE_USERCONTROL | TYPE_PAGE) {
-            let outer = self.inline_scope.replace(var.clone());
+        if self.context == Context::Page && ty.0 == TYPE_PAGE {
+            let outer = self.inline_page.replace(var.clone());
             self.populate(node, schema, &var)?;
-            self.inline_scope = outer;
+            self.inline_page = outer;
         } else {
             self.populate(node, schema, &var)?;
         }
@@ -474,6 +473,10 @@ impl<'a> Graph<'a> {
             .ty
             .ok_or_else(|| schema.error(node.pos, "unknown type"))?;
         let inherited_scope = self.scope.clone();
+        // Even a component with no names must hide names from the containing page.
+        if self.context == Context::Page && self.root.is_none() && ty.0 == TYPE_USERCONTROL {
+            self.line(format!("uno_element::ensure_name_scope(&{var})"));
+        }
         self.root.get_or_insert_with(|| var.to_owned());
         let inherited_target = self.target;
         let unbuilt = self.unbuilt.clone();
@@ -497,7 +500,7 @@ impl<'a> Graph<'a> {
             }
         } else if let Some(name) = explicit.or(plain) {
             let field = self.reserve_name(node, schema, name)?;
-            if let Some(scope) = &self.inline_scope
+            if let Some(scope) = &self.inline_page
                 && scope != var
             {
                 self.line(format!("helpers::register_name(&{scope}, {name:?}, &{var})"));

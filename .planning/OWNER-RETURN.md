@@ -21,6 +21,7 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | `phases/13-touch-and-scrolling/13-OWNER-CHECKS.md` | open, about ten minutes, a Windows touch screen or a phone is needed |
 | 14 | `phases/14-text-keys-and-theme-animations/14-OWNER-CHECKS.md` | open, about ten minutes, a Japanese input method is needed |
 | 15 | `phases/15-one-host-driver/15-OWNER-CHECKS.md` | Open. Use commit `560e0c00` on a local Windows desktop with a graphics card and a browser. |
+| 25 | `phases/25-phone-width-and-long-lists/25-03-SUMMARY.md` | Open. Check the default focus ring at the 15 stops without a system overlay and the four partially off-screen stops. At 1024 px with the pane open, check the long button, Lists and TabView Add. Lists needs 852 px of content width and can overflow between 900 and about 1170 px. Check the grouped list arrows at 150% and, at 390 px, Add at 150% and Add and Pinned at 200%. A page moved from a wide root to a narrow window can retain its wide state when no trigger matches. |
 | 28 | `phases/28-app-faults-that-end-or-hang-the-app/28-OWNER-CHECKS.md` | Open. Try the ten faults on Windows, repeat them, optionally run the Chrome measurement and close the example normally. |
 
 ## Decisions
@@ -31,6 +32,8 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
 | 15 | If a thread ends before the app closes or a retained root loses access to framework tables, the framework can retain objects until process exit. This prevents late release callbacks from aborting the process. | Accept T-15-11 | 15-SECURITY.md, accepted risks |
+| 25 | The choices of the research, D-03 to D-12, including the extra viewport update after a listener or ancestor moves | Keep D-05. The first menu opening showed 10 of 10 items. The largest increase in minimum page time was 0.99% across 21 pairs per page. | 25-CONTEXT.md, 25-04-SUMMARY.md and `tracking/deviations/25-04-viewport-after-transform.md` |
+| 25 | The number `max_ms` for how long a page may take to open; pictures at a width of 390 px, yes or no | Measured numbers come with the phase | 25-CONTEXT.md |
 | 28 | A line whose dashes are finer than a thousandth of its thickness is drawn solid; in Uno it can take Skia minutes | Keep it | tracking/deviations/28-02-dashes-too-fine-to-see.md |
 | 28 | Above a cost limit the ends of a dashed line are not trimmed, so half a pixel of a dash can show behind a flat end | Keep it | tracking/deviations/28-02-no-cut-of-many-dashes.md |
 | 28 | Keep the collection guard that can also stop a finite batch of more than 2,500 queued changes when observers respond to each change? | Keep it to bound memory while the queue doubles | 28-OWNER-CHECKS.md, open decision from 28-07 |
@@ -39,5 +42,5 @@ New reference pictures, a higher size budget and packages outside the set still 
 
 ## Found on the way
 
-- The items of ListView and GridView draw no look for the pointer over them and none while pressed (13-10, older than phase 13). It is a gap against WinUI. Planned with phase 25.
+- Plan 25-02 implements ListView and GridView hover and press feedback from 13-10. Check short taps, scrolling and recycled rows on a touch device in 25-09. The pressed item and selection mark keep their size (D-10).
 - The tests in `surface_loss_win32` compare a window with the screen. Since 2027-01-01, 11:54, no program on the Windows PC can read the screen in the session of the agents: a test run of plan 28-06 on the old code very likely filled the memory, and Windows ended `dwm.exe`. Signing in again or a restart should bring it back. Then run `cargo test -p catalog --test surface_loss_win32` once.

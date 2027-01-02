@@ -41,6 +41,7 @@ impl ActionControl {
         self.__binding_4.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_4(), Some(|owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__write_4()));
         self.__binding_5.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_5(), Some(|owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__write_5()));
         uno_styling::resource_resolver::stamp_source(&page, "ActionControl.xaml#L1:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = self.host.clone();
         helpers::register_name(&page, "Host", &obj1);
         let obj2 = self.once.clone();

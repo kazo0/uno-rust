@@ -51,6 +51,7 @@ pub(crate) struct ContentRootState {
     previous_layout_size: Cell<Option<SizeF>>,
     /// The last layout did not come to rest, and the app has heard of it.
     layout_endless: Cell<bool>,
+    pub(crate) viewport_changes: crate::layout_manager::ViewportChanges,
     /// The last layout left out elements that are nested too deep, and the app has heard of it.
     layout_too_deep: Cell<bool>,
     /// `XamlRoot.Changed` handlers (`XamlRootChangedHandlerList`).
@@ -258,6 +259,7 @@ impl ContentRoot {
                 untold: Cell::new(0),
                 previous_layout_size: Cell::new(None),
                 layout_endless: Cell::new(false),
+                viewport_changes: Default::default(),
                 layout_too_deep: Cell::new(false),
                 changed_handlers: RefCell::new(XamlRootChangedHandlerList::default()),
                 composition_root: RefCell::new(None),

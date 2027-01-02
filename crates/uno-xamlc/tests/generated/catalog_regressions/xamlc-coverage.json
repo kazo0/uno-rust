@@ -1,5 +1,26 @@
 [
   {
+    "class": "fixtures.InlineControlsPage",
+    "conditional": [],
+    "file": "InlineControls.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.ScopeChild",
+    "conditional": [],
+    "file": "ScopeChild.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.ScopeEmpty",
+    "conditional": [],
+    "file": "ScopeEmpty.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.WelcomePage",
     "conditional": [],
     "file": "Welcome.xaml",

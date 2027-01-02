@@ -11,10 +11,14 @@ pub struct ListsPage {
     page: Weak<DependencyObject>,
     __content_loaded: std::cell::Cell<bool>,
     pub grouped_source: Strong<DependencyObject>,
+    pub wide: Strong<DependencyObject>,
+    pub columns: Strong<DependencyObject>,
+    pub lists_column: Strong<DependencyObject>,
     pub sample_list_box: Strong<DependencyObject>,
     pub sample_list_view: Strong<DependencyObject>,
     pub empty_list_view: Strong<DependencyObject>,
     pub sample_grid_view: Strong<DependencyObject>,
+    pub grouped_column: Strong<DependencyObject>,
     pub sample_flip_view: Strong<DependencyObject>,
     pub grouped_list_view: Strong<DependencyObject>,
 }
@@ -47,111 +51,133 @@ impl ListsPage {
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj4 = helpers::activate(TypeIndex(428));
-        let obj5 = helpers::activate(TypeIndex(12));
-        helpers::set_enum(&obj5, PropertyIndex(88), 1);
-        helpers::set_struct(&obj5, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }));
-        helpers::set_f64(&obj5, PropertyIndex(90), 24.0);
-        let obj6 = helpers::activate(TypeIndex(12));
-        helpers::set_f64(&obj6, PropertyIndex(90), 12.0);
-        helpers::set_f64(&obj6, PropertyIndex(132), 360.0);
-        let obj7 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj7, PropertyIndex(98), "ListBox");
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj7));
-        let obj8 = self.sample_list_box.clone();
-        helpers::register_name(&page, "SampleListBox", &obj8);
-        helpers::set_i32(&obj8, PropertyIndex(2050), 1);
-        helpers::set_f64(&obj8, PropertyIndex(120), 140.0);
-        let obj9 = helpers::activate(TypeIndex(330));
-        helpers::set_str(&obj9, PropertyIndex(10), "Apple");
-        helpers::add_item(&obj8, PropertyIndex(61), uno_props::Value::Object(obj9));
-        let obj10 = helpers::activate(TypeIndex(330));
-        helpers::set_str(&obj10, PropertyIndex(10), "Banana");
-        helpers::add_item(&obj8, PropertyIndex(61), uno_props::Value::Object(obj10));
-        let obj11 = helpers::activate(TypeIndex(330));
-        helpers::set_str(&obj11, PropertyIndex(10), "Cherry");
-        helpers::add_item(&obj8, PropertyIndex(61), uno_props::Value::Object(obj11));
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj8));
-        let obj12 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj12, PropertyIndex(98), "ListView");
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj12));
-        let obj13 = self.sample_list_view.clone();
-        helpers::register_name(&page, "SampleListView", &obj13);
-        helpers::set_enum(&obj13, PropertyIndex(1596), 1);
-        helpers::set_i32(&obj13, PropertyIndex(2050), 0);
-        helpers::set_f64(&obj13, PropertyIndex(120), 140.0);
-        let obj14 = helpers::activate(TypeIndex(335));
-        helpers::set_str(&obj14, PropertyIndex(10), "Inbox");
-        helpers::add_item(&obj13, PropertyIndex(61), uno_props::Value::Object(obj14));
-        let obj15 = helpers::activate(TypeIndex(335));
-        helpers::set_str(&obj15, PropertyIndex(10), "Drafts");
-        helpers::add_item(&obj13, PropertyIndex(61), uno_props::Value::Object(obj15));
-        let obj16 = helpers::activate(TypeIndex(335));
-        helpers::set_str(&obj16, PropertyIndex(10), "Sent");
-        helpers::add_item(&obj13, PropertyIndex(61), uno_props::Value::Object(obj16));
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj13));
-        let obj17 = self.empty_list_view.clone();
-        helpers::register_name(&page, "EmptyListView", &obj17);
-        helpers::set_str(&obj17, PropertyIndex(1585), "Empty list");
-        helpers::set_f64(&obj17, PropertyIndex(120), 60.0);
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj17));
+        let obj5 = helpers::activate(TypeIndex(912));
+        let obj6 = self.wide.clone();
+        helpers::register_name(&page, "Wide", &obj6);
+        let obj7 = helpers::activate(TypeIndex(31));
+        helpers::set_f64(&obj7, PropertyIndex(196), 900.0);
+        helpers::add_item(&obj6, PropertyIndex(4385), uno_props::Value::Object(obj7));
+        let obj8 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj8, "Columns.Orientation");
+        helpers::set_setter_value(&obj8, uno_props::Value::Str("Horizontal".into()));
+        helpers::add_item(&obj6, PropertyIndex(4384), uno_props::Value::Object(obj8));
+        let obj9 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj9, "ListsColumn.Width");
+        helpers::set_setter_value(&obj9, uno_props::Value::Str("360".into()));
+        helpers::add_item(&obj6, PropertyIndex(4384), uno_props::Value::Object(obj9));
+        let obj10 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj10, "GroupedColumn.Width");
+        helpers::set_setter_value(&obj10, uno_props::Value::Str("420".into()));
+        helpers::add_item(&obj6, PropertyIndex(4384), uno_props::Value::Object(obj10));
+        helpers::add_item(&obj5, PropertyIndex(4392), uno_props::Value::Object(obj6));
+        helpers::set_visual_state_groups(&obj4, &[obj5]);
+        let obj11 = self.columns.clone();
+        helpers::register_name(&page, "Columns", &obj11);
+        helpers::set_struct(&obj11, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }));
+        helpers::set_f64(&obj11, PropertyIndex(90), 24.0);
+        let obj12 = self.lists_column.clone();
+        helpers::register_name(&page, "ListsColumn", &obj12);
+        helpers::set_f64(&obj12, PropertyIndex(90), 12.0);
+        helpers::set_f64(&obj12, PropertyIndex(124), 420.0);
+        let obj13 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj13, PropertyIndex(98), "ListBox");
+        helpers::add_item(&obj12, PropertyIndex(76), uno_props::Value::Object(obj13));
+        let obj14 = self.sample_list_box.clone();
+        helpers::register_name(&page, "SampleListBox", &obj14);
+        helpers::set_i32(&obj14, PropertyIndex(2050), 1);
+        helpers::set_f64(&obj14, PropertyIndex(120), 140.0);
+        let obj15 = helpers::activate(TypeIndex(330));
+        helpers::set_str(&obj15, PropertyIndex(10), "Apple");
+        helpers::add_item(&obj14, PropertyIndex(61), uno_props::Value::Object(obj15));
+        let obj16 = helpers::activate(TypeIndex(330));
+        helpers::set_str(&obj16, PropertyIndex(10), "Banana");
+        helpers::add_item(&obj14, PropertyIndex(61), uno_props::Value::Object(obj16));
+        let obj17 = helpers::activate(TypeIndex(330));
+        helpers::set_str(&obj17, PropertyIndex(10), "Cherry");
+        helpers::add_item(&obj14, PropertyIndex(61), uno_props::Value::Object(obj17));
+        helpers::add_item(&obj12, PropertyIndex(76), uno_props::Value::Object(obj14));
         let obj18 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj18, PropertyIndex(98), "GridView");
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj18));
-        let obj19 = self.sample_grid_view.clone();
-        helpers::register_name(&page, "SampleGridView", &obj19);
-        helpers::set_i32(&obj19, PropertyIndex(2050), 2);
+        helpers::set_str(&obj18, PropertyIndex(98), "ListView");
+        helpers::add_item(&obj12, PropertyIndex(76), uno_props::Value::Object(obj18));
+        let obj19 = self.sample_list_view.clone();
+        helpers::register_name(&page, "SampleListView", &obj19);
+        helpers::set_enum(&obj19, PropertyIndex(1596), 1);
+        helpers::set_i32(&obj19, PropertyIndex(2050), 0);
         helpers::set_f64(&obj19, PropertyIndex(120), 140.0);
-        let obj20 = helpers::activate(TypeIndex(284));
-        helpers::set_str(&obj20, PropertyIndex(10), "One");
+        let obj20 = helpers::activate(TypeIndex(335));
+        helpers::set_str(&obj20, PropertyIndex(10), "Inbox");
         helpers::add_item(&obj19, PropertyIndex(61), uno_props::Value::Object(obj20));
-        let obj21 = helpers::activate(TypeIndex(284));
-        helpers::set_str(&obj21, PropertyIndex(10), "Two");
+        let obj21 = helpers::activate(TypeIndex(335));
+        helpers::set_str(&obj21, PropertyIndex(10), "Drafts");
         helpers::add_item(&obj19, PropertyIndex(61), uno_props::Value::Object(obj21));
-        let obj22 = helpers::activate(TypeIndex(284));
-        helpers::set_str(&obj22, PropertyIndex(10), "Three");
+        let obj22 = helpers::activate(TypeIndex(335));
+        helpers::set_str(&obj22, PropertyIndex(10), "Sent");
         helpers::add_item(&obj19, PropertyIndex(61), uno_props::Value::Object(obj22));
-        let obj23 = helpers::activate(TypeIndex(284));
-        helpers::set_str(&obj23, PropertyIndex(10), "Four");
-        helpers::add_item(&obj19, PropertyIndex(61), uno_props::Value::Object(obj23));
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj19));
-        helpers::add_item(&obj5, PropertyIndex(76), uno_props::Value::Object(obj6));
-        let obj24 = helpers::activate(TypeIndex(12));
-        helpers::set_f64(&obj24, PropertyIndex(90), 12.0);
-        helpers::set_f64(&obj24, PropertyIndex(132), 420.0);
-        let obj25 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj25, PropertyIndex(98), "FlipView");
-        helpers::add_item(&obj24, PropertyIndex(76), uno_props::Value::Object(obj25));
-        let obj26 = self.sample_flip_view.clone();
-        helpers::register_name(&page, "SampleFlipView", &obj26);
-        helpers::set_f64(&obj26, PropertyIndex(120), 140.0);
-        helpers::set_i32(&obj26, PropertyIndex(2050), 0);
-        let obj27 = helpers::activate(TypeIndex(2));
-        helpers::set_object(&obj27, PropertyIndex(2), uno_props::SolidColorBrush::from_string("LightSteelBlue").expect("compiled brush"));
-        let obj28 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj28, PropertyIndex(98), "First");
-        helpers::set_enum(&obj28, PropertyIndex(121), 1);
-        helpers::set_enum(&obj28, PropertyIndex(131), 1);
-        helpers::set_object(&obj27, PropertyIndex(6), obj28);
-        helpers::add_item(&obj26, PropertyIndex(61), uno_props::Value::Object(obj27));
-        let obj29 = helpers::activate(TypeIndex(2));
-        helpers::set_object(&obj29, PropertyIndex(2), uno_props::SolidColorBrush::from_string("LightSalmon").expect("compiled brush"));
-        let obj30 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj30, PropertyIndex(98), "Second");
-        helpers::set_enum(&obj30, PropertyIndex(121), 1);
-        helpers::set_enum(&obj30, PropertyIndex(131), 1);
-        helpers::set_object(&obj29, PropertyIndex(6), obj30);
-        helpers::add_item(&obj26, PropertyIndex(61), uno_props::Value::Object(obj29));
-        helpers::add_item(&obj24, PropertyIndex(76), uno_props::Value::Object(obj26));
+        helpers::add_item(&obj12, PropertyIndex(76), uno_props::Value::Object(obj19));
+        let obj23 = self.empty_list_view.clone();
+        helpers::register_name(&page, "EmptyListView", &obj23);
+        helpers::set_str(&obj23, PropertyIndex(1585), "Empty list");
+        helpers::set_f64(&obj23, PropertyIndex(120), 60.0);
+        helpers::add_item(&obj12, PropertyIndex(76), uno_props::Value::Object(obj23));
+        let obj24 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj24, PropertyIndex(98), "GridView");
+        helpers::add_item(&obj12, PropertyIndex(76), uno_props::Value::Object(obj24));
+        let obj25 = self.sample_grid_view.clone();
+        helpers::register_name(&page, "SampleGridView", &obj25);
+        helpers::set_i32(&obj25, PropertyIndex(2050), 2);
+        helpers::set_f64(&obj25, PropertyIndex(120), 140.0);
+        let obj26 = helpers::activate(TypeIndex(284));
+        helpers::set_str(&obj26, PropertyIndex(10), "One");
+        helpers::add_item(&obj25, PropertyIndex(61), uno_props::Value::Object(obj26));
+        let obj27 = helpers::activate(TypeIndex(284));
+        helpers::set_str(&obj27, PropertyIndex(10), "Two");
+        helpers::add_item(&obj25, PropertyIndex(61), uno_props::Value::Object(obj27));
+        let obj28 = helpers::activate(TypeIndex(284));
+        helpers::set_str(&obj28, PropertyIndex(10), "Three");
+        helpers::add_item(&obj25, PropertyIndex(61), uno_props::Value::Object(obj28));
+        let obj29 = helpers::activate(TypeIndex(284));
+        helpers::set_str(&obj29, PropertyIndex(10), "Four");
+        helpers::add_item(&obj25, PropertyIndex(61), uno_props::Value::Object(obj29));
+        helpers::add_item(&obj12, PropertyIndex(76), uno_props::Value::Object(obj25));
+        helpers::add_item(&obj11, PropertyIndex(76), uno_props::Value::Object(obj12));
+        let obj30 = self.grouped_column.clone();
+        helpers::register_name(&page, "GroupedColumn", &obj30);
+        helpers::set_f64(&obj30, PropertyIndex(90), 12.0);
+        helpers::set_f64(&obj30, PropertyIndex(124), 420.0);
         let obj31 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj31, PropertyIndex(98), "Grouped ListView");
-        helpers::add_item(&obj24, PropertyIndex(76), uno_props::Value::Object(obj31));
-        let obj32 = self.grouped_list_view.clone();
-        helpers::register_name(&page, "GroupedListView", &obj32);
-        helpers::set_f64(&obj32, PropertyIndex(120), 400.0);
-        helpers::set_enum(&obj32, PropertyIndex(1596), 0);
-        helpers::add_item(&obj24, PropertyIndex(76), uno_props::Value::Object(obj32));
-        helpers::add_item(&obj5, PropertyIndex(76), uno_props::Value::Object(obj24));
-        helpers::set_object(&obj4, PropertyIndex(10), obj5);
+        helpers::set_str(&obj31, PropertyIndex(98), "FlipView");
+        helpers::add_item(&obj30, PropertyIndex(76), uno_props::Value::Object(obj31));
+        let obj32 = self.sample_flip_view.clone();
+        helpers::register_name(&page, "SampleFlipView", &obj32);
+        helpers::set_f64(&obj32, PropertyIndex(120), 140.0);
+        helpers::set_i32(&obj32, PropertyIndex(2050), 0);
+        let obj33 = helpers::activate(TypeIndex(2));
+        helpers::set_object(&obj33, PropertyIndex(2), uno_props::SolidColorBrush::from_string("LightSteelBlue").expect("compiled brush"));
+        let obj34 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj34, PropertyIndex(98), "First");
+        helpers::set_enum(&obj34, PropertyIndex(121), 1);
+        helpers::set_enum(&obj34, PropertyIndex(131), 1);
+        helpers::set_object(&obj33, PropertyIndex(6), obj34);
+        helpers::add_item(&obj32, PropertyIndex(61), uno_props::Value::Object(obj33));
+        let obj35 = helpers::activate(TypeIndex(2));
+        helpers::set_object(&obj35, PropertyIndex(2), uno_props::SolidColorBrush::from_string("LightSalmon").expect("compiled brush"));
+        let obj36 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj36, PropertyIndex(98), "Second");
+        helpers::set_enum(&obj36, PropertyIndex(121), 1);
+        helpers::set_enum(&obj36, PropertyIndex(131), 1);
+        helpers::set_object(&obj35, PropertyIndex(6), obj36);
+        helpers::add_item(&obj32, PropertyIndex(61), uno_props::Value::Object(obj35));
+        helpers::add_item(&obj30, PropertyIndex(76), uno_props::Value::Object(obj32));
+        let obj37 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj37, PropertyIndex(98), "Grouped ListView");
+        helpers::add_item(&obj30, PropertyIndex(76), uno_props::Value::Object(obj37));
+        let obj38 = self.grouped_list_view.clone();
+        helpers::register_name(&page, "GroupedListView", &obj38);
+        helpers::set_f64(&obj38, PropertyIndex(120), 400.0);
+        helpers::set_enum(&obj38, PropertyIndex(1596), 0);
+        helpers::add_item(&obj30, PropertyIndex(76), uno_props::Value::Object(obj38));
+        helpers::add_item(&obj11, PropertyIndex(76), uno_props::Value::Object(obj30));
+        helpers::set_object(&obj4, PropertyIndex(10), obj11);
         helpers::set_object(&page, PropertyIndex(107), obj4);
     }
 }
@@ -163,10 +189,14 @@ fn init(page: &Strong<DependencyObject>) {
         page: page.downgrade(),
         __content_loaded: std::cell::Cell::new(false),
         grouped_source: helpers::activate(TypeIndex(484)),
+        wide: helpers::activate(TypeIndex(910)),
+        columns: helpers::activate(TypeIndex(12)),
+        lists_column: helpers::activate(TypeIndex(12)),
         sample_list_box: helpers::activate(TypeIndex(329)),
         sample_list_view: helpers::activate(TypeIndex(331)),
         empty_list_view: helpers::activate(TypeIndex(331)),
         sample_grid_view: helpers::activate(TypeIndex(282)),
+        grouped_column: helpers::activate(TypeIndex(12)),
         sample_flip_view: helpers::activate(TypeIndex(273)),
         grouped_list_view: helpers::activate(TypeIndex(331)),
     });

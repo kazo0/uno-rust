@@ -423,6 +423,11 @@ pub(crate) fn notify_geometry_changed(node: &DependencyObject) {
         if is_assignable_from(TypeIndex(TYPE_SHAPE), current.type_index()) {
             UIElement::invalidate_measure(&current);
             UIElement::invalidate_render(&current);
+        } else if crate::ui_element::is_ui_element(&current) {
+            // Scrollers also register their Clip here. A changed viewport needs
+            // another frame even though no measure or arrange is due.
+            crate::layout_manager::note_viewport_change(&current);
+            uno_props::visual_sync::mark_self(&current);
         } else {
             stack.extend(parents_of(&current));
         }

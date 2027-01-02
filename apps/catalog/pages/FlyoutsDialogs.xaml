@@ -2,10 +2,16 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Page.Resources>
-        <StackPanel x:Key="DialogHeader" Orientation="Horizontal" Spacing="16">
+        <Grid x:Key="DialogHeader" ColumnSpacing="16" HorizontalAlignment="Left">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <TextBlock Text="FlyoutsDialogs" VerticalAlignment="Center" />
-            <Button x:Name="ShowDialogButton" Content="Show dialog" VerticalAlignment="Center" />
-        </StackPanel>
+            <Button x:Name="ShowDialogButton" Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="Show dialog" TextWrapping="Wrap" />
+            </Button>
+        </Grid>
     </Page.Resources>
     <ScrollViewer>
         <StackPanel Margin="24" Spacing="12">

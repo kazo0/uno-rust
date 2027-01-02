@@ -205,8 +205,9 @@ fn unregister_then_reregister() {
 fn owner_tables_pruned_when_owners_die() {
     let baseline = scope_count();
     {
-        let _page = UserControl::create();
-        assert_eq!(scope_count(), baseline + 1, "UserControl owns a standard scope");
+        let page = UserControl::create();
+        ensure_name_scope(&page);
+        assert_eq!(scope_count(), baseline + 1, "a document owns a standard scope");
         let templated = ContentControl::create();
         let scope = TemplateNamescope::new(&templated);
         assert_eq!(scope_count(), baseline + 2);
@@ -240,4 +241,15 @@ fn when_simple_element() {
     register_name(&sut, "test", &child).unwrap();
     let found = FrameworkElement::find_name(&sut, "test").expect("named child resolves");
     assert!(found.ptr_eq(&child));
+}
+
+#[test]
+fn a_user_control_made_in_code_has_no_scope_until_it_gets_a_name() {
+    let baseline = scope_count();
+    let control = UserControl::create();
+    assert_eq!(scope_count(), baseline);
+    let part = Canvas::create();
+    register_name(&control, "Part", &part).unwrap();
+    assert_eq!(scope_count(), baseline + 1);
+    assert!(FrameworkElement::find_name(&control, "Part").unwrap().ptr_eq(&part));
 }

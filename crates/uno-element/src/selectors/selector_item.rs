@@ -28,11 +28,15 @@
 //! `ListViewItemPresenter` chrome belong to the presenter; selection is reflected by
 //! `IsSelected` and the visual state groups the template defines.
 
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::c_void;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
+use uno_dispatch::DispatcherQueueTimer;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
+    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP, EVENT_UIELEMENT_POINTERMOVED,
     EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED,
     EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED, PROP_CONTROL_ISENABLED,
@@ -49,9 +53,11 @@ use crate::context_menu_processor::show_context_flyout;
 use crate::control::{ControlData, ControlOverrides, control_drain_class_data, create_control_with};
 use crate::event_manager::add_handler_record;
 use crate::focus_events::FocusState;
-use crate::pointer::PointerRoutedEventArgs;
+use crate::keyboard::KeyRoutedEventArgs;
+use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs};
 use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
-use crate::selectors::selector;
+use crate::selectors::list_view_base::ListViewBase;
+use crate::selectors::selector::{self, SelectionModeKind};
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
 
@@ -60,9 +66,123 @@ use crate::visual_state_manager::VisualStateManager;
 struct SelectorItemData {
     pointer_over: bool,
     pressed: bool,
+    /// ListViewBaseItem::m_pendingTapPointerIDs. A right press gives feedback only.
+    pending_taps: Vec<PendingTap>,
+    touch: Option<Box<TouchTimer>>,
+    keyboard_pressed: bool,
     /// `ComboBoxItem.m_appearSelected`: a keyboard-navigated or search-result item shown
     /// selected without being the selection.
     appear_selected: Option<bool>,
+}
+
+/// The item keeps one dispatcher timer from its first touch until destruction.
+/// Its integer callback context never points at the container.
+struct TouchTimer {
+    timer: DispatcherQueueTimer,
+    key: usize,
+    state: TouchState,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TouchState {
+    Idle,
+    Waiting,
+    Pressed,
+    Released,
+}
+
+thread_local! {
+    static NEXT_KEY: Cell<usize> = const { Cell::new(1) };
+    static OWNERS: RefCell<HashMap<usize, Weak<DependencyObject>>> = RefCell::new(HashMap::new());
+}
+
+impl TouchTimer {
+    fn new(item: &DependencyObject) -> Self {
+        let key = NEXT_KEY.with(|next| next.replace(next.get() + 1));
+        OWNERS.with_borrow_mut(|owners| owners.insert(key, Weak::from_ref(item)));
+        let timer = DispatcherQueueTimer::new();
+        timer.set_is_repeating(false);
+        timer.add_tick(touch_tick, std::ptr::without_provenance_mut(key));
+        Self { timer, key, state: TouchState::Idle }
+    }
+
+    fn set(&mut self, state: TouchState) {
+        let _ = self.timer.stop();
+        self.state = state;
+        let ms = match state {
+            TouchState::Waiting => 100,
+            TouchState::Released => 125,
+            _ => return,
+        };
+        // DispatcherQueueTimer intervals are in 100 ns ticks.
+        let _ = self.timer.set_interval(ms * 10_000);
+        let _ = self.timer.start();
+    }
+
+    fn release(&mut self) {
+        match self.state {
+            TouchState::Waiting => self.set(TouchState::Released),
+            TouchState::Pressed => self.set(TouchState::Idle),
+            // Touch exit also follows release. Keep the short tap visible.
+            TouchState::Released | TouchState::Idle => {}
+        }
+    }
+}
+
+impl Drop for TouchTimer {
+    fn drop(&mut self) {
+        let _ = OWNERS.try_with(|owners| owners.borrow_mut().remove(&self.key));
+    }
+}
+
+extern "C" fn touch_tick(ctx: *mut c_void) {
+    let Some(item) = OWNERS.with_borrow(|owners| owners.get(&(ctx as usize)).and_then(Weak::upgrade)) else {
+        return;
+    };
+    with_data(&item, |data| {
+        if let Some(touch) = &mut data.touch {
+            touch.state = match touch.state {
+                TouchState::Waiting => TouchState::Pressed,
+                TouchState::Released => TouchState::Idle,
+                state => state,
+            };
+        }
+    });
+    change_visual_state(&item, true);
+}
+
+struct PendingTap {
+    id: i32,
+    start: uno_types::Point,
+    timestamp: u64,
+}
+
+impl SelectorItemData {
+    fn touch_pressed(&self) -> bool {
+        self.touch.as_ref().is_some_and(|t| matches!(t.state, TouchState::Pressed | TouchState::Released))
+    }
+
+    fn take_tap(&mut self, id: i32) -> Option<PendingTap> {
+        let index = self.pending_taps.iter().position(|tap| tap.id == id)?;
+        Some(self.pending_taps.swap_remove(index))
+    }
+
+    fn reset(&mut self) {
+        self.pointer_over = false;
+        self.pressed = false;
+        self.keyboard_pressed = false;
+        self.pending_taps.clear();
+        if let Some(touch) = &mut self.touch {
+            touch.set(TouchState::Idle);
+        }
+    }
+}
+
+pub(super) fn reset_interaction(item: &Strong<DependencyObject>) {
+    if is_list_view_item(item) {
+        with_data(item, SelectorItemData::reset);
+        change_visual_state(item, false);
+    }
 }
 
 static SELECTOR_ITEM_OVERRIDES: ControlOverrides = ControlOverrides {
@@ -113,6 +233,19 @@ pub(crate) fn create_selector_item_derived(
             None,
             false,
         );
+    }
+    if is_list_view_item(&item) {
+        for (event, handler) in [
+            (EVENT_UIELEMENT_POINTERMOVED, on_pointer_moved as RoutedEventHandlerFn),
+            (EVENT_FRAMEWORKELEMENT_UNLOADED, on_unloaded as RoutedEventHandlerFn),
+            (EVENT_UIELEMENT_KEYDOWN, on_key as RoutedEventHandlerFn),
+            (EVENT_UIELEMENT_KEYUP, on_key as RoutedEventHandlerFn),
+        ] {
+            // Always release Gamepad A, including an already handled KeyUp.
+            let up = event == EVENT_UIELEMENT_KEYUP;
+            add_handler_record(&item, EventIndex(event), handler,
+                std::ptr::without_provenance_mut(usize::from(up)), None, up);
+        }
     }
     item
 }
@@ -170,6 +303,50 @@ pub(crate) fn appear_selected(item: &DependencyObject) -> Option<bool> {
     with_data(item, |data| data.appear_selected).flatten()
 }
 
+/// VisualStatesHelper::GetValidVisualStatesListViewBaseItem. The template and
+/// the presenter must see the same masked selection and interaction.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Interaction {
+    Disabled,
+    Rest,
+    Over,
+    Pressed,
+}
+
+pub(super) struct ListItemState {
+    pub selected: bool,
+    pub interaction: Interaction,
+    pub indicator: bool,
+    multi: bool,
+}
+
+pub(super) fn list_item_state(item: &DependencyObject) -> ListItemState {
+    let list = selector::parent_selector(item);
+    let mode = list.as_deref().map(selector::selection_mode).unwrap_or(SelectionModeKind::Single);
+    let selectable = mode != SelectionModeKind::None;
+    let (over, pressed) = with_data(item, |data| (
+        data.pointer_over, data.pressed || data.touch_pressed() || data.keyboard_pressed,
+    )).unwrap_or_default();
+    let interaction = if !is_enabled(item) {
+        Interaction::Disabled
+    } else if !selectable && !list.as_deref().is_some_and(ListViewBase::is_item_click_enabled) {
+        Interaction::Rest
+    } else if pressed {
+        Interaction::Pressed
+    } else if over {
+        Interaction::Over
+    } else {
+        Interaction::Rest
+    };
+    ListItemState {
+        selected: selectable && is_selected(item),
+        interaction,
+        indicator: matches!(mode, SelectionModeKind::Single | SelectionModeKind::Extended),
+        multi: mode == SelectionModeKind::Multiple
+            && list.as_deref().is_some_and(ListViewBase::is_multi_select_check_box_enabled),
+    }
+}
+
 /// `ChangeVisualState(useTransitions)` for the item. Public so tests and the item controls can
 /// resync the template states after a property change.
 pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: bool) {
@@ -180,65 +357,54 @@ pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: boo
     }
     // The `ListViewItemPresenter` chrome paints the state fills from the item's state
     // (ListViewBaseItemChrome `GoToChromedState` -> `NWSetContentDirty`): re-record it.
-    if let Some(root) = crate::control::Control::template_root(item) {
-        UIElement::invalidate_render(&root);
+    let root = crate::control::Control::template_root(item);
+    if let Some(root) = &root {
+        UIElement::invalidate_render(root);
     }
-    let enabled = is_enabled(item);
-    let selected = is_selected(item);
-    let (pointer_over, pressed) = with_data(item, |data| (data.pointer_over, data.pressed))
-        .unwrap_or((false, false));
     let focused = crate::focus_manager::focus_state_of(item) != FocusState::Unfocused;
-    let parent = selector::parent_selector(item);
-    let mode = parent
-        .as_ref()
-        .map(|selector| selector::selection_mode(selector))
-        .unwrap_or(selector::SelectionModeKind::Single);
-    let multi_select = matches!(
-        mode,
-        selector::SelectionModeKind::Multiple | selector::SelectionModeKind::Extended
-    );
-
-    if is_list_view_item(item) {
-        // `ListViewBaseItem::ChangeVisualStateWithContextNewStyle` (:2400-2500).
-        let common = if !enabled {
-            "Disabled"
-        } else if pressed {
-            "Pressed"
-        } else if pointer_over {
-            "PointerOver"
-        } else {
-            "Normal"
-        };
-        VisualStateManager::go_to_state(item, common, use_transitions);
-        let selection = if selected {
-            if pressed {
-                "PressedSelected"
-            } else if pointer_over {
-                "PointerOverSelected"
-            } else {
-                "Selected"
-            }
-        } else {
-            "Normal"
-        };
-        VisualStateManager::go_to_state(item, selection, use_transitions);
-        VisualStateManager::go_to_state(
-            item,
-            if multi_select {
-                "MultiSelectEnabled"
-            } else {
-                "MultiSelectDisabled"
-            },
-            use_transitions,
-        );
-        VisualStateManager::go_to_state(
-            item,
-            if enabled { "Enabled" } else { "Disabled" },
-            use_transitions,
-        );
-        VisualStateManager::go_to_state(item, "DataAvailable", use_transitions);
-        VisualStateManager::go_to_state(item, "NoReorderHint", use_transitions);
+    let enabled = is_enabled(item);
+    let focus = if !focused || !enabled {
+        "Unfocused"
+    } else if UIElement::focus_state(item) == FocusState::Pointer {
+        "PointerFocused"
     } else {
+        "Focused"
+    };
+    if is_list_view_item(item) {
+        let state = list_item_state(item);
+        if let Some(root) = root
+            && root.type_index() == TypeIndex(uno_meta::tables::TYPE_LISTVIEWITEMPRESENTER)
+        {
+            if is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index()) {
+                // Hover and selection both attach or detach a layer after the content.
+                uno_props::visual_sync::mark_force(&root);
+            }
+            super::list_view_item_presenter::update_foreground(&root, &state);
+        }
+        let common = match (state.selected, state.interaction) {
+            (true, Interaction::Pressed) => "PressedSelected",
+            (true, Interaction::Over) => "PointerOverSelected",
+            (true, _) => "Selected",
+            (false, Interaction::Pressed) => "Pressed",
+            (false, Interaction::Over) => "PointerOver",
+            (false, _) => "Normal",
+        };
+        for name in [
+            "DataAvailable",
+            focus,
+            if state.multi { "MultiSelectEnabled" } else { "MultiSelectDisabled" },
+            if state.indicator { "SelectionIndicatorEnabled" } else { "SelectionIndicatorDisabled" },
+            if enabled { "Enabled" } else { "Disabled" },
+            common,
+            "NoReorderHint",
+            "NotDragging",
+        ] {
+            VisualStateManager::go_to_state(item, name, use_transitions);
+        }
+    } else {
+        let selected = is_selected(item);
+        let (pointer_over, pressed) = pointer_state(item);
+        let parent = selector::parent_selector(item);
         // `ListBoxItem::ChangeVisualState` (ListBoxItem_Partial.cpp:393-490).
         let common = if !enabled {
             "Disabled"
@@ -269,13 +435,6 @@ pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: boo
             "Unselected"
         };
         VisualStateManager::go_to_state(item, selection, use_transitions);
-        let focus = if !focused || !enabled {
-            "Unfocused"
-        } else if UIElement::focus_state(item) == FocusState::Pointer {
-            "PointerFocused"
-        } else {
-            "Focused"
-        };
         VisualStateManager::go_to_state(item, focus, use_transitions);
     }
 }
@@ -296,11 +455,6 @@ fn selector_item_property_changed(object: &DependencyObject, change: &PropertyCh
     };
     match change.property.0 {
         PROP_SELECTORITEM_ISSELECTED => {
-            // The selection border is a child of the item presenter's visual
-            // (`list_view_item_presenter::selection_border_visual`).
-            if is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index()) {
-                uno_props::visual_sync::mark_force(&item);
-            }
             change_visual_state(&item, false);
             if let Value::Bool(selected) = change.new_value {
                 selector::on_item_is_selected_changed(&item, selected);
@@ -308,10 +462,7 @@ fn selector_item_property_changed(object: &DependencyObject, change: &PropertyCh
         }
         PROP_CONTROL_ISENABLED => {
             if !is_enabled(&item) {
-                with_data(&item, |data| {
-                    data.pointer_over = false;
-                    data.pressed = false;
-                });
+                with_data(&item, SelectorItemData::reset);
             }
             change_visual_state(&item, true);
         }
@@ -320,10 +471,7 @@ fn selector_item_property_changed(object: &DependencyObject, change: &PropertyCh
                 item.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)),
                 Value::Enum(0)
             ) {
-                with_data(&item, |data| {
-                    data.pointer_over = false;
-                    data.pressed = false;
-                });
+                with_data(&item, SelectorItemData::reset);
             }
             change_visual_state(&item, true);
         }
@@ -336,82 +484,174 @@ fn modifiers_of(args: &RoutedEventArgs) -> u32 {
         .map_or(0, PointerRoutedEventArgs::key_modifiers)
 }
 
-extern "C" fn on_pointer_entered(
-    _ctx: *mut c_void,
-    sender: &DependencyObject,
-    _args: &mut RoutedEventArgs,
-) {
-    let Some(item) = uno_base::Weak::from_ref(sender).upgrade() else {
-        return;
-    };
-    if !is_enabled(&item) {
-        return;
+extern "C" fn on_unloaded(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    if let Some(item) = Weak::from_ref(sender).upgrade() {
+        reset_interaction(&item);
     }
-    with_data(&item, |data| data.pointer_over = true);
-    change_visual_state(&item, true);
 }
 
-extern "C" fn on_pointer_exited(
-    _ctx: *mut c_void,
-    sender: &DependencyObject,
-    _args: &mut RoutedEventArgs,
-) {
-    let Some(item) = uno_base::Weak::from_ref(sender).upgrade() else {
+const VK_GAMEPAD_A: u32 = 195;
+
+// ListViewBaseItem_Partial.cpp:2057-2200. Space and Enter stay with the list.
+extern "C" fn on_key(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if !args.payload::<KeyRoutedEventArgs>().is_some_and(|key| key.original_key() == VK_GAMEPAD_A) {
         return;
-    };
-    with_data(&item, |data| {
-        data.pressed = false;
+    }
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    let down = ctx.is_null();
+    let was_pressed = with_data(sender, |data| std::mem::replace(&mut data.keyboard_pressed, down))
+        .unwrap_or(false);
+    if down != was_pressed {
+        change_visual_state(&item, true);
+    }
+    if !args.handled() && is_enabled(sender) && (down || was_pressed) {
+        args.set_handled(true);
+        if !down {
+            selector::on_item_clicked(&item, 0);
+        }
+    }
+}
+
+extern "C" fn on_pointer_entered(
+    _: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    if is_list_view_item(sender) && args.payload::<PointerRoutedEventArgs>()
+        .is_some_and(|event| event.pointer().device_type == PointerDeviceType::Touch)
+    {
+        return;
+    }
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    if is_enabled(sender) {
+        with_data(sender, |data| data.pointer_over = true);
+        change_visual_state(&item, true);
+    }
+}
+
+extern "C" fn on_pointer_moved(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(event) = args.payload::<PointerRoutedEventArgs>() else { return };
+    let point = event.current_point();
+    if point.device_type == PointerDeviceType::Touch {
+        with_data(sender, |data| {
+            data.pending_taps.retain(|tap| tap.id != point.pointer_id
+                || !uno_input::gesture::is_out_of_tap_range(tap.start, point.position));
+        });
+    } else if is_enabled(sender) && with_data(sender, |data| !data.pointer_over && !data.touch_pressed()) == Some(true) {
+        on_pointer_entered(std::ptr::null_mut(), sender, args);
+    }
+}
+
+fn end_pointer(sender: &DependencyObject, args: &RoutedEventArgs, lost: bool) {
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    with_data(sender, |data| {
         data.pointer_over = false;
+        if let Some(event) = args.payload::<PointerRoutedEventArgs>() {
+            let pointer = event.pointer();
+            data.take_tap(pointer.pointer_id);
+            if pointer.device_type == PointerDeviceType::Touch && let Some(touch) = &mut data.touch {
+                if lost {
+                    touch.set(TouchState::Idle);
+                } else {
+                    touch.release();
+                }
+                return;
+            }
+        }
+        data.pressed = false;
     });
     change_visual_state(&item, true);
 }
 
+extern "C" fn on_pointer_exited(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    end_pointer(sender, args, false);
+}
+
+extern "C" fn on_pointer_capture_lost(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    end_pointer(sender, args, true);
+}
+
 extern "C" fn on_pointer_pressed(
-    _ctx: *mut c_void,
+    _: *mut c_void,
     sender: &DependencyObject,
-    _args: &mut RoutedEventArgs,
+    args: &mut RoutedEventArgs,
 ) {
-    let Some(item) = uno_base::Weak::from_ref(sender).upgrade() else {
-        return;
-    };
-    if !is_enabled(&item) {
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    if !is_enabled(sender) {
         return;
     }
-    with_data(&item, |data| data.pressed = true);
+    if is_list_view_item(sender) {
+        let Some(event) = args.payload::<PointerRoutedEventArgs>() else { return };
+        let point = event.current_point();
+        with_data(sender, |data| {
+            let tap = if point.device_type == PointerDeviceType::Touch {
+                data.pointer_over = false;
+                let touch = data.touch.get_or_insert_with(|| Box::new(TouchTimer::new(sender)));
+                touch.set(TouchState::Waiting);
+                true
+            } else {
+                let right = point.properties.is_right_button_pressed || point.properties.is_barrel_button_pressed;
+                let primary = point.properties.is_left_button_pressed || point.device_type == PointerDeviceType::Pen;
+                data.pressed = primary || right;
+                primary && !right
+            };
+            data.take_tap(point.pointer_id);
+            if tap {
+                data.pending_taps.push(PendingTap {
+                    id: point.pointer_id,
+                    start: point.position,
+                    timestamp: point.timestamp as u64,
+                });
+            }
+        });
+    } else {
+        with_data(sender, |data| data.pressed = true);
+    }
     change_visual_state(&item, false);
 }
 
 extern "C" fn on_pointer_released(
-    _ctx: *mut c_void,
+    _: *mut c_void,
     sender: &DependencyObject,
     args: &mut RoutedEventArgs,
 ) {
-    let Some(item) = uno_base::Weak::from_ref(sender).upgrade() else {
-        return;
-    };
-    let was_pressed = with_data(&item, |data| std::mem::replace(&mut data.pressed, false))
-        .unwrap_or(false);
-    if !was_pressed || !is_enabled(&item) {
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    if !is_enabled(sender) {
         return;
     }
-    change_visual_state(&item, true);
-    UIElement::focus(&item, FocusState::Pointer);
-    selector::on_item_clicked(&item, modifiers_of(args));
-}
-
-extern "C" fn on_pointer_capture_lost(
-    _ctx: *mut c_void,
-    sender: &DependencyObject,
-    _args: &mut RoutedEventArgs,
-) {
-    let Some(item) = uno_base::Weak::from_ref(sender).upgrade() else {
-        return;
+    let choose = if is_list_view_item(sender) {
+        let Some(event) = args.payload::<PointerRoutedEventArgs>() else { return };
+        let point = event.current_point();
+        with_data(sender, |data| {
+            let tap = data.take_tap(point.pointer_id);
+            if point.device_type == PointerDeviceType::Touch {
+                if let Some(touch) = &mut data.touch {
+                    touch.release();
+                }
+                // PointerReleased precedes Tapped here. Use the recognizer's slop
+                // and hold rules without delaying selection until the timer ticks.
+                tap.is_some_and(|tap| {
+                    !uno_input::gesture::is_out_of_tap_range(tap.start, point.position)
+                        && !uno_input::gesture_recognizer::GestureRecognizer::is_hold(
+                            point.pointer_id as u64, tap.timestamp, point.timestamp as u64,
+                        )
+                })
+            } else {
+                data.pressed = false;
+                tap.is_some()
+            }
+        }).unwrap_or(false)
+    } else {
+        if with_data(sender, |data| std::mem::replace(&mut data.pressed, false)) != Some(true) {
+            return;
+        }
+        true
     };
-    with_data(&item, |data| {
-        data.pressed = false;
-        data.pointer_over = false;
-    });
     change_visual_state(&item, true);
+    if choose {
+        UIElement::focus(&item, FocusState::Pointer);
+        selector::on_item_clicked(&item, modifiers_of(args));
+    }
 }
 
 extern "C" fn on_got_focus(
@@ -441,7 +681,7 @@ extern "C" fn on_lost_focus(
 /// `ControlOverrides::OnRightTappedUnhandled` (`ListBoxItem_Partial.cpp:151-172`): a right tap
 /// (the gesture a touch hold produces) selects the item.
 fn on_right_tapped_unhandled(item: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
-    if args.handled() || !is_enabled(item) {
+    if args.handled() || !is_enabled(item) || is_list_view_item(item) {
         return;
     }
     UIElement::focus(item, FocusState::Pointer);

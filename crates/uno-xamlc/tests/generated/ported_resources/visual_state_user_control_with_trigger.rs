@@ -26,6 +26,7 @@ impl VisualStateUserControlWithTrigger {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/VisualStateUserControlWithTrigger.xaml#L1:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = self.btn.clone();
         helpers::register_name(&page, "BTN", &obj1);
         let obj2 = helpers::activate(TypeIndex(12));

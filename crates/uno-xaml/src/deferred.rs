@@ -48,6 +48,7 @@ struct DeferredRecipe {
     node: ObjectNode,
     /// The namescope owner of the document (weak: the owner holds the stub).
     root: Option<Weak<DependencyObject>>,
+    inline_page: Option<Weak<DependencyObject>>,
     /// The resource dictionaries around the element at load time, nearest last.
     scope: Vec<Weak<DependencyObject>>,
     target_type: Option<TypeIndex>,
@@ -113,6 +114,7 @@ pub(crate) fn build_stub(
         doc: env.doc.clone(),
         node: deferred,
         root: env.root.as_ref().map(Strong::downgrade),
+        inline_page: env.inline_page.as_ref().map(Strong::downgrade),
         scope: env.scope.iter().map(Strong::downgrade).collect(),
         target_type: env.target_type,
     });
@@ -131,6 +133,7 @@ fn replay_deferred(cx: &mut TemplateContext) -> Strong<DependencyObject> {
         return Border::create();
     };
     let root = recipe.root.as_ref().and_then(Weak::upgrade);
+    let inline_page = recipe.inline_page.as_ref().and_then(Weak::upgrade);
     let templated_parent = cx.templated_parent().cloned();
     // The stub held the element's name; the real element registers it again.
     if let Some(name) = recipe.node.directive(DirectiveKind::Name) {
@@ -140,6 +143,9 @@ fn replay_deferred(cx: &mut TemplateContext) -> Strong<DependencyObject> {
             }
             (None, Some(owner)) => {
                 namescope::unregister_name(owner, name);
+                if let Some(page) = &inline_page {
+                    namescope::unregister_name(page, name);
+                }
             }
             (None, None) => {}
         }
@@ -147,6 +153,7 @@ fn replay_deferred(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     let mut env = Env {
         doc: recipe.doc.clone(),
         root,
+        inline_page,
         scope: recipe.scope.iter().filter_map(Weak::upgrade).collect(),
         target_type: recipe.target_type,
         template: templated_parent.is_some().then_some(cx),

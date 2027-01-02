@@ -40,6 +40,7 @@ impl TestControl {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "App/Xaml/Test_Control.xaml#L1:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(840));

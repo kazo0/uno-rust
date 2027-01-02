@@ -10,6 +10,8 @@ use uno_props::{ClassVTable, DependencyObject};
 pub struct ButtonsPage {
     page: Weak<DependencyObject>,
     __content_loaded: std::cell::Cell<bool>,
+    pub wide: Strong<DependencyObject>,
+    pub buttons_row: Strong<DependencyObject>,
     pub default_button: Strong<DependencyObject>,
     pub accent_button: Strong<DependencyObject>,
     pub disabled_button: Strong<DependencyObject>,
@@ -26,70 +28,85 @@ impl ButtonsPage {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         let obj1 = helpers::activate(TypeIndex(428));
-        let obj2 = helpers::activate(TypeIndex(12));
-        helpers::set_struct(&obj2, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }));
-        helpers::set_f64(&obj2, PropertyIndex(90), 12.0);
-        let obj3 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj3, PropertyIndex(98), "Button");
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj3));
-        let obj4 = helpers::activate(TypeIndex(12));
-        helpers::set_enum(&obj4, PropertyIndex(88), 1);
-        helpers::set_f64(&obj4, PropertyIndex(90), 8.0);
-        let obj5 = self.default_button.clone();
-        helpers::register_name(&page, "DefaultButton", &obj5);
-        helpers::set_str(&obj5, PropertyIndex(10), "Standard");
-        helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj5));
-        let obj6 = self.accent_button.clone();
-        helpers::register_name(&page, "AccentButton", &obj6);
-        helpers::set_str(&obj6, PropertyIndex(10), "Accent");
-        helpers::resources::static_resource(&obj6, PropertyIndex(129), "AccentButtonStyle", &uno_styling::ResourceScope::empty(), FILE, 9, 64);
-        helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj6));
-        let obj7 = self.disabled_button.clone();
-        helpers::register_name(&page, "DisabledButton", &obj7);
-        helpers::set_str(&obj7, PropertyIndex(10), "Disabled");
-        helpers::set_bool(&obj7, PropertyIndex(25), false);
-        helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj7));
-        let obj8 = self.long_text_button.clone();
-        helpers::register_name(&page, "LongTextButton", &obj8);
-        helpers::set_str(&obj8, PropertyIndex(10), "A button whose label is long enough to need more room than the others");
-        helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj8));
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj4));
-        let obj9 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj9, PropertyIndex(98), "RepeatButton");
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj9));
-        let obj10 = helpers::activate(TypeIndex(12));
-        helpers::set_enum(&obj10, PropertyIndex(88), 1);
-        helpers::set_f64(&obj10, PropertyIndex(90), 8.0);
-        let obj11 = self.repeat.clone();
-        helpers::register_name(&page, "Repeat", &obj11);
-        helpers::set_str(&obj11, PropertyIndex(10), "Repeat");
-        helpers::set_i32(&obj11, PropertyIndex(2029), 500);
-        helpers::set_i32(&obj11, PropertyIndex(2030), 100);
-        helpers::add_item(&obj10, PropertyIndex(76), uno_props::Value::Object(obj11));
-        let obj12 = self.repeat_disabled.clone();
-        helpers::register_name(&page, "RepeatDisabled", &obj12);
-        helpers::set_str(&obj12, PropertyIndex(10), "Disabled");
-        helpers::set_bool(&obj12, PropertyIndex(25), false);
-        helpers::add_item(&obj10, PropertyIndex(76), uno_props::Value::Object(obj12));
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj10));
+        let obj2 = helpers::activate(TypeIndex(912));
+        let obj3 = self.wide.clone();
+        helpers::register_name(&page, "Wide", &obj3);
+        let obj4 = helpers::activate(TypeIndex(31));
+        helpers::set_f64(&obj4, PropertyIndex(196), 900.0);
+        helpers::add_item(&obj3, PropertyIndex(4385), uno_props::Value::Object(obj4));
+        let obj5 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj5, "ButtonsRow.Orientation");
+        helpers::set_setter_value(&obj5, uno_props::Value::Str("Horizontal".into()));
+        helpers::add_item(&obj3, PropertyIndex(4384), uno_props::Value::Object(obj5));
+        helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj3));
+        helpers::set_visual_state_groups(&obj1, &[obj2]);
+        let obj6 = helpers::activate(TypeIndex(12));
+        helpers::set_struct(&obj6, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }));
+        helpers::set_f64(&obj6, PropertyIndex(90), 12.0);
+        let obj7 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj7, PropertyIndex(98), "Button");
+        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj7));
+        let obj8 = self.buttons_row.clone();
+        helpers::register_name(&page, "ButtonsRow", &obj8);
+        helpers::set_f64(&obj8, PropertyIndex(90), 8.0);
+        let obj9 = self.default_button.clone();
+        helpers::register_name(&page, "DefaultButton", &obj9);
+        helpers::set_str(&obj9, PropertyIndex(10), "Standard");
+        helpers::add_item(&obj8, PropertyIndex(76), uno_props::Value::Object(obj9));
+        let obj10 = self.accent_button.clone();
+        helpers::register_name(&page, "AccentButton", &obj10);
+        helpers::set_str(&obj10, PropertyIndex(10), "Accent");
+        helpers::resources::static_resource(&obj10, PropertyIndex(129), "AccentButtonStyle", &uno_styling::ResourceScope::empty(), FILE, 21, 64);
+        helpers::add_item(&obj8, PropertyIndex(76), uno_props::Value::Object(obj10));
+        let obj11 = self.disabled_button.clone();
+        helpers::register_name(&page, "DisabledButton", &obj11);
+        helpers::set_str(&obj11, PropertyIndex(10), "Disabled");
+        helpers::set_bool(&obj11, PropertyIndex(25), false);
+        helpers::add_item(&obj8, PropertyIndex(76), uno_props::Value::Object(obj11));
+        let obj12 = self.long_text_button.clone();
+        helpers::register_name(&page, "LongTextButton", &obj12);
         let obj13 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj13, PropertyIndex(98), "HyperlinkButton");
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj13));
-        let obj14 = helpers::activate(TypeIndex(12));
-        helpers::set_enum(&obj14, PropertyIndex(88), 1);
-        helpers::set_f64(&obj14, PropertyIndex(90), 8.0);
-        let obj15 = self.hyperlink.clone();
-        helpers::register_name(&page, "Hyperlink", &obj15);
-        helpers::set_str(&obj15, PropertyIndex(10), "Uno Platform");
-        uno_element::buttons::HyperlinkButton::set_navigate_uri(&obj15, Some(uno_types::Uri::parse("https://platform.uno/").expect("compiled URI")));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj15));
-        let obj16 = self.disabled_hyperlink.clone();
-        helpers::register_name(&page, "DisabledHyperlink", &obj16);
-        helpers::set_str(&obj16, PropertyIndex(10), "Disabled link");
-        helpers::set_bool(&obj16, PropertyIndex(25), false);
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj16));
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj14));
-        helpers::set_object(&obj1, PropertyIndex(10), obj2);
+        helpers::set_str(&obj13, PropertyIndex(98), "A button whose label is long enough to need more room than the others");
+        helpers::set_enum(&obj13, PropertyIndex(101), 2);
+        helpers::set_object(&obj12, PropertyIndex(10), obj13);
+        helpers::add_item(&obj8, PropertyIndex(76), uno_props::Value::Object(obj12));
+        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj8));
+        let obj14 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj14, PropertyIndex(98), "RepeatButton");
+        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj14));
+        let obj15 = helpers::activate(TypeIndex(12));
+        helpers::set_enum(&obj15, PropertyIndex(88), 1);
+        helpers::set_f64(&obj15, PropertyIndex(90), 8.0);
+        let obj16 = self.repeat.clone();
+        helpers::register_name(&page, "Repeat", &obj16);
+        helpers::set_str(&obj16, PropertyIndex(10), "Repeat");
+        helpers::set_i32(&obj16, PropertyIndex(2029), 500);
+        helpers::set_i32(&obj16, PropertyIndex(2030), 100);
+        helpers::add_item(&obj15, PropertyIndex(76), uno_props::Value::Object(obj16));
+        let obj17 = self.repeat_disabled.clone();
+        helpers::register_name(&page, "RepeatDisabled", &obj17);
+        helpers::set_str(&obj17, PropertyIndex(10), "Disabled");
+        helpers::set_bool(&obj17, PropertyIndex(25), false);
+        helpers::add_item(&obj15, PropertyIndex(76), uno_props::Value::Object(obj17));
+        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj15));
+        let obj18 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj18, PropertyIndex(98), "HyperlinkButton");
+        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj18));
+        let obj19 = helpers::activate(TypeIndex(12));
+        helpers::set_enum(&obj19, PropertyIndex(88), 1);
+        helpers::set_f64(&obj19, PropertyIndex(90), 8.0);
+        let obj20 = self.hyperlink.clone();
+        helpers::register_name(&page, "Hyperlink", &obj20);
+        helpers::set_str(&obj20, PropertyIndex(10), "Uno Platform");
+        uno_element::buttons::HyperlinkButton::set_navigate_uri(&obj20, Some(uno_types::Uri::parse("https://platform.uno/").expect("compiled URI")));
+        helpers::add_item(&obj19, PropertyIndex(76), uno_props::Value::Object(obj20));
+        let obj21 = self.disabled_hyperlink.clone();
+        helpers::register_name(&page, "DisabledHyperlink", &obj21);
+        helpers::set_str(&obj21, PropertyIndex(10), "Disabled link");
+        helpers::set_bool(&obj21, PropertyIndex(25), false);
+        helpers::add_item(&obj19, PropertyIndex(76), uno_props::Value::Object(obj21));
+        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj19));
+        helpers::set_object(&obj1, PropertyIndex(10), obj6);
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }
 }
@@ -100,6 +117,8 @@ fn init(page: &Strong<DependencyObject>) {
     let component = std::rc::Rc::new(ButtonsPage {
         page: page.downgrade(),
         __content_loaded: std::cell::Cell::new(false),
+        wide: helpers::activate(TypeIndex(910)),
+        buttons_row: helpers::activate(TypeIndex(12)),
         default_button: helpers::activate(TypeIndex(3)),
         accent_button: helpers::activate(TypeIndex(3)),
         disabled_button: helpers::activate(TypeIndex(3)),

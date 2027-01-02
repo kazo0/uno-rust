@@ -102,6 +102,15 @@ pub(crate) static VISUAL_STATE_MANAGER_VTABLE: ClassVTable = ClassVTable {
 pub struct VisualStateManager;
 
 impl VisualStateManager {
+    /// Finish parsing a UserControl. A later tree entry forces a fresh evaluation
+    /// against the actual window (VisualStateManagerActuator.cpp:619-645).
+    #[doc(hidden)]
+    pub fn initialize_state_triggers_after_load(control: &Strong<DependencyObject>) {
+        if content_root::most_recent_root_state().is_some() {
+            initialize_state_triggers(control, false);
+        }
+    }
+
     /// The class vtable, for activation by name and for custom-VSM subclasses to chain to.
     pub const fn class_vtable() -> &'static ClassVTable {
         &VISUAL_STATE_MANAGER_VTABLE

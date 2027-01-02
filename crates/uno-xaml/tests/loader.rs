@@ -801,3 +801,216 @@ fn when_grid_uses_new_succinct_syntax() {
     let grid = load(r#"<Grid NS ColumnDefinitions="*, 500px"><Grid.RowDefinitions>Auto,*</Grid.RowDefinitions></Grid>"#);
     assert_eq!(definitions(&grid), [vec![GridLength::AUTO, star(1.0)], vec![star(1.0), pixel(500.0)]]);
 }
+
+// CParser (winui@14364e6c parser.cpp:288): InitializeComponent may run after a Page
+// has already entered a live Frame, including when the app supplies an event connector.
+fn adaptive_page(extra_setter: &str) -> String {
+    with_namespaces(&format!(
+        r#"<Page NS>
+             <Grid>
+               <VisualStateManager.VisualStateGroups>
+                 <VisualStateGroup>
+                   <VisualState x:Name="Wide">
+                     <VisualState.StateTriggers>
+                       <AdaptiveTrigger MinWindowWidth="900"/>
+                     </VisualState.StateTriggers>
+                     <VisualState.Setters>
+                       {extra_setter}
+                       <Setter Target="column.Width" Value="420"/>
+                     </VisualState.Setters>
+                   </VisualState>
+                 </VisualStateGroup>
+               </VisualStateManager.VisualStateGroups>
+               <Border x:Name="column" Width="300"/>
+             </Grid>
+           </Page>"#
+    ))
+}
+
+fn dispatcher() -> DispatcherQueue {
+    extern "C" fn noop(_: *mut c_void) {}
+    DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    })
+}
+
+fn window_size(width: f32) -> uno_types::SizeF {
+    uno_types::SizeF { width, height: 720.0 }
+}
+
+fn live_page() -> (ContentRoot, Strong<DependencyObject>) {
+    let root = ContentRoot::new();
+    root.set_size(window_size(1024.0));
+    let page = uno_element::Page::create();
+    root.set_root_visual(Some(page.clone())).expect("empty page");
+    uno_element::update_layout(&root).expect("first frame");
+    (root, page)
+}
+
+fn column_width(page: &DependencyObject) -> Value {
+    namescope::find_name(page, "column").expect("column").get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH))
+}
+
+#[test]
+fn a_component_loaded_into_a_live_page_starts_its_state_triggers() {
+    let _queue = dispatcher();
+    let (root, page) = live_page();
+    XamlReader::load_into_with_options(&adaptive_page(""), None, &uno_xaml::ParseOptions::untrusted(), Some(&page))
+        .expect("initialize component");
+    uno_element::update_layout(&root).expect("next frame");
+    assert_eq!(column_width(&page), Value::F64(420.0));
+}
+
+#[test]
+fn a_component_loaded_with_events_into_a_live_page_starts_its_state_triggers() {
+    let _queue = dispatcher();
+    let (root, page) = live_page();
+    let xaml = adaptive_page("").replace("</Grid>", r#"<Button Click="OnClick"/></Grid>"#);
+    XamlReader::load_into_with_events(&xaml, None, &uno_xaml::ParseOptions::untrusted(), &page,
+        |_, _, event, handler| event.0 == uno_meta::tables::EVENT_BUTTONBASE_CLICK && handler == "OnClick",
+    ).expect("initialize component with events");
+    uno_element::update_layout(&root).expect("next frame");
+    assert_eq!(column_width(&page), Value::F64(420.0));
+}
+
+#[test]
+fn the_entering_decides_the_state_again() {
+    let _queue = dispatcher();
+    let wide = ContentRoot::new();
+    wide.set_size(window_size(1024.0));
+    let narrow = ContentRoot::new();
+    narrow.set_size(window_size(360.0));
+    narrow.set_root_visual(Some(Grid::create())).expect("narrow window");
+    let page = XamlReader::load(&adaptive_page(""), None).expect("detached page");
+    assert_eq!(column_width(&page), Value::F64(300.0));
+    wide.set_root_visual(Some(page.clone())).expect("enter wide window");
+    assert_eq!(column_width(&page), Value::F64(420.0));
+    wide.set_size(window_size(899.0));
+    assert_eq!(column_width(&page), Value::F64(300.0));
+    wide.set_size(window_size(900.0));
+    assert_eq!(column_width(&page), Value::F64(420.0));
+}
+
+#[test]
+fn a_state_with_a_missing_target_keeps_the_page() {
+    let _queue = dispatcher();
+    let root = ContentRoot::new();
+    root.set_size(window_size(1024.0));
+    root.set_root_visual(Some(Grid::create())).expect("wide window");
+    let xaml = adaptive_page(r#"<Setter Target="missing.Width" Value="100"/>"#);
+    let page = XamlReader::load(&xaml, None).expect("a missing target does not abort the load");
+    assert_eq!(column_width(&page), Value::F64(420.0));
+    root.set_root_visual(Some(page.clone())).expect("show page");
+    uno_element::update_layout(&root).expect("next frame");
+    assert_eq!(column_width(&page), Value::F64(420.0));
+}
+
+#[test]
+fn without_a_window_the_parser_leaves_triggers_for_tree_entry() {
+    let _queue = dispatcher();
+    let xaml = adaptive_page("").replace("MinWindowWidth=\"900\"", "MinWindowWidth=\"0\"");
+    let page = XamlReader::load(&xaml, None).expect("page before startup");
+    assert_eq!(column_width(&page), Value::F64(300.0));
+    let root = ContentRoot::new();
+    root.set_size(window_size(360.0));
+    root.set_root_visual(Some(page.clone())).expect("first window");
+    assert_eq!(column_width(&page), Value::F64(420.0));
+}
+
+// CParser::CreateNamescope (winui@14364e6c parser.cpp:303-325) makes the parse root
+// the owner. The same markup written inline shares the surrounding names.
+fn inline_control(tag: &str) -> Strong<DependencyObject> {
+    load(&format!(r#"<Page NS>
+        <StackPanel x:Name="Outer">
+            <{tag} x:Name="Inline">
+                <Grid>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup>
+                            <VisualState x:Name="On">
+                                <VisualState.Setters>
+                                    <Setter Target="Label.Text" Value="on"/>
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                    <TextBlock Name="Label" Text="off"/>
+                </Grid>
+            </{tag}>
+            <Border x:Name="After"/>
+        </StackPanel>
+    </Page>"#))
+}
+
+#[test]
+fn the_states_of_an_inline_user_control_work() {
+    let page = inline_control("UserControl");
+    let control = FrameworkElement::find_name(&page, "Inline").unwrap();
+    let label = FrameworkElement::find_name(&page, "Label").unwrap();
+    assert_eq!(TextBlock::text(&label), Value::Str("off".into()));
+    assert!(uno_element::VisualStateManager::go_to_state(&control, "On", false));
+    assert_eq!(TextBlock::text(&label), Value::Str("on".into()));
+    assert!(FrameworkElement::find_name(&control, "Label").unwrap().ptr_eq(&label));
+    assert!(FrameworkElement::find_name(&label, "Outer").unwrap().ptr_eq(&control.parent().unwrap()));
+}
+
+#[test]
+fn an_inline_page_finds_its_names() {
+    let page = inline_control("Page");
+    let nested = FrameworkElement::find_name(&page, "Inline").unwrap();
+    let label = FrameworkElement::find_name(&page, "Label").unwrap();
+    assert!(uno_element::VisualStateManager::go_to_state(&nested, "On", false));
+    assert_eq!(TextBlock::text(&label), Value::Str("on".into()));
+    assert!(FrameworkElement::find_name(&nested, "Label").unwrap().ptr_eq(&label));
+    assert!(FrameworkElement::find_name(&label, "Outer").is_none());
+    assert!(FrameworkElement::find_name(&nested, "After").is_none());
+}
+
+#[test]
+fn two_components_with_the_same_names_do_not_meet() {
+    let page = load(r#"<Page NS><StackPanel x:Name="Outer"/></Page>"#);
+    let outer = FrameworkElement::find_name(&page, "Outer").unwrap();
+    let children = Panel::children(&outer).unwrap();
+    let attach = |xaml| {
+        let control = load(xaml);
+        UIElementCollection::append(&children, Value::Object(control.clone())).unwrap();
+        assert!(FrameworkElement::find_name(&control, "Outer").is_none());
+        control
+    };
+    let child = || {
+        let control = attach(r#"<UserControl NS><Border x:Name="Part"/></UserControl>"#);
+        let part = FrameworkElement::find_name(&control, "Part").unwrap();
+        assert!(part.parent().unwrap().ptr_eq(&control));
+        assert!(FrameworkElement::find_name(&part, "Outer").is_none());
+        part
+    };
+    assert!(!child().ptr_eq(&child()));
+    assert!(FrameworkElement::find_name(&page, "Part").is_none());
+    attach("<UserControl NS/>");
+}
+
+#[test]
+fn the_same_name_in_a_page_and_in_an_inline_user_control_is_an_error() {
+    let text = with_namespaces(r#"<Page NS
+      x:Name="Repeated">
+    <UserControl>
+        <Border x:Name="Repeated"/>
+    </UserControl>
+</Page>"#);
+    let error = XamlReader::load(&text, None).err().expect("duplicate name");
+    assert_eq!((error.position().line, error.position().column), (4, 9));
+    assert_eq!(error.message(), r#"x:Name 'Repeated': DuplicateName("Repeated")"#);
+}
+
+#[test]
+fn an_inline_page_replaces_a_deferred_name_in_both_tables() {
+    let page = load(r#"<Page NS><Page x:Name="Inner">
+        <Border x:Load="False" x:Name="Later"><Border x:Name="Child"/></Border>
+    </Page></Page>"#);
+    let inner = FrameworkElement::find_name(&page, "Inner").unwrap();
+    let later = FrameworkElement::find_name(&inner, "Later").unwrap();
+    assert_eq!(later.type_index(), TypeIndex(TYPE_BORDER));
+    assert!(FrameworkElement::find_name(&page, "Later").unwrap().ptr_eq(&later));
+    assert!(FrameworkElement::find_name(&inner, "Child").unwrap().ptr_eq(&Border::child(&later).unwrap()));
+}

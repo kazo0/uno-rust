@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 28
-current_phase_name: App Faults That End or Hang the App
+current_phase: 25
+current_phase_name: Phone Width and Long Lists
 status: executing
-stopped_at: All ten Phase 28 plans implemented, six review findings fixed, CI and owner verification pending
-last_updated: "2027-01-02T14:40:48.487697+00:00"
+stopped_at: Plan 25-05 implemented, next 25-06
+last_updated: "2027-01-02T19:22:26.669209+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the review fixes with 800 release tests and 100 focused debug tests at f71f90ed
-state_head: f71f90edd2209ac6b3eeeb5ffb3975e1b5c102c2
+last_activity_desc: Verified XAML name scopes, layout on re-entry and unchanged desktop images
+state_head: 1ba1c85360f9480ba8398988f0bfb26c69313fa7
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 28 app fault recovery and verification
+**Current focus:** NavigationView interaction and nested menus on the Phase 25 branch
 
 ## Current Position
 
-Phase: 28 — App Faults That End or Hang the App
-Plan: 10 of 10 implemented. Plans 28-06, 28-09 and 28-10 await CI.
-Status: 85 of 88 plan truths verified. Stack headroom and event cost missed the 28-03 targets. Unfiltered CI and owner checks remain open.
-Last activity: 2027-01-02 — Verified all six fixes and the mirrored collection reset. See 28-REVIEW-FIX.md.
+Phase: 25 — Phone Width and Long Lists
+Plan: 5 of 9 implemented. Next is 25-06 for navigation arrows and nested menu items.
+Status: The desktop, browser catalog and page timing checks passed for 25-03. Changes in 25-04 and 25-05 still need connected Windows verification. See OWNER-RETURN.md for the focus and text findings.
+Last activity: 2027-01-02 — Verified 289 focused tests and all 149 desktop images. See 25-05-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Phase 28 verification found gaps. See 28-VERIFICATION.md. CI, T-28-36 and the owner checklist remain open.
+Stopped at: Continue with 25-06.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify all 15 Windows surface scenarios and the touch and pen test in CI. Keep 28-OWNER-CHECKS.md open for the owner.
+- Verify NavigationView arrow handling, pane title sizing and nested selection. Keep the outstanding owner checks and Phase 28 performance decisions open.

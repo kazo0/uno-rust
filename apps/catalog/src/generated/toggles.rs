@@ -10,16 +10,21 @@ use uno_props::{ClassVTable, DependencyObject};
 pub struct TogglesPage {
     page: Weak<DependencyObject>,
     __content_loaded: std::cell::Cell<bool>,
+    pub wide: Strong<DependencyObject>,
+    pub toggle_row: Strong<DependencyObject>,
     pub toggle_off: Strong<DependencyObject>,
     pub toggle_on: Strong<DependencyObject>,
     pub toggle_disabled: Strong<DependencyObject>,
+    pub check_row: Strong<DependencyObject>,
     pub check_unchecked: Strong<DependencyObject>,
     pub check_checked: Strong<DependencyObject>,
     pub check_indeterminate: Strong<DependencyObject>,
     pub check_disabled: Strong<DependencyObject>,
+    pub radio_row: Strong<DependencyObject>,
     pub radio_first: Strong<DependencyObject>,
     pub radio_second: Strong<DependencyObject>,
     pub radio_disabled: Strong<DependencyObject>,
+    pub switch_row: Strong<DependencyObject>,
     pub switch_off: Strong<DependencyObject>,
     pub switch_on: Strong<DependencyObject>,
     pub switch_disabled: Strong<DependencyObject>,
@@ -31,105 +36,129 @@ impl TogglesPage {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         let obj1 = helpers::activate(TypeIndex(428));
-        let obj2 = helpers::activate(TypeIndex(12));
-        helpers::set_struct(&obj2, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }));
-        helpers::set_f64(&obj2, PropertyIndex(90), 12.0);
-        let obj3 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj3, PropertyIndex(98), "ToggleButton");
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj3));
-        let obj4 = helpers::activate(TypeIndex(12));
-        helpers::set_enum(&obj4, PropertyIndex(88), 1);
-        helpers::set_f64(&obj4, PropertyIndex(90), 8.0);
-        let obj5 = self.toggle_off.clone();
-        helpers::register_name(&page, "ToggleOff", &obj5);
-        helpers::set_str(&obj5, PropertyIndex(10), "Off");
-        helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj5));
-        let obj6 = self.toggle_on.clone();
-        helpers::register_name(&page, "ToggleOn", &obj6);
-        helpers::set_str(&obj6, PropertyIndex(10), "On");
-        helpers::set_bool(&obj6, PropertyIndex(2079), true);
-        helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj6));
-        let obj7 = self.toggle_disabled.clone();
-        helpers::register_name(&page, "ToggleDisabled", &obj7);
-        helpers::set_str(&obj7, PropertyIndex(10), "Disabled");
-        helpers::set_bool(&obj7, PropertyIndex(25), false);
-        helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj7));
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj4));
-        let obj8 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj8, PropertyIndex(98), "CheckBox");
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj8));
+        let obj2 = helpers::activate(TypeIndex(912));
+        let obj3 = self.wide.clone();
+        helpers::register_name(&page, "Wide", &obj3);
+        let obj4 = helpers::activate(TypeIndex(31));
+        helpers::set_f64(&obj4, PropertyIndex(196), 900.0);
+        helpers::add_item(&obj3, PropertyIndex(4385), uno_props::Value::Object(obj4));
+        let obj5 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj5, "ToggleRow.Orientation");
+        helpers::set_setter_value(&obj5, uno_props::Value::Str("Horizontal".into()));
+        helpers::add_item(&obj3, PropertyIndex(4384), uno_props::Value::Object(obj5));
+        let obj6 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj6, "CheckRow.Orientation");
+        helpers::set_setter_value(&obj6, uno_props::Value::Str("Horizontal".into()));
+        helpers::add_item(&obj3, PropertyIndex(4384), uno_props::Value::Object(obj6));
+        let obj7 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj7, "RadioRow.Orientation");
+        helpers::set_setter_value(&obj7, uno_props::Value::Str("Horizontal".into()));
+        helpers::add_item(&obj3, PropertyIndex(4384), uno_props::Value::Object(obj7));
+        let obj8 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj8, "SwitchRow.Orientation");
+        helpers::set_setter_value(&obj8, uno_props::Value::Str("Horizontal".into()));
+        helpers::add_item(&obj3, PropertyIndex(4384), uno_props::Value::Object(obj8));
+        helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj3));
+        helpers::set_visual_state_groups(&obj1, &[obj2]);
         let obj9 = helpers::activate(TypeIndex(12));
-        helpers::set_enum(&obj9, PropertyIndex(88), 1);
-        helpers::set_f64(&obj9, PropertyIndex(90), 8.0);
-        let obj10 = self.check_unchecked.clone();
-        helpers::register_name(&page, "CheckUnchecked", &obj10);
-        helpers::set_str(&obj10, PropertyIndex(10), "Unchecked");
+        helpers::set_struct(&obj9, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }));
+        helpers::set_f64(&obj9, PropertyIndex(90), 12.0);
+        let obj10 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj10, PropertyIndex(98), "ToggleButton");
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj10));
-        let obj11 = self.check_checked.clone();
-        helpers::register_name(&page, "CheckChecked", &obj11);
-        helpers::set_str(&obj11, PropertyIndex(10), "Checked");
-        helpers::set_bool(&obj11, PropertyIndex(2079), true);
-        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj11));
-        let obj12 = self.check_indeterminate.clone();
-        helpers::register_name(&page, "CheckIndeterminate", &obj12);
-        helpers::set_str(&obj12, PropertyIndex(10), "Indeterminate");
-        helpers::set_bool(&obj12, PropertyIndex(2080), true);
-        helpers::resources::assign(&obj12, PropertyIndex(2079), uno_props::Value::Null, FILE, 17, 99);
-        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj12));
-        let obj13 = self.check_disabled.clone();
-        helpers::register_name(&page, "CheckDisabled", &obj13);
-        helpers::set_str(&obj13, PropertyIndex(10), "Disabled");
+        let obj11 = self.toggle_row.clone();
+        helpers::register_name(&page, "ToggleRow", &obj11);
+        helpers::set_f64(&obj11, PropertyIndex(90), 8.0);
+        let obj12 = self.toggle_off.clone();
+        helpers::register_name(&page, "ToggleOff", &obj12);
+        helpers::set_str(&obj12, PropertyIndex(10), "Off");
+        helpers::add_item(&obj11, PropertyIndex(76), uno_props::Value::Object(obj12));
+        let obj13 = self.toggle_on.clone();
+        helpers::register_name(&page, "ToggleOn", &obj13);
+        helpers::set_str(&obj13, PropertyIndex(10), "On");
         helpers::set_bool(&obj13, PropertyIndex(2079), true);
-        helpers::set_bool(&obj13, PropertyIndex(25), false);
-        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj13));
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj9));
-        let obj14 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj14, PropertyIndex(98), "RadioButton");
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj14));
-        let obj15 = helpers::activate(TypeIndex(12));
-        helpers::set_enum(&obj15, PropertyIndex(88), 1);
-        helpers::set_f64(&obj15, PropertyIndex(90), 8.0);
-        let obj16 = self.radio_first.clone();
-        helpers::register_name(&page, "RadioFirst", &obj16);
-        helpers::set_str(&obj16, PropertyIndex(10), "First");
-        helpers::set_str(&obj16, PropertyIndex(2095), "Sample");
-        helpers::set_bool(&obj16, PropertyIndex(2079), true);
-        helpers::add_item(&obj15, PropertyIndex(76), uno_props::Value::Object(obj16));
-        let obj17 = self.radio_second.clone();
-        helpers::register_name(&page, "RadioSecond", &obj17);
-        helpers::set_str(&obj17, PropertyIndex(10), "Second");
-        helpers::set_str(&obj17, PropertyIndex(2095), "Sample");
-        helpers::add_item(&obj15, PropertyIndex(76), uno_props::Value::Object(obj17));
-        let obj18 = self.radio_disabled.clone();
-        helpers::register_name(&page, "RadioDisabled", &obj18);
-        helpers::set_str(&obj18, PropertyIndex(10), "Disabled");
-        helpers::set_str(&obj18, PropertyIndex(2095), "Sample");
-        helpers::set_bool(&obj18, PropertyIndex(25), false);
-        helpers::add_item(&obj15, PropertyIndex(76), uno_props::Value::Object(obj18));
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj15));
-        let obj19 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj19, PropertyIndex(98), "ToggleSwitch");
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj19));
-        let obj20 = helpers::activate(TypeIndex(12));
-        helpers::set_enum(&obj20, PropertyIndex(88), 1);
-        helpers::set_f64(&obj20, PropertyIndex(90), 8.0);
-        let obj21 = self.switch_off.clone();
-        helpers::register_name(&page, "SwitchOff", &obj21);
-        helpers::set_str(&obj21, PropertyIndex(2696), "Off");
-        helpers::add_item(&obj20, PropertyIndex(76), uno_props::Value::Object(obj21));
-        let obj22 = self.switch_on.clone();
-        helpers::register_name(&page, "SwitchOn", &obj22);
-        helpers::set_str(&obj22, PropertyIndex(2696), "On");
-        helpers::set_bool(&obj22, PropertyIndex(2699), true);
-        helpers::add_item(&obj20, PropertyIndex(76), uno_props::Value::Object(obj22));
-        let obj23 = self.switch_disabled.clone();
-        helpers::register_name(&page, "SwitchDisabled", &obj23);
-        helpers::set_str(&obj23, PropertyIndex(2696), "Disabled");
-        helpers::set_bool(&obj23, PropertyIndex(2699), true);
-        helpers::set_bool(&obj23, PropertyIndex(25), false);
-        helpers::add_item(&obj20, PropertyIndex(76), uno_props::Value::Object(obj23));
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj20));
-        helpers::set_object(&obj1, PropertyIndex(10), obj2);
+        helpers::add_item(&obj11, PropertyIndex(76), uno_props::Value::Object(obj13));
+        let obj14 = self.toggle_disabled.clone();
+        helpers::register_name(&page, "ToggleDisabled", &obj14);
+        helpers::set_str(&obj14, PropertyIndex(10), "Disabled");
+        helpers::set_bool(&obj14, PropertyIndex(25), false);
+        helpers::add_item(&obj11, PropertyIndex(76), uno_props::Value::Object(obj14));
+        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj11));
+        let obj15 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj15, PropertyIndex(98), "CheckBox");
+        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj15));
+        let obj16 = self.check_row.clone();
+        helpers::register_name(&page, "CheckRow", &obj16);
+        helpers::set_f64(&obj16, PropertyIndex(90), 8.0);
+        let obj17 = self.check_unchecked.clone();
+        helpers::register_name(&page, "CheckUnchecked", &obj17);
+        helpers::set_str(&obj17, PropertyIndex(10), "Unchecked");
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj17));
+        let obj18 = self.check_checked.clone();
+        helpers::register_name(&page, "CheckChecked", &obj18);
+        helpers::set_str(&obj18, PropertyIndex(10), "Checked");
+        helpers::set_bool(&obj18, PropertyIndex(2079), true);
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj18));
+        let obj19 = self.check_indeterminate.clone();
+        helpers::register_name(&page, "CheckIndeterminate", &obj19);
+        helpers::set_str(&obj19, PropertyIndex(10), "Indeterminate");
+        helpers::set_bool(&obj19, PropertyIndex(2080), true);
+        helpers::resources::assign(&obj19, PropertyIndex(2079), uno_props::Value::Null, FILE, 32, 99);
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj19));
+        let obj20 = self.check_disabled.clone();
+        helpers::register_name(&page, "CheckDisabled", &obj20);
+        helpers::set_str(&obj20, PropertyIndex(10), "Disabled");
+        helpers::set_bool(&obj20, PropertyIndex(2079), true);
+        helpers::set_bool(&obj20, PropertyIndex(25), false);
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj20));
+        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj16));
+        let obj21 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj21, PropertyIndex(98), "RadioButton");
+        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj21));
+        let obj22 = self.radio_row.clone();
+        helpers::register_name(&page, "RadioRow", &obj22);
+        helpers::set_f64(&obj22, PropertyIndex(90), 8.0);
+        let obj23 = self.radio_first.clone();
+        helpers::register_name(&page, "RadioFirst", &obj23);
+        helpers::set_str(&obj23, PropertyIndex(10), "First");
+        helpers::set_str(&obj23, PropertyIndex(2095), "Sample");
+        helpers::set_bool(&obj23, PropertyIndex(2079), true);
+        helpers::add_item(&obj22, PropertyIndex(76), uno_props::Value::Object(obj23));
+        let obj24 = self.radio_second.clone();
+        helpers::register_name(&page, "RadioSecond", &obj24);
+        helpers::set_str(&obj24, PropertyIndex(10), "Second");
+        helpers::set_str(&obj24, PropertyIndex(2095), "Sample");
+        helpers::add_item(&obj22, PropertyIndex(76), uno_props::Value::Object(obj24));
+        let obj25 = self.radio_disabled.clone();
+        helpers::register_name(&page, "RadioDisabled", &obj25);
+        helpers::set_str(&obj25, PropertyIndex(10), "Disabled");
+        helpers::set_str(&obj25, PropertyIndex(2095), "Sample");
+        helpers::set_bool(&obj25, PropertyIndex(25), false);
+        helpers::add_item(&obj22, PropertyIndex(76), uno_props::Value::Object(obj25));
+        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj22));
+        let obj26 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj26, PropertyIndex(98), "ToggleSwitch");
+        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj26));
+        let obj27 = self.switch_row.clone();
+        helpers::register_name(&page, "SwitchRow", &obj27);
+        helpers::set_f64(&obj27, PropertyIndex(90), 8.0);
+        let obj28 = self.switch_off.clone();
+        helpers::register_name(&page, "SwitchOff", &obj28);
+        helpers::set_str(&obj28, PropertyIndex(2696), "Off");
+        helpers::add_item(&obj27, PropertyIndex(76), uno_props::Value::Object(obj28));
+        let obj29 = self.switch_on.clone();
+        helpers::register_name(&page, "SwitchOn", &obj29);
+        helpers::set_str(&obj29, PropertyIndex(2696), "On");
+        helpers::set_bool(&obj29, PropertyIndex(2699), true);
+        helpers::add_item(&obj27, PropertyIndex(76), uno_props::Value::Object(obj29));
+        let obj30 = self.switch_disabled.clone();
+        helpers::register_name(&page, "SwitchDisabled", &obj30);
+        helpers::set_str(&obj30, PropertyIndex(2696), "Disabled");
+        helpers::set_bool(&obj30, PropertyIndex(2699), true);
+        helpers::set_bool(&obj30, PropertyIndex(25), false);
+        helpers::add_item(&obj27, PropertyIndex(76), uno_props::Value::Object(obj30));
+        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj27));
+        helpers::set_object(&obj1, PropertyIndex(10), obj9);
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }
 }
@@ -140,16 +169,21 @@ fn init(page: &Strong<DependencyObject>) {
     let component = std::rc::Rc::new(TogglesPage {
         page: page.downgrade(),
         __content_loaded: std::cell::Cell::new(false),
+        wide: helpers::activate(TypeIndex(910)),
+        toggle_row: helpers::activate(TypeIndex(12)),
         toggle_off: helpers::activate(TypeIndex(409)),
         toggle_on: helpers::activate(TypeIndex(409)),
         toggle_disabled: helpers::activate(TypeIndex(409)),
+        check_row: helpers::activate(TypeIndex(12)),
         check_unchecked: helpers::activate(TypeIndex(229)),
         check_checked: helpers::activate(TypeIndex(229)),
         check_indeterminate: helpers::activate(TypeIndex(229)),
         check_disabled: helpers::activate(TypeIndex(229)),
+        radio_row: helpers::activate(TypeIndex(12)),
         radio_first: helpers::activate(TypeIndex(412)),
         radio_second: helpers::activate(TypeIndex(412)),
         radio_disabled: helpers::activate(TypeIndex(412)),
+        switch_row: helpers::activate(TypeIndex(12)),
         switch_off: helpers::activate(TypeIndex(466)),
         switch_on: helpers::activate(TypeIndex(466)),
         switch_disabled: helpers::activate(TypeIndex(466)),

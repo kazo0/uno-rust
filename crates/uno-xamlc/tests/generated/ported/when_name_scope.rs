@@ -20,6 +20,7 @@ impl WhenNameScope {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "When_NameScope.xaml#L2:2");
+        uno_element::ensure_name_scope(&page);
         helpers::register_name(&page, "OuterElementTopLevel", &page);
         let obj1 = helpers::activate(TypeIndex(6));
         let obj2 = self.outer_element_name.clone();

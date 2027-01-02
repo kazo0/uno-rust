@@ -12,8 +12,22 @@
         </GroupStyle>
     </Page.Resources>
     <ScrollViewer>
-        <StackPanel Orientation="Horizontal" Margin="24" Spacing="24">
-            <StackPanel Spacing="12" Width="360">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="900" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="Columns.Orientation" Value="Horizontal" />
+                        <Setter Target="ListsColumn.Width" Value="360" />
+                        <Setter Target="GroupedColumn.Width" Value="420" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <StackPanel x:Name="Columns" Margin="24" Spacing="24">
+            <StackPanel x:Name="ListsColumn" Spacing="12" MaxWidth="420">
                 <TextBlock Text="ListBox" />
                 <ListBox x:Name="SampleListBox" SelectedIndex="1" Height="140">
                     <ListBoxItem Content="Apple" />
@@ -37,7 +51,7 @@
                     <GridViewItem Content="Four" />
                 </GridView>
             </StackPanel>
-            <StackPanel Spacing="12" Width="420">
+            <StackPanel x:Name="GroupedColumn" Spacing="12" MaxWidth="420">
                 <TextBlock Text="FlipView" />
                 <FlipView x:Name="SampleFlipView" Height="140" SelectedIndex="0">
                     <Border Background="LightSteelBlue"><TextBlock Text="First" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>

@@ -76,7 +76,7 @@ use crate::selectors::list_view_base_automation_peer;
 use crate::selectors::list_view_item::ListViewItem;
 use crate::selectors::selector::{self, SELECTOR_VTABLE};
 pub use crate::selectors::selector::ItemClickEventArgs;
-use crate::selectors::selector_item::is_selector_item;
+use crate::selectors::selector_item::{self, is_selector_item};
 use crate::virtualization::modern_collection_base_panel_container_content_changing as container_content_changing;
 
 /// `ListViewSelectionMode.None`.
@@ -165,6 +165,7 @@ fn prepare_container(
 ) {
     ItemsControl::prepare_container_for_item_override_default(control, container, item);
     selector::prepare_selector_container(control, container, item);
+    selector_item::reset_interaction(container);
     container_content_changing::on_container_prepared(control, container, item);
 }
 
@@ -175,6 +176,7 @@ fn clear_container(
 ) {
     ItemsControl::clear_container_for_item_override_default(control, container, item);
     selector::clear_selector_container(control, container);
+    selector_item::reset_interaction(container);
     container_content_changing::on_container_cleared(control, container, item);
 }
 
@@ -187,6 +189,22 @@ fn list_view_base_property_changed(object: &DependencyObject, change: &PropertyC
     };
     match change.property.0 {
         PROP_LISTVIEWBASE_SELECTIONMODE => selector::on_selection_mode_changed(&control),
+        PROP_LISTVIEWBASE_ISMULTISELECTCHECKBOXENABLED | PROP_LISTVIEWBASE_ISITEMCLICKENABLED => {
+            // Snapshot realized containers before a custom state manager can change the list.
+            if let Some(panel) = ItemsControl::items_panel_root(&control)
+                && let Some(children) = crate::Panel::children(&panel)
+            {
+                let items: Vec<_> = (0..crate::UIElementCollection::size(&children))
+                    .filter_map(|index| match crate::UIElementCollection::get_at(&children, index) {
+                        Ok(Value::Object(item)) if is_selector_item(&item) => Some(item),
+                        _ => None,
+                    })
+                    .collect();
+                for item in items {
+                    selector_item::change_visual_state(&item, false);
+                }
+            }
+        }
         uno_meta::tables::PROP_ITEMSCONTROL_ITEMSSOURCE => update_grouping(&control),
         PROP_CONTROL_ISENABLED => {
             let enabled = matches!(

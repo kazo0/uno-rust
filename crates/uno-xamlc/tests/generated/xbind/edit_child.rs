@@ -24,6 +24,7 @@ impl EditChild {
         let Some(page) = self.page.upgrade() else { return };
         self.__binding_0.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<EditChild>().expect("binding owner").__refresh_0(), Some(|owner| owner.downcast_ref::<EditChild>().expect("binding owner").__write_0()));
         uno_styling::resource_resolver::stamp_source(&page, "EditChild.xaml#L1:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = self.editor.clone();
         helpers::register_name(&page, "Editor", &obj1);
         helpers::set_object(&page, PropertyIndex(107), obj1);

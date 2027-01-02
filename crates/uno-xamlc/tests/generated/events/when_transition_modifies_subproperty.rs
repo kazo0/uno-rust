@@ -24,11 +24,11 @@ impl WhenTransitionModifiesSubProperty {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "When_Transition_Modifies_Subproperty.xaml#L1:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = self.control.clone();
         helpers::register_name(&page, "control", &obj1);
         let obj2 = helpers::activate(TypeIndex(12));
         let obj3 = self.page_states.clone();
-        helpers::register_name(&obj1, "PageStates", &obj3);
         helpers::register_name(&page, "PageStates", &obj3);
         let obj4 = helpers::activate(TypeIndex(914));
         helpers::set_str(&obj4, PropertyIndex(4400), "Red");
@@ -59,7 +59,6 @@ impl WhenTransitionModifiesSubProperty {
         helpers::set_object(&obj7, PropertyIndex(4403), obj8);
         helpers::add_item(&obj3, PropertyIndex(4393), uno_props::Value::Object(obj7));
         let obj10 = self.red.clone();
-        helpers::register_name(&obj1, "Red", &obj10);
         helpers::register_name(&page, "Red", &obj10);
         let obj11 = helpers::activate(TypeIndex(17));
         helpers::set_setter_target(&obj11, "SUT_BackgroundBorder.Background");
@@ -67,7 +66,6 @@ impl WhenTransitionModifiesSubProperty {
         helpers::add_item(&obj10, PropertyIndex(4384), uno_props::Value::Object(obj11));
         helpers::add_item(&obj3, PropertyIndex(4392), uno_props::Value::Object(obj10));
         let obj12 = self.green.clone();
-        helpers::register_name(&obj1, "Green", &obj12);
         helpers::register_name(&page, "Green", &obj12);
         let obj13 = helpers::activate(TypeIndex(17));
         helpers::set_setter_target(&obj13, "SUT_BackgroundBorder.Background");
@@ -76,7 +74,6 @@ impl WhenTransitionModifiesSubProperty {
         helpers::add_item(&obj3, PropertyIndex(4392), uno_props::Value::Object(obj12));
         helpers::set_visual_state_groups(&obj2, &[obj3]);
         let obj14 = self.red_button.clone();
-        helpers::register_name(&obj1, "RedButton", &obj14);
         helpers::register_name(&page, "RedButton", &obj14);
         extern "C" fn hook_obj14_84(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
             let Some(owner) = helpers::events::owner::<WhenTransitionModifiesSubProperty>(ctx as usize) else { return };
@@ -86,7 +83,6 @@ impl WhenTransitionModifiesSubProperty {
         helpers::set_str(&obj14, PropertyIndex(10), "Red");
         helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj14));
         let obj15 = self.green_button.clone();
-        helpers::register_name(&obj1, "GreenButton", &obj15);
         helpers::register_name(&page, "GreenButton", &obj15);
         extern "C" fn hook_obj15_84(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
             let Some(owner) = helpers::events::owner::<WhenTransitionModifiesSubProperty>(ctx as usize) else { return };
@@ -96,7 +92,6 @@ impl WhenTransitionModifiesSubProperty {
         helpers::set_str(&obj15, PropertyIndex(10), "Green");
         helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj15));
         let obj16 = self.sut_background_border.clone();
-        helpers::register_name(&obj1, "SUT_BackgroundBorder", &obj16);
         helpers::register_name(&page, "SUT_BackgroundBorder", &obj16);
         helpers::set_f64(&obj16, PropertyIndex(132), 100.0);
         helpers::set_f64(&obj16, PropertyIndex(120), 100.0);

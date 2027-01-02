@@ -436,7 +436,27 @@ Plans:
   3. A ComboBox with a long list makes only the items it shows, and a zoomed page makes the right items. The items of ListView and GridView show that the pointer is over them or pressed (found in phase 13).
   4. CI measures the time to open each catalog page and fails when it is above the number of the owner.
   5. A person goes through all catalog pages in a narrow window.
-**Plans**: TBD
+**Plans**: 5/9 plans executed
+
+Plans:
+**Wave 1** *(shares no source file with phases 15 and 28)*
+- [x] 25-01-PLAN.md - The name registry sweeps rarely; the program `page_open`, the budget file without a number, the nightly job
+- [x] 25-02-PLAN.md - Looks of ListView and GridView items, with 13 Uno tests
+- [x] 25-03-PLAN.md - Seven pages fit 360, 390 and 412 px; the accessibility walks see whole pages
+
+**Wave 2** *(after phases 15 and 28 are merged)*
+- [x] 25-04-PLAN.md - The viewport after a moved transform, zoomed pages, ten Uno tests
+- [x] 25-05-PLAN.md - No name scope for an inline UserControl; the layout is forgotten when an element enters the tree
+- [ ] 25-06-PLAN.md - Expand arrow, width of the menu button, nested items in the open pane
+- [ ] 25-07-PLAN.md - ComboBox makes only the items it shows
+
+**Wave 3**
+- [ ] 25-08-PLAN.md - Nested items in a flyout, the closed narrow pane and the top pane
+
+**Wave 4**
+- [ ] 25-09-PLAN.md - All checks, then the owner's number and walk through the pages
+
+**Constraints of all plans**: no golden, policy, size budget or crate changes; a red test first; deviations recorded; new listeners of the port use the framework doors. Limits for the size together: 24,576 bytes.
 **UI hint**: yes
 
 ### Phase 26: Phone Behaviour in the Core
@@ -590,7 +610,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 22. macOS Window with Metal | v2.0 | 0/TBD | Not started | - |
 | 23. macOS Typing, Services and VoiceOver | v2.0 | 0/TBD | Not started | - |
 | 24. Browser Services and ARIA | v2.0 | 0/TBD | Not started | - |
-| 25. Phone Width and Long Lists | v2.0 | 0/TBD | Not started | - |
+| 25. Phone Width and Long Lists | v2.0 | 5/9 | In Progress | - |
 | 26. Phone Behaviour in the Core | v2.0 | 0/TBD | Not started | - |
 | 27. Touch Editing and Popups | v2.0 | 0/TBD | Not started | - |
 | 28. App Faults That End or Hang the App | v2.0 | 10/10 | In Progress | - |

@@ -173,7 +173,7 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // WinUI's `Tick` runs the event queue, which holds Unloaded and IsEnabledChanged, before `NWDrawTree`. A host may
     // draw before it pumps, and a moved element gets Unloaded before Loaded.
     crate::event_manager::raise_queued_events();
-    layout_pass(root.state())?;
+    crate::layout_manager::first_layout_pass(root.state())?;
     // Loaded after layout, "so any templates will have been applied", and before rendering, "to
     // prevent flashing if the Loaded handlers modify the tree"; then lay out again
     // (xcpcore.cpp:6166-6177). A layout error above leaves the entries for a later frame.
@@ -301,6 +301,7 @@ pub fn frame_status(root: &ContentRoot, now_ns: u64) -> FrameStatus {
     // A visual changed or the last frame left work over; a Rendering subscriber keeps frames
     // flowing (`RequestAdditionalFrame(PerFrameCallback)`).
     let again = frame_requested()
+        || root.state().viewport_changes.pending()
         || has_rendering_handlers()
         || !layout_is_clean(root)
         || next_tick_ns.is_some_and(|deadline| deadline <= now_ns)

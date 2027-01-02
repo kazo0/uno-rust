@@ -19,6 +19,7 @@ impl EventControl {
         let Some(page) = self.page.upgrade() else { return };
         let handlers: std::rc::Rc<dyn std::any::Any> = std::rc::Rc::new(helpers::events::TemplateHandlers(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>));
         uno_styling::resource_resolver::stamp_source(&page, "EventControl.xaml#L1:2");
+        uno_element::ensure_name_scope(&page);
         extern "C" fn hook_page_136(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
             let Some(owner) = helpers::events::owner::<EventControl>(ctx as usize) else { return };
             if let Some(mut size) = _args.size_changed().copied() { owner.on_size_changed(_sender, &mut size); _args.set_size_changed(Some(size)); }

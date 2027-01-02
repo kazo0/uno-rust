@@ -68,7 +68,6 @@ impl LateSteps {
         let obj10 = self.inner.clone();
         helpers::register_name(&page, "Inner", &obj10);
         let obj11 = self.inside.clone();
-        helpers::register_name(&obj10, "Inside", &obj11);
         helpers::register_name(&page, "Inside", &obj11);
         helpers::set_object(&obj10, PropertyIndex(107), obj11);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj10));

@@ -12,7 +12,8 @@
 //! `CalculateVisibleWindowFromScrollData`'s (`:90-132`): the viewport of the panel's own scroller
 //! projected onto the panel, `m_originFromItemsPresenter` included. The event's effective viewport
 //! is not that window: outer scrollers and the root clip it, and it is infinite while they hide the
-//! panel. Zoom is 1 (the managed ScrollViewer does not zoom). The BuildTree service
+//! panel. The inverse transform from the nearest scroller already accounts for zoom
+//! when projecting its viewport into the panel's coordinates. The BuildTree service
 //! (`BuildTreeImpl` `:2999-3052`) is a `DispatcherQueue` work item, the same substitute
 //! `ItemsRepeater`'s cache build uses.
 //!

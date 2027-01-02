@@ -19,6 +19,7 @@ impl UserControlWriteOnlyPropertyUserControl {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "UserControl_WriteOnlyProperty_UserControl.xaml#L3:2");
+        uno_element::ensure_name_scope(&page);
         helpers::resources::theme_resource(&page, PropertyIndex(16), "ApplicationPageBackgroundThemeBrush", &uno_styling::ResourceScope::empty(), FILE, 11, 5);
         let obj1 = helpers::activate(TypeIndex(6));
         let obj2 = self.text_display.clone();

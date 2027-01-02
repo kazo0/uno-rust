@@ -26,11 +26,12 @@ use uno_element::buttons::{ToggleButton, ToggleSwitch};
 use uno_element::focus_properties::{are_all_ancestors_visible, is_focusable, is_visible};
 use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT;
 use uno_element::navigation::NavigationView;
-use uno_element::scrolling::RangeBase;
+use uno_element::scrolling::{RangeBase, ScrollViewer};
+use uno_element::selectors::selector::Selector;
 use uno_element::text_editing::{PasswordBox, TextBox};
 use uno_element::{
     ContentControl, Control, EventIndex, FocusManager, FrameworkElement, ItemCollection, LinearGradientBrush,
-    RoutedEventArgs, UIElement, VisualTreeHelper,
+    RoutedEventArgs, UIElement, UserControl, VisualTreeHelper,
 };
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
@@ -62,8 +63,12 @@ thread_local! {
 
 /// A headless host showing the catalog shell on page `name`, run until idle.
 fn show(name: &str) -> HeadlessHost {
+    show_at(name, shell::WINDOW.0)
+}
+
+fn show_at(name: &str, width: f32) -> HeadlessHost {
     settings::apply(&CatalogSettings::DEFAULT);
-    let (width, height) = shell::WINDOW;
+    let height = shell::WINDOW.1;
     let mut host = HeadlessHost::new(width, height, 1.0).expect("host");
     host.set_content(shell::startup().expect("shell")).expect("content");
     shell::navigate(name).unwrap_or_else(|e| panic!("navigate to {name}: {e}"));
@@ -135,6 +140,14 @@ fn interactive_controls(page: &Strong<DependencyObject>) -> Vec<(String, Strong<
 /// Presses Tab (or Shift+Tab) until focus returns to where it started, returning each focused
 /// element in order. Fails if focus never cycles within [`MAX_TAB_STOPS`].
 fn tab_cycle(host: &mut HeadlessHost, modifiers: u32) -> Vec<Strong<DependencyObject>> {
+    walk_tab_cycle(host, modifiers, |_, _| {})
+}
+
+fn walk_tab_cycle(
+    host: &mut HeadlessHost,
+    modifiers: u32,
+    mut check: impl FnMut(&mut HeadlessHost, &Strong<DependencyObject>),
+) -> Vec<Strong<DependencyObject>> {
     let mut stops: Vec<Strong<DependencyObject>> = Vec::new();
     for _ in 0..MAX_TAB_STOPS {
         key(host, VK_TAB, modifiers);
@@ -142,6 +155,7 @@ fn tab_cycle(host: &mut HeadlessHost, modifiers: u32) -> Vec<Strong<DependencyOb
         if stops.first().is_some_and(|first| first.ptr_eq(&now)) {
             return stops;
         }
+        check(host, &now);
         stops.push(now);
     }
     panic!("focus did not cycle within {MAX_TAB_STOPS} Tab presses (focus trap?)");
@@ -297,7 +311,8 @@ fn window_rect(element: &Strong<DependencyObject>) -> (f64, f64, f64, f64) {
 
 /// The RGBA pixels of `frame` inside `rect` grown by `pad`, clamped to the window.
 fn crop(frame: &[u8], rect: (f64, f64, f64, f64), pad: f64) -> Vec<[u8; 4]> {
-    let (width, height) = (shell::WINDOW.0 as i64, shell::WINDOW.1 as i64);
+    let height = shell::WINDOW.1 as i64;
+    let width = frame.len() as i64 / (height * 4);
     let x0 = ((rect.0 - pad).floor() as i64).clamp(0, width);
     let y0 = ((rect.1 - pad).floor() as i64).clamp(0, height);
     let x1 = ((rect.0 + rect.2 + pad).ceil() as i64).clamp(0, width);
@@ -484,54 +499,247 @@ fn password_box_live_caret_contrast() {
     });
 }
 
-/// Keyboard focus shows the system focus visual (outer and inner rectangles in the focus
-/// overlay) and the pixels around the focused control change, on every page.
+/// A missing system overlay and a clipped stop are different failures. Keep
+/// both separate from the pixel check, which must pass for every stop.
+const FOCUS_GAPS: &[KnownGap] = &[
+    KnownGap {
+        page: Some("Buttons"), mode: Some("right edge"), text: |t| t == "LongTextButton",
+        reason: "The desktop pane takes part of the space needed by the four-button row.",
+    },
+    KnownGap {
+        page: Some("Lists"), mode: Some("right edge"), text: |t| matches!(t, "FlipViewItem" | "ListViewItem"),
+        reason: "The second column extends behind the right edge with the desktop pane open.",
+    },
+    KnownGap {
+        page: Some("TabView"), mode: Some("right edge"), text: |t| t == "AddButton",
+        reason: "Equal-width tabs take the width of the strip before Add is positioned.",
+    },
+    KnownGap {
+        page: Some("RangeProgress"), mode: Some("no overlay"), text: |t| t == "LottiePlayer",
+        reason: "The ProgressRing template's player takes focus without a system focus visual.",
+    },
+    KnownGap {
+        page: Some("TextInput"), mode: Some("no overlay"),
+        text: |t| matches!(t, "TextEmpty" | "TextFilled" | "TextLong" | "PasswordEmpty" | "PasswordFilled" | "InputBox" | "TextBox"),
+        reason: "Fluent editors use their own focused state and caret.",
+    },
+    KnownGap {
+        page: Some("Dropdowns"), mode: Some("no overlay"),
+        text: |t| matches!(t, "ComboSelected" | "ComboEmpty" | "TextBox"),
+        reason: "The ComboBox and editable field do not request the system rectangles.",
+    },
+    KnownGap {
+        page: Some("CommandsLayout"), mode: Some("no overlay"), text: |t| t == "SampleSplitView",
+        reason: "SplitView takes focus without requesting a system focus visual.",
+    },
+];
+
+/// Compare the same stop with and without its focus overlay. Nothing scrolls or
+/// changes focus between frames. An unrelated blink cannot pass the on/off/on check.
 #[test]
 fn keyboard_focus_shows_a_visible_focus_visual_on_every_page() {
+    let mut failures = Vec::new();
     for name in pages::all_pages() {
         let mut host = show(name);
-        let before = host.pixels();
-        key(&mut host, VK_TAB, 0);
-        let target = focused(&host).unwrap_or_else(|| panic!("{name}: Tab focuses something"));
-        assert_eq!(
-            host.content_root().focus_overlay().children().count(),
-            2,
-            "{name}: keyboard focus shows the outer and inner focus rectangles"
-        );
-        let rect = window_rect(&target);
-        assert!(crop(&before, rect, 3.0) != crop(&host.pixels(), rect, 3.0), "{name}: the focus visual is drawn");
+        let stops = walk_tab_cycle(&mut host, 0, |host, target| {
+            let rect @ (x, y, w, h) = window_rect(target);
+            let mut id = name_of(target);
+            if id.is_empty() {
+                let ty = uno_meta::metadata_api::type_info(target.type_index()).unwrap();
+                id = ty.name().rsplit('.').next().unwrap().to_string();
+            }
+            assert!(w > 0.0 && h > 0.0 && x >= 0.0 && x < f64::from(shell::WINDOW.0)
+                && y >= 0.0 && y + h <= f64::from(shell::WINDOW.1), "{name} {id}: {rect:?}");
+            if x + w > f64::from(shell::WINDOW.0) {
+                failures.push((name.to_string(), "right edge", id.clone()));
+            }
+            let overlay = host.content_root().focus_overlay();
+            let system = PropertyIndex(uno_meta::tables::PROP_UIELEMENT_USESYSTEMFOCUSVISUALS);
+            let missing = overlay.children().count() == 0;
+            if missing {
+                // Record the original absence before probing the same stop with the
+                // system visual explicitly enabled. Never accept a broken overlay.
+                failures.push((name.to_string(), "no overlay", id.clone()));
+                assert_ne!(target.get_value(system), Value::Bool(true), "{name} {id}");
+                target.set_value(system, Value::Bool(true)).expect("opt into system focus");
+                host.pump_frames(1).expect("show focus");
+            }
+            assert_eq!(overlay.children().count(), 2, "{name} {id}: outer and inner focus rectangles");
+            let before = crop(&host.pixels(), rect, 3.0);
+            overlay.set_is_visible(false);
+            host.pump_frames(1).expect("hide focus visual");
+            let hidden = crop(&host.pixels(), rect, 3.0);
+            overlay.set_is_visible(true);
+            host.pump_frames(1).expect("restore focus visual");
+            let after = crop(&host.pixels(), rect, 3.0);
+            assert!(before.iter().zip(&hidden).zip(&after).any(|((a, b), c)| a == c && a != b),
+                "{name} {id}: no focus pixels at {rect:?}");
+            if missing {
+                target.clear_value(system).expect("restore focus style");
+            }
+        });
+        assert!(!stops.is_empty(), "{name}: no Tab stops");
+        eprintln!("{name}: {} stops", stops.len());
     }
+    ratchet("focus visual gap", &failures, FOCUS_GAPS);
 }
 
-/// The visible, non-empty TextBlocks of the current page that lie fully inside the window.
-fn visible_text_blocks() -> Vec<(String, Strong<DependencyObject>)> {
+/// Walk one viewport at a time. If a line crosses the bottom edge, begin the
+/// next screen at that line. Count elements by identity, including repeated labels.
+fn walk_text(
+    host: &mut HeadlessHost,
+    name: &str,
+    pixels: bool,
+    mut check: impl FnMut(&[u8], &str, &Strong<DependencyObject>),
+) -> Vec<String> {
     let page = shell::current_page().expect("page");
-    let (width, height) = (shell::WINDOW.0 as f64, shell::WINDOW.1 as f64);
-    descendants(&page)
-        .into_iter()
-        .filter(|element| is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), element.type_index()))
-        .filter_map(|element| match element.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) {
-            Value::Str(text) if !text.trim().is_empty() => Some((text.to_string(), element)),
-            _ => None,
-        })
-        .filter(|(_, element)| is_visible(element) && are_all_ancestors_visible(element))
-        .filter(|(_, element)| {
-            let (x, y, w, h) = window_rect(element);
-            w >= 1.0 && h >= 1.0 && x >= 0.0 && y >= 0.0 && x + w <= width && y + h <= height
-        })
-        .collect()
+    let Value::Object(viewer) = UserControl::content(&page) else { panic!("page content") };
+    assert_eq!(viewer.type_index().0, uno_meta::tables::TYPE_SCROLLVIEWER);
+    let original = host.content_root().size();
+    let flip = FrameworkElement::find_name(&page, "SampleFlipView");
+    let mut second = false;
+    let mut overflow = Vec::new();
+    let mut offset = 0.0;
+    let mut blocks: Vec<(String, Strong<DependencyObject>, bool)> = Vec::new();
+    loop {
+        ScrollViewer::change_view_with_animation(&viewer, None, Some(offset), None, true).expect("scroll");
+        host.run_until_idle().expect("scrolled");
+        assert_eq!(ScrollViewer::vertical_offset(&viewer), offset);
+        let width = f64::from(host.content_root().size().width);
+        let (_, top, _, height) = window_rect(&viewer);
+        let end = ScrollViewer::scrollable_height(&viewer);
+        let frame = if pixels { host.pixels() } else { Vec::new() };
+        let mut step = height;
+        for element in descendants(&page) {
+            if !is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), element.type_index())
+                || !is_visible(&element) || !are_all_ancestors_visible(&element) {
+                continue;
+            }
+            let Value::Str(text) = element.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) else { continue };
+            if text.trim().is_empty() {
+                continue;
+            }
+            let (x, y, w, h) = window_rect(&element);
+            let index = blocks.iter().position(|(_, block, _)| block.ptr_eq(&element)).unwrap_or_else(|| {
+                blocks.push((text.to_string(), element.clone(), false));
+                blocks.len() - 1
+            });
+            if blocks[index].2 {
+                continue;
+            }
+            assert!(h <= height, "{name}: {text:?} taller than the viewport ({h} > {height})");
+            if y > top && y + h > top + height {
+                step = step.min(y - top);
+            }
+            if w >= 1.0 && h >= 1.0 && x >= 0.0 && y >= top && y + h <= top + height {
+                if x + w > width {
+                    // The scale walk must check needs_clip in the original layout.
+                    // A resize can remove a scrollbar and its glyphs altogether.
+                    if pixels || flip.as_ref().is_some_and(|f| is_within(&element, f)) {
+                        continue;
+                    }
+                    overflow.push(text.to_string());
+                }
+                check(&frame, &text, &element);
+                blocks[index].2 = true;
+            }
+        }
+        if offset == end {
+            // The adjacent FlipView item is realised but outside the horizontal
+            // viewport. Select it before declaring any text unreachable.
+            if let Some(flip) = &flip && !second {
+                Selector::set_selected_index(flip, 1).expect("second item");
+                host.run_until_idle().expect("flipped");
+                second = true;
+                offset = 0.0;
+                continue;
+            }
+            // Record every horizontal failure at the requested size. Still judge
+            // its pixels and layout once in a window wide enough to contain it.
+            if pixels && host.content_root().size() == original {
+                for (text, block, seen) in &blocks {
+                    if !seen {
+                        let (x, _, w, _) = window_rect(block);
+                        assert!(x + w > width, "{name}: {text:?} never fully visible {:?}", window_rect(block));
+                        overflow.push(text.clone());
+                    }
+                }
+                if !overflow.is_empty() {
+                    host.set_metrics(uno_types::SizeF { width: original.width * 2.0, ..original }, 1.0);
+                    host.run_until_idle().expect("widen");
+                    offset = 0.0;
+                    continue;
+                }
+            }
+            break;
+        }
+        let next = (offset + step).min(end);
+        assert!(next > offset, "{name}: no scroll progress");
+        offset = next;
+    }
+    let missed: Vec<_> = blocks.iter().filter(|(_, _, seen)| !*seen)
+        .map(|(text, block, _)| (text, window_rect(block))).collect();
+    assert!(!blocks.is_empty() && missed.is_empty(), "{name}: never fully visible {missed:?}");
+    eprintln!("{name} at {}: {} texts, outside right edge {overflow:?}", original.width, blocks.len());
+    if let Some(flip) = flip {
+        Selector::set_selected_index(&flip, 0).expect("first item");
+    }
+    if host.content_root().size() != original {
+        host.set_metrics(original, 1.0);
+    }
+    host.run_until_idle().expect("restore page");
+    overflow
 }
 
 /// One recorded rendering gap the theme / text-scale checks report (A11Y-02 ratchet): a failure
 /// that matches a gap is expected, any other failure fails the test, and a gap that no longer
-/// reproduces fails it too so the entry is removed when the gap is fixed. Every entry is listed,
-/// with its owner, in tracking/deviations/08-21-a11y-scope.md (08-31: tracking/deviations/08-31-catalog-oracle.md).
+/// reproduces fails it too so the entry is removed when the gap is fixed. See
+/// tracking/deviations/08-21-a11y-scope.md and the 25-03 summary.
+#[derive(Clone, Copy)]
 struct KnownGap {
     page: Option<&'static str>,
     mode: Option<&'static str>,
     text: fn(&str) -> bool,
     reason: &'static str,
 }
+
+/// Keep horizontal overflow separate from failures of the pixels or layout of
+/// a fully visible block. The desktop shell opens its pane at this size. These
+/// samples must keep the original wide layout at 1024 (25-03, D-07).
+const DESKTOP_EDGE_GAPS: &[KnownGap] = &[
+    KnownGap {
+        page: Some("Buttons"), mode: None,
+        text: |t| t == "A button whose label is long enough to need more room than the others",
+        reason: "The last button of the wide row extends beyond the open pane's content area.",
+    },
+    KnownGap {
+        page: Some("Lists"), mode: None,
+        text: |t| matches!(t, "FlipView" | "Grouped ListView" | "Apple" | "Pear" | "Carrot" | "Pea" | "Rice" | "Oats"),
+        reason: "The second column needs the full 852 px of the wide layout.",
+    },
+    KnownGap {
+        page: Some("TabView"), mode: None, text: |t| t == "\u{e710}",
+        reason: "The equal-width strip leaves insufficient space for Add.",
+    },
+];
+
+const SCALED_EDGE_GAPS: &[KnownGap] = &[
+    KnownGap {
+        page: Some("Lists"), mode: Some("150"), text: |t| matches!(t, "\u{eddb}" | "\u{eddc}"),
+        reason: "The grouped list's scrollbar arrows are in the second column.",
+    },
+];
+
+const PHONE_EDGE_GAPS: &[KnownGap] = &[
+    KnownGap {
+        page: Some("TabView"), mode: Some("150"), text: |t| t == "\u{e710}",
+        reason: "At 150% the tab headers push Add past the phone edge.",
+    },
+    KnownGap {
+        page: Some("TabView"), mode: Some("200"), text: |t| matches!(t, "\u{e710}" | "Pinned"),
+        reason: "At 200% the last header and Add overflow the phone.",
+    },
+];
 
 const INVISIBLE_GAPS: &[KnownGap] = &[
     KnownGap {
@@ -575,23 +783,25 @@ fn ratchet(what: &str, failures: &[(String, &str, String)], gaps: &[KnownGap]) {
 /// the recorded gaps.
 #[test]
 fn themes_leave_no_invisible_text_on_any_page() {
+    let mut outside = Vec::new();
     let mut failures = Vec::new();
     for name in pages::all_pages() {
         let mut host = show(name);
         for theme in ["light", "dark", "highcontrast"] {
             settings::apply(&CatalogSettings::DEFAULT.with_theme(theme).expect("theme"));
             host.run_until_idle().expect("settles");
-            let frame = host.pixels();
-            for (text, element) in visible_text_blocks() {
-                let mut colors = crop(&frame, window_rect(&element), 0.0);
+            let missed = walk_text(&mut host, name, true, |frame, text, element| {
+                let mut colors = crop(frame, window_rect(element), 0.0);
                 colors.sort_unstable();
                 colors.dedup();
                 if colors.len() < 2 {
-                    failures.push((name.to_string(), theme, text));
+                    failures.push((name.to_string(), theme, text.to_string()));
                 }
-            }
+            });
+            outside.extend(missed.into_iter().map(|text| (name.to_string(), theme, text)));
         }
     }
+    ratchet("outside the window", &outside, DESKTOP_EDGE_GAPS);
     ratchet("invisible", &failures, INVISIBLE_GAPS);
 }
 
@@ -600,18 +810,27 @@ fn themes_leave_no_invisible_text_on_any_page() {
 /// except the recorded gaps.
 #[test]
 fn text_scales_leave_no_clipped_text_on_any_page() {
-    let mut failures = Vec::new();
-    for name in pages::all_pages() {
-        let mut host = show(name);
-        for scale in ["100", "150", "200"] {
-            settings::apply(&CatalogSettings::DEFAULT.with_text_scale(scale).expect("scale"));
-            host.run_until_idle().expect("settles");
-            for (text, element) in visible_text_blocks() {
-                if UIElement::needs_clip(&element) {
-                    failures.push((name.to_string(), scale, text));
-                }
+    for width in [shell::WINDOW.0, 390.0] {
+        let mut outside = Vec::new();
+        let mut failures = Vec::new();
+        for name in pages::all_pages() {
+            let mut host = show_at(name, width);
+            for scale in ["100", "150", "200"] {
+                settings::apply(&CatalogSettings::DEFAULT.with_text_scale(scale).expect("scale"));
+                host.run_until_idle().expect("settles");
+                let missed = walk_text(&mut host, name, false, |_, text, element| {
+                    if UIElement::needs_clip(element) {
+                        failures.push((name.to_string(), scale, text.to_string()));
+                    }
+                });
+                outside.extend(missed.into_iter().map(|text| (name.to_string(), scale, text)));
             }
         }
+        if width == shell::WINDOW.0 {
+            ratchet("outside the window", &outside, &[DESKTOP_EDGE_GAPS, SCALED_EDGE_GAPS].concat());
+        } else {
+            ratchet("outside the phone", &outside, PHONE_EDGE_GAPS);
+        }
+        ratchet("clipped", &failures, CLIPPED_GAPS);
     }
-    ratchet("clipped", &failures, CLIPPED_GAPS);
 }

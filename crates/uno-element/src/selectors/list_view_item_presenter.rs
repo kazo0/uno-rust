@@ -15,11 +15,11 @@
 //! `Content`/`ContentTemplate`/`ContentMargin`) and the Fluent templates set its chrome brush
 //! and metric properties (`SelectedBackground`, `SelectionIndicatorBrush`, ...). The chrome
 //! (`CListViewBaseItemChrome`) paints three layers around the content:
-//! - the backplate, the state fill under the content: the parent item's `Background`, or the
-//!   `Selected*Background` brush in a selected state (`SetBackplateBackground`);
+//! - the backplate, the item's background at rest and the state brush otherwise
+//!   (`SetBackplateBackground`);
 //! - the selection indicator, a 3x16 pill at the item's left edge shown when the item is
 //!   selected and `SelectionIndicatorVisualEnabled` (`EnsureSelectionIndicator`);
-//! - for a `GridViewItem` parent, the selected border: an outer ring of
+//! - for a `GridViewItem` parent, a 1px hover border or a selection ring of
 //!   `SelectedBorderThickness`/`SelectedBorderBrush` plus the 1px `SelectedInnerBorderBrush`
 //!   ring just inside it (`EnsureOuterBorder`/`EnsureInnerSelectionBorder`).
 //!
@@ -37,6 +37,14 @@ use uno_gfx::{ClipOp, DrawingFactory, DrawingSession};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_CONTENTPRESENTER_CORNERRADIUS, PROP_CONTROL_BACKGROUND, PROP_LISTVIEWITEMPRESENTER_CHECKMODE,
+    PROP_LISTVIEWITEMPRESENTER_POINTEROVERBACKGROUND, PROP_LISTVIEWITEMPRESENTER_PRESSEDBACKGROUND,
+    PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBACKGROUND, PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBACKGROUND,
+    PROP_LISTVIEWITEMPRESENTER_SELECTEDDISABLEDBACKGROUND,
+    PROP_CONTENTPRESENTER_FOREGROUND, PROP_LISTVIEWITEMPRESENTER_POINTEROVERFOREGROUND,
+    PROP_LISTVIEWITEMPRESENTER_SELECTEDFOREGROUND, PROP_LISTVIEWITEMPRESENTER_POINTEROVERBORDERBRUSH,
+    PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBORDERBRUSH,
+    PROP_LISTVIEWITEMPRESENTER_SELECTEDDISABLEDBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORDISABLEDBRUSH,
+    PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORPOINTEROVERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORPRESSEDBRUSH,
     PROP_LISTVIEWITEMPRESENTER_CONTENTMARGIN, PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND,
     PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERTHICKNESS,
     PROP_LISTVIEWITEMPRESENTER_SELECTEDINNERBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORBRUSH,
@@ -55,6 +63,7 @@ use crate::content_presenter::{
     content_presenter_property_changed, content_presenter_validate_set,
     create_content_presenter_with as create_presenter_with,
 };
+use crate::selectors::selector_item::{Interaction, ListItemState, list_item_state};
 use crate::ui_element::UIElement;
 
 pub(crate) static LIST_VIEW_ITEM_PRESENTER_VTABLE: ClassVTable = ClassVTable {
@@ -113,22 +122,52 @@ fn owner_item(presenter: &DependencyObject) -> Option<Strong<DependencyObject>> 
     templated_parent(presenter).or_else(|| presenter.parent())
 }
 
-/// `IsChromeForGridViewItem`: the parent item is a `GridViewItem`.
-fn for_grid_view(presenter: &DependencyObject) -> bool {
-    owner_item(presenter).is_some_and(|item| is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index()))
-}
-
-/// The item's selected state (`SelectorItem.IsSelected`).
-fn is_selected(presenter: &DependencyObject) -> bool {
-    owner_item(presenter)
-        .map(|item| crate::selectors::selector_item::get_is_selected(&item))
-        .unwrap_or(false)
+fn outer_border(state: &ListItemState) -> Option<u32> {
+    match (state.selected, state.interaction) {
+        (true, Interaction::Disabled) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDDISABLEDBORDERBRUSH),
+        (true, Interaction::Pressed) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBORDERBRUSH),
+        (true, Interaction::Over) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBORDERBRUSH),
+        (true, Interaction::Rest) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERBRUSH),
+        (false, Interaction::Over) => Some(PROP_LISTVIEWITEMPRESENTER_POINTEROVERBORDERBRUSH),
+        (false, _) => None,
+    }
 }
 
 fn shows_selection_border(presenter: &DependencyObject) -> bool {
     is_assignable_from(TypeIndex(TYPE_LISTVIEWITEMPRESENTER), presenter.type_index())
-        && for_grid_view(presenter)
-        && is_selected(presenter)
+        && owner_item(presenter).is_some_and(|item| {
+            is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index())
+                && outer_border(&list_item_state(&item)).is_some()
+        })
+}
+
+/// IsOpaqueBrush tests the colors, ignoring Brush.Opacity.
+fn opaque_border(presenter: &DependencyObject, property: u32) -> bool {
+    let Value::Object(brush) = presenter.get_value(PropertyIndex(property)) else { return false };
+    if let Some(color) = uno_props::SolidColorBrush::color(&brush) {
+        return color.a == u8::MAX;
+    }
+    crate::GradientBrush::gradient_stops(&brush).is_some_and(|stops| {
+        let stops = crate::GradientStopCollection::items(&stops);
+        !stops.is_empty() && stops.iter().all(|stop| crate::GradientStop::color(stop).a == u8::MAX)
+    })
+}
+
+/// SetForegroundBrush uses the animation layer, leaving local and inherited values intact.
+pub(super) fn update_foreground(presenter: &DependencyObject, state: &ListItemState) {
+    let property = if state.selected {
+        Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDFOREGROUND)
+    } else if matches!(state.interaction, Interaction::Over | Interaction::Pressed) {
+        Some(PROP_LISTVIEWITEMPRESENTER_POINTEROVERFOREGROUND)
+    } else {
+        None
+    };
+    let foreground = PropertyIndex(PROP_CONTENTPRESENTER_FOREGROUND);
+    if let Some(value @ Value::Object(_)) = property.map(|p| presenter.get_value(PropertyIndex(p))) {
+        let _ = presenter.set_animated_value(foreground, value);
+    } else {
+        let _ = presenter.clear_animated_value(foreground);
+    }
 }
 
 /// The selection border the presenter should show, without creating or sizing it:
@@ -230,8 +269,10 @@ fn list_view_item_presenter_record(
         height: size.height,
     };
     let corner = corner_radius(element, PROP_CONTENTPRESENTER_CORNERRADIUS, GENERAL_CORNER_RADIUS);
-    let selected = is_selected(element);
-    let grid = for_grid_view(element);
+    let Some(item) = owner_item(element) else { return };
+    let state = list_item_state(&item);
+    let selected = state.selected;
+    let grid = is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index());
 
     // Uno's ListViewBaseItemChrome.uno.cs implements IBorderInfoProvider. Its
     // rounded presenter clips the chrome layers in addition to their own clips.
@@ -241,10 +282,10 @@ fn list_view_item_presenter_record(
         session.clip_round_rect(&clip, ClipOp::Intersect);
     }
 
-    // Backplate (`EnsureBackplate` + `SetBackplateBackground`): the selected fill, or the
-    // parent item's Background otherwise.
+    // SetBackplateBackground (ListViewBaseItemChrome.cpp:4232-4302).
+    let border = outer_border(&state);
     let backplate_inset = if grid {
-        if selected {
+        if border.is_some_and(|property| opaque_border(element, property)) {
             (
                 GRID_BACKPLATE_MARGIN,
                 GRID_BACKPLATE_MARGIN,
@@ -257,31 +298,25 @@ fn list_view_item_presenter_record(
     } else {
         BACKPLATE_MARGIN
     };
-    if selected {
-        fill(
-            element,
-            PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND,
-            deflate(bounds, backplate_inset),
-            corner,
-            session,
-            factory,
-        );
-    } else if let Some(item) = owner_item(element) {
-        // The WinUI quirk: the item's own Background fills the backplate until the next state
-        // change. The Fluent item backgrounds are transparent, so this usually paints nothing.
-        fill(
-            &item,
-            PROP_CONTROL_BACKGROUND,
-            deflate(bounds, backplate_inset),
-            corner,
-            session,
-            factory,
-        );
+    let background = match (selected, state.interaction) {
+        (true, Interaction::Disabled) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDDISABLEDBACKGROUND),
+        (true, Interaction::Pressed) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBACKGROUND),
+        (true, Interaction::Over) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBACKGROUND),
+        (true, Interaction::Rest) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND),
+        (false, Interaction::Pressed) => Some(PROP_LISTVIEWITEMPRESENTER_PRESSEDBACKGROUND),
+        (false, Interaction::Over) => Some(PROP_LISTVIEWITEMPRESENTER_POINTEROVERBACKGROUND),
+        (false, _) => None,
+    };
+    let backplate = deflate(bounds, backplate_inset);
+    if let Some(property) = background {
+        fill(element, property, backplate, corner, session, factory);
+    } else if state.interaction == Interaction::Rest {
+        fill(&item, PROP_CONTROL_BACKGROUND, backplate, corner, session, factory);
     }
 
     if grid {
         session.restore();
-        if let Some(visual) = selection_border_visual(element) {
+        if let Some(property) = border && let Some(visual) = selection_border_visual(element) {
             let Ok(mut recorder) = factory.create_recording(&bounds) else {
                 visual.set_content(None);
                 return;
@@ -291,15 +326,17 @@ fn list_view_item_presenter_record(
             session.save();
             session.clip_round_rect(&clip, ClipOp::Intersect);
             // Outer selection border (`EnsureOuterBorder`): the ring over the content.
-            let thickness = match element.get_value(PropertyIndex(PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERTHICKNESS)) {
-                Value::Struct(uno_props::StructValue::Thickness(thickness)) => collapse(thickness),
-                _ => (2.0, 2.0, 2.0, 2.0),
+            let thickness = if selected {
+                match element.get_value(PropertyIndex(PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERTHICKNESS)) {
+                    Value::Struct(uno_props::StructValue::Thickness(thickness)) => collapse(thickness),
+                    _ => (2.0, 2.0, 2.0, 2.0),
+                }
+            } else {
+                (1.0, 1.0, 1.0, 1.0)
             };
             let inner_bounds = deflate(bounds, thickness);
             let inner_edge = border_round_rect(inner_bounds, corner, thickness, false);
-            if let Some(paint) =
-                property_paint(element, PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERBRUSH, bounds, factory)
-            {
+            if let Some(paint) = property_paint(element, property, bounds, factory) {
                 let outer = border_round_rect(bounds, corner, thickness, true);
                 session.save();
                 session.clip_round_rect(&outer, ClipOp::Intersect);
@@ -307,7 +344,7 @@ fn list_view_item_presenter_record(
                 session.restore();
             }
             // SetInnerSelectionBorderCornerRadius clamps the nested border radii to 3.
-            if let Some(paint) = property_paint(
+            if selected && let Some(paint) = property_paint(
                 element,
                 PROP_LISTVIEWITEMPRESENTER_SELECTEDINNERBORDERBRUSH,
                 inner_bounds,
@@ -331,7 +368,7 @@ fn list_view_item_presenter_record(
             session.restore();
             visual.set_content(Some(recorder.finish()));
         }
-    } else if selected
+    } else if selected && state.indicator
         && matches!(
             element.get_value(PropertyIndex(
                 PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORVISUALENABLED
@@ -351,7 +388,12 @@ fn list_view_item_presenter_record(
         };
         fill(
             element,
-            PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORBRUSH,
+            match state.interaction {
+                Interaction::Disabled => PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORDISABLEDBRUSH,
+                Interaction::Pressed => PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORPRESSEDBRUSH,
+                Interaction::Over => PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORPOINTEROVERBRUSH,
+                Interaction::Rest => PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORBRUSH,
+            },
             indicator,
             corner_radius(element, PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORCORNERRADIUS, 1.5),
             session,
@@ -369,6 +411,11 @@ fn is_chrome_property(property: u32) -> bool {
 
 fn list_view_item_presenter_property_changed(object: &DependencyObject, change: &PropertyChange) {
     content_presenter_property_changed(object, change);
+    if matches!(change.property.0,
+        PROP_LISTVIEWITEMPRESENTER_SELECTEDFOREGROUND | PROP_LISTVIEWITEMPRESENTER_POINTEROVERFOREGROUND
+    ) && let Some(item) = owner_item(object) {
+        update_foreground(object, &list_item_state(&item));
+    }
     if is_chrome_property(change.property.0) {
         if change.property.0 == PROP_LISTVIEWITEMPRESENTER_CONTENTMARGIN {
             UIElement::invalidate_measure(object);

@@ -326,6 +326,59 @@ pub(crate) fn remove_layout_updated_subscriber(element: &DependencyObject) {
     });
 }
 
+/// Changes waiting for the first layout pass of this window's next frame. A weak
+/// reference reserves the address until the note is taken, even if the element dies.
+#[derive(Default)]
+pub(crate) struct ViewportChanges {
+    moved: RefCell<std::collections::HashMap<usize, Weak<DependencyObject>>>,
+    #[cfg(debug_assertions)]
+    walks: std::cell::Cell<usize>,
+}
+
+impl ViewportChanges {
+    pub(crate) fn pending(&self) -> bool {
+        !self.moved.borrow().is_empty()
+    }
+
+    fn take(&self) -> bool {
+        let mut moved = self.moved.borrow_mut();
+        if moved.is_empty() {
+            return false;
+        }
+        let relevant = LAYOUT.with(|layout| {
+            layout.borrow().effective_viewport_listeners.iter().any(|listener| {
+                let mut current = listener.upgrade();
+                while let Some(element) = current {
+                    if moved.contains_key(&address(&element)) {
+                        return true;
+                    }
+                    current = element.parent();
+                }
+                false
+            })
+        });
+        moved.clear();
+        relevant
+    }
+}
+
+pub(crate) fn note_viewport_change(element: &DependencyObject) {
+    if LAYOUT.with(|layout| layout.borrow().effective_viewport_listeners.is_empty()) {
+        return;
+    }
+    if let Some(root) = crate::content_root::root_state_for_element(element) {
+        root.viewport_changes.moved.borrow_mut().entry(address(element)).or_insert_with(|| Weak::from_ref(element));
+    }
+}
+
+/// Viewport walks and pending transform changes in this window.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn viewport_counts(root: &ContentRoot) -> (usize, usize) {
+    let changes = &root.state().viewport_changes;
+    (changes.walks.get(), changes.moved.borrow().len())
+}
+
 /// Registers `element` as an `EffectiveViewportChanged` listener (`SetWantsViewport(TRUE)`).
 pub(crate) fn add_effective_viewport_listener(element: &Strong<DependencyObject>) {
     LAYOUT.with(|layout| {
@@ -450,6 +503,8 @@ fn run_effective_viewport_pass(root: &ContentRootState, arrange_rect: RectF, hea
     if listeners.is_empty() {
         return false;
     }
+    #[cfg(debug_assertions)]
+    root.viewport_changes.walks.set(root.viewport_changes.walks.get() + 1);
     crate::ui_element::effective_viewport_walk(root, arrange_rect, &listeners);
     let queue =
         LAYOUT.with(|layout| std::mem::take(&mut layout.borrow_mut().effective_viewport_changed_queue));
@@ -493,7 +548,7 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
 }
 
 fn update_layout_of_root(root: &ContentRootState) -> Result<(), LayoutError> {
-    if let Some((mut pass, guard)) = Pass::begin(root, false) {
+    if let Some((mut pass, guard)) = Pass::begin(root, false, false) {
         let at_rest = pass.run(MAX_LAYOUT_ITERATIONS, Hearers::Everyone)?;
         clear_size_changed_queue();
         if at_rest {
@@ -524,8 +579,18 @@ pub(crate) fn update_layout_of(element: &DependencyObject) {
 /// also ends when the layout does not come to rest (see the head of this file), and the app hears
 /// of it once until a layout of this window comes to rest again. Another error is returned.
 pub(crate) fn layout_pass(root: &ContentRootState) -> Result<(), LayoutError> {
+    run_layout_pass(root, false)
+}
+
+/// Sample just once after animations. A transform moved by a handler waits for the next
+/// frame, even when Loaded, Rendering or phased work calls layout_pass again.
+pub(crate) fn first_layout_pass(root: &ContentRootState) -> Result<(), LayoutError> {
+    run_layout_pass(root, root.viewport_changes.take())
+}
+
+fn run_layout_pass(root: &ContentRootState, viewport_changed: bool) -> Result<(), LayoutError> {
     let reported = root.is_layout_endless();
-    let Some((mut pass, guard)) = Pass::begin(root, reported) else { return Ok(()) };
+    let Some((mut pass, guard)) = Pass::begin(root, reported, viewport_changed) else { return Ok(()) };
     let rounds = if reported { ITERATIONS_AFTER_REPORT } else { MAX_LAYOUT_ITERATIONS };
     let at_rest = pass.run(rounds, Hearers::Everyone)?;
     if !at_rest && !pass.run(rounds, Hearers::Port)? {
@@ -554,7 +619,7 @@ struct Pass<'a> {
 impl<'a> Pass<'a> {
     /// `None` when there is nothing to lay out or a layout runs already. With `one_turn`, the pass
     /// begins with [`one_turn`].
-    fn begin(root: &'a ContentRootState, one_turn: bool) -> Option<(Pass<'a>, UpdateLayoutGuard)> {
+    fn begin(root: &'a ContentRootState, one_turn: bool, viewport_changed: bool) -> Option<(Pass<'a>, UpdateLayoutGuard)> {
         // Handlers run in the middle of a measure; the stack above them counts too.
         handler_nesting::note_stack_top();
         let Some(content) = root.root_visual() else {
@@ -569,7 +634,8 @@ impl<'a> Pass<'a> {
         // Anything to do? (LayoutManager.cpp:254-262): a window-size change, a dirty root or a
         // dirty popup child.
         let plugin_size_changed = root.previous_layout_size() != Some(size);
-        if !plugin_size_changed
+        if !viewport_changed
+            && !plugin_size_changed
             && !UIElement::requires_layout(&content)
             && !crate::popup_root::popups_require_layout(root)
         {
