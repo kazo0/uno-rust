@@ -114,17 +114,12 @@ The compiled build needs 10.3 to 43.0 ms, with a third fewer allocations (one ta
 | Goldens, policies, `size-budget.toml`, Cargo.lock | no change |
 
 - **Skipped:** `synthetic_touch_and_pen_streams_arrive_as_input_events` ran alone and printed `SKIPPED: touch: InjectSyntheticPointerInput failed: Access is denied`. The desktop session is disconnected.
-- **Not checked:** the job `page-open` itself. The file is valid YAML with ten jobs, and the script of the canary step ran here with the same shell options; the rest needs a run on GitHub.
 
 ## The manual run after the push
 
-Start `gh workflow run ci.yml --ref <branch>` (the input stays `none`). It starts the whole workflow; the two jobs to look at are `page-open (windows-latest)` and `page-open (ubuntu-latest)`. Each should be green, with:
+[Windows](https://github.com/kazo0/uno-rust/actions/runs/53338062785/job/165183875791) and [Linux](https://github.com/kazo0/uno-rust/actions/runs/53338062785/job/165183876135) passed at `5fae876a`. Both jobs printed all 11 pages from Buttons to Settings and reported no `max_ms` in the budget file. The slowest minimum was TextInput on each runner, 78.1 ms on Windows and 87.4 ms on Linux. These are individual observations. The owner still chooses the budget after three nightly runs.
 
-- in the step "Time to open each page" and in the summary of the job: a table with 11 rows, from Buttons to Settings, then `no number set: the file has no max_ms, so nothing was compared`
-- in the step "A small number must fail the check": `limit for the smallest time of each page: 0.001 ms` and 11 lines `over the limit: <page> took <n> ms, the limit is 0.001 ms`; the step is green because the program ended with 1
-- an artifact `page-open-<os>` with the table
-
-On a pull request the job is shown as skipped, like `size`. No required check changed.
+Both canary steps rejected all 11 pages at 0.001 ms, as expected. Both jobs uploaded their tables as `page-open-windows-latest` and `page-open-ubuntu-latest`. The regular pull request skips this job.
 
 ## Deviations from Plan
 

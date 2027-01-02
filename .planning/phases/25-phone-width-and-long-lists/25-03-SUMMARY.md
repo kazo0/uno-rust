@@ -120,7 +120,7 @@ All 65 compiled images matched the loader with zero pixel differences on both [W
 
 ## For the orchestrator and owner
 
-- Check the **wasm-browser** CI job after publication. Only that job checks the browser references. No browser reference scenario, CI operation, manual device check, push or PR was run here.
+- [Browser verification](https://github.com/kazo0/uno-rust/actions/runs/53334156926/job/165176095978) passed at `5fae876a`, including Chromium catalog pairs and live behavior, Firefox and WebKit. [Catalog measurement](https://github.com/kazo0/uno-rust/actions/runs/53334156926/job/165185408855) passed too. The separate [upstream benchmark](https://github.com/kazo0/uno-rust/actions/runs/53334156926/job/165186388693) failed the fourth cold start of Chefs and was submitted for a rerun.
 - Add the desktop and enlarged-text findings above to the owner's list. In particular, between 900 and about 1,170 px an open pane can leave less than the 852 px needed by Lists.
 - As in WinUI, a page loaded against a wide root and then entered into a different narrow window with no matching trigger can retain the wide state. A narrow state from width 0 avoids that two-window case.
 - D-08 leaves new phone references for the owner to decide. Requirement completion and central planning updates belong to the orchestrator.
