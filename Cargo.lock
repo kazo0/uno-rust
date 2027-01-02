@@ -2128,6 +2128,7 @@ dependencies = [
  "uno-gfx-skia",
  "uno-host",
  "uno-host-headless",
+ "uno-host-winit",
  "uno-imaging",
  "uno-meta",
  "uno-props",
@@ -2135,6 +2136,18 @@ dependencies = [
  "uno-text",
  "uno-types",
  "windows-sys 0.101.0",
+ "winit",
+]
+
+[[package]]
+name = "uno-host-winit"
+version = "0.0.0"
+dependencies = [
+ "glutin",
+ "raw-window-handle",
+ "softbuffer",
+ "uno-composition",
+ "uno-types",
  "winit",
 ]
 

@@ -50,6 +50,7 @@ uno-text = { path = "crates/uno-text" }
 uno-imaging = { path = "crates/uno-imaging" }
 uno-host-headless = { path = "crates/uno-host-headless" }
 uno-host-win32 = { path = "crates/uno-host-win32" }
+uno-host-winit = { path = "crates/uno-host-winit" }
 # Phase 4 crates (D-12: no external crate added; uno-binding -> uno-styling is added by 04-07).
 uno-styling = { path = "crates/uno-styling" }
 uno-anim = { path = "crates/uno-anim" }
