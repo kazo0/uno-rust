@@ -60,6 +60,10 @@ C ABI; Skia is the only renderer.
 
 ### The frame loop
 
+[uno-host-winit](crates/uno-host-winit/README.md) runs the desktop loop, commits
+frames and manages the render thread and surfaces. [uno-host-win32](crates/uno-host-win32/README.md)
+provides Windows services and passes the Windows platform table to that loop.
+
 The host always owns the event loop — Win32 message pump, browser
 `requestAnimationFrame`, or a .NET-owned loop later. The contract is deliberately
 small:
