@@ -23,7 +23,7 @@
 //! C-ABI callbacks it hands to sources never dereference a raw pointer.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::ffi::c_void;
 use std::rc::{Rc, Weak};
 
@@ -55,6 +55,8 @@ struct ListenerState {
     pending: u32,
     /// Stop count when this listener last gave up replaying changes.
     stopped_at: u32,
+    /// Last recovery pass that already scheduled this listener.
+    scheduled_at: u32,
 }
 
 thread_local! {
@@ -62,15 +64,20 @@ thread_local! {
         const { RefCell::new(BTreeMap::new()) };
     static NEXT_LISTENER: Cell<u64> = const { Cell::new(1) };
     // A final transfer can reach an inner listener that has already returned from its drain.
-    // Keep the original count until the outermost drain ends so it recognises the same chain.
-    static DRAIN_START: Cell<Option<u32>> = const { Cell::new(None) };
+    // Keep the original stop count and share one recovery budget across the whole chain.
+    static DRAIN: Cell<Option<(u32, u32)>> = const { Cell::new(None) };
+    // Thread end: the queue only holds integer registry keys, never a source or callback.
+    static FINAL_TRANSFERS: RefCell<VecDeque<u64>> = const { RefCell::new(VecDeque::new()) };
 }
 
 struct OutermostDrain;
 
 impl Drop for OutermostDrain {
     fn drop(&mut self) {
-        DRAIN_START.set(None);
+        DRAIN.set(None);
+        if std::thread::panicking() {
+            FINAL_TRANSFERS.with_borrow_mut(VecDeque::clear);
+        }
     }
 }
 
@@ -130,6 +137,7 @@ impl PropertyPathListener {
                 dispatching: false,
                 pending: 0,
                 stopped_at: 0,
+                scheduled_at: 0,
             }),
         });
         LISTENERS.with(|listeners| {
@@ -226,22 +234,51 @@ impl PropertyPathListener {
                 state.pending += 1;
                 return;
             }
+            // A parent can write a stopped child's source hundreds of times in
+            // its last transfer. Read the final value once after the parent returns.
+            if let Some((start, remaining)) = DRAIN.get()
+                && state.stopped_at > start
+            {
+                let pass = handler_nesting::stops();
+                if state.scheduled_at != pass && remaining > 0 {
+                    DRAIN.set(Some((start, remaining - 1)));
+                    state.scheduled_at = pass;
+                    FINAL_TRANSFERS.with_borrow_mut(|queue| queue.push_back(self.id));
+                }
+                return;
+            }
             state.dispatching = true;
         }
         // Keep the last handler alive until the drain is clear. The report handler may itself
         // write the source, which starts an independent chain.
         let stops = handler_nesting::stops();
-        let _delivery = match DRAIN_START.get() {
-            Some(start) => self.drain(stops, start),
+        let _delivery = match DRAIN.get() {
+            Some(_) => self.drain(stops),
             None => {
-                DRAIN_START.set(Some(stops));
+                DRAIN.set(Some((stops, MAX_ANSWERED_DELIVERIES)));
                 let _outermost = OutermostDrain;
-                self.drain(stops, stops)
+                let delivery = self.drain(stops);
+                if handler_nesting::stops() != stops {
+                    let _quiet = handler_nesting::without_app_listeners();
+                    Self::finish_transfers();
+                }
+                delivery
             }
         };
     }
 
-    fn drain(self: &Rc<Self>, stops: u32, chain_start: u32) -> Option<handler_nesting::Nested> {
+    fn finish_transfers() {
+        // Keep the queue unborrowed during callbacks. A stopped listener can
+        // schedule other stopped listeners, but cannot reschedule itself this pass.
+        while let Some(id) = FINAL_TRANSFERS.with_borrow_mut(VecDeque::pop_front) {
+            let listener = LISTENERS.with_borrow(|all| all.get(&id).and_then(Weak::upgrade));
+            if let Some(listener) = listener {
+                listener.reevaluate_and_deliver();
+            }
+        }
+    }
+
+    fn drain(self: &Rc<Self>, stops: u32) -> Option<handler_nesting::Nested> {
         // A round is all the changes that the round before it brought. Changes are no measure: an
         // honest callback may make a thousand at once.
         let (mut rounds, mut left_in_round, mut answered) = (0, 0, 0);
@@ -249,12 +286,6 @@ impl PropertyPathListener {
             let before = self.state.borrow().pending;
             let delivery = self.reevaluate_and_deliver();
             let mut state = self.state.borrow_mut();
-            if state.stopped_at > chain_start {
-                // This delivery was itself part of a parent's last transfer. Never replay it.
-                state.pending = 0;
-                state.dispatching = false;
-                return delivery;
-            }
             if state.pending > before {
                 answered += 1;
             }
@@ -298,6 +329,7 @@ impl PropertyPathListener {
         );
         self.state.borrow_mut().stopped_at = handler_nesting::stops();
         let _delivery = self.reevaluate_and_deliver();
+        Self::finish_transfers();
         {
             let mut state = self.state.borrow_mut();
             state.pending = 0;

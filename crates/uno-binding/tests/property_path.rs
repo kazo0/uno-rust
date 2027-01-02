@@ -714,7 +714,17 @@ fn runaway_last_transfer_allows_another_listener_to_finish_a_correction() {
 
 #[test]
 fn runaway_nested_listeners_do_not_restart_a_stopped_loop() {
+    nested_listeners(1);
+}
+
+#[test]
+fn runaway_branching_final_transfers_do_not_multiply() {
+    nested_listeners(500);
+}
+
+fn nested_listeners(fanout: u32) {
     thread_local! {
+        static FANOUT: Cell<u32> = const { Cell::new(1) };
         static SOURCES: [Rc<Node>; 4] = std::array::from_fn(|_| Node::new());
         static CALLS: Cell<[u32; 4]> = const { Cell::new([0; 4]) };
         static ANSWER: Cell<bool> = const { Cell::new(false) };
@@ -728,11 +738,17 @@ fn runaway_nested_listeners_do_not_restart_a_stopped_loop() {
         // Stop answering at the cutoff rather than panic across the source's C callback.
         if value == Some(&Value::I32(-2)) {
             SOURCES.with(|sources| add_one(&sources[index]));
-        } else if ANSWER.get() && calls.iter().sum::<u32>() < 1_000 {
+        } else if ANSWER.get() && calls.iter().sum::<u32>() < 12_000 {
             SOURCES.with(|sources| {
                 add_one(&sources[index]);
                 if let Some(next) = sources.get(index + 1) {
-                    add_one(next);
+                    let writes = if calls[index] == 1 { 1 } else { FANOUT.get() };
+                    for _ in 0..writes {
+                        add_one(next);
+                        if CALLS.get().iter().sum::<u32>() >= 12_000 {
+                            break;
+                        }
+                    }
                 }
             });
         }
@@ -747,6 +763,7 @@ fn runaway_nested_listeners_do_not_restart_a_stopped_loop() {
             listener
         }).collect();
         CALLS.set([0; 4]);
+        FANOUT.set(fanout);
         ANSWER.set(true);
         add_one(&sources[0]);
         ANSWER.set(false);
