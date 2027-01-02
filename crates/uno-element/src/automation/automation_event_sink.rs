@@ -9,8 +9,8 @@
 //! `UIARaise*` calls, and gates them on `UIAClientsAreListening` (`CAutomationPeer::
 //! ListenerExists`, AutomationPeer.cpp:1517-1534). The host bridge (Phase 8) is the UIA client
 //! side here: it registers an [`AutomationEventSinkFns`] table with a context, answers
-//! `listener_exists` per event and receives the events. With no sink registered no listener
-//! exists, as in WinUI without a UIA client.
+//! `listener_exists` per event and receives the events. A host can also register a receiver
+//! for the text and other arguments of a notification.
 //!
 //! Sinks are called from a snapshot of the registry with no borrow held (ADR 0003), so a sink
 //! may raise further events or register and unregister sinks while it runs. Ids are never
@@ -29,6 +29,7 @@ pub const EVENT_INVOKE_PATTERN_ON_INVOKED: i64 = 5;
 pub const EVENT_PROPERTY_CHANGED: i64 = 13;
 pub const EVENT_STRUCTURE_CHANGED: i64 = 14;
 pub const EVENT_LAYOUT_INVALIDATED: i64 = 29;
+pub const EVENT_NOTIFICATION: i64 = 30;
 
 /// `AutomationStructureChangeType` values.
 pub const STRUCTURE_CHILD_ADDED: i64 = 0;
@@ -160,7 +161,8 @@ fn listening(event: i64) -> impl Iterator<Item = Sink> {
 
 /// `AutomationPeer.ListenerExists(event)`: whether any sink listens for `event`.
 pub fn listener_exists(event: i64) -> bool {
-    listening(event).next().is_some()
+    (event == EVENT_NOTIFICATION && RECEIVERS.with_borrow(|receivers| !receivers.is_empty()))
+        || listening(event).next().is_some()
 }
 
 /// Delivers an automation event to the sinks listening for it.
@@ -174,6 +176,23 @@ pub(crate) fn raise_event(peer: &Peer, event: i64) {
             Listener::Framework,
         ) {
             (fns.on_event)(ctx, peer, event);
+        }
+    }
+}
+
+/// Snapshot before calling any sink. A nested raise sees changes made during this delivery.
+pub(crate) fn raise_notification(peer: &Peer, notification: &Notification) {
+    let receivers = RECEIVERS.with_borrow(Clone::clone);
+    raise_event(peer, EVENT_NOTIFICATION);
+    for (_, receiver, ctx) in receivers {
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of AutomationPeer.RaiseNotificationEvent keep calling each other."),
+            receiver as usize,
+            ctx,
+            Some(peer),
+            Listener::Framework,
+        ) {
+            receiver(ctx, peer, notification);
         }
     }
 }

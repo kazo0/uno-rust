@@ -987,6 +987,39 @@ fn a_sink_that_does_not_listen_gets_nothing() {
 }
 
 #[test]
+fn notification_listener_tracks_both_registries_and_preserves_custom_arguments() {
+    use recording_sink::{P, Record};
+    use uno_element::automation::automation_event_sink as sink;
+
+    let peer = AutomationPeer::create_with_vtable(AutomationPeer::class_vtable());
+    let id = sink::register_automation_event_sink(&recording_sink::SINK, recording_sink::LISTEN_ALL);
+    assert!(AutomationPeer::listener_exists(30));
+    AutomationPeer::raise_notification_event(&peer, 1, 2, "text", "activity");
+    assert_eq!(recording_sink::take(), vec![Record::Event(P(peer.clone()), 30)]);
+
+    thread_local! {
+        static RECEIVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    let receiver = sink::register_notification_receiver(|ctx, sender, message| {
+        assert_eq!(ctx, std::ptr::from_ref(&**sender).addr());
+        assert_eq!((message.kind, message.processing), (1, 2));
+        assert_eq!((message.text, message.activity_id), ("text", "activity"));
+        RECEIVED.set(true);
+    }, std::ptr::from_ref(&*peer).addr());
+    assert_ne!(id, receiver);
+    sink::unregister_automation_event_sink(id);
+    assert!(AutomationPeer::listener_exists(30));
+    assert!(!AutomationPeer::listener_exists(sink::EVENT_PROPERTY_CHANGED));
+    AutomationPeer::raise_notification_event(&peer, 1, 2, "text", "activity");
+    assert!(RECEIVED.take());
+    sink::unregister_automation_event_sink(receiver);
+    assert!(!AutomationPeer::listener_exists(30));
+    AutomationPeer::raise_notification_event(&peer, 1, 2, "text", "activity");
+    assert!(!RECEIVED.get());
+    assert!(recording_sink::take().is_empty());
+}
+
+#[test]
 fn notification_receivers_can_change_registration_and_raise_inside_delivery() {
     use std::cell::{Cell, RefCell};
     use uno_element::automation::automation_event_sink as sink;

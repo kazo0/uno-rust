@@ -523,6 +523,20 @@ impl AutomationPeer {
         automation_event_sink::raise_event(peer, event);
     }
 
+    /// `CAutomationPeer::RaiseNotificationEvent` (AutomationPeer.cpp:1548-1561).
+    pub fn raise_notification_event(
+        peer: &Strong<DependencyObject>,
+        kind: i64,
+        processing: i64,
+        text: &str,
+        activity_id: &str,
+    ) {
+        if Self::listener_exists(automation_event_sink::EVENT_NOTIFICATION) {
+            let notification = automation_event_sink::Notification { kind, processing, text, activity_id };
+            automation_event_sink::raise_notification(peer, &notification);
+        }
+    }
+
     /// `RaisePropertyChangedEvent` (AutomationPeer_Partial.cpp:859-905): delivered to sinks
     /// listening for `PropertyChanged`.
     pub fn raise_property_changed_event(
