@@ -101,7 +101,7 @@ The three implementation tasks passed their focused checks. Workspace verificati
 | Port status using the workspace test log and closed phases 1 through 9 | Passed |
 | Stub gate, core purity, Skia gate, deviation fields and protected paths | Passed |
 | Wasm Adapter with 1,800 second timeout | Passed all groups. Node ended with `ADAPTER_OK 5`. The module measured 12,405,574 bytes. |
-| Plan gate against local main, body `Plan: 19-02` | Zero findings at the implementation commit. Main advanced to `d7ab2bc8` without overlapping these files. The branch still contains main through `d0e03073`. |
+| Plan gate against local main, body `Plan: 19-02` | Zero findings at the implementation commit. Main advanced to `d7ab2bc8` without overlapping these files. The implementation was based on `d0e03073`. |
 
 Each failing desktop scenario reported zero of 100 points readable. The failures were `creation_fails`, `lost_then_software`, `lost_then_again`, `reset_reported`, `empty_frames`, `close_order`, `ten_starts`, `first_frame_fails`, `delayed_animation`, `idle` and `idle_minimised`. The four passes were `no_picture`, `nothing_changed`, `bad_capture` and `ten_empty_runs`.
 
@@ -111,6 +111,12 @@ On Windows x64, `cargo xtask size` measured **7,019,520 bytes** at `53901f6b9aa1
 
 The ignored target directory holds the baseline in `base-19-02.txt`. Logs use the prefix `target/19-02-` with suffixes `red1.log` through `red3.log`, `green1.log` through `green3.log`, `build.log`, `clippy.log`, `test.log`, `port.log`, `stub.log`, `purity.log`, `skia.log`, `size-before.log`, `size-after.log`, `wasm.log`, `adapter.log`, `gate-current.log`, `scope.log` and `status.log`. The status log includes exit codes for the workspace checks and size. No publishing or CI operations ran.
 
+## Integration with Phase 28
+
+After merging main at `d7ab2bc8`, I verified that a grouped item in a legacy panel reports level 2 while its position and set size remain unknown. WinUI `14364e6c`, `ItemAutomationPeer_Partial.cpp` lines 927–957, determines the level from grouping independently of the panel. The existing legacy panel test now checks all three values.
+
+All 298 focused tests passed, including 16 set tests and three listener checks. Strict Clippy passed for the set test target. See `target/19-02-after-legacy.log` and `target/19-02-after-legacy-clippy.log`. The full workspace, adapter and size results above predate the merge.
+
 ## Self-check
 
-All three task commits and the planned files are present. The workspace failure remains open. Central phase tracking and verification after integration belong to the parent.
+All three task commits and the planned files are present. The workspace failure remains open. Windows screen checks and physical screen reader verification remain open.

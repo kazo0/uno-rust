@@ -222,7 +222,10 @@ fn legacy_panel_has_no_group_positions() {
     stack(&list);
     let _root = grouped(&list);
     assert!(ItemsControl::is_grouping(&list));
-    assert_eq!(set_numbers(&peer(&container(&list, 2))), (-1, -1));
+    let item_peer = peer(&container(&list, 2));
+    assert_eq!(set_numbers(&item_peer), (-1, -1));
+    // ItemAutomationPeer_Partial.cpp:927-957 checks grouping independently of panel type.
+    assert_eq!(AutomationPeer::get_level(&item_peer).unwrap(), 2);
 }
 
 #[test]
