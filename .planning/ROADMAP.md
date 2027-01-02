@@ -300,7 +300,7 @@ Plans:
   3. A person does check 1 again on Windows with a real graphics card and moves the window between two monitors with different scales.
 **Plans**: 13 plans, one per wave in this order, because `Cargo.lock` and `host.rs` are shared.
 
-- [ ] 16-01-PLAN.md — Smallest loop in `uno-host-winit` opens the Windows window; it compiles on Linux and macOS in CI
+- [x] 16-01-PLAN.md — Smallest loop in `uno-host-winit` opens the Windows window; it compiles on Linux and macOS in CI
 - [ ] 16-02-PLAN.md — The Windows host no longer needs the headless host; new small crate `uno-host-common`
 - [ ] 16-03-PLAN.md — Surfaces, pacer, keys and render thread move
 - [ ] 16-04-PLAN.md — Services, settings, keys and timer go through the table
@@ -573,7 +573,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 13. Touch and Scrolling | v2.0 | 11/11 | In Progress | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
 | 15. One Host Driver | v2.0 | 10/11 | In Progress | - |
-| 16. Shared Desktop Loop | v2.0 | 0/13 | In Progress | - |
+| 16. Shared Desktop Loop | v2.0 | 1/13 | In Progress | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
 | 18. System Settings, Services and Fonts | v2.0 | 0/TBD | Not started | - |
 | 19. Screen Reader Core and Windows Bridge | v2.0 | 0/TBD | Not started | - |

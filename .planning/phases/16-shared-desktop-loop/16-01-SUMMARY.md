@@ -34,7 +34,8 @@ key-files:
     - Cargo.lock
 requirements-completed: []
 duration: 87 min
-status: pending
+status: complete
+completed: 2027-01-02
 ---
 
 # Phase 16 plan 01 — Shared desktop event loop
@@ -66,18 +67,29 @@ Windows opens the window through `uno-host-winit`. The Win32 table supplies the 
 | Port tracker | `cargo xtask port-status --check --test-log target/test.log` with closed phases 1 through 9 passed |
 | Protected paths and dependency direction | No change to golden trees, budgets, Win32 integration tests and examples or the four catalog tests in the plan. `uno-host-win32` depends on `uno-host-winit`, with no reverse dependency. No Windows API imports in the shared crate. |
 
-## Workspace tests and pending checks
+## Local workspace tests
 
-Both Windows runs of `cargo test --workspace --no-fail-fast -- --skip synthetic_touch_and_pen_streams_arrive_as_input_events` returned 101. Each log had 6,695 passes (6,691 from libtest and 4 from the custom harness), 11 failures and one ignored doctest. Comparing names and outcomes, the only difference was the deadline test moving from `host::tests` to `event_loop::tests`. The pointer injection test was filtered out on both runs to avoid desktop input. It remains pending. The final manifest adjustment affects non-Windows targets. A locked Windows test build reused all 317 executables without recompiling, and the focused suites passed again.
+Both Windows runs of `cargo test --workspace --no-fail-fast -- --skip synthetic_touch_and_pen_streams_arrive_as_input_events` returned 101. Each log had 6,695 passes (6,691 from libtest and 4 from the custom harness), 11 failures and one ignored doctest. Comparing names and outcomes, the only difference was the deadline test moving from `host::tests` to `event_loop::tests`. The pointer injection test was filtered out on both runs to avoid desktop input. It passed on the Windows CI runner. The final manifest adjustment affects non-Windows targets. A locked Windows test build reused all 317 executables without recompiling, and the focused suites passed again.
 
 The custom `surface_loss_win32` harness produced the same diagnostics before and after the change. `no_picture`, `nothing_changed`, `bad_capture` and `ten_empty_runs` passed. All eleven failures reported `only 0 of 100 points of the window were readable` in the disconnected session.
 
 - `creation_fails`, `lost_then_software`, `lost_then_again`, `reset_reported`, `empty_frames`, `close_order`
 - `ten_starts` (run 1), `first_frame_fails`, `delayed_animation`, `idle`, `idle_minimised`
 
-The separate `--scenario ten_starts` check also stopped on run 1 before printing resource counts. A readable desktop is still needed for the eleven screen checks and the ten-start resource comparison. No screen check was weakened.
+The separate `--scenario ten_starts` check also stopped on run 1 before printing resource counts. The Windows CI runner supplied the readable desktop for the eleven screen checks and the ten-start resource comparison. No screen check was weakened.
 
-Remote CI is pending for Windows, Linux x64, Linux ARM64 and macOS. No branch was published or workflow dispatched here. The local cross-target checks do not establish linking or runtime behavior on Linux or macOS.
+## Cross-platform verification on 2027-01-02
+
+Draft [#30](https://github.com/kazo0/uno-rust/pull/30) triggered [run 53300026046](https://github.com/kazo0/uno-rust/actions/runs/53300026046) at `6d0487ee`, the revision recorded in `target/ci-16-01.txt`. The pull request event supplied the planned CI run. The Clippy and Tests steps were checked individually in each job.
+
+| Job | Clippy with warnings denied | Workspace tests |
+| --- | --- | --- |
+| [Windows](https://github.com/kazo0/uno-rust/actions/runs/53300026046/job/165063559472) | Passed | Passed |
+| [Linux x64](https://github.com/kazo0/uno-rust/actions/runs/53300026046/job/165063559587) | Passed | Passed |
+| [Linux ARM64](https://github.com/kazo0/uno-rust/actions/runs/53300026046/job/165063559462) | Passed | Passed |
+| [macOS](https://github.com/kazo0/uno-rust/actions/runs/53300026046/job/165063559519) | Passed | Passed |
+
+Windows passed all 15 `surface_loss_win32` scenarios and `synthetic_touch_and_pen_streams_arrive_as_input_events`. The `ten_starts` log showed 100 of 100 readable points and zero differences on each capture. Starts 3 and 10 each ended with 8 threads, 2 windows and 3 GDI objects. The compiled test jobs passed on all four systems. The CI size job was skipped, so the size measurement below comes from the local build.
 
 ## Size and dependencies
 
@@ -89,6 +101,6 @@ The only new package is the workspace crate `uno-host-winit`. The lockfile lost 
 
 The Linux check reproduced a pre-existing Cargo warning about unused dependencies in the Windows-only host. Scoping just the first package exposed others. The library, tests and examples only use these dependencies on Windows, so the manifest now selects them there. Linux and macOS no longer enable system fonts through an empty Win32 crate. **Plan 16-05 must pair `uno-text/system-fonts` with Linux `fontique/fontconfig-dlopen` when moving ElementHost.** The Windows manifest retains a note with the exact feature. No external package was added.
 
-## Self-Check — Pending
+## Self-Check: PASSED
 
-Local build, cross-checks and image evidence are recorded above. Interactive screen and input checks and all four CI jobs remain open. HOST-04 remains open.
+The four native jobs and all 14 required checks passed. The Windows CI results cover the local screen and input limitations. Plan 16-02 can proceed. HOST-04 and the remaining Phase 16 plans stay open.

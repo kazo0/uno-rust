@@ -46,8 +46,8 @@ Planned runs: after 16-01, 16-05, 16-06, and for 16-11. In the one after 16-05 t
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 16-01-01 | 01 | 1 | HOST-04 | T-16-01, T-16-02, T-16-SC | The loop stays for the process; no font package for titles | unit, real window, picture | `cargo test -p uno-host-winit`; `cargo test -p uno-host-win32`; `hello --frames 3 --capture` with `image-diff`; scenario `ten_starts` | no, Task 1 makes the crate | pending |
-| 16-01-02 | 01 | 1 | HOST-04 | T-16-03 | No folder of a user is pushed | workspace, CI | both clippy runs; the full suite and the gates; the run of CI | yes | pending |
+| 16-01-01 | 01 | 1 | HOST-04 | T-16-01, T-16-02, T-16-SC | The loop stays for the process; no font package for titles | unit, real window, picture | `cargo test -p uno-host-winit`; `cargo test -p uno-host-win32`; `hello --frames 3 --capture` with `image-diff`; scenario `ten_starts` | yes | passed |
+| 16-01-02 | 01 | 1 | HOST-04 | T-16-03 | No folder of a user is pushed | workspace, CI | both clippy runs; the full suite and the gates; the run of CI | yes | passed |
 | 16-02-01 | 02 | 2 | HOST-04 | T-16-04, T-16-SC | A path outside of the package root is refused | dependency tree, unit | `cargo tree -p uno-host-win32 -e normal`; `cargo test -p uno-host-common -p uno-host-headless` | no, Task 1 makes the crate | pending |
 | 16-02-02 | 02 | 2 | HOST-04 | T-16-04 | The same, at the place where the code is now | unit, workspace | `cargo test -p uno-host-common` (3 or more); the full suite and the gates | no, Task 2 makes them | pending |
 | 16-03-01 | 03 | 3 | HOST-04 | T-16-05, T-16-06 | A pace that fails three times is not asked again | unit, real window | `cargo test -p uno-host-winit`; `cargo test -p uno-host-win32 --test render_thread`; `surface_loss_win32` | no, Task 1 makes them | pending |
