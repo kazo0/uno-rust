@@ -433,8 +433,10 @@ fn runaway_loaded_when_the_report_adds_an_element() {
     assert_eq!(late.count(), 1);
 }
 
+/// The layout stops at its depth limit. This static tree needs only one round of Loaded,
+/// so every element still receives the event and only the layout reports a stop.
 #[test]
-fn three_hundred_nested_elements_all_get_loaded() {
+fn runaway_layout_three_hundred_nested_elements_all_get_loaded() {
     on_a_large_stack(|| {
         let (root, panel) = window_with_panel();
         let all = Chain::new(None, 0);
@@ -448,7 +450,7 @@ fn three_hundred_nested_elements_all_get_loaded() {
         layout_and_pump(&root);
         assert_eq!(all.count(), 300);
         all.assert_each_once();
-        assert_eq!(reports_about_loaded(), 0);
+        assert_one_report("nested too deep for the layout");
     });
 }
 
