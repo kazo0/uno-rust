@@ -22,6 +22,7 @@
 //! theme and high-contrast flag).
 
 use std::cell::RefCell;
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 
 use uno_base::Strong;
@@ -37,11 +38,12 @@ struct Registry {
 }
 
 thread_local! {
-    static REGISTRY: RefCell<Registry> = const {
-        RefCell::new(Registry {
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static REGISTRY: ManuallyDrop<RefCell<Registry>> = const {
+        ManuallyDrop::new(RefCell::new(Registry {
             framework: None,
             libraries: Vec::new(),
-        })
+        }))
     };
 }
 

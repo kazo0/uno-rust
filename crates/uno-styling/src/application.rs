@@ -30,6 +30,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -95,11 +96,13 @@ impl std::fmt::Display for ApplicationError {
 impl std::error::Error for ApplicationError {}
 
 thread_local! {
-    static CURRENT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static CURRENT: ManuallyDrop<RefCell<Option<Strong<DependencyObject>>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     /// The installed window constructor seam (append-only: a later install replaces it).
     static WINDOW_FACTORY: Cell<Option<WindowFactory>> = const { Cell::new(None) };
     /// The window the running app owns (`Application::window`).
-    static WINDOW: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static WINDOW: ManuallyDrop<RefCell<Option<Strong<DependencyObject>>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     /// `Application.UnhandledException` subscribers, in registration order.
     static UNHANDLED_HANDLERS: RefCell<UnhandledHandlers> = const { RefCell::new(UnhandledHandlers { next: 0, handlers: Vec::new() }) };
 }
@@ -393,5 +396,14 @@ impl Application {
                 _ => None,
             }
         })
+    }
+
+    /// Forgets the app that ended on this thread: the application, its window and the handlers of
+    /// `UnhandledException`. The base theme is that of the system again.
+    pub fn reset() {
+        // Dropped at the end, without a borrow: the app may have code that runs then.
+        let _app = (CURRENT.with(|it| it.take()), WINDOW.with(|it| it.take()));
+        UNHANDLED_HANDLERS.with_borrow_mut(|list| list.handlers.clear());
+        uno_props::theming::set_base_theme(framework_theming::effective_base_theme());
     }
 }

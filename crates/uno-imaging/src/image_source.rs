@@ -17,8 +17,9 @@
 //! it still draws until it draws the replacement, so a changing source does not flicker
 //! (Uno #25114, WinUI `CImageSource::ReloadImage`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
@@ -765,8 +766,9 @@ pub(crate) fn raise_invalidated(source: &DependencyObject) {
 
 thread_local! {
     /// The subscriptions `force_load` keeps until their first delivery.
-    static FORCE_LOADS: std::cell::RefCell<Vec<(usize, Subscription)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static FORCE_LOADS: ManuallyDrop<RefCell<Vec<(usize, Subscription)>>> =
+        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
     static NEXT_FORCE_LOAD: Cell<usize> = const { Cell::new(1) };
 }
 

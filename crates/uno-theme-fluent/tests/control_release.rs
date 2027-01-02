@@ -13,14 +13,17 @@ use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_anim::time_manager::has_active_timelines;
-use uno_base::{Strong, Weak};
+use uno_base::{Strong, Weak, live_objects};
 use uno_dispatch::DispatcherQueue;
 use uno_element::activation::activate_type;
 use uno_element::range::ProgressBar;
-use uno_element::{ContentRoot, Grid, ItemCollection, ItemsControl, Panel, UIElementCollection, prepare_frame, update_layout};
+use uno_element::{ContentRoot, Grid, ItemCollection, ItemsControl, Panel, TextBlock, UIElementCollection, prepare_frame, update_layout};
 use uno_host::HostCallbacks;
 use uno_meta::metadata_api::{PropertyIndex, type_by_name};
-use uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH;
+use uno_meta::tables::{
+    PROP_AUTOSUGGESTBOX_ISSUGGESTIONLISTOPEN, PROP_COMBOBOX_ISDROPDOWNOPEN, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER,
+};
 use uno_props::{DependencyObject, Value};
 use uno_styling::{Application, ResourceDictionary};
 use uno_types::SizeF;
@@ -104,17 +107,15 @@ fn show_and_drop(window: &mut Window, frames: u32, create: &dyn Fn() -> Strong<D
 }
 
 /// Every type that has no visual states to enter, then every type that enters one, then the types
-/// whose templates bind a keyframe or a Setter to the control.
-///
-/// ComboBox and AutoSuggestBox are missing because they are still kept: their template Popup's
-/// `PlacementTarget` holds the control.
-const RELEASED: [&str; 37] = [
+/// whose templates bind a keyframe or a Setter to the control, then the ones with a template Popup.
+const RELEASED: [&str; 39] = [
     "Border", "Grid", "TextBlock", "Image", "ContentControl", "ItemsControl", "ItemsRepeater", "ScrollViewer",
     "ListBox", "ListView", "GridView", "FlipView", "ListViewItem", "Frame", "Page",
     "ProgressRing", "Slider", "Button", "Primitives.RepeatButton", "HyperlinkButton", "Primitives.ToggleButton",
     "CheckBox", "RadioButton", "ToggleSwitch", "PasswordBox", "NumberBox", "Primitives.ScrollBar", "TabView",
     "AppBarButton", "InfoBar", "ListBoxItem", "ComboBoxItem",
     "ProgressBar", "TextBox", "NavigationView", "CommandBar", "Expander",
+    "ComboBox", "AutoSuggestBox",
 ];
 
 fn indeterminate_progress_bar() -> Strong<DependencyObject> {
@@ -138,6 +139,90 @@ fn controls_are_released_after_they_leave_the_tree() {
         }
     }
     assert!(kept.is_empty(), "still alive: {kept:#?}");
+}
+
+fn text_block(text: &str) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    TextBlock::set_text(&block, Value::Str(text.into())).expect("Text");
+    block
+}
+
+/// A control takes along what its templates made: the second one of a kind leaves no more objects
+/// behind than the first one did. A template in the resources of an element captures the
+/// dictionary that holds it, weakly as the saved parser stack of WinUI does
+/// (`ObjectWriterRuntime::RemoveObjectReferencesFromStack`, ObjectWriterRuntime.cpp:793-813).
+#[test]
+fn a_control_leaves_no_template_and_no_dictionary_behind() {
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    for name in RELEASED {
+        show_and_drop(&mut window, 3, &|| activate(name));
+        let first = live_objects();
+        show_and_drop(&mut window, 3, &|| activate(name));
+        if live_objects() != first {
+            kept.push(format!("{name}: {first} -> {}", live_objects()));
+        }
+    }
+    assert!(kept.is_empty(), "more objects: {kept:#?}");
+}
+
+/// A shown ListBox lets go of its item containers and of their content: the panel that hosts the
+/// items holds its scroll owner weakly (`ScrollData.cpp:40-49`, `m_wrScrollOwner`). The owner
+/// reaches the panel through its template, so a strong pointer back keeps the whole list.
+#[test]
+fn a_list_box_that_is_dropped_frees_its_items() {
+    let mut window = Window::new();
+    let list = activate("ListBox");
+    let contents: Vec<_> = ["one", "two", "three"].map(text_block).into();
+    for content in &contents {
+        ItemCollection::append(&ItemsControl::items(&list), Value::Object(content.clone()));
+    }
+    window.append(&list);
+    window.frames(3);
+    let panel = ItemsControl::items_panel_root(&list).expect("the list is realized");
+    let owner = PropertyIndex(PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER);
+    assert!(matches!(panel.get_value(owner), Value::Object(_)), "ScrollOwner answers the scroll viewer");
+    panel.set_value(owner, panel.get_value(owner)).expect("an app writes the same owner");
+    let mut watched = vec![list.downgrade(), panel.downgrade()];
+    for index in 0..3 {
+        watched.push(ItemsControl::container_from_index(&list, index).expect("container").downgrade());
+    }
+    watched.extend(contents.iter().map(Strong::downgrade));
+
+    assert!(UIElementCollection::remove(&window.children(), &Value::Object(list.clone())), "removed");
+    drop((list, panel, contents));
+    window.frames(40);
+    let kept: Vec<_> = watched.iter().map(|object| object.upgrade().is_some()).collect();
+    assert_eq!(kept, vec![false; 8], "list, panel, three containers, three contents");
+}
+
+/// A drop-down is placed against its control and does not keep it, also when the control goes while
+/// the list is open.
+#[test]
+fn an_open_drop_down_goes_with_its_control() {
+    let mut window = Window::new();
+    for (name, open) in [
+        ("ComboBox", PROP_COMBOBOX_ISDROPDOWNOPEN),
+        ("AutoSuggestBox", PROP_AUTOSUGGESTBOX_ISSUGGESTIONLISTOPEN),
+    ] {
+        let control = activate(name);
+        let content = text_block("one");
+        ItemCollection::append(&ItemsControl::items(&control), Value::Object(content.clone()));
+        window.append(&control);
+        window.layout();
+        control.set_value(PropertyIndex(open), Value::Bool(true)).expect("open");
+        window.frames(3);
+        assert!(content.parent().is_some(), "{name}: the list shows its item");
+        let (weak, item) = (control.downgrade(), content.downgrade());
+        assert!(UIElementCollection::remove(&window.children(), &Value::Object(control.clone())), "removed");
+        drop((control, content));
+        window.layout();
+        window.frames(40);
+        assert!(weak.upgrade().is_none(), "{name}");
+        // The table of this kind of control lets go of the parts when the next one uses it.
+        show_and_drop(&mut window, 0, &|| activate(name));
+        assert!(item.upgrade().is_none(), "the item of {name}");
+    }
 }
 
 /// The endless storyboard of an indeterminate bar leaves the time manager with the bar.

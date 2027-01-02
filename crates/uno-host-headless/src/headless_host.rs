@@ -13,7 +13,8 @@ use std::sync::Arc;
 use uno_base::Strong;
 use uno_composition::frame_snapshot::replay;
 use uno_dispatch::{DispatchError, DispatcherQueue, DispatcherQueuePriority};
-use uno_element::{ContentRoot, InputError, InputResult, Window, composition_target, window_input};
+use uno_element::host_driver::{DriverError, FrameOutcome, HostDriver, Next};
+use uno_element::{ContentRoot, InputError, InputResult, Window, composition_target};
 use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_host::HostCallbacks;
@@ -378,6 +379,15 @@ impl From<uno_element::LayoutError> for HostError {
     }
 }
 
+impl From<DriverError> for HostError {
+    fn from(error: DriverError) -> Self {
+        match error {
+            DriverError::Dispatch(error) => HostError::Dispatch(error),
+            DriverError::Layout(error) => HostError::Layout(error),
+        }
+    }
+}
+
 impl From<std::io::Error> for HostError {
     fn from(error: std::io::Error) -> Self {
         HostError::Io(error)
@@ -393,8 +403,7 @@ impl From<InputError> for HostError {
 /// A deterministic headless host: fake clock, single-threaded pump, raster replay and PNG
 /// output (APP-04, D-07).
 pub struct HeadlessHost {
-    dispatcher: DispatcherQueue,
-    root: Rc<ContentRoot>,
+    driver: Rc<HostDriver>,
     factory: SkiaDrawingFactory,
     target: Option<Box<dyn SoftwareRenderTarget>>,
     size_px: (u32, u32),
@@ -419,41 +428,44 @@ impl HeadlessHost {
             wake: noop_wake,
             request_frame: record_frame_request,
         });
-        let root = Rc::new(ContentRoot::new());
-        root.set_size(SizeF {
-            width: width_dip,
-            height: height_dip,
-        });
-        root.set_rasterization_scale(scale);
-        root.set_host_window(HOST_WINDOW_TOKEN);
+        let driver = Rc::new(HostDriver::new(dispatcher));
+        driver.content_root().set_host_window(HOST_WINDOW_TOKEN);
         crate::input::install_recording_services();
         // `Application::start` creates its window through this seam (D-06).
         uno_element::window::install_window_factory();
         install_image_decoder(factory.create_image_decoder());
-        uno_imaging::set_display_scale(f64::from(scale));
-        FAKE_DISPLAY.with(|display| {
-            display.set(DisplayInfo {
-                raw_pixels_per_view_pixel: f64::from(scale),
-                logical_dpi: 96.0 * f64::from(scale),
-                ..DEFAULT_DISPLAY
-            });
-        });
         FAKE_CLIPBOARD.with(|clipboard| *clipboard.borrow_mut() = None);
         LAUNCHED_URIS.with(|uris| uris.borrow_mut().clear());
         install_package_loader(&default_package_root())?;
-        let size_px = (
-            (f64::from(width_dip) * f64::from(scale)).round().max(1.0) as u32,
-            (f64::from(height_dip) * f64::from(scale)).round().max(1.0) as u32,
-        );
-        Ok(HeadlessHost {
-            dispatcher,
-            root,
+        let mut host = HeadlessHost {
+            driver,
             factory,
             target: None,
-            size_px,
+            size_px: (1, 1),
             clock_ns: 0,
             fingers_down: Vec::new(),
-        })
+        };
+        host.set_metrics(SizeF { width: width_dip, height: height_dip }, scale);
+        Ok(host)
+    }
+
+    /// The window gets another size in DIPs or another scale ([`HostDriver::set_metrics`]), as from
+    /// a second display. The next frame has the new size in pixels. Until then there is no picture.
+    pub fn set_metrics(&mut self, size: SizeF, scale: f32) {
+        let pixels = |dip: f32| (f64::from(dip) * f64::from(scale)).round().max(1.0) as u32;
+        let size_px = (pixels(size.width), pixels(size.height));
+        if size_px != self.size_px {
+            self.size_px = size_px;
+            self.target = None;
+        }
+        // Before the app hears of it.
+        uno_imaging::set_display_scale(f64::from(scale));
+        FAKE_DISPLAY.set(DisplayInfo {
+            raw_pixels_per_view_pixel: f64::from(scale),
+            logical_dpi: 96.0 * f64::from(scale),
+            ..DEFAULT_DISPLAY
+        });
+        self.driver.set_metrics(size, scale, self.clock_ns);
     }
 
     /// Serves `ms-appx:///` assets from `root` instead of the default test package
@@ -479,7 +491,22 @@ impl HeadlessHost {
 
     /// The hosted content root (tests read its recorded-element counter).
     pub fn content_root(&self) -> &ContentRoot {
-        &self.root
+        self.driver.content_root()
+    }
+
+    /// The driver that holds the queue and the content root and says when a frame is due.
+    pub fn driver(&self) -> &Rc<HostDriver> {
+        &self.driver
+    }
+
+    /// Hides or shows the window ([`HostDriver::set_visible`]).
+    pub fn set_visible(&self, visible: bool) {
+        self.driver.set_visible(visible);
+    }
+
+    /// Ends the app of this host ([`HostDriver::end`]); a new host can start the next one.
+    pub fn end(&mut self) {
+        self.driver.end(self.clock_ns);
     }
 
     /// The same backend used by the window, for offscreen element capture.
@@ -490,7 +517,9 @@ impl HeadlessHost {
     /// Sends one host event to the host's content root through the same `window_input` entry
     /// the Win32 host uses (D-02).
     pub fn input(&mut self, event: &InputEvent<'_>) -> Result<InputResult, HostError> {
-        Ok(window_input(&self.root, event)?)
+        // The time of the last pump: the input helpers move the clock of the host on by themselves.
+        let now = self.driver.queue().now_ns().unwrap_or(0);
+        Ok(self.driver.input(event, now)?)
     }
 
     /// The host-service calls (`request_frame`, `set_cursor`, `set_pointer_capture`,
@@ -510,13 +539,13 @@ impl HeadlessHost {
     /// root takes the window's content, and `Window::activate` asks for a frame that the next
     /// [`HeadlessHost::run_until_idle`] renders.
     pub fn bind_window(&mut self, window: &DependencyObject) -> Result<(), HostError> {
-        Window::bind_content_root(window, Rc::clone(&self.root))?;
+        Window::bind_content_root(window, Rc::clone(self.driver.content_root()))?;
         Ok(())
     }
 
     /// Sets the window content (the content root's root visual).
     pub fn set_content(&mut self, content: Strong<DependencyObject>) -> Result<(), HostError> {
-        self.root.set_root_visual(Some(content))?;
+        self.driver.content_root().set_root_visual(Some(content))?;
         Ok(())
     }
 
@@ -525,14 +554,14 @@ impl HeadlessHost {
     /// [`HostError::NotIdle`] after [`MAX_FRAMES`] frames (T-03-28).
     pub fn run_until_idle(&mut self) -> Result<(), HostError> {
         for _ in 0..MAX_FRAMES {
-            self.dispatcher.pump(self.clock_ns)?;
-            let snapshot = composition_target::frame(&self.root, &self.factory, self.clock_ns)?;
-            self.replay(&snapshot)?;
-            let pending_work = self.dispatcher.next_wake().is_some();
+            self.driver.drain(self.clock_ns)?;
+            self.draw()?;
+            // A timer that never fires is due at `u64::MAX`: no work.
+            let pending_work = self.driver.queue().next_wake().is_some_and(|at| at != u64::MAX);
             // Wait-for-idle also waits for brush transitions (WinUI's
             // m_brushTransitionsCompleteEvent), so a capture never lands mid-fade.
             if !pending_work
-                && composition_target::layout_is_clean(&self.root)
+                && composition_target::layout_is_clean(self.driver.content_root())
                 && !uno_element::simple_transitions::has_active_brush_transitions()
             {
                 return Ok(());
@@ -540,6 +569,30 @@ impl HeadlessHost {
             self.clock_ns += FRAME_STEP_NS;
         }
         Err(HostError::NotIdle)
+    }
+
+    /// What a real host does when it is woken at `now_ns`: runs what is due and draws one frame, but
+    /// only when the driver asks for it. The clock of the host moves on to `now_ns`. With this a test
+    /// sees whether a change asked for its frame; [`HeadlessHost::run_until_idle`] draws anyway.
+    pub fn run_due(&mut self, now_ns: u64) -> Result<Next, HostError> {
+        self.clock_ns = self.clock_ns.max(now_ns);
+        let next = self.driver.drain(self.clock_ns)?;
+        if next.draw { self.draw() } else { Ok(next) }
+    }
+
+    /// Makes one frame and draws it.
+    fn draw(&mut self) -> Result<Next, HostError> {
+        self.driver.begin_frame();
+        let drawn = self.commit_and_replay();
+        let outcome = if drawn.is_ok() { FrameOutcome::Shown } else { FrameOutcome::Later };
+        // The driver hears of an error first, or it would wait for this frame for good.
+        let next = self.driver.finished(outcome, self.clock_ns);
+        drawn.map(|()| next)
+    }
+
+    fn commit_and_replay(&mut self) -> Result<(), HostError> {
+        let snapshot = self.driver.frame(self.clock_ns, &self.factory, 0)?;
+        self.replay(&snapshot)
     }
 
     /// Replays `snapshot` into the raster target on the pumping thread (D-07). The target is
@@ -560,9 +613,8 @@ impl HeadlessHost {
     /// (e.g. the catalog golden state sheets after synthetic pointer input).
     pub fn pump_frames(&mut self, frames: u32) -> Result<(), HostError> {
         for _ in 0..frames {
-            self.dispatcher.pump(self.clock_ns)?;
-            let snapshot = composition_target::frame(&self.root, &self.factory, self.clock_ns)?;
-            self.replay(&snapshot)?;
+            self.driver.drain(self.clock_ns)?;
+            self.draw()?;
             self.clock_ns += FRAME_STEP_NS;
         }
         Ok(())
@@ -586,5 +638,33 @@ impl HeadlessHost {
         }
         std::fs::write(path, bytes)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uno_dispatch::DispatcherTimer;
+
+    /// The queue answers `u64::MAX` for it, which is no work to wait for.
+    #[test]
+    fn a_timer_that_never_fires_keeps_no_scene_busy() {
+        let mut host = HeadlessHost::new(20.0, 20.0, 1.0).expect("headless host");
+        let timer = DispatcherTimer::new();
+        timer.set_interval(i64::MAX).expect("the longest interval");
+        timer.start().expect("start");
+        host.run_until_idle().expect("idle");
+        assert_eq!(host.driver().next(host.clock_ns), Next::default());
+    }
+
+    #[test]
+    fn a_host_that_ended_has_nothing_to_do() {
+        let mut host = HeadlessHost::new(20.0, 20.0, 1.0).expect("headless host");
+        host.set_content(uno_element::Border::create()).expect("content");
+        host.run_until_idle().expect("idle");
+        host.end();
+        assert!(host.content_root().root_visual().is_none());
+        host.run_until_idle().expect("idle");
+        assert_eq!(host.driver().next(u64::MAX), Next::default());
     }
 }

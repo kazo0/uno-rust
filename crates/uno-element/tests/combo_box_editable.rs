@@ -1302,6 +1302,10 @@ fn a_handler_may_open_the_list_after_each_close() {
                 };
                 assert!(page.focused_is(&focused), "{case}: the focus");
             }
+            // Its Unloaded closes the list, and the handler opens it again. Later that would be in
+            // the window of the next page.
+            page.root.content_root().set_root_visual(None).expect("the page leaves");
+            support::drain_posted_work();
         }
     }
     unregister_automation_event_sink(sink);

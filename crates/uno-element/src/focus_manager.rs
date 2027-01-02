@@ -1041,6 +1041,16 @@ fn raise_changing_focus_event(
     (cancelled, final_new)
 }
 
+/// Removes every `FocusManager` static handler, for an app that ends. A release function may add
+/// one again, so no borrow is held.
+pub(crate) fn clear_static_handlers() {
+    for record in STATIC_HANDLERS.take() {
+        if let Some(release) = record.release {
+            release(record.ctx);
+        }
+    }
+}
+
 /// Runs the `FocusManager` static handlers registered for `event`, in registration order, with
 /// no handler-list borrow held (ADR 0003).
 fn raise_static_handlers(event: EventIndex, args: &mut RoutedEventArgs) {
@@ -1080,6 +1090,11 @@ thread_local! {
     static QUEUED_FOCUS_EVENTS: RefCell<HashMap<usize, QueuedFocusEvent>> =
         RefCell::new(HashMap::new());
     static NEXT_QUEUED_FOCUS_EVENT: Cell<usize> = const { Cell::new(1) };
+}
+
+/// Clearing focus on root removal uses both static handlers and pending focus events.
+pub(crate) fn can_leave_tree() -> bool {
+    STATIC_HANDLERS.try_with(|_| ()).is_ok() && QUEUED_FOCUS_EVENTS.try_with(|_| ()).is_ok()
 }
 
 /// Posts `event` to the current thread's dispatcher; raises it at once when there is none.

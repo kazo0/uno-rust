@@ -50,6 +50,8 @@ use crate::status::{
 thread_local! {
     /// The dispatcher queue created by `uno_init` on this thread. Keeping the handle alive
     /// keeps the thread-local dispatcher installed.
+    // Thread end: the queue goes, which closes it for other threads. Work that waits is a function and its
+    // context and is not run.
     static QUEUE: RefCell<Option<DispatcherQueue>> = const { RefCell::new(None) };
     /// Live `uno_subscribe_property_changed` registrations. The observer context carries a
     /// subscription id (never a pointer), so a re-entrant unsubscribe cannot dangle it.

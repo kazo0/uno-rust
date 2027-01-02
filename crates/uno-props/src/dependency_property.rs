@@ -21,6 +21,7 @@
 
 use std::cell::RefCell;
 use std::fmt;
+use std::mem::ManuallyDrop;
 
 use uno_meta::dynamic_metadata::{DYNAMIC_BASE, MetaError, register_property};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
@@ -118,7 +119,9 @@ impl std::error::Error for PropertyError {}
 thread_local! {
     /// Metadata of runtime-registered custom properties, keyed by their dynamic
     /// `PropertyIndex` (WinUI keeps the same data on `CCustomDependencyProperty`).
-    static METADATA: RefCell<Vec<(PropertyIndex, PropertyMetadata)>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static METADATA: ManuallyDrop<RefCell<Vec<(PropertyIndex, PropertyMetadata)>>> =
+        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 /// Runs `f` with the metadata of a custom property, releasing the borrow before returning.

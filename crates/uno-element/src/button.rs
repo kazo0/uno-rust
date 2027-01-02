@@ -373,7 +373,8 @@ fn command_of(button: &DependencyObject) -> Option<Strong<DependencyObject>> {
 
 fn detach_can_execute_changed(button: &DependencyObject) {
     if let Some(Some((command, token, key))) = with_data(button, |data| data.can_execute_changed.take()) {
-        COMMAND_SUBSCRIBERS.with(|subscribers| subscribers.borrow_mut().remove(&key));
+        // A button that goes at the end of its thread: the table can be gone before it.
+        let _ = COMMAND_SUBSCRIBERS.try_with(|subscribers| subscribers.borrow_mut().remove(&key));
         if let Some(command) = command.upgrade() {
             remove_handler_record(&command, token);
         }

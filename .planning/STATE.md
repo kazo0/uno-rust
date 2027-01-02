@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 13
-current_phase_name: Touch and Scrolling
+current_phase: 15
+current_phase_name: One Host Driver
 status: executing
-stopped_at: Phase 13 is built and reviewed; its check by hand is open (13-OWNER-CHECKS.md)
-last_updated: "2026-12-31T15:08:36.325Z"
-last_activity: 2027-01-01
-last_activity_desc: Plan 13-11 closed the gap of the verification
-state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
+stopped_at: Phase 15, plan 15-09 awaits the six owner checks
+last_updated: "2027-01-02T11:03:23.822Z"
+last_activity: 2027-01-02
+last_activity_desc: Verified the shared host driver at 560e0c00 and recorded the remaining checks
+state_head: 560e0c00780206af76659ce9f15ffa92780bc6b2
 progress:
   total_phases: 22
   completed_phases: 2
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 
 ## Current Position
 
-Phase: 14 — Text, Keys and Theme Animations
-Plan: 9 of 10 done; 14-09 waits for the checks of the owner
-Status: Merged when CI is green, checks by hand open
-Last activity: 2027-01-01 — What the owner approved and has to check is in OWNER-RETURN.md
+Phase: 15 — One Host Driver
+Plan: 10 of 11 done. Plan 15-09 remains open.
+Status: Windows CI passed. Owner verification remains open. Merge requires all required checks to pass.
+Last activity: 2027-01-02 — Tested 560e0c00. See 15-09-SUMMARY.md and OWNER-RETURN.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -235,10 +235,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31
-Stopped at: Phase 12.1 complete, ready to plan Phase 13
-Resume file: None
+Last session: 2027-01-02
+Stopped at: Plan 15-09 awaits hands-on results. The Windows CI runner passed all 15 surface scenarios.
+Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Execute phase 14 with `/gsd-execute-phase 14`, then 13 and 28
+- Continue Phases 28 and 16 with the reviewed driver. Keep the hands-on checks for Phases 13, 14 and 15 open.

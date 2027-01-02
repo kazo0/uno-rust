@@ -32,7 +32,7 @@ use uno_styling::framework_theming::{
     register_theme_root,
 };
 use uno_styling::{
-    ResourceDictionary, ResourceScope, Setter, SetterBaseCollection, Style, set_theme_resource,
+    ResourceDictionary, Setter, SetterBaseCollection, Style, set_theme_resource,
     theme_resource_value,
 };
 use uno_types::{Color, SizeF};
@@ -207,7 +207,7 @@ fn strict_theme_flip_inside_template_records_nothing() {
         let template = ControlTemplate::create_with_scope(
             None,
             TemplateFactory::new(themed_template_member),
-            ResourceScope::from_dictionary(themed_dictionary()),
+            support::scope_of(themed_dictionary()),
         );
         Control::set_template(&control, Some(&template)).expect("Template");
         let root = TestRoot::new(window(), 1.0);

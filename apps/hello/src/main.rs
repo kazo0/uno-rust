@@ -211,9 +211,10 @@ mod window {
                 .zip(options.capture_before.as_ref())
                 .map(|(frame, path)| (frame - 1, PathBuf::from(path))),
             gl: options.gl,
-            // ponytail: redraws every presented frame (paced by the render target); switch to
-            // dirty-driven frame requests when the core reports render invalidation to the host.
-            continuous: true,
+            // The frames that `--frames` and `--recolor-at` name must come. Any other run draws when
+            // something changes. One with a number of frames leaves the focus to the person at the PC.
+            continuous: options.frames.is_some() || options.recolor_at.is_some(),
+            activate: options.frames.is_none(),
             ..HostConfig::default()
         };
         let failure = Rc::new(RefCell::new(None));

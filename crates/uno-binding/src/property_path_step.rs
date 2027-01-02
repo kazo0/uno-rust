@@ -69,7 +69,7 @@ impl Subscription {
 /// when a step names a property its (non-null) source does not have: WinUI's path error
 /// (`PropertyAccessPathStep` trace), as opposed to a null intermediate, which is not an error.
 /// The path has no value once a weakly held `root` is gone. Subscriptions hold the root as `root`
-/// does and every later source strongly.
+/// does and every later dependency object weakly.
 pub(crate) fn evaluate_path(
     root: &HeldSource,
     steps: &[PathStep],
@@ -162,12 +162,16 @@ pub(crate) fn evaluate_path(
         if index + 1 == steps.len() {
             break;
         }
-        match value.as_ref().and_then(BindingSource::from_value) {
-            Some(next) => {
-                held = HeldSource::Strong(next.clone());
-                source = next;
+        match &value {
+            // Held weakly: the step before reads it again at each change, and nobody can change
+            // an object that only this binding still knows. A strong pointer would keep the frame
+            // of a page whose binding reads `Frame.CanGoBack`. Uno holds every step so
+            // (`BindingItem._dataContextWeakStorage`, BindingPath.BindingItem.cs:16).
+            Some(Value::Object(next)) => {
+                held = HeldSource::weak(next);
+                source = BindingSource::from_object(next);
             }
-            None => {
+            _ => {
                 // Null or scalar intermediate: the path resolves to no value.
                 value = None;
                 break;

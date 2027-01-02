@@ -237,7 +237,7 @@ Plans:
 
 ### Phase 15: One Host Driver
 **Goal**: Windows, browser and headless run on one host driver with one frame scheduler, which can pause, resume, end and start again.
-**Depends on**: Phase 12, Phase 14
+**Depends on**: Phase 12, Phase 14 (only plans 14-01 and 14-02)
 **Requirements**: HOST-01, HOST-02, HOST-03
 **Carried over**: CO-54, CO-63, CO-65, CO-66, CO-71, CO-73, CO-161
 **From phase 12** (12-VERIFICATION.md): in a run that does not draw continuously, a failed first frame is asked for again; and the clean-up of a context that the driver itself lost (`abandon`) has never run on a real driver, see criterion 6
@@ -250,7 +250,42 @@ Plans:
   4. When the display scale changes, all elements are laid out again at the new scale, and the app gets `DisplayInformation.DpiChanged`.
   5. A person uses the catalog on Windows and in the browser, minimises and restores it and changes the display scale, and finds nothing worse than in Phase 12.
   6. The Windows host asks the graphics driver whether the GL context was reset. After a real reset the page comes back, also when neither Skia nor SwapBuffers reported an error (owner, 2026-12-30).
-**Plans**: TBD
+**Plans**: 10/11 plans executed in 8 waves
+
+**Wave 1**
+
+- [x] 15-01-PLAN.md - `HostDriver` in uno-element with the headless host on it; idle and hidden on a test clock
+- [x] 15-02-PLAN.md - Two queues one after the other on one thread, and the upstream timer tests; CO-63, CO-65 in part
+- [x] 15-03-PLAN.md - The Windows host asks GL about a reset; test windows take no focus
+
+**Wave 2**
+
+- [x] 15-10-PLAN.md - Threads and roots may end in any order; the rest of CO-65, CO-66, CO-161 in part
+
+**Wave 3**
+
+- [x] 15-04-PLAN.md - The end of an app: nothing calls the old one any more
+
+**Wave 4**
+
+- [x] 15-11-PLAN.md - Nothing keeps the old app alive, and ten starts headless with the catalog
+
+**Wave 5**
+
+- [x] 15-05-PLAN.md - A change of the display scale and `DpiChanged`; CO-54, CO-71
+
+**Wave 6**
+
+- [x] 15-06-PLAN.md - The browser on the driver, the idle case, ten starts on one page (needs 14-02)
+- [x] 15-07-PLAN.md - Windows on the driver without continuous drawing; CO-73
+
+**Wave 7**
+
+- [x] 15-08-PLAN.md - Windows starts ten times in one process
+
+**Wave 8**
+
+- [ ] 15-09-PLAN.md - All checks on one commit, then the owner's check
 
 ### Phase 16: Shared Desktop Loop
 **Goal**: The window loop of Windows works for any desktop, and Windows behaves as before.
@@ -521,7 +556,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 12.1. Animated Images One Frame at a Time | v2.0 | 6/6 | Complete    | 2026-12-31 |
 | 13. Touch and Scrolling | v2.0 | 11/11 | In Progress | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
-| 15. One Host Driver | v2.0 | 0/TBD | Not started | - |
+| 15. One Host Driver | v2.0 | 10/11 | In Progress | - |
 | 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
 | 18. System Settings, Services and Fonts | v2.0 | 0/TBD | Not started | - |

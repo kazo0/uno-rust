@@ -1831,3 +1831,60 @@ fn a_number_without_an_edit_is_not_written_back_when_the_page_leaves() {
         assert!(NUMBERS.take().is_empty(), "focused: {focused}");
     }
 }
+
+/// `Page.Frame` is a weak value (WinUI `IsDependencyPropertyWeakRef`): bindings read through it
+/// and hear the frame, and they do not keep the frame when the app drops it.
+#[test]
+fn bindings_read_the_frame_of_the_page_and_do_not_keep_it() {
+    let queue = queue();
+    generated::register_all();
+    let frame = Frame::create();
+    let window = show(&frame);
+    let tag = |element: &Strong<DependencyObject>| {
+        element.get_value(uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_TAG))
+    };
+    let (page, other) = (generated::frame_page::register(), generated::loading_page::register());
+    let mut pages = Vec::new();
+    for (target, can_go_back) in [(page, false), (other, false), (page, true)] {
+        assert!(Frame::navigate(&frame, target, None).unwrap());
+        uno_element::update_layout(&window).unwrap();
+        queue.pump(0).unwrap();
+        let Value::Object(page) = Frame::content(&frame) else { panic!("page") };
+        if let Ok(component) = Page::component(&page).unwrap().downcast::<generated::frame_page::FramePage>() {
+            let root = component.root.upgrade().unwrap();
+            for element in [&component.once, &component.live, &root] {
+                assert_eq!(tag(element), Value::Bool(can_go_back));
+            }
+            if can_go_back {
+                let back = Frame::back_stack(&frame).unwrap();
+                uno_element::PageStackEntryTrackerCollection::clear(&back).unwrap();
+                queue.pump(0).unwrap();
+                assert_eq!(tag(&component.once), Value::Bool(true));
+                for element in [&component.live, &root] {
+                    assert_eq!(tag(element), Value::Bool(false));
+                }
+            }
+        }
+        pages.push(page.downgrade());
+    }
+    let weak = frame.downgrade();
+    window.set_root_visual(None).unwrap();
+    drop((frame, window));
+    queue.pump(0).unwrap();
+    assert!(weak.upgrade().is_none(), "the frame");
+    assert!(pages.iter().all(|page| page.upgrade().is_none()), "its pages");
+}
+
+/// A page that was never shown hears no leave, so each step of its bindings holds the frame weakly.
+#[test]
+fn a_frame_that_was_never_shown_is_not_kept_by_a_binding() {
+    let queue = queue();
+    generated::register_all();
+    let frame = Frame::create();
+    assert!(Frame::navigate(&frame, generated::frame_page::register(), None).unwrap());
+    queue.pump(0).unwrap();
+    let Value::Object(page) = Frame::content(&frame) else { panic!("page") };
+    let weak = [frame.downgrade(), page.downgrade()];
+    drop((frame, page));
+    assert!(weak.iter().all(|object| object.upgrade().is_none()), "the frame and its page");
+}
