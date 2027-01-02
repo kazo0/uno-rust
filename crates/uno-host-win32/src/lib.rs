@@ -15,6 +15,7 @@ pub mod host_services;
 pub mod ime;
 mod platform;
 pub mod pointer_map;
+mod system_settings;
 pub mod wndproc_hook;
 
 pub use element_host::{ElementHost, ElementHostOptions};
