@@ -190,10 +190,20 @@ function loadPage(repo) {
   const pump = readFileSync(join(repo, 'apps/catalog/web/pump.js'), 'utf8');
   const v = virtualBrowser();
   const model = hostModel();
-  const canvas = { clientWidth: 1024, clientHeight: 720, width: 1024, height: 720 };
+  // One object for each id. As in a browser, a new `textContent` takes the children away.
+  const elements = {};
+  const element = (id) => elements[id] ??= {
+    attributes: {}, children: [],
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    set textContent(text) { this.children = [text]; },
+  };
+  const canvas = Object.assign(element('uno-canvas'), { clientWidth: 1024, clientHeight: 720, width: 1024, height: 720 });
+  element('uno-failure').hidden = true;
+  element('uno-host').children.push(canvas, element('uno-failure'));
   const document = {
     get hidden() { return v.hidden; },
-    getElementById: () => canvas,
+    getElementById: element,
     addEventListener: (type, fn) => v.listeners.push({ type, fn }),
   };
   const sandbox = {
@@ -212,7 +222,7 @@ function loadPage(repo) {
     v.hidden = hidden;
     for (const l of v.listeners) if (l.type === 'visibilitychange') l.fn();
   };
-  return { v, model, host, setHidden, canvas };
+  return { v, model, host, setHidden, canvas, element, sandbox };
 }
 
 function caseUnit(ctx, report) {
@@ -337,6 +347,7 @@ function caseUnit(ctx, report) {
     `frames=${model.frames - hiddenMark.frames} armed=${host.timerMs}`);
   unitIdleMinutes(ctx, report);
   unitStartAgain(ctx, report);
+  unitScaleChanges(ctx, report);
   report.check('unit.no_console_errors', v.errors.length === 0, v.errors.join(' | '));
   facts.final = { ...stats };
   report.fact('unit', facts);
@@ -363,20 +374,57 @@ function unitIdleMinutes(ctx, report) {
 
 // `start` on a module without a host: one that cannot start, then one that can.
 function unitStartAgain(ctx, report) {
-  const { model, host, canvas } = loadPage(ctx.repo);
+  const { model, host, canvas, element } = loadPage(ctx.repo);
+  const region = element('uno-host'), message = element('uno-failure');
   const asked = [];
   let backend = 0, answer = -1;
   model.Module._uno_surface_backend = () => backend;
   model.Module._uno_start = (scale) => { asked.push(scale); return answer; };
-  canvas.setAttribute = (name, value) => { canvas[name] = value; };
+  const state = () => `role=${region.attributes.role} message hidden=${message.hidden} canvas on the page=${region.children.includes(canvas)}`;
   host.start();
-  report.check('unit.a_failed_start_shows_the_message', !host.started && asked.join() === '1' && canvas.role === 'alert'
-    && canvas.textContent === 'The app could not start.', `asked=${asked} text=${canvas.textContent}`);
+  report.check('unit.a_failed_start_shows_the_message', !host.started && asked.join() === '1' && region.attributes.role === 'alert'
+    && !message.hidden && region.children.includes(canvas), `asked=${asked} ${state()}`);
   answer = 0;
   host.start();
+  report.check('unit.a_good_start_after_it_is_seen', host.started && region.attributes.role === undefined
+    && message.hidden && region.children.includes(canvas), state());
   backend = 1;
   host.start();
   report.check('unit.a_started_page_asks_nothing', host.started && asked.length === 2, `asked=${asked}`);
+}
+
+// surface.js on an idle page whose scale changes more than once, with the same size in CSS pixels: no
+// resize event and no frame comes, only the `change` of a media query that begins or stops to match.
+function unitScaleChanges(ctx, report) {
+  const { sandbox, model, element } = loadPage(ctx.repo);
+  const region = Object.assign(element('uno-host'), { clientWidth: 1024, clientHeight: 720, insertBefore() {} });
+  element('uno-canvas').parentNode = region;
+  const gl = () => Object.assign(element('uno-gl'), { style: {}, addEventListener() {}, removeEventListener() {} });
+  element('uno-canvas').style = {};
+  sandbox.document.createElement = gl;
+  Object.assign(sandbox, { URLSearchParams, location: { search: '' }, cancelAnimationFrame() {} });
+  sandbox.window.addEventListener = () => {};
+  const queries = [];
+  const matches = (query) => query === `(resolution: ${sandbox.window.devicePixelRatio}dppx)`;
+  sandbox.matchMedia = (query) => {
+    const q = { query, was: matches(query), fns: new Set(), addEventListener: (_, fn) => q.fns.add(fn), removeEventListener: (_, fn) => q.fns.delete(fn) };
+    queries.push(q);
+    return q;
+  };
+  Object.assign(model.Module, { _uno_surface_set_backend() {}, _uno_surface_generation: () => 1 });
+  const heard = [];
+  model.Module._uno_resize = (width, height, scale) => { heard.push(scale); return 0; };
+  vm.runInContext(readFileSync(join(ctx.repo, 'apps/catalog/web/surface.js'), 'utf8'), sandbox, { filename: 'surface.js' });
+  sandbox.unoHost.start();
+  for (const scale of [2, 1.5, 1.5, 1]) {
+    sandbox.window.devicePixelRatio = scale;
+    for (const q of [...queries]) {
+      const changed = matches(q.query) !== q.was;
+      q.was = matches(q.query);
+      if (changed) for (const fn of [...q.fns]) fn();
+    }
+  }
+  report.check('unit.each_change_of_the_scale_is_heard', heard.join() === '2,1.5,1', `heard=${heard}`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -801,6 +849,19 @@ async function restartOn(ctx, report, backend, code) {
   report.fact(label, { region: REGION, starts, heap, listeners_after_an_end: listeners });
   const lines = b.consoleLines().filter((l) => !l.startsWith('UNO_BUILD ')).concat(b.errors());
   report.check(`${label}.nothing_on_the_console`, lines.length === 0, lines.join(' | '));
+  // A start that fails, as with a scale that the host refuses, and then one that works.
+  const canvas = `document.getElementById('${backend === 'webgl' ? 'uno-gl' : 'uno-canvas'}')`;
+  const shown = `({ text: document.getElementById('uno-host').innerText.trim(), role: document.getElementById('uno-host').getAttribute('role'),
+    started: unoHost.started, canvas: (${canvas}?.getBoundingClientRect().width ?? -1) })`;
+  await b.evaluate('(unoHost.teardown(), window.__start = Module._uno_start, Module._uno_start = () => -1, unoHost.start(), true)');
+  const refused = await b.evaluate(shown);
+  report.check(`${label}.a_failed_start_shows_the_message`, refused.text === 'The app could not start.' && refused.role === 'alert'
+    && !refused.started && refused.canvas === 0, JSON.stringify(refused));
+  await b.evaluate('(Module._uno_start = window.__start, unoHost.start(), true)');
+  await look('after_a_failed_start', 1);
+  const good = await b.evaluate(shown);
+  report.check(`${label}.a_good_start_after_it_is_seen`, good.text === '' && good.role === null && good.started
+    && good.canvas === REGION.width, JSON.stringify(good));
   await b.evaluate('unoHost.teardown(), true');
 }
 

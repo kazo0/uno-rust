@@ -4,6 +4,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Rendering/Win32GraphicsContext.cs
 
+use std::cell::Cell;
 use std::ffi::{CStr, c_char, c_void};
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -311,6 +312,33 @@ fn parse_major(version: &str) -> Option<i32> {
     version.split('.').next()?.trim().parse().ok()
 }
 
+type GetError = unsafe extern "system" fn() -> u32;
+
+thread_local! {
+    /// `glGetError` of the driver, for the context of this render thread.
+    static GET_ERROR: Cell<Option<GetError>> = const { Cell::new(None) };
+}
+
+/// `glGetError` as Skia gets it. Skia reads the errors until there is none, but after a reset a
+/// robust context may answer `GL_CONTEXT_LOST` for good: that is "no error" here, or the window
+/// would stand still. The loss itself comes from [`RenderTarget::reset_status`].
+unsafe extern "system" fn get_error() -> u32 {
+    const GL_CONTEXT_LOST: u32 = 0x0507;
+    // SAFETY: loaded for the context that is current on this thread, as for each call of Skia.
+    let error = GET_ERROR.get().map_or(0, |ask| unsafe { ask() });
+    if error == GL_CONTEXT_LOST { 0 } else { error }
+}
+
+/// What Skia gets for `name`: what the driver has there, but [`get_error`] for `glGetError`.
+fn proc_for_skia(name: &CStr, address: *const c_void) -> *const c_void {
+    if name != c"glGetError" || address.is_null() {
+        return address;
+    }
+    // SAFETY: the address of `GLenum glGetError(void)`.
+    GET_ERROR.set(Some(unsafe { std::mem::transmute::<*const c_void, GetError>(address) }));
+    get_error as GetError as *const c_void
+}
+
 extern "C" fn gl_proc(name: *const c_char, ctx: *mut c_void) -> *const c_void {
     if name.is_null() || ctx.is_null() {
         return std::ptr::null();
@@ -319,7 +347,7 @@ extern "C" fn gl_proc(name: *const c_char, ctx: *mut c_void) -> *const c_void {
     let display = unsafe { &*(ctx as *const Display) };
     // SAFETY: name is a NUL-terminated C string supplied by Skia.
     let name = unsafe { CStr::from_ptr(name) };
-    display.get_proc_address(name)
+    proc_for_skia(name, display.get_proc_address(name))
 }
 
 /// GL target owned by the render thread for the lifetime of the window: the current WGL
@@ -484,6 +512,8 @@ fn query_gl_state(display: &Display) -> (u32, i32, i32) {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
     use super::*;
 
     #[test]
@@ -524,6 +554,75 @@ mod tests {
             assert_eq!(found(&[(khr, 0x3000), (arb, 0x2000)], unknown), Some((arb, 0x2000)), "{unknown}");
             assert_eq!(found(&[(ext, 0x4000)], unknown), Some((ext, 0x4000)), "{unknown}");
         }
+    }
+
+    thread_local! {
+        /// What the driver of a test answers to `glGetError`, for good.
+        static ERROR: Cell<u32> = const { Cell::new(0) };
+        /// The names that Skia asked for.
+        static ASKED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    unsafe extern "system" fn error_of_the_driver() -> u32 {
+        ERROR.get()
+    }
+
+    fn ask(address: *const c_void) -> u32 {
+        // SAFETY: the address of one of the two functions of this file with this signature.
+        unsafe { std::mem::transmute::<*const c_void, GetError>(address)() }
+    }
+
+    #[test]
+    fn a_lost_context_is_no_error_for_skia() {
+        let of_the_driver = error_of_the_driver as GetError as *const c_void;
+        let for_skia = proc_for_skia(c"glGetError", of_the_driver);
+        // None, the usual ones, out of memory, and a lost context.
+        for (error, expected) in [(0, 0), (0x0500, 0x0500), (0x0502, 0x0502), (0x0505, 0x0505), (0x0507, 0)] {
+            ERROR.set(error);
+            assert_eq!(ask(for_skia), expected, "{error:#06x}");
+        }
+        for name in RESET_STATUS_NAMES.into_iter().chain([c"glGetString", c"glGetErrorX", c"GetError"]) {
+            assert_eq!(proc_for_skia(name, of_the_driver), of_the_driver, "{name:?}");
+        }
+        assert!(proc_for_skia(c"glGetError", std::ptr::null()).is_null());
+    }
+
+    unsafe extern "system" fn string(name: u32) -> *const c_char {
+        // GL_VERSION, or GL_SHADING_LANGUAGE_VERSION and the rest.
+        if name == 0x1F02 { c"4.6.0".as_ptr() } else { c"4.60".as_ptr() }
+    }
+
+    unsafe extern "system" fn string_at(_: u32, _: u32) -> *const c_char {
+        c"GL_ARB_none".as_ptr()
+    }
+
+    unsafe extern "system" fn no_integer(_: u32, value: *mut i32) {
+        // SAFETY: Skia passes a place for one number.
+        unsafe { *value = 0 };
+    }
+
+    /// A driver with only the three functions that Skia needs to find out what there is.
+    extern "C" fn proc_of_a_poor_driver(name: *const c_char, _: *mut c_void) -> *const c_void {
+        // SAFETY: a NUL-terminated name from Skia.
+        let name = unsafe { CStr::from_ptr(name) };
+        ASKED.with_borrow_mut(|asked| asked.push(name.to_string_lossy().into_owned()));
+        match name.to_bytes() {
+            b"glGetString" => string as unsafe extern "system" fn(u32) -> *const c_char as *const c_void,
+            b"glGetStringi" => string_at as unsafe extern "system" fn(u32, u32) -> *const c_char as *const c_void,
+            b"glGetIntegerv" => no_integer as unsafe extern "system" fn(u32, *mut i32) as *const c_void,
+            _ => std::ptr::null(),
+        }
+    }
+
+    /// [`proc_for_skia`] knows one name. A Skia that reads the errors through another one fails here.
+    #[test]
+    fn skia_asks_for_the_errors_by_one_name() {
+        let skia = SkiaDrawingFactory::load_default().expect("load skia");
+        assert!(skia.create_gl_target(proc_of_a_poor_driver, std::ptr::null_mut()).is_err());
+        let asked = ASKED.take();
+        assert!(asked.len() > 100, "{} names", asked.len());
+        let errors: Vec<_> = asked.iter().filter(|name| name.contains("Error")).collect();
+        assert_eq!(errors, ["glGetError"]);
     }
 
     #[test]

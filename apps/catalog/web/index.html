@@ -10,10 +10,12 @@
   /* The host region fills the window: surface.js resizes the module's window to match (F3). */
   #uno-host { position: relative; width: 100%; height: 100%; }
   #uno-canvas { display: block; width: 100%; height: 100%; }
+  /* A failed start: the message and no old picture. The next start draws into the same canvases. */
+  #uno-host[role=alert] > canvas { display: none !important; }
 </style>
 </head>
 <body>
-<div id="uno-host"><canvas id="uno-canvas" width="1024" height="720"></canvas></div>
+<div id="uno-host"><canvas id="uno-canvas" width="1024" height="720"></canvas><p id="uno-failure" hidden>The app could not start.</p></div>
 <script>
   // Browser host slots, contract v1 (crates/uno-host-wasm `browser` module). Times are monotonic
   // milliseconds. These are working defaults so the page runs on its own: one rAF per requested
@@ -93,14 +95,16 @@
     // Whether the module has a host. After a teardown it makes a new one, with the scale of now. The
     // outermost `start` asks before it does anything else, because all of it needs the host.
     hasHost: function () {
-      if (Module._uno_surface_backend() !== 0 || Module._uno_start(window.devicePixelRatio || 1) === 0) return true;
-      unoHost.showFailure();
-      return false;
+      var has = Module._uno_surface_backend() !== 0 || Module._uno_start(window.devicePixelRatio || 1) === 0;
+      unoHost.showFailure(!has);
+      return has;
     },
-    showFailure: function () {
+    // The canvases and the text field stay on the page, because a later start can work.
+    showFailure: function (failed) {
       var region = document.getElementById('uno-host');
-      region.setAttribute('role', 'alert');
-      region.textContent = 'The app could not start.';
+      if (failed) region.setAttribute('role', 'alert');
+      else region.removeAttribute('role');
+      document.getElementById('uno-failure').hidden = !failed;
     },
     start: function () {
       if (unoHost.started || !unoHost.hasHost()) return;
@@ -124,7 +128,7 @@
     arguments: ['--scale', String(window.devicePixelRatio || 1)],
     postRun: [function () {
       if (Module._uno_surface_backend() !== 0) unoHost.start();
-      else unoHost.showFailure();
+      else unoHost.showFailure(true);
     }],
   };
 </script>

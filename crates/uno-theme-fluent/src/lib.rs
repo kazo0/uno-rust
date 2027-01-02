@@ -24,6 +24,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::Strong;
 use uno_imaging::ms_appx::PackagePath;
@@ -53,9 +54,11 @@ type Builder = fn(&Strong<DependencyObject>);
 pub fn install_compiled(units: &[fn(&Strong<DependencyObject>)]) -> Strong<DependencyObject> {
     type Installed = (Vec<Builder>, Strong<DependencyObject>);
     thread_local! {
-        static COMPILED: RefCell<Option<Installed>> = const { RefCell::new(None) };
+        /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+        static COMPILED: ManuallyDrop<RefCell<Option<Installed>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     }
-    let cached = COMPILED.with_borrow(|slot| {
+    let cached = COMPILED.with(|slot| {
+        let slot = slot.borrow();
         let (previous, dictionary) = slot.as_ref()?;
         (previous.len() == units.len()
             && previous.iter().zip(units).all(|(&left, &right)| std::ptr::fn_addr_eq(left, right)))
@@ -69,7 +72,7 @@ pub fn install_compiled(units: &[fn(&Strong<DependencyObject>)]) -> Strong<Depen
             build(&dictionary);
         }
         set_font_families(&dictionary);
-        COMPILED.with_borrow_mut(|slot| *slot = Some((units.to_vec(), dictionary.clone())));
+        drop(COMPILED.with(|slot| slot.replace(Some((units.to_vec(), dictionary.clone())))));
         dictionary
     });
     assert!(uno_styling::register_library_generic(LIBRARY_KEY, &dictionary));
@@ -97,7 +100,9 @@ fn provide(_ctx: *mut c_void, path: &PackagePath) -> Option<&'static str> {
 
 thread_local! {
     /// The loaded merged dictionary, once per thread (T-06-16: never re-parsed per lookup).
-    static INSTALLED: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static INSTALLED: ManuallyDrop<RefCell<Option<Strong<DependencyObject>>>> =
+        const { ManuallyDrop::new(RefCell::new(None)) };
     static DROPPED: RefCell<Vec<XamlError>> = const { RefCell::new(Vec::new()) };
 }
 

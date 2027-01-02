@@ -46,6 +46,7 @@ use uno_meta::tables::{
 };
 
 use std::cell::RefCell;
+use std::mem::ManuallyDrop;
 
 use uno_base::Weak;
 
@@ -72,13 +73,17 @@ pub fn root_default(property: PropertyIndex) -> Option<Value> {
     }
 }
 
+/// The address of an object, the object and the value that is frozen there.
+type FrozenSlot = (usize, Weak<DependencyObject>, Value);
+
 thread_local! {
     /// The frozen `Foreground` slots (`TextFormatting::m_pForeground` with `m_freezeForeground`
     /// set): the theme's `DefaultTextForegroundThemeBrush` stored at a theme root or a
     /// `RequestedTheme` subtree root by `CFrameworkElement::NotifyThemeChangedForInheritedProperties`
     /// (framework.cpp:3386-3470). Keyed by address and held weakly, like the theme roots.
-    static FROZEN_FOREGROUND: RefCell<Vec<(usize, Weak<DependencyObject>, Value)>> =
-        const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static FROZEN_FOREGROUND: ManuallyDrop<RefCell<Vec<FrozenSlot>>> =
+        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 fn address(object: &DependencyObject) -> usize {
@@ -98,16 +103,25 @@ pub fn frozen_foreground(object: &DependencyObject) -> Option<Value> {
     })
 }
 
+/// Takes out the slot of `key` and those of objects that are gone, one of which can have the address of
+/// a new object. Drop them without a borrow: a brush can have something of the app.
+fn take_slots(key: usize) -> Vec<FrozenSlot> {
+    FROZEN_FOREGROUND.with(|slots| {
+        slots.borrow_mut().extract_if(.., |(slot, weak, _)| *slot == key || weak.upgrade().is_none()).collect()
+    })
+}
+
+/// Lets go of the brushes of objects that are gone, for an app that ends.
+pub fn drop_dead_foregrounds() {
+    drop(take_slots(0)); // no object has the address 0
+}
+
 fn set_frozen(object: &DependencyObject, value: Option<Value>) {
     let key = address(object);
-    FROZEN_FOREGROUND.with(|slots| {
-        let mut slots = slots.borrow_mut();
-        // Dead entries go, including one whose address a new object now reuses.
-        slots.retain(|(slot, weak, _)| *slot != key && weak.upgrade().is_some());
-        if let Some(value) = value {
-            slots.push((key, Weak::from_ref(object), value));
-        }
-    });
+    let _old = take_slots(key);
+    if let Some(value) = value {
+        FROZEN_FOREGROUND.with(|slots| slots.borrow_mut().push((key, Weak::from_ref(object), value)));
+    }
     // Descendants inherit the slot without a value of their own.
     crate::visual_sync::mark_force(object);
 }

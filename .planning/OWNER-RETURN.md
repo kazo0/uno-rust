@@ -28,7 +28,9 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | The glide of a flicked list ends with the list and does not go on in the page | Keep it | 13-OWNER-CHECKS.md, decision 1 |
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
+| 15 | When a thread ends and nobody ended its app, the memory of the app is not freed (T-15-11). Freeing it there could end the whole program, because code of the app would run too late. An app that ends in the normal way leaves nothing | Accept | 15-SECURITY.md, accepted risks |
 | 16 | Nine choices for the shared desktop loop, D-03 to D-11: a new crate `uno-host-winit`, one entry point, a new option `--software`, and others | Keep them | 16-CONTEXT.md |
+| all | The size limit of `hello` on Windows, 7,119,974 bytes. About 95,000 are free after phase 15, and the plans of phases 16 to 28 may use more than that if each takes its full limit. Until you answer, phone parts go behind a feature and the total stays. | A new number, with the measured sizes of the merged phases | size-budget.toml, `cargo xtask size` |
 
 ## Found on the way
 

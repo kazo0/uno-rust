@@ -80,6 +80,7 @@ struct State {
 }
 
 thread_local! {
+    // Thread end: the waits go without their release, so only pictures, weak references and the timer do.
     static STATE: RefCell<State> = const {
         RefCell::new(State {
             waits: BTreeMap::new(),
@@ -133,9 +134,10 @@ pub fn add_callback(bytes: u64, release: fn(usize), ctx: usize) -> Entry {
 
 /// Uno `Add`: starts the wait of decoded data nothing displays, the release delay or, with
 /// `after_pass`, until after the layout pass (data that was replaced, once its replacement is
-/// drawn). Never releases anything before it returns.
+/// drawn). Never releases anything before it returns. An image that goes while the thread ends can
+/// come after the table: then nothing waits, and no pump comes for a check or a timer.
 pub(crate) fn add(bytes: u64, release: ReleaseAction, after_pass: bool) -> Entry {
-    let (entry, over_limit) = STATE.with(|state| {
+    let started = STATE.try_with(|state| {
         let mut state = state.borrow_mut();
         let id = state.next_id;
         state.next_id += 1;
@@ -153,6 +155,9 @@ pub(crate) fn add(bytes: u64, release: ReleaseAction, after_pass: bool) -> Entry
         state.pending_bytes += bytes;
         (Entry(id), state.pending_bytes > max_undisplayed_image_bytes())
     });
+    let Ok((entry, over_limit)) = started else {
+        return Entry(0);
+    };
     if after_pass || over_limit {
         request_check();
     } else {

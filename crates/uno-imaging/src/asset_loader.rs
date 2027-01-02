@@ -21,6 +21,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::fmt;
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -106,10 +107,14 @@ type AssetResult = Result<Arc<[u8]>, LoadError>;
 
 thread_local! {
     static LOADER: RefCell<Option<AssetLoader>> = const { RefCell::new(None) };
-    static DECODER: RefCell<Option<Box<dyn ImageEncoderDecoder>>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static DECODER: ManuallyDrop<RefCell<Option<Box<dyn ImageEncoderDecoder>>>> =
+        const { ManuallyDrop::new(RefCell::new(None)) };
     static DISPLAY_SCALE: Cell<f64> = const { Cell::new(1.0) };
     static NEXT_REQUEST_ID: Cell<u64> = const { Cell::new(1) };
-    static PENDING: RefCell<HashMap<u64, PendingAsset>> = RefCell::new(HashMap::new());
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static PENDING: ManuallyDrop<RefCell<HashMap<u64, PendingAsset>>> =
+        ManuallyDrop::new(RefCell::new(HashMap::new()));
     static COMPLETED: RefCell<HashMap<u64, AssetResult>> = RefCell::new(HashMap::new());
 }
 

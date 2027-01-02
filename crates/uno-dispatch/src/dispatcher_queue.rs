@@ -20,6 +20,7 @@ use std::thread::{self, ThreadId};
 use uno_host::{Dispatcher, HostCallbacks, Poster, Priority, PumpResult, TimerId, TimerFn, WorkFn};
 
 thread_local! {
+    // Thread end: as for the queue, work that waits is a function and its context and is not run.
     static CURRENT: RefCell<Option<ThreadState>> = const { RefCell::new(None) };
 }
 

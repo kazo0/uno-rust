@@ -103,6 +103,7 @@ thread_local! {
     static PROVIDER_LINKS: RefCell<Vec<(u64, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
     static NEXT_PROVIDER_LINK: Cell<u64> = const { Cell::new(1) };
     /// Keep-alive timer callbacks.
+    // Thread end: only timers go, which ask for their table with `try_with`.
     static TIMER_CONTEXTS: RefCell<Vec<TimerContext>> = const { RefCell::new(Vec::new()) };
     static NEXT_TIMER_ID: Cell<u64> = const { Cell::new(1) };
 }

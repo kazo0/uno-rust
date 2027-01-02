@@ -121,24 +121,39 @@ fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
     a.into_iter().chain(b).filter(|&at| at != u64::MAX).min()
 }
 
-/// How often [`HostDriver::end`] pumps for the work that an ending app posts.
+/// How often [`HostDriver::end`] pumps for the work that an ending app posts, and how often
+/// `clear_lists` goes over the tables.
 const END_ROUNDS: u32 = 8;
+
+thread_local! {
+    /// A [`drop_dead`] of this thread runs.
+    static DROPPING: Cell<bool> = const { Cell::new(false) };
+}
 
 /// Takes the entries whose owner is gone out of `table`, and drops each one after the borrow: that can
 /// run code of the app. Says whether there was one. Each type of entry makes a copy of this
-/// function, so it does nothing else. One entry at a time is smaller than a list of them.
+/// function, so it does nothing else. One entry at a time is smaller than a list of them. It takes
+/// no more entries than there are now: the drop of one can add the next one without end. Inside of such a
+/// drop it does nothing, for any table: each drop could begin the next one until the stack is used up. What
+/// is dead then goes with the next call, and a reader finds only entries whose owner lives.
 pub(crate) fn drop_dead<T>(table: &RefCell<Vec<T>>, owner: fn(&T) -> &Weak<DependencyObject>) -> bool {
+    if DROPPING.replace(true) {
+        return false;
+    }
     let mut gone = false;
-    loop {
+    let entries = table.borrow().len(); // not in the head of the loop, which would keep the borrow
+    for _ in 0..entries {
         let dead = {
             let mut table = table.borrow_mut();
             table.iter().position(|entry| owner(entry).upgrade().is_none()).map(|index| table.remove(index))
         };
         if dead.is_none() {
-            return gone;
+            break;
         }
         gone = true;
     }
+    DROPPING.set(false);
+    gone
 }
 
 /// One round over the tables that hold something for an owner they do not hold. Says whether
@@ -327,7 +342,8 @@ impl HostDriver {
             // A layout that fails leaves its marks, so the core asks for a frame for good. Without
             // the pause the host would draw without end.
             FrameOutcome::Empty => {
-                if self.shown.get() && !frame_status(&self.root, self.time(now_ns)).again {
+                // `begin_frame` has cleared `owed`, so a frame that is owed here was asked for in this one.
+                if self.shown.get() && !self.owed.get() && !frame_status(&self.root, self.time(now_ns)).again {
                     self.failures.set(0);
                 } else {
                     self.pause(now_ns);
@@ -413,8 +429,14 @@ impl HostDriver {
         data_template::clear_pools();
         recycle_pool_factory::clear();
         asset_loader::drop_image_requests();
-        // An entry can hold the owner of another one.
-        while drop_dead_owners() {}
+        // An entry can hold the owner of another one. What a release function adds without end stays;
+        // the next use of its table drops it.
+        for _ in 0..END_ROUNDS {
+            if !drop_dead_owners() {
+                break;
+            }
+        }
+        uno_props::text_formatting::drop_dead_foregrounds();
     }
 
     /// Takes the content out and runs what that posts, a few times at most: work can post itself.

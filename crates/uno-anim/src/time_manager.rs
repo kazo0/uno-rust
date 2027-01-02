@@ -17,6 +17,7 @@
 //! the live tree (tracking/deviations/261223-iv2-off-tree-endless-storyboards.md).
 
 use std::cell::{Cell, RefCell};
+use std::mem::ManuallyDrop;
 
 use uno_base::{ObjFlags, Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -37,8 +38,10 @@ struct PropertyAnimation {
 
 thread_local! {
     /// Active top-level timelines, oldest first (`m_pTimelineListHead`, walked newest first).
-    static TIMELINES: RefCell<Vec<Strong<DependencyObject>>> = const { RefCell::new(Vec::new()) };
-    static ANIMATIONS: RefCell<Vec<PropertyAnimation>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static TIMELINES: ManuallyDrop<RefCell<Vec<Strong<DependencyObject>>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static ANIMATIONS: ManuallyDrop<RefCell<Vec<PropertyAnimation>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
     /// The host time of the last tick (`m_rLastTickTime`, in ns).
     static LAST_TICK_NS: Cell<u64> = const { Cell::new(0) };
     /// The earliest frame requested since the last tick: `Some(0)` for "as soon as possible",
@@ -200,12 +203,12 @@ pub(crate) fn remove_timeline(timeline: &Strong<DependencyObject>) {
 
 /// Forgets the timelines and animations of an app that ends. None of them raises Completed.
 pub fn reset() {
-    let timelines = TIMELINES.take();
+    let timelines = TIMELINES.with(|it| it.take());
     for timeline in &timelines {
         with_state(timeline, |s| s.in_time_manager = false);
     }
     // Dropped without a borrow, and before the clock: a drop can ask for a frame.
-    drop((timelines, ANIMATIONS.take(), timeline::take_pending_completed()));
+    drop((timelines, ANIMATIONS.with(|it| it.take()), timeline::take_pending_completed()));
     LAST_TICK_NS.with(|t| t.set(0));
     NEXT_FRAME_NS.with(|t| t.set(None));
 }

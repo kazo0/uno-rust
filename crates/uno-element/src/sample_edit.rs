@@ -14,6 +14,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::PropertyIndex;
@@ -63,12 +64,13 @@ struct EditState {
 }
 
 thread_local! {
-    static EDITS: RefCell<HashMap<usize, EditState>> = RefCell::new(HashMap::new());
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static EDITS: ManuallyDrop<RefCell<HashMap<usize, EditState>>> = ManuallyDrop::new(RefCell::new(HashMap::new()));
 }
 
 /// Lets go of every element, for an app that ends.
 pub(crate) fn clear() {
-    drop(EDITS.take());
+    drop(EDITS.with(|it| it.take()));
 }
 
 fn ctx_of(element: &DependencyObject) -> *mut c_void {

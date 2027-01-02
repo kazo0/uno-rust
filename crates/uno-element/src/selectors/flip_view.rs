@@ -134,6 +134,7 @@ struct FlipViewState {
 }
 
 thread_local! {
+    // Thread end: timers and weak references go. A timer asks for its table with `try_with`.
     static FLIP_VIEWS: RefCell<Vec<FlipViewState>> = const { RefCell::new(Vec::new()) };
     static NEXT_LINK: Cell<u64> = const { Cell::new(1) };
 }

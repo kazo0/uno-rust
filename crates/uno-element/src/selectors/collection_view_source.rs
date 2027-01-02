@@ -32,6 +32,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
@@ -70,7 +71,8 @@ struct CvsState {
 }
 
 thread_local! {
-    static SOURCES: RefCell<Vec<CvsState>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static SOURCES: ManuallyDrop<RefCell<Vec<CvsState>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
     static NEXT_LINK: Cell<u64> = const { Cell::new(1) };
 }
 

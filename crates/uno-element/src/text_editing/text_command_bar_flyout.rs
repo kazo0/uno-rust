@@ -40,6 +40,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -146,8 +147,9 @@ type DefaultFlyout = (Weak<DependencyObject>, u32, Strong<DependencyObject>);
 
 thread_local! {
     /// The default `ContextFlyout`/`SelectionFlyout` of each text control.
-    static DEFAULT_FLYOUTS: RefCell<Vec<DefaultFlyout>> =
-        const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static DEFAULT_FLYOUTS: ManuallyDrop<RefCell<Vec<DefaultFlyout>>> =
+        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 /// Drops the default flyouts of controls that are gone, and says whether there was one.
@@ -210,7 +212,8 @@ struct Menu {
 }
 
 thread_local! {
-    static MENUS: RefCell<Vec<Menu>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static MENUS: ManuallyDrop<RefCell<Vec<Menu>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 /// Drops the buttons of flyouts that are gone, and says whether there was one.

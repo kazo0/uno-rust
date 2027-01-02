@@ -50,6 +50,7 @@ pub struct RenderingToken(u64);
 
 thread_local! {
     /// `Compositor.GetSharedCompositor()` (Uno): one lean compositor per UI thread.
+    // Thread end: it counts visuals and has none.
     static SHARED_COMPOSITOR: Compositor = Compositor::new();
     /// `CompositionTarget.Rendering` subscribers, in registration order.
     static RENDERING_HANDLERS: RefCell<Vec<(u64, RenderingHandler, usize)>> =
@@ -78,7 +79,8 @@ pub fn add_rendering_handler(handler: RenderingHandler, ctx: usize) -> Rendering
 
 /// Unsubscribes the handler `token` names; an unknown or already removed token is ignored.
 pub fn remove_rendering_handler(token: RenderingToken) {
-    RENDERING_HANDLERS.with(|h| h.borrow_mut().retain(|(id, ..)| *id != token.0));
+    // Also from the drop of an element at the end of a thread, when the table can be gone.
+    let _ = RENDERING_HANDLERS.try_with(|h| h.borrow_mut().retain(|(id, ..)| *id != token.0));
 }
 
 /// Whether any `CompositionTarget.Rendering` handler is registered

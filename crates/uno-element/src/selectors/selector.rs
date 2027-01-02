@@ -43,6 +43,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -192,7 +193,8 @@ struct SelectorState {
 }
 
 thread_local! {
-    static SELECTORS: RefCell<Vec<SelectorState>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static SELECTORS: ManuallyDrop<RefCell<Vec<SelectorState>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
     static NEXT_LINK: Cell<u64> = const { Cell::new(1) };
 }
 
