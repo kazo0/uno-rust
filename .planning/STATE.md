@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 19
 current_phase_name: Screen Reader Core and Windows Bridge
 status: executing
-stopped_at: Plan 19-02 implemented, next 19-01
-last_updated: "2027-01-02T17:07:14.988298+00:00"
+stopped_at: Plan 19-01 implemented, next 19-10
+last_updated: "2027-01-02T17:43:05.898541+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified set positions and sizes with Phase 28 integrated
-state_head: 8dfc5a6ef5f954f5a0f0f80af764d33eb7410965
+last_activity_desc: Verified peer lookup, notification delivery and listener guards
+state_head: 34d81defa8ce943c2ef3120691af675c4029f4dd
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 19 — Screen Reader Core and Windows Bridge
-Plan: 1 of 14 implemented. Next is 19-01 for peer lookup and notifications.
-Status: The Windows bridge awaits Phase 16. Preserve the Phase 28 callback guards in automation_event_sink.rs when implementing 19-01.
-Last activity: 2027-01-02 — Integrated main at d7ab2bc8 and verified 298 focused tests. See 19-02-SUMMARY.md.
+Plan: 2 of 14 implemented. Next is 19-10 for tab and combo box event listeners.
+Status: The Windows bridge awaits Phase 16. The Phase 28 callback guards remain in place. Eleven Win32 screen checks still need a readable desktop.
+Last activity: 2027-01-02 — Verified 204 focused tests. See 19-01-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 19-01.
+Stopped at: Continue with 19-10.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify peer lookup and notification delivery. Keep the owner checks and Phase 28 performance decisions open.
+- Check event-only peer creation in tabs and combo boxes. Keep the owner checks and Phase 28 performance decisions open.
