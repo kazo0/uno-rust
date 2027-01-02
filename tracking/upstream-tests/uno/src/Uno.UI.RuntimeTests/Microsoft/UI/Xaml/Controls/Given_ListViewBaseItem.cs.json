@@ -5,31 +5,31 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_ChangeVisualState_Emits_WinUI_Sequence"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_Rounded_Chrome_Single_Mode_Indicator_Enabled"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_Mouse_Hover_PointerOver"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_Touch_Press_Pressed_After_Delay"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_Touch_Tap_Holds_Pressed"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_Right_Button_Pressed"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_GamepadA_Pressed_But_Not_Enter"
     },
     {
@@ -37,27 +37,27 @@
       "name": "When_SelectionMode_None_Masks_Selected"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_ReadOnly_Masks_PointerOver"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_Disabled_Clears_Touch_Flags"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_SelectionMode_And_CheckBox_Change_Refresh_MultiSelect_States"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_SelectionMode_Changes_Refresh_SelectionIndicator_States"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_Recycled_Clears_Interaction_State"
     },
     {
-      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "disposition": "ported",
       "name": "When_Container_Prepared_Clears_Interaction_State"
     },
     {
