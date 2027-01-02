@@ -524,11 +524,13 @@ pub fn run_message(hwnd: HWND, message: &ImeMessage) -> Vec<ImeOutput> {
     outputs
 }
 
-/// Drops the IME state kept for `hwnd` (called when the window is destroyed).
+/// Drops the IME state kept for `hwnd` (called when the window is destroyed). A composition that is open
+/// there goes too, or the next window would get no characters.
 pub fn remove_window(hwnd: HWND) {
-    WINDOW_STATES.with(|states| {
-        states.borrow_mut().remove(&(hwnd as isize));
-    });
+    let state = WINDOW_STATES.with_borrow_mut(|states| states.remove(&(hwnd as isize)));
+    if state.is_some_and(|state| state.is_composing()) {
+        COMPOSITION_OPEN.set(false);
+    }
     PLACEMENTS.with(|placements| {
         placements.borrow_mut().remove(&(hwnd as isize));
     });
@@ -1136,6 +1138,17 @@ mod tests {
         let messages = [composition_message("か", 1), result_message("か"), composition_message("", 0), end_message()];
         let back = messages.map(|message| run_message(hwnd, &message));
         CANCELS.with_borrow_mut(|cancels| cancels.push((ASSOCIATED.get(), back.concat())));
+    }
+
+    /// Else no key of the next window would give a `Character`.
+    #[test]
+    fn a_window_that_goes_ends_its_open_composition() {
+        let hwnd = 0x4321 as HWND;
+        run_message(hwnd, &start_message());
+        run_message(hwnd, &composition_message("か", 1));
+        assert!(composition_open());
+        remove_window(hwnd);
+        assert!(!composition_open());
     }
 
     /// The client gets its cancel from the core, which then turns the input method off.

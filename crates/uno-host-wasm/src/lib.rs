@@ -1,6 +1,7 @@
 //! `uno-host-wasm`: the Rust-owned Emscripten browser host (APP-06, ADR 0002 path A).
 //!
-//! One thread, one [`ContentRoot`], one raster target from the production graphics adapter
+//! One thread, one [`HostDriver`] with the queue, the [`ContentRoot`] and the frame schedule that
+//! every host shares, and one raster target from the production graphics adapter
 //! ([`SkiaDrawingFactory`]). The browser supplies time as monotonic milliseconds; the host turns
 //! it into nanoseconds once ([`ms_to_ns`]) and never reads a clock (D-18).
 //!
@@ -14,7 +15,7 @@
 //! fresh snapshot. A WebGL failure before or after acquisition, or a context loss, abandons the
 //! GPU state and presents raster with the same content root; restoration rebuilds GPU state.
 //!
-//! The `browser` feature adds the retained state and the frozen `uno_*` exports ([`browser`]).
+//! [`page`] holds the host of the page; the `browser` feature adds the frozen `uno_*` exports.
 
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -25,6 +26,7 @@ use std::sync::Arc;
 use uno_base::Strong;
 use uno_composition::frame_snapshot::replay;
 use uno_dispatch::{DispatchError, DispatcherQueue};
+use uno_element::host_driver::{DriverError, FrameOutcome, HostDriver, Next};
 use uno_element::{ContentRoot, LayoutError, LiveTreeError, composition_target, window_input};
 use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
@@ -191,6 +193,15 @@ impl From<LayoutError> for HostError {
     }
 }
 
+impl From<DriverError> for HostError {
+    fn from(error: DriverError) -> Self {
+        match error {
+            DriverError::Dispatch(error) => HostError::Dispatch(error),
+            DriverError::Layout(error) => HostError::Layout(error),
+        }
+    }
+}
+
 /// The renderer presenting frames. The values cross the export boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Backend {
@@ -200,28 +211,28 @@ pub enum Backend {
     WebGl = 2,
 }
 
-/// What a [`BrowserHost::drain`] left behind.
+/// What comes next, after a [`BrowserHost::drain`] or for a [`BrowserHost::next`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DrainResult {
     /// The content needs a frame.
     pub dirty: bool,
-    /// [`delay_ms`] of the next dispatcher or animation deadline after the drain. An animation
-    /// that is due now is not in it: `dirty` asks for the frame that ticks it.
+    /// [`delay_ms`] of the next dispatcher or animation deadline. An animation that is due now is
+    /// not in it, or the page would queue drain after drain: `dirty` asks for the frame that ticks it.
     pub delay_ms: f64,
 }
 
-/// The single-threaded browser host: dispatcher queue, content root, graphics factory and the
-/// raster target the frame is replayed into.
+/// The single-threaded browser host: the shared driver, graphics factory and the raster target the
+/// frame is replayed into.
 pub struct BrowserHost {
-    dispatcher: DispatcherQueue,
-    root: Rc<ContentRoot>,
+    driver: Rc<HostDriver>,
     factory: SkiaDrawingFactory,
     target: Option<Box<dyn SoftwareRenderTarget>>,
     size_px: (u32, u32),
     pixels: Vec<u8>,
     now_ns: u64,
+    /// The time of the last [`BrowserHost::next`].
+    asked_ns: u64,
     frames: u32,
-    visible: bool,
     /// The page asked for WebGL; raster is used while it is unavailable or lost.
     prefer_gl: bool,
     gl: Option<webgl::GlSurface>,
@@ -251,38 +262,34 @@ impl BrowserHost {
             wake: signal_wake,
             request_frame: signal_frame,
         });
-        let root = Rc::new(ContentRoot::new());
-        root.set_size(SizeF {
-            width: width_dip as f32,
-            height: height_dip as f32,
-        });
-        root.set_rasterization_scale(scale as f32);
-        root.set_host_window(HOST_WINDOW_TOKEN);
+        let driver = Rc::new(HostDriver::new(dispatcher));
+        driver.content_root().set_host_window(HOST_WINDOW_TOKEN);
         input::install_services();
+        assets::forget_requests();
         uno_element::window::install_window_factory();
         uno_imaging::install_image_decoder(factory.create_image_decoder());
-        uno_imaging::set_display_scale(scale);
-        Ok(BrowserHost {
-            dispatcher,
-            root,
+        let mut host = BrowserHost {
+            driver,
             factory,
             target: None,
             size_px,
             pixels: Vec::new(),
             now_ns: 0,
+            asked_ns: 0,
             frames: 0,
-            visible: true,
             prefer_gl: false,
             gl: None,
             generation: 0,
             capture: false,
             presented_size: (0, 0),
-        })
+        };
+        host.set_metrics(width_dip, height_dip, scale, size_px);
+        Ok(host)
     }
 
     /// The hosted content root.
     pub fn content_root(&self) -> &ContentRoot {
-        &self.root
+        self.driver.content_root()
     }
 
     /// The production graphics factory the frames are drawn with.
@@ -292,7 +299,7 @@ impl BrowserHost {
 
     /// Sets the window content (the content root's root visual) and asks for a frame.
     pub fn set_content(&mut self, content: Strong<DependencyObject>) -> Result<(), HostError> {
-        self.root.set_root_visual(Some(content))?;
+        self.driver.content_root().set_root_visual(Some(content))?;
         raise_signals(SIGNAL_FRAME);
         Ok(())
     }
@@ -307,18 +314,34 @@ impl BrowserHost {
     /// Runs posted work and due timers without drawing.
     pub fn drain(&mut self, now_ms: f64) -> Result<DrainResult, HostError> {
         let now = self.advance(now_ms)?;
-        let pump = self.dispatcher.pump(now)?;
-        let status = composition_target::frame_status(&self.root, now);
-        let dirty = pump.needs_frame || status.again;
-        if dirty {
+        let next = self.driver.drain(now)?;
+        Ok(self.answer(next, now))
+    }
+
+    /// What [`drain`](Self::drain) would answer at `now_ms`, without running anything. The page asks
+    /// after each call that can have posted work or started or stopped a timer. The host clock stays
+    /// where it is, because the time of the next animation frame can be a little earlier than
+    /// `now_ms`; only a [`resize`](Self::resize) takes the time over.
+    pub fn next(&mut self, now_ms: f64) -> Result<DrainResult, HostError> {
+        let asked = ms_to_ns(now_ms).ok_or(HostError::InvalidTime(now_ms))?;
+        self.asked_ns = self.asked_ns.max(asked);
+        let now = self.now_ns.max(asked);
+        Ok(self.answer(self.driver.next(now), now))
+    }
+
+    /// Asks the page for the frame that is due and gives it the delay until the next wake.
+    fn answer(&self, next: Next, now: u64) -> DrainResult {
+        if next.draw {
             raise_signals(SIGNAL_FRAME);
         }
-        // An animation that is due ticks in the frame requested above, so `wake_at_ns` leaves it
-        // out. As a delay of 0 it would make the page queue drain after drain until that frame runs.
-        Ok(DrainResult {
-            dirty,
-            delay_ms: delay_ms(pump.next_wake_ns.into_iter().chain(status.wake_at_ns).min(), now),
-        })
+        DrainResult { dirty: next.draw, delay_ms: delay_ms(next.wake_at_ns, now) }
+    }
+
+    /// Asks the page for what is due after a call that has no delay as its result.
+    fn signal(&self, next: Next, now: u64) {
+        if self.answer(next, now).delay_ms == 0.0 {
+            raise_signals(SIGNAL_WAKE);
+        }
     }
 
     /// One browser frame: pump, take the frame snapshot, replay it into the raster target and
@@ -335,8 +358,21 @@ impl BrowserHost {
     /// [`frame`](Self::frame) at host time `now` (nanoseconds, already on the host clock), cleared
     /// to `clear` (ARGB) before the snapshot is replayed.
     fn frame_at(&mut self, now: u64, clear: u32) -> Result<u32, HostError> {
-        self.dispatcher.pump(now)?;
-        let snapshot = composition_target::frame(&self.root, &self.factory, now)?;
+        self.driver.drain(now)?;
+        self.driver.begin_frame();
+        let drawn = self.commit_and_replay(now, clear);
+        let outcome = if drawn.is_ok() { FrameOutcome::Shown } else { FrameOutcome::Later };
+        // The driver hears of an error first, or it would wait for this frame for good.
+        let next = self.driver.finished(outcome, now);
+        self.signal(next, now);
+        drawn?;
+        self.presented_size = self.size_px;
+        self.frames = self.frames.saturating_add(1);
+        Ok(self.frames)
+    }
+
+    fn commit_and_replay(&mut self, now: u64, clear: u32) -> Result<(), HostError> {
+        let snapshot = self.driver.frame(now, &self.factory, 0)?;
         if let Some(gl) = self.gl.as_mut() {
             match gl.render(&snapshot, self.size_px, self.capture, clear) {
                 Ok(pixels) => self.pixels = pixels,
@@ -355,47 +391,50 @@ impl BrowserHost {
             replay(&snapshot, session);
             self.pixels = target.read_pixels();
         }
-        self.presented_size = self.size_px;
-        self.frames = self.frames.saturating_add(1);
-        if self.dispatcher.next_wake().is_some_and(|deadline| deadline <= now) {
-            raise_signals(SIGNAL_WAKE);
-        }
-        if composition_target::frame_status(&self.root, now).again {
-            raise_signals(SIGNAL_FRAME);
-        }
-        Ok(self.frames)
+        Ok(())
     }
 
-    /// Resizes the canvas. The next frame allocates a target of the new backing size.
+    /// Resizes the canvas. The next frame allocates a target of the new backing size. It has no time
+    /// of its own, so a timer that a handler of the app starts counts from the last
+    /// [`next`](Self::next).
     pub fn resize(&mut self, width_dip: f64, height_dip: f64, scale: f64) -> Result<(), HostError> {
         let size_px = backing_size(width_dip, height_dip, scale)?;
-        // Through the input boundary, as Win32 does: a new size closes light-dismiss popups.
-        for event in [
-            InputEvent::new(InputKind::ScaleChanged, self.now_ns).with_scale(scale),
-            InputEvent::new(InputKind::Resize, self.now_ns).with_size(width_dip, height_dip),
-        ] {
-            window_input(&self.root, &event).map_err(|e| HostError::Input(e.to_string()))?;
-        }
-        uno_imaging::set_display_scale(scale);
-        if size_px != self.size_px {
-            self.size_px = size_px;
-            self.target = None;
-        }
+        self.now_ns = self.now_ns.max(self.asked_ns);
+        self.set_metrics(width_dip, height_dip, scale, size_px);
         raise_signals(SIGNAL_FRAME);
         Ok(())
     }
 
+    /// Takes over a size and a scale that [`backing_size`] accepted.
+    fn set_metrics(&mut self, width_dip: f64, height_dip: f64, scale: f64, size_px: (u32, u32)) {
+        if size_px != self.size_px {
+            self.size_px = size_px;
+            self.target = None;
+        }
+        // Before the app hears of it.
+        uno_imaging::set_display_scale(scale);
+        input::set_display(size_px, scale);
+        let size = SizeF { width: width_dip as f32, height: height_dip as f32 };
+        self.driver.set_metrics(size, scale as f32, self.now_ns);
+    }
+
     /// Records page visibility. Becoming visible asks for one fresh drain and frame.
     pub fn set_visible(&mut self, visible: bool) {
-        if visible && !self.visible {
+        if visible && !self.is_visible() {
             raise_signals(SIGNAL_WAKE | SIGNAL_FRAME);
         }
-        self.visible = visible;
+        self.driver.set_visible(visible);
     }
 
     /// Whether the page is visible.
     pub fn is_visible(&self) -> bool {
-        self.visible
+        self.driver.is_visible()
+    }
+
+    /// Ends the app ([`HostDriver::end`]) and lets go of the host. Another one can start after it on
+    /// the same thread.
+    pub fn end(self) {
+        self.driver.end(self.now_ns.max(self.asked_ns));
     }
 
     /// The last presented frame: straight RGBA8, tightly packed, `frame_size()` pixels. Empty
@@ -520,8 +559,8 @@ impl BrowserHost {
     pub fn case_settle(&mut self) -> Result<(), HostError> {
         for _ in 0..CASE_MAX_SETTLE_FRAMES {
             self.frame_at(self.now_ns, 0)?;
-            if self.dispatcher.next_wake().is_none()
-                && composition_target::layout_is_clean(&self.root)
+            if self.driver.queue().next_wake().is_none()
+                && composition_target::layout_is_clean(self.driver.content_root())
                 && !uno_element::simple_transitions::has_active_brush_transitions()
             {
                 return Ok(());
@@ -543,7 +582,7 @@ impl BrowserHost {
     /// The window `Activated` event at timestamp 0, routed without pumping.
     pub fn case_activate(&mut self) -> Result<(), HostError> {
         let event = InputEvent::new(InputKind::Activated, 0);
-        window_input(&self.root, &event).map(|_| ()).map_err(|e| HostError::Input(e.to_string()))
+        window_input(self.driver.content_root(), &event).map(|_| ()).map_err(|e| HostError::Input(e.to_string()))
     }
 
     /// One synthetic mouse event at `(x, y)` window DIPs, stamped with the fake clock, which then
@@ -560,7 +599,7 @@ impl BrowserHost {
             .with_flags(flags)
             .with_wheel_delta(0);
         self.now_ns += CASE_INPUT_STEP_NS;
-        window_input(&self.root, &event).map(|_| ()).map_err(|e| HostError::Input(e.to_string()))
+        window_input(self.driver.content_root(), &event).map(|_| ()).map_err(|e| HostError::Input(e.to_string()))
     }
 }
 
@@ -782,19 +821,61 @@ mod webgl {
     }
 }
 
-/// The retained browser state and the frozen JS-facing exports (contract v1).
+/// The one host of the page, which stays after `main` returned to the browser.
+pub mod page {
+    use std::cell::RefCell;
+
+    use crate::BrowserHost;
+
+    /// The host, and what runs after its end.
+    type Slot = Option<(BrowserHost, fn())>;
+
+    thread_local! {
+        // Thread end: the thread of a page does not end (`-sEXIT_RUNTIME=0`).
+        static HOST: RefCell<Slot> = const { RefCell::new(None) };
+    }
+
+    /// Makes a host with `make` and keeps it. A host that is there ends first: its end would take
+    /// away what the app of the new one has made. `after_end` lets go of what the app itself keeps;
+    /// it runs when the host is gone.
+    pub fn retain<E>(make: impl FnOnce() -> Result<BrowserHost, E>, after_end: fn()) -> Result<(), E> {
+        end();
+        let host = make()?;
+        HOST.set(Some((host, after_end)));
+        Ok(())
+    }
+
+    /// Runs `f` with the host, or returns `None` before [`retain`] and after [`end`].
+    pub fn with_host<R>(f: impl FnOnce(&mut BrowserHost) -> R) -> Option<R> {
+        HOST.with_borrow_mut(|slot| slot.as_mut().map(|(host, _)| f(host)))
+    }
+
+    /// Ends the app and lets go of its host; without one it does nothing. The host leaves the slot
+    /// first, so a handler of the app that comes back here finds no open borrow.
+    pub fn end() {
+        if let Some((host, after_end)) = HOST.take() {
+            host.end();
+            after_end();
+        }
+        crate::take_signals();
+    }
+}
+
+/// The frozen JS-facing exports (contract v1).
 ///
 /// | Export | Meaning |
 /// |---|---|
 /// | `uno_host_abi_version() -> u32` | `1` |
 /// | `uno_frame(now_ms: f64) -> i32` | pump, snapshot, present; frame number, or `-1` on error |
 /// | `uno_drain(now_ms: f64) -> f64` | run due work; `-1` idle, `0` due, else remaining ms; `-2` error |
+/// | `uno_next(now_ms: f64) -> f64` | 15-06: the same answer as `uno_drain`, without running anything |
 /// | `uno_signals() -> u32` | take [`SIGNAL_WAKE`] / [`SIGNAL_FRAME`] bits |
 /// | `uno_visibility(visible: u32)` | page shown (nonzero) or hidden |
 /// | `uno_resize(w_dip: f64, h_dip: f64, scale: f64) -> i32` | `0`, or `-1` on rejection |
 /// | `uno_pixels_ptr() -> *const u8`, `uno_pixels_len() -> u32` | last frame, straight RGBA |
 /// | `uno_frame_width() -> u32`, `uno_frame_height() -> u32` | last frame size in pixels |
-/// | `uno_teardown()` | drop the host and clear its callbacks |
+/// | `uno_teardown()` | end the app, drop the host and clear its callbacks; the calls above then do nothing |
+/// | `uno_start(scale: f64) -> i32` | 15-06, in the app (apps/catalog/src/browser.rs): start it again; `0` when there is a host |
 /// | `uno_surface_set_backend(prefer_gl: u32) -> u32` | 10-02: request raster (0) or WebGL2 (1); returns the [`Backend`](crate::Backend) in use |
 /// | `uno_surface_backend() -> u32`, `uno_surface_generation() -> u32` | renderer in use, surface generation |
 /// | `uno_surface_lost() -> u32`, `uno_surface_restored() -> u32` | `webglcontextlost` / `webglcontextrestored`; renderer after |
@@ -806,27 +887,10 @@ mod webgl {
 /// Times are monotonic milliseconds as `f64`; Rust converts them to nanoseconds once.
 #[cfg(feature = "browser")]
 pub mod browser {
-    use std::cell::RefCell;
-
-    use crate::BrowserHost;
+    pub use crate::page::{end, retain, with_host};
 
     /// The contract version `uno_host_abi_version` reports.
     pub const ABI_VERSION: u32 = 1;
-
-    thread_local! {
-        /// App-lifetime host state, retained after `main` returns to the browser.
-        static HOST: RefCell<Option<BrowserHost>> = const { RefCell::new(None) };
-    }
-
-    /// Retains `host` for the exports. Replaces (and drops) a previous host.
-    pub fn retain(host: BrowserHost) {
-        HOST.with(|slot| *slot.borrow_mut() = Some(host));
-    }
-
-    /// Runs `f` with the retained host, or returns `None` before [`retain`] / after teardown.
-    pub fn with_host<R>(f: impl FnOnce(&mut BrowserHost) -> R) -> Option<R> {
-        HOST.with(|slot| slot.borrow_mut().as_mut().map(f))
-    }
 
     fn report(what: &str, error: &dyn std::fmt::Display) {
         eprintln!("uno-host-wasm: {what}: {error}");
@@ -855,6 +919,18 @@ pub mod browser {
             Some(Ok(result)) => result.delay_ms,
             Some(Err(error)) => {
                 report("drain", &error);
+                -2.0
+            }
+            None => -2.0,
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_next(now_ms: f64) -> f64 {
+        match with_host(|host| host.next(now_ms)) {
+            Some(Ok(result)) => result.delay_ms,
+            Some(Err(error)) => {
+                report("next", &error);
                 -2.0
             }
             None => -2.0,
@@ -961,8 +1037,7 @@ pub mod browser {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn uno_teardown() {
-        HOST.with(|slot| slot.borrow_mut().take());
-        crate::take_signals();
+        end();
     }
 }
 

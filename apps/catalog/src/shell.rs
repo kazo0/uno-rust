@@ -8,6 +8,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::Strong;
 use uno_element::dialogs::content_dialog::ContentDialog;
@@ -37,7 +38,9 @@ struct ShellState {
 }
 
 thread_local! {
-    static SHELL: RefCell<Option<ShellState>> = const { RefCell::new(None) };
+    /// It is leaked when the thread ends, as what the framework keeps: an app that nobody ended must not
+    /// free its elements then.
+    static SHELL: ManuallyDrop<RefCell<Option<ShellState>>> = const { ManuallyDrop::new(RefCell::new(None)) };
 }
 
 /// `App.xaml`'s `<XamlControlsResources/>`: installs the embedded Fluent theme and merges it into
@@ -87,6 +90,13 @@ pub fn startup() -> Result<Strong<DependencyObject>, String> {
         })
     });
     Ok(nav)
+}
+
+/// Lets go of the shell and sets the settings back, for an app that has ended. Another [`startup`] can
+/// follow on the same thread.
+pub fn shutdown() {
+    drop(SHELL.with(|it| it.take())); // outside the borrow: the handlers of the shell read it
+    settings::apply(&settings::CatalogSettings::DEFAULT);
 }
 
 /// The page name an item stands for: its `Tag`, or `Settings` for the settings item.
@@ -165,7 +175,7 @@ fn dialog_header(page: &DependencyObject) -> Result<Value, String> {
 extern "C" fn on_show_dialog(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     // The header lives outside the Frame. Ignore a Click from a previous page's launcher.
     let Some(page) = current_page() else { return };
-    let Some(nav) = SHELL.with_borrow(|s| s.as_ref().map(|state| state.nav.clone())) else { return };
+    let Some(nav) = SHELL.with(|s| s.borrow().as_ref().map(|state| state.nav.clone())) else { return };
     let Value::Object(header) = NavigationView::header(&nav) else { return };
     if !sender.parent().is_some_and(|parent| parent.ptr_eq(&header)) {
         return;

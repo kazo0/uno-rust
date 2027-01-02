@@ -47,7 +47,7 @@ use uno_props::{
 use uno_styling::framework_theming::{
     self, FixedSystemSettings, install_system_settings, notify_system_settings_changed,
 };
-use uno_styling::{ResourceDictionary, ResourceScope, Setter, theme_resource_value};
+use uno_styling::{ResourceDictionary, Setter, theme_resource_value};
 use uno_types::{Color, Duration, SizeF};
 
 const STATE_LIGHT: Color = Color {
@@ -268,7 +268,7 @@ fn fixture() -> StateFixture {
     let template = ControlTemplate::create_with_scope(
         Some(TypeIndex(TYPE_CONTENTCONTROL)),
         TemplateFactory::new(state_change_template),
-        ResourceScope::from_dictionary(themed_state_dictionary()),
+        support::scope_of(themed_state_dictionary()),
     );
     Control::set_template(&control, Some(&template)).expect("Template");
     let root = TestRoot::new(

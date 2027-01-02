@@ -102,6 +102,11 @@ thread_local! {
     static OPEN_FLYOUTS: RefCell<Vec<Weak<DependencyObject>>> = const { RefCell::new(Vec::new()) };
 }
 
+/// The live tree consults this table on leave, even for an element with no entry.
+pub(crate) fn can_leave_tree() -> bool {
+    OPEN_FLYOUTS.try_with(|_| ()).is_ok()
+}
+
 pub(crate) static FLYOUT_BASE_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_FLYOUTBASE),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),

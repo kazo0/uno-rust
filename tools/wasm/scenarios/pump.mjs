@@ -7,6 +7,8 @@
 //               timer generation, a settled 500 ms idle window
 //   visibility  a real second tab hides the page for 5+ periods; one late tick and one fresh
 //               frame on return, then posted work paints
+//   restart     the catalog ends and starts ten times on one page, with raster and with WebGL2
+//   idle        five seconds in which a page at rest and a hidden page with an animation do nothing
 //
 // Live cases use the Diagnostic package (probe exports, never public), rebuilt from the current
 // tree unless a same-build package exists. The page records every drain/frame call and the probe
@@ -15,7 +17,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
 
-const CASES = ['unit', 'post', 'deadline', 'visibility'];
+import { argumentsScript } from './catalog.mjs';
+
+const CASES = ['unit', 'post', 'deadline', 'visibility', 'restart', 'idle'];
 const PROBE_EXPORTS = ['_uno_probe_post', '_uno_probe_timer', '_uno_probe_stop', '_uno_probe_take'];
 const NAV_MS = 60_000;
 const SETTLED = '!unoHost.frameRequested && !unoHost.wakeQueued';
@@ -60,7 +64,7 @@ export function checkPostTrace(turns, burst, nested) {
 function hostModel() {
   const m = {
     now: 0, signals: 0, queue: [], timers: new Map(), ran: [], calls: [], frames: 0, visible: true,
-    nested: null, dirty: false,
+    nested: null, dirty: false, asked: -1, resizes: [],
     post(id) {
       const wasEmpty = m.queue.length === 0;
       m.queue.push(id);
@@ -108,6 +112,14 @@ function hostModel() {
       if (m.dirty) { m.dirty = false; m.signals |= 2; }
       return m.delay();
     },
+    _uno_next(t) {
+      if (!valid(t)) return -2;
+      m.asked = t;
+      if (m.dirty) m.signals |= 2;
+      const due = m.next();
+      if (due === null) return -1;
+      return due <= t ? 0 : due - t;
+    },
     _uno_frame(t) {
       if (!valid(t)) return -1;
       const ids = m.pump(t);
@@ -121,8 +133,9 @@ function hostModel() {
       if (v && !m.visible) m.signals |= 3;
       m.visible = Boolean(v);
     },
-    _uno_resize() { m.signals |= 2; return 0; },
+    _uno_resize() { m.resizes.push({ asked: m.asked }); m.signals |= 2; return 0; },
     _uno_teardown() {},
+    _uno_surface_backend() { return 1; },
   };
   return m;
 }
@@ -177,10 +190,20 @@ function loadPage(repo) {
   const pump = readFileSync(join(repo, 'apps/catalog/web/pump.js'), 'utf8');
   const v = virtualBrowser();
   const model = hostModel();
-  const canvas = { clientWidth: 1024, clientHeight: 720, width: 1024, height: 720 };
+  // One object for each id. As in a browser, a new `textContent` takes the children away.
+  const elements = {};
+  const element = (id) => elements[id] ??= {
+    attributes: {}, children: [],
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    set textContent(text) { this.children = [text]; },
+  };
+  const canvas = Object.assign(element('uno-canvas'), { clientWidth: 1024, clientHeight: 720, width: 1024, height: 720 });
+  element('uno-failure').hidden = true;
+  element('uno-host').children.push(canvas, element('uno-failure'));
   const document = {
     get hidden() { return v.hidden; },
-    getElementById: () => canvas,
+    getElementById: element,
     addEventListener: (type, fn) => v.listeners.push({ type, fn }),
   };
   const sandbox = {
@@ -199,7 +222,7 @@ function loadPage(repo) {
     v.hidden = hidden;
     for (const l of v.listeners) if (l.type === 'visibilitychange') l.fn();
   };
-  return { v, model, host, setHidden };
+  return { v, model, host, setHidden, canvas, element, sandbox };
 }
 
 function caseUnit(ctx, report) {
@@ -322,9 +345,86 @@ function caseUnit(ctx, report) {
     `visible=${ticksVisible} late=${lateTicks} first=${resumed[0]?.kind}`);
   report.check('unit.resume_one_frame', model.frames === hiddenMark.frames + 1 && host.timerMs === 100 && stats.resumes === 1,
     `frames=${model.frames - hiddenMark.frames} armed=${host.timerMs}`);
+  unitIdleMinutes(ctx, report);
+  unitStartAgain(ctx, report);
+  unitScaleChanges(ctx, report);
   report.check('unit.no_console_errors', v.errors.length === 0, v.errors.join(' | '));
   facts.final = { ...stats };
   report.fact('unit', facts);
+}
+
+// Calls that carry no time, on a page that has been idle for nine minutes.
+function unitIdleMinutes(ctx, report) {
+  const { v, model, host, setHidden, canvas } = loadPage(ctx.repo);
+  host.start();
+  v.settle();
+  host.drain();
+  model.addTimer(1, 600_000, false);
+  host.dispatchSignals();
+  const armed = host.timerMs;
+  v.time = 540_000;
+  host.dispatchSignals();
+  report.check('unit.recheck_uses_the_clock', armed === 600_000 && host.timerMs === 60_000 && model.ran.length === 0,
+    `armed=${armed}->${host.timerMs}`);
+  setHidden(true);
+  canvas.clientWidth = 800;
+  setHidden(false);
+  report.check('unit.resize_hears_the_clock', model.resizes.length === 1 && model.resizes[0].asked === 540_000, JSON.stringify(model.resizes));
+}
+
+// `start` on a module without a host: one that cannot start, then one that can.
+function unitStartAgain(ctx, report) {
+  const { model, host, canvas, element } = loadPage(ctx.repo);
+  const region = element('uno-host'), message = element('uno-failure');
+  const asked = [];
+  let backend = 0, answer = -1;
+  model.Module._uno_surface_backend = () => backend;
+  model.Module._uno_start = (scale) => { asked.push(scale); return answer; };
+  const state = () => `role=${region.attributes.role} message hidden=${message.hidden} canvas on the page=${region.children.includes(canvas)}`;
+  host.start();
+  report.check('unit.a_failed_start_shows_the_message', !host.started && asked.join() === '1' && region.attributes.role === 'alert'
+    && !message.hidden && region.children.includes(canvas), `asked=${asked} ${state()}`);
+  answer = 0;
+  host.start();
+  report.check('unit.a_good_start_after_it_is_seen', host.started && region.attributes.role === undefined
+    && message.hidden && region.children.includes(canvas), state());
+  backend = 1;
+  host.start();
+  report.check('unit.a_started_page_asks_nothing', host.started && asked.length === 2, `asked=${asked}`);
+}
+
+// surface.js on an idle page whose scale changes more than once, with the same size in CSS pixels: no
+// resize event and no frame comes, only the `change` of a media query that begins or stops to match.
+function unitScaleChanges(ctx, report) {
+  const { sandbox, model, element } = loadPage(ctx.repo);
+  const region = Object.assign(element('uno-host'), { clientWidth: 1024, clientHeight: 720, insertBefore() {} });
+  element('uno-canvas').parentNode = region;
+  const gl = () => Object.assign(element('uno-gl'), { style: {}, addEventListener() {}, removeEventListener() {} });
+  element('uno-canvas').style = {};
+  sandbox.document.createElement = gl;
+  Object.assign(sandbox, { URLSearchParams, location: { search: '' }, cancelAnimationFrame() {} });
+  sandbox.window.addEventListener = () => {};
+  const queries = [];
+  const matches = (query) => query === `(resolution: ${sandbox.window.devicePixelRatio}dppx)`;
+  sandbox.matchMedia = (query) => {
+    const q = { query, was: matches(query), fns: new Set(), addEventListener: (_, fn) => q.fns.add(fn), removeEventListener: (_, fn) => q.fns.delete(fn) };
+    queries.push(q);
+    return q;
+  };
+  Object.assign(model.Module, { _uno_surface_set_backend() {}, _uno_surface_generation: () => 1 });
+  const heard = [];
+  model.Module._uno_resize = (width, height, scale) => { heard.push(scale); return 0; };
+  vm.runInContext(readFileSync(join(ctx.repo, 'apps/catalog/web/surface.js'), 'utf8'), sandbox, { filename: 'surface.js' });
+  sandbox.unoHost.start();
+  for (const scale of [2, 1.5, 1.5, 1]) {
+    sandbox.window.devicePixelRatio = scale;
+    for (const q of [...queries]) {
+      const changed = matches(q.query) !== q.was;
+      q.was = matches(q.query);
+      if (changed) for (const fn of [...q.fns]) fn();
+    }
+  }
+  report.check('unit.each_change_of_the_scale_is_heard', heard.join() === '2,1.5,1', `heard=${heard}`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -593,6 +693,220 @@ async function caseVisibility(ctx, report) {
   finish(b, report, 'visibility');
 }
 
+// Opens the shell of the diagnostic package (not its test scene) in `tab`.
+async function openShell(ctx, report, tab, label, { backend = 'raster', script = '' } = {}) {
+  const { manifest, dir } = ctx.pkg;
+  const { server, port } = await ctx.serve(dir, manifest.files.map((f) => f.path));
+  ctx.resources.unshift(() => server.close());
+  await tab.send('Emulation.setDeviceMetricsOverride', { width: REGION.width, height: REGION.height, deviceScaleFactor: 1, mobile: false });
+  // Else the first page has the focus and the later ones, after a click, may not.
+  await tab.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `${argumentsScript(['--scene', 'shell'])};${script}` });
+  await tab.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  await tab.send('Page.navigate', { url: `http://127.0.0.1:${port}/?backend=${backend}` }, NAV_MS);
+  await tab.waitFor('typeof unoHost !== "undefined" && unoHost.started && unoHost.presented >= 1', `${label} first frame`, NAV_MS);
+  const build = tab.consoleLines().find((l) => l.startsWith('UNO_BUILD '));
+  report.check(`${label}.build_identity`, build === `UNO_BUILD ${manifest.build_id}`, build ?? 'no UNO_BUILD line');
+}
+
+// Not the 1024 x 720 that a host has before the page tells it the size of its region.
+const REGION = { width: 1100, height: 760 };
+
+// Waits for a frame after `presented`, then until none came for 150 ms and none is asked for.
+async function rest(tab, presented, what) {
+  await tab.waitFor(`${SETTLED} && unoHost.presented > ${presented}`, what);
+  for (let last = -1; ;) {
+    const now = await tab.evaluate(`(${SETTLED}) ? unoHost.presented : -1`);
+    if (now >= 0 && now === last) return now;
+    last = now;
+    await sleep(150);
+  }
+}
+
+async function clickShell(tab, id) {
+  const at = await tab.evaluate(`({ x: Module._uno_shell_point(${id}, 0), y: Module._uno_shell_point(${id}, 1), presented: unoHost.presented })`);
+  const p = { x: at.x, y: at.y, button: 'none' };
+  await tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p });
+  await tab.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p, button: 'left', buttons: 1, clickCount: 1 });
+  await tab.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p, button: 'left', buttons: 0, clickCount: 1 });
+  return at;
+}
+
+// Ids of `uno_shell_point`: two families and the empty text box of the TextInput page.
+const TOGGLES = 1, RANGE_PROGRESS = 2, TEXT_INPUT = 3, TEXT_EMPTY = 17;
+
+// Counts the listeners of the page, before any of its scripts runs.
+const COUNT_LISTENERS = `(() => {
+  const on = window.__listeners = [];
+  const { addEventListener: add, removeEventListener: remove } = EventTarget.prototype;
+  const same = (type, fn, options) => (l) => l.type === type && l.fn === fn && l.capture === Boolean(options?.capture ?? options);
+  EventTarget.prototype.addEventListener = function (type, fn, options) {
+    if (!on.some((l) => l.target === this && same(type, fn, options)(l))) on.push({ target: this, type, fn, capture: Boolean(options?.capture ?? options) });
+    return add.call(this, type, fn, options);
+  };
+  EventTarget.prototype.removeEventListener = function (type, fn, options) {
+    const i = on.findIndex((l) => l.target === this && same(type, fn, options)(l));
+    if (i >= 0) on.splice(i, 1);
+    return remove.call(this, type, fn, options);
+  };
+})()`;
+
+// Hides or shows the page through its own listeners, and returns what the module heard.
+const setHidden = (tab, hidden) => tab.evaluate(`(() => {
+  const calls = [], real = Module._uno_visibility;
+  Module._uno_visibility = (v) => { calls.push(v); return real(v); };
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${hidden} });
+  document.dispatchEvent(new Event('visibilitychange'));
+  Module._uno_visibility = real;
+  return { calls, presented: unoHost.presented, frameRequested: unoHost.frameRequested, timer: unoHost.timer };
+})()`);
+
+// What a page that has ended answers. None of it may print a line.
+const AFTER_END = `(() => {
+  const t = performance.now();
+  const answers = [Module._uno_drain(t), Module._uno_next(t), Module._uno_frame(t), Module._uno_resize(800, 600, 1),
+    Module._uno_input_key(10, 65, 0, 0, t), Module._uno_input_pointer(3, 1, 2, 9, 9, 65536, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, t),
+    Module._uno_signals(), Module._uno_surface_backend()];
+  Module._uno_visibility(0); Module._uno_visibility(1);
+  unoHost.drain(); unoHost.recheck(); unoHost.wake(); unoHost.dispatchSignals(); unoHost.requestFrame(); unoHost.teardown();
+  return { answers, idle: !unoHost.frameRequested && !unoHost.wakeQueued && !unoHost.timer && !unoHost.started, listeners: __listeners.length };
+})()`;
+
+async function restartOn(ctx, report, backend, code) {
+  const label = `restart.${backend}`;
+  const b = await ctx.launchBrowser(ctx.resources);
+  await openShell(ctx, report, b, label, { backend, script: COUNT_LISTENERS });
+  const starts = [], carets = [], heap = {}, hashes = {};
+  let listeners = null;
+  // A WebGL frame can be read back only when the module was told before it.
+  const look = async (cycle, scale) => {
+    const from = await b.evaluate('(Module._uno_surface_capture(1), unoHost.requestFrame(), unoHost.presented)');
+    await b.waitFor(`Module._uno_frame_width() === ${REGION.width * scale} && Module._uno_frame_height() === ${REGION.height * scale}`, `${label} ${cycle} the size of the region`);
+    await rest(b, from, `${label} ${cycle} rest`);
+    const seen = await b.evaluate(FRAME_HASH);
+    const info = await b.evaluate('({ backend: Module._uno_surface_backend(), width: Module._uno_frame_width(), height: Module._uno_frame_height(), fbo: Module._uno_surface_gl_info(1), page: Module._uno_shell_page() })');
+    starts.push({ cycle, scale, ...info, hash: seen.hash.slice(0, 12) });
+    report.check(`${label}.${cycle}.backend_and_size`, info.backend === code && info.width === REGION.width * scale
+      && info.height === REGION.height * scale && info.page === 0, JSON.stringify(info));
+    hashes[scale] ??= seen.hash;
+    report.check(`${label}.${cycle}.first_picture`, seen.hash === hashes[scale], `${seen.hash.slice(0, 12)} at ${scale}`);
+    return seen;
+  };
+  // The place of the input method in a text box, empty and with a text. The app ends with the focus in it.
+  const typeInto = async (cycle) => {
+    await clickShell(b, TEXT_INPUT);
+    await b.waitFor('Module._uno_shell_page() === 3', `${label} ${cycle} the TextInput page`);
+    await sleep(500); // the page comes in with an animation
+    await clickShell(b, TEXT_EMPTY);
+    await b.waitFor('Module._uno_ime_state(0) === 1', `${label} ${cycle} the text box has the focus`);
+    await sleep(100);
+    const caret = () => b.evaluate(`({ sink: ['left', 'top', 'height'].map((k) => parseFloat(unoHost.input.sink.style[k])), ime: [1, 2, 4].map((i) => Module._uno_ime_state(i)) })`);
+    const empty = await caret();
+    await b.send('Input.insertText', { text: 'abc' });
+    await b.waitFor('Module._uno_shell_text_len() === 3', `${label} ${cycle} the text`);
+    await sleep(100);
+    return { empty, typed: await caret() };
+  };
+  // Cycle 0 is the start with the page. Each later one ends the app before it and starts it again.
+  for (let cycle = 0; cycle <= 10; cycle++) {
+    const scale = cycle === 5 ? 2 : 1;
+    if (cycle > 0) {
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: REGION.width - 4, y: REGION.height - 4, button: 'none' });
+      await b.evaluate('unoHost.teardown(), true');
+      const ended = await b.evaluate(AFTER_END);
+      listeners ??= ended.listeners;
+      report.check(`${label}.${cycle}.the_end_is_quiet`, ended.answers.join() === '-2,-2,-1,-1,-1,-1,0,0' && ended.idle
+        && ended.listeners === listeners, `${JSON.stringify(ended)} listeners at the first end: ${listeners}`);
+      await b.send('Emulation.setDeviceMetricsOverride', { ...REGION, deviceScaleFactor: scale, mobile: false });
+      await b.waitFor(`window.devicePixelRatio === ${scale}`, 'the scale of the display');
+      const started = await b.evaluate('(unoHost.start(), { started: unoHost.started, backend: Module._uno_surface_backend() })');
+      report.check(`${label}.${cycle}.started`, started.started && started.backend === code, JSON.stringify(started));
+    }
+    const first = await look(cycle, scale);
+
+    const hidden = await setHidden(b, true);
+    const shown = await setHidden(b, false);
+    report.check(`${label}.${cycle}.visibility_is_heard_once`, hidden.calls.join() === '0' && shown.calls.join() === '1'
+      && !hidden.frameRequested && !hidden.timer, JSON.stringify({ hidden, shown }));
+    await rest(b, shown.presented, `${label} ${cycle} shown again`);
+    const again = await b.evaluate(FRAME_HASH);
+    report.check(`${label}.${cycle}.same_picture_after_hide`, again.hash === first.hash, again.hash.slice(0, 12));
+
+    const clicked = await clickShell(b, TOGGLES);
+    await b.waitFor('Module._uno_shell_page() === 1', `${label} ${cycle} the page behind the click`);
+    await rest(b, clicked.presented, `${label} ${cycle} clicked`);
+    const after = await b.evaluate(FRAME_HASH);
+    report.check(`${label}.${cycle}.a_click_changes_the_picture`, after.hash !== first.hash, after.hash.slice(0, 12));
+    heap[cycle] = await b.evaluate('Module.HEAPU8.length');
+    if (cycle % 10 === 0) carets.push(await typeInto(cycle));
+  }
+  // Cycle 5 has the largest frame.
+  report.check(`${label}.the_memory_stays`, heap[10] === heap[5], JSON.stringify(heap));
+  const [fresh, last] = carets;
+  const atCaret = (c) => c.sink.every((v, i) => Math.abs(v - c.ime[i]) < 0.01);
+  report.check(`${label}.caret_at_its_place`, atCaret(last.empty) && atCaret(last.typed) && last.typed.sink[0] > last.empty.sink[0]
+    && JSON.stringify(last) === JSON.stringify(fresh), JSON.stringify({ fresh, last }));
+  report.fact(label, { region: REGION, starts, heap, listeners_after_an_end: listeners });
+  const lines = b.consoleLines().filter((l) => !l.startsWith('UNO_BUILD ')).concat(b.errors());
+  report.check(`${label}.nothing_on_the_console`, lines.length === 0, lines.join(' | '));
+  // A start that fails, as with a scale that the host refuses, and then one that works.
+  const canvas = `document.getElementById('${backend === 'webgl' ? 'uno-gl' : 'uno-canvas'}')`;
+  const shown = `({ text: document.getElementById('uno-host').innerText.trim(), role: document.getElementById('uno-host').getAttribute('role'),
+    started: unoHost.started, canvas: (${canvas}?.getBoundingClientRect().width ?? -1) })`;
+  await b.evaluate('(unoHost.teardown(), window.__start = Module._uno_start, Module._uno_start = () => -1, unoHost.start(), true)');
+  const refused = await b.evaluate(shown);
+  report.check(`${label}.a_failed_start_shows_the_message`, refused.text === 'The app could not start.' && refused.role === 'alert'
+    && !refused.started && refused.canvas === 0, JSON.stringify(refused));
+  await b.evaluate('(Module._uno_start = window.__start, unoHost.start(), true)');
+  await look('after_a_failed_start', 1);
+  const good = await b.evaluate(shown);
+  report.check(`${label}.a_good_start_after_it_is_seen`, good.text === '' && good.role === null && good.started
+    && good.canvas === REGION.width, JSON.stringify(good));
+  await b.evaluate('unoHost.teardown(), true');
+}
+
+async function caseRestart(ctx, report) {
+  await restartOn(ctx, report, 'raster', 1);
+  await restartOn(ctx, report, 'webgl', 2);
+}
+
+// Two tabs of one browser, so that one wait serves both.
+async function caseIdle(ctx, report) {
+  const behind = await ctx.launchBrowser(ctx.resources);
+  await openShell(ctx, report, behind, 'idle.behind');
+  await rest(behind, 0, 'idle.behind rest');
+  await clickShell(behind, RANGE_PROGRESS);
+  await behind.waitFor('Module._uno_shell_page() === 2', 'the RangeProgress page');
+  await behind.send('Emulation.setFocusEmulationEnabled', { enabled: false }); // it keeps a tab visible
+  const front = await behind.openTab();
+  await behind.waitFor('document.hidden', 'the first tab is behind the second');
+  await openShell(ctx, report, front, 'idle.front');
+  await rest(front, 0, 'idle.front rest');
+  const clicked = await clickShell(front, TOGGLES);
+  await front.waitFor('Module._uno_shell_page() === 1', 'the Toggles page');
+  await rest(front, clicked.presented, 'idle.front clicked');
+  await front.waitFor(IDLE, 'no timer is left');
+  const tabs = { front, behind };
+  for (const tab of Object.values(tabs)) await tab.evaluate(INSTRUMENT);
+  const snap = async () => Object.fromEntries(await Promise.all(Object.entries(tabs).map(async ([name, tab]) => [name, await tab.evaluate('__probe.snap()')])));
+  const before = await snap();
+  await sleep(5000);
+  const after = await snap();
+  for (const name of Object.keys(tabs)) {
+    const [a, z] = [before[name], after[name]];
+    const { at: _a, ...was } = a;
+    const { at: _z, ...is } = z;
+    report.check(`idle.${name}.five_seconds_no_work`, z.at - a.at >= 5000 && z.state === (name === 'front' ? 'visible' : 'hidden')
+      && !z.timer && !z.wakeQueued && JSON.stringify(was) === JSON.stringify(is), JSON.stringify({ before: was, after: is }));
+  }
+  report.fact('idle', { before, after });
+  await behind.send('Page.bringToFront');
+  await behind.waitFor('!document.hidden', 'the first tab is in front again');
+  await behind.waitFor(`unoHost.presented > ${after.behind.presented + 10}`, 'the animation runs again');
+  report.check('idle.behind.shows_its_page_again', await behind.evaluate('Module._uno_shell_page() === 2 && Module._uno_frame_width() === window.innerWidth'));
+  for (const [name, tab] of Object.entries(tabs)) finish(tab, report, `idle.${name}`);
+}
+
 function selectedCases(ctx) {
   const cases = ctx.case ? [ctx.case] : CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown pump case ${c}; expected ${CASES.join(', ')}`);
@@ -606,4 +920,6 @@ export async function run(ctx) {
   if (cases.includes('post')) await casePost(ctx, report);
   if (cases.includes('deadline')) await caseDeadline(ctx, report);
   if (cases.includes('visibility')) await caseVisibility(ctx, report);
+  if (cases.includes('restart')) await caseRestart(ctx, report);
+  if (cases.includes('idle')) await caseIdle(ctx, report);
 }

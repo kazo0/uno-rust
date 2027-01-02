@@ -263,6 +263,10 @@ pub(crate) fn show_auto_key_tip_for_element(
         placement_mode_from_filtering,
     ));
     manager.keys_pressed = pressed_keys.encode_utf16().count() as u16;
+    drop(manager);
+    // The popup is made in a frame ([`update_key_tips`]). After a key the host draws one anyway,
+    // after a timer or posted work it does not.
+    uno_props::visual_sync::request_frame();
 }
 
 /// `KeyTipManager::HideAutoKeyTipForElement` (KeyTipManager.cpp:615-651): hides `element`'s

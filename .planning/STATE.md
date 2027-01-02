@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 25
 current_phase_name: Phone Width and Long Lists
 status: executing
-stopped_at: Phase 25, plan 25-01 merged (1 of 9)
-last_updated: "2026-12-31T15:08:36.325Z"
-last_activity: 2027-01-01
-last_activity_desc: Plan 25-01 merged into phase-25/planning
-state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
+stopped_at: Plan 25-01 implemented, next 25-02
+last_updated: "2027-01-02T16:22:24.524399+00:00"
+last_activity: 2027-01-02
+last_activity_desc: Integrated the shared host driver before the list item changes
+state_head: 0815bcc816f81ea2fbaf47a2d4aec6a8a05dd8ac
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phases 13, 14, 15 and 28, side by side on own branches
+**Current focus:** ListView and GridView item states on the Phase 25 branch
 
 ## Current Position
 
-Phase: 14 — Text, Keys and Theme Animations
-Plan: 9 of 10 done; 14-09 waits for the checks of the owner
-Status: Merged when CI is green, checks by hand open
-Last activity: 2027-01-01 — What the owner approved and has to check is in OWNER-RETURN.md
+Phase: 25 — Phone Width and Long Lists
+Plan: 1 of 9 implemented. Next is 25-02 for list item hover and press feedback.
+Status: Plans 25-02 and 25-03 can proceed. Wave 2 waits for Phase 28 on main.
+Last activity: 2027-01-02 — Integrated main at d0e03073. Phase 15 owner checks remain open.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -235,10 +235,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31
-Stopped at: Phase 12.1 complete, ready to plan Phase 13
-Resume file: None
+Last session: 2027-01-02
+Stopped at: Continue with 25-02 and 25-03 before integrating Phase 28.
+Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Execute phase 14 with `/gsd-execute-phase 14`, then 13 and 28
+- Verify the list item states and narrow layouts. Keep the hands-on checks for Phases 13, 14 and 15 open.

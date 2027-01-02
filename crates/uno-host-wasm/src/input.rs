@@ -18,16 +18,15 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::c_void;
 
-use uno_element::window_input;
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_BARREL, UNO_INPUT_FLAG_ERASER, UNO_INPUT_FLAG_IN_CONTACT,
     UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_KEY_MENU, UNO_INPUT_FLAG_KEY_WAS_DOWN, UNO_INPUT_FLAG_LEFT_BUTTON,
     UNO_INPUT_FLAG_MIDDLE_BUTTON, UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON, UNO_INPUT_FLAG_X1_BUTTON,
     UNO_INPUT_FLAG_X2_BUTTON,
 };
-use uno_host::services::{HOST_SERVICES_ABI_VERSION, HOST_SERVICES_SIZE, HostServices};
+use uno_host::services::{DisplayInfo, HOST_SERVICES_ABI_VERSION, HOST_SERVICES_SIZE, HostServices};
 
-use crate::{BrowserHost, HostError, SIGNAL_FRAME, SIGNAL_WAKE, raise_signals};
+use crate::{BrowserHost, HostError, SIGNAL_FRAME, raise_signals};
 
 /// [`PointerPacket::state`] bit: the DOM pointer is primary.
 pub const STATE_PRIMARY: u32 = 1 << 16;
@@ -273,6 +272,26 @@ pub fn window_event(kind: u32, timestamp_ns: u64) -> Result<InputEvent<'static>,
 thread_local! {
     static CAPTURES: RefCell<VecDeque<(u32, bool)>> = const { RefCell::new(VecDeque::new()) };
     static CURSOR: Cell<i32> = const { Cell::new(-1) };
+    static DISPLAY: Cell<Option<DisplayInfo>> = const { Cell::new(None) };
+}
+
+/// Sets what the display service of the core answers. The screen is the canvas: the size of the real
+/// screen comes with the service of phase 24 (APP-13).
+pub(crate) fn set_display((width, height): (u32, u32), scale: f64) {
+    DISPLAY.set(Some(DisplayInfo {
+        screen_width_raw_pixels: width,
+        screen_height_raw_pixels: height,
+        raw_pixels_per_view_pixel: scale,
+        logical_dpi: 96.0 * scale,
+        current_orientation: if width >= height { 1 } else { 2 }, // Landscape, Portrait
+    }));
+}
+
+extern "C" fn on_display_information(_: *mut c_void, _: u64, out: *mut DisplayInfo) -> u32 {
+    let Some(info) = DISPLAY.get().filter(|_| !out.is_null()) else { return 0 };
+    // SAFETY: non-null; the core passes a valid, aligned out pointer for one `DisplayInfo`.
+    unsafe { *out = info };
+    1
 }
 
 /// The next capture request the core made, oldest first: `(pointer_id, capture)`.
@@ -315,6 +334,7 @@ pub fn services() -> HostServices {
         set_ime_state: Some(on_set_ime_state),
         clipboard_get: Some(on_clipboard_get),
         clipboard_set: Some(on_clipboard_set),
+        display_information: Some(on_display_information),
         ..HostServices::EMPTY
     }
 }
@@ -334,27 +354,16 @@ impl BrowserHost {
     /// handled it.
     ///
     /// The dispatcher's clock is advanced to the event's time and due work runs first (10-03
-    /// carry-forward), so a timer an input handler starts counts from the input, not from the
-    /// last idle drain. Afterwards it asks for a frame, and due work for a wake.
+    /// carry-forward), so posted work comes before the event, and a timer an input handler starts
+    /// counts from the input. Afterwards it asks for the frame that the driver owes, and for a wake
+    /// when work is due.
     pub fn input(&mut self, event: &InputEvent<'_>, now_ms: f64) -> Result<bool, HostError> {
         let now = self.advance(now_ms)?;
-        self.dispatcher.pump(now)?;
+        self.driver.drain(now)?;
         let mut event = *event;
         event.timestamp_ns = now;
-        let result = window_input(&self.root, &event).map_err(|e| HostError::Input(e.to_string()))?;
-        // Each pointer, key and text event asks for one frame; the surface coalesces requests
-        // into a single rAF. Window activation alone changes nothing visible here, so it only
-        // follows the tree.
-        // ponytail: one frame per routed event. The core now reports the visuals it changed
-        // (`frame_status`), so asking only then would save the frame of an event that
-        // changes nothing; that needs a check of what input changes without a mark.
-        let activation = matches!(event.kind, InputKind::Activated | InputKind::Deactivated);
-        if !activation || uno_element::frame_status(&self.root, now).again {
-            raise_signals(SIGNAL_FRAME);
-        }
-        if self.dispatcher.next_wake().is_some_and(|deadline| deadline <= now) {
-            raise_signals(SIGNAL_WAKE);
-        }
+        let result = self.driver.input(&event, now).map_err(|e| HostError::Input(e.to_string()))?;
+        self.signal(self.driver.next(now), now);
         Ok(result.handled)
     }
 }

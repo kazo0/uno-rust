@@ -34,6 +34,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_anim::{
     Storyboard, register_completed_callback, unregister_completed_callback,
@@ -200,13 +201,14 @@ struct Engine {
 }
 
 thread_local! {
-    static ENGINE: RefCell<Engine> = const {
-        RefCell::new(Engine {
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static ENGINE: ManuallyDrop<RefCell<Engine>> = const {
+        ManuallyDrop::new(RefCell::new(Engine {
             active: Vec::new(),
             pending_load: Vec::new(),
             last_slots: Vec::new(),
             next_token: 1,
-        })
+        }))
     };
 }
 

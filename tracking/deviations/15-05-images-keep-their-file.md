@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-imaging/src/bitmap_image.rs, crates/uno-element/src/content_root.rs
+upstream: winui@14364e6c src/dxaml/xcp/components/scaling/RootScale.cpp:156
+reason: WinUI loads the images of a page again when the scale of the display changes (`ReloadImages`, with `ResourceInvalidationReason::ScaleChanged`), so a page that moves to a 200 percent display gets the files for 200 percent. Uno does not: its `OnWmDpiChanged` has no such step, and an image keeps the file that it has. The port does what Uno does. Only a load that starts after the change takes the new scale, so an older image is scaled by the drawing until its source is set again. phase 24 takes up the loading again.
+evidence: crates/uno-host-headless/tests/display_scale.rs, `images_keep_their_file`: after a change from 1 to 2 nothing is opened again and the image keeps the file for 100 percent, and an image that is added later gets the file for 200 percent. WinUI's side and Uno's side were read in the sources, not run.

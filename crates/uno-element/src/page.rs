@@ -231,7 +231,9 @@ impl Page {
         create_page(TypeIndex(TYPE_PAGE))
     }
 
-    /// `Page.Frame`: the frame hosting this page, if any.
+    /// `Page.Frame`: the frame hosting this page, if any. The frame holds the page (`Content`, the
+    /// page cache), so the property store holds the frame weakly (WinUI
+    /// `IsDependencyPropertyWeakRef`), and a page that outlives its frame answers null.
     pub fn frame(page: &DependencyObject) -> Option<Strong<DependencyObject>> {
         match page.get_value(PropertyIndex(PROP_PAGE_FRAME)) {
             Value::Object(frame) => Some(frame),

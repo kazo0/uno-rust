@@ -20,7 +20,8 @@ use crate::{ApiError, ChangedFn, ChangedHandlers, EventToken};
 
 thread_local! {
     static BUFFER: RefCell<Option<DataPackage>> = const { RefCell::new(None) };
-    static CONTENT_CHANGED: RefCell<ChangedHandlers> = RefCell::new(ChangedHandlers::default());
+    static CONTENT_CHANGED: RefCell<ChangedHandlers> =
+        const { RefCell::new(ChangedHandlers { next: 0, handlers: Vec::new() }) };
 }
 
 /// `Windows.ApplicationModel.DataTransfer.Clipboard` (a static class).
@@ -73,5 +74,10 @@ impl Clipboard {
     /// `Clipboard.ContentChanged -= token`; returns whether a handler was removed.
     pub fn remove_content_changed(token: EventToken) -> bool {
         ChangedHandlers::remove(&CONTENT_CHANGED, token)
+    }
+
+    /// Removes every handler, for an app that ends. What was copied stays.
+    pub fn clear_handlers() {
+        CONTENT_CHANGED.with_borrow_mut(|list| list.handlers.clear());
     }
 }

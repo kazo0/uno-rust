@@ -14,6 +14,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::PropertyIndex;
@@ -47,7 +48,7 @@ const SAMPLE_INPUT_SCOPE: u32 = INPUT_SCOPE_DEFAULT;
 /// Per-element sample state, keyed by the element's address. The callbacks receive the address
 /// as their context pointer (never dereferenced; this crate is `forbid(unsafe_code)`).
 ///
-/// ponytail: the registry keeps the element alive for the process lifetime; a real control
+/// ponytail: the registry keeps the element alive until the app ends; a real control
 /// stores its state on the object, add that when `TextBox` implements the seam in Phase 8.
 struct EditState {
     element: Strong<DependencyObject>,
@@ -63,7 +64,13 @@ struct EditState {
 }
 
 thread_local! {
-    static EDITS: RefCell<HashMap<usize, EditState>> = RefCell::new(HashMap::new());
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static EDITS: ManuallyDrop<RefCell<HashMap<usize, EditState>>> = ManuallyDrop::new(RefCell::new(HashMap::new()));
+}
+
+/// Lets go of every element, for an app that ends.
+pub(crate) fn clear() {
+    drop(EDITS.with(|it| it.take()));
 }
 
 fn ctx_of(element: &DependencyObject) -> *mut c_void {

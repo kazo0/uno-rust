@@ -6,6 +6,8 @@
 //!   uno@2644c82a6f src/Uno.UI.Dispatching/Dispatching/DispatcherQueueTimer.cs
 //!   uno@2644c82a6f src/Uno.UI.Dispatching/Dispatching/DispatcherQueueTimer.others.cs
 //! Implements: Microsoft.UI.Xaml.DispatcherTimer, Microsoft.UI.Dispatching.DispatcherQueueTimer
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_DispatcherTimer.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Windows/System/Given_DispatcherQueueTimer.cs
 //!
 //! `Interval` is a `TimeSpan` in 100-ns ticks. Ticks are driven by the host pump
 //! clock (`pump(now_ns)`); nothing here reads a clock or creates a thread.
@@ -13,9 +15,14 @@
 //! WinUI's `DispatcherTimer_Partial.cpp` only has `get_IsEnabled`/`Start`/`Stop`;
 //! `put_Interval` is generated (`DispatcherTimer.g.cpp`) and `ComputeStateImpl`
 //! (`timer.cpp`) compares the interval against the last tick time, so changing the
-//! interval while running takes effect against the running countdown. Uno's
-//! `simulateDispatcherTimer` mode restarts the countdown when `Interval` changes while
-//! running; this port restarts from the last pump time, matching the plan's contract.
+//! interval while running takes effect against the running countdown, as in Uno's
+//! `simulateDispatcherTimer` mode and here: the time since the last tick counts. A
+//! `DispatcherQueueTimer` keeps the tick that is scheduled, as in Uno; the new interval begins
+//! after it.
+//!
+//! The next interval counts from the end of the Tick handlers when the clock of the queue moved
+//! in them (WinUI `CDispatcherTimer::WorkComplete`, Uno `RaiseTick`), else from the time the tick
+//! was due (tracking/deviations/15-02-timer-keeps-its-beat.md).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -52,29 +59,103 @@ struct Handler {
 struct TimerState {
     interval_ticks: i64,
     running: bool,
+    /// Uno `IsRepeating` is false: the timer stops before its tick.
+    one_shot: bool,
+    /// The interval changed after the tick was scheduled: schedule the next one with the new value.
+    interval_changed: bool,
+    /// WinUI `m_rLastTickTime`: the time of the start or of the last tick.
+    last_tick_ns: u64,
+    /// No tick is scheduled before this time: [`MIN_TICK_NS`] after the last one.
+    earliest_ns: u64,
     host_timer: Option<TimerId>,
     handlers: Vec<Handler>,
     next_token: u64,
 }
 
+impl TimerState {
+    fn interval_ns(&self) -> u64 {
+        (self.interval_ticks as u64).saturating_mul(NS_PER_TICK)
+    }
+}
+
 /// Host-timer trampoline. The key is carried as the `ctx` pointer value (a plain
 /// integer cast, no dereference), so the timer state stays in safe thread-local storage.
-extern "C" fn on_host_timer(ctx: *mut c_void, _t: &mut TimerCtx) {
+extern "C" fn on_host_timer(ctx: *mut c_void, t: &mut TimerCtx) {
     let key = ctx as usize;
     let Some(state) = TIMERS.with(|r| r.borrow().get(&key).cloned()) else {
         return;
     };
-    let handlers: Vec<(TickFn, usize)> = {
-        let s = state.borrow();
+    let (one_shot, handlers): (bool, Vec<(TickFn, usize)>) = {
+        let mut s = state.borrow_mut();
         if !s.running {
             return;
         }
-        s.handlers.iter().map(|h| (h.f, h.ctx)).collect()
+        s.last_tick_ns = t.now_ns;
+        s.earliest_ns = t.now_ns.saturating_add(MIN_TICK_NS);
+        (s.one_shot, s.handlers.iter().map(|h| (h.f, h.ctx)).collect())
     };
+    if one_shot {
+        let _ = stop(&state);
+    }
     // Borrow released before calling out: a handler may stop/start the timer.
     for (f, ctx) in handlers {
         f(ctx as *mut c_void);
     }
+    let (repeats, reschedule) = {
+        let s = state.borrow();
+        (s.running && !s.one_shot, s.interval_changed || s.interval_ns() < MIN_TICK_NS)
+    };
+    if repeats
+        && let Some(queue) = DispatcherQueue::get_for_current_thread()
+        && (reschedule || queue.now_ns() > Some(t.now_ns))
+    {
+        let _ = schedule(key, &state);
+    }
+}
+
+/// The shortest time between two ticks of a timer, and the first wait of one with the interval 0;
+/// without it such a timer wakes the host without end. Uno waits at least 1 ms and WinUI ticks once
+/// for each frame. A short first wait stays: an animated image that is seen again has one.
+const MIN_TICK_NS: u64 = 1_000_000;
+
+/// (Re)starts the countdown at the time of the queue of this thread.
+fn schedule(key: usize, state: &RefCell<TimerState>) -> Result<(), DispatchError> {
+    let queue = DispatcherQueue::get_for_current_thread().ok_or(DispatchError::WrongThread)?;
+    let delay_ns = {
+        let s = state.borrow();
+        let interval_ns = if s.interval_ticks == 0 { MIN_TICK_NS } else { s.interval_ns() };
+        let rest = s.earliest_ns.saturating_sub(queue.now_ns().unwrap_or(0));
+        // The last tick can be one of an earlier queue with another clock.
+        interval_ns.max(rest.min(MIN_TICK_NS))
+    };
+    arm(&queue, key, state, delay_ns)?;
+    let mut s = state.borrow_mut();
+    s.last_tick_ns = queue.now_ns().unwrap_or(0);
+    s.interval_changed = false;
+    Ok(())
+}
+
+/// Puts the next tick of the timer `delay_ns` after the time of the queue.
+fn arm(queue: &DispatcherQueue, key: usize, state: &RefCell<TimerState>, delay_ns: u64) -> Result<(), DispatchError> {
+    let old = state.borrow_mut().host_timer.take();
+    if let Some(id) = old {
+        queue.remove_host_timer(id)?;
+    }
+    let id = queue.add_host_timer(delay_ns, on_host_timer, key as *mut c_void)?;
+    let mut s = state.borrow_mut();
+    s.running = true;
+    s.host_timer = Some(id);
+    Ok(())
+}
+
+fn stop(state: &RefCell<TimerState>) -> Result<(), DispatchError> {
+    let queue = DispatcherQueue::get_for_current_thread().ok_or(DispatchError::WrongThread)?;
+    let old = state.borrow_mut().host_timer.take();
+    if let Some(id) = old {
+        queue.remove_host_timer(id)?;
+    }
+    state.borrow_mut().running = false;
+    Ok(())
 }
 
 /// `Microsoft.UI.Xaml.DispatcherTimer`: a timer integrated into the dispatcher queue.
@@ -89,11 +170,16 @@ impl DispatcherTimer {
         let state = Rc::new(RefCell::new(TimerState {
             interval_ticks: 0,
             running: false,
+            one_shot: false,
+            interval_changed: false,
+            last_tick_ns: 0,
+            earliest_ns: 0,
             host_timer: None,
             handlers: Vec::new(),
             next_token: 0,
         }));
-        TIMERS.with(|r| r.borrow_mut().insert(key, state.clone()));
+        // What goes while the thread ends can ask for a timer after the table. No tick comes then.
+        let _ = TIMERS.try_with(|r| r.borrow_mut().insert(key, state.clone()));
         DispatcherTimer { key, state }
     }
 
@@ -103,19 +189,31 @@ impl DispatcherTimer {
     }
 
     /// Set the interval in 100-ns ticks. Negative values are rejected (Uno throws
-    /// `ArgumentException`). While running, the countdown restarts from the last pump time.
+    /// `ArgumentException`). While running, the new interval counts from the last tick; when it is
+    /// over already, the timer ticks at the next pump.
     pub fn set_interval(&self, ticks: i64) -> Result<(), DispatchError> {
+        self.store_interval(ticks)?;
+        if !self.is_enabled() {
+            return Ok(());
+        }
+        let queue = DispatcherQueue::get_for_current_thread().ok_or(DispatchError::WrongThread)?;
+        let rest = {
+            let s = self.state.borrow();
+            let elapsed = queue.now_ns().unwrap_or(0).saturating_sub(s.last_tick_ns);
+            s.interval_ns().saturating_sub(elapsed)
+        };
+        // `interval_changed` stays set, so the tick after this rest schedules a whole interval.
+        arm(&queue, self.key, &self.state, rest)
+    }
+
+    /// Sets the interval and leaves the scheduled tick where it is.
+    fn store_interval(&self, ticks: i64) -> Result<(), DispatchError> {
         if ticks < 0 {
             return Err(DispatchError::NegativeInterval);
         }
-        let running = {
-            let mut s = self.state.borrow_mut();
-            s.interval_ticks = ticks;
-            s.running
-        };
-        if running {
-            self.reschedule()?;
-        }
+        let mut s = self.state.borrow_mut();
+        s.interval_ticks = ticks;
+        s.interval_changed = true;
         Ok(())
     }
 
@@ -123,19 +221,12 @@ impl DispatcherTimer {
     /// already started, then it is restarted"). Returns an error when the current
     /// thread has no dispatcher queue.
     pub fn start(&self) -> Result<(), DispatchError> {
-        self.reschedule()
+        schedule(self.key, &self.state)
     }
 
     /// Stop the timer. Returns an error when the current thread has no dispatcher queue.
     pub fn stop(&self) -> Result<(), DispatchError> {
-        let queue =
-            DispatcherQueue::get_for_current_thread().ok_or(DispatchError::WrongThread)?;
-        let old = self.state.borrow_mut().host_timer.take();
-        if let Some(id) = old {
-            queue.remove_host_timer(id)?;
-        }
-        self.state.borrow_mut().running = false;
-        Ok(())
+        stop(&self.state)
     }
 
     /// True while the timer is running (`IsEnabled`).
@@ -159,22 +250,6 @@ impl DispatcherTimer {
         s.handlers.retain(|h| h.token != token);
         s.handlers.len() != before
     }
-
-    fn reschedule(&self) -> Result<(), DispatchError> {
-        let queue =
-            DispatcherQueue::get_for_current_thread().ok_or(DispatchError::WrongThread)?;
-        let ticks = self.state.borrow().interval_ticks;
-        let interval_ns = (ticks as u64).saturating_mul(NS_PER_TICK).max(1);
-        let old = self.state.borrow_mut().host_timer.take();
-        if let Some(id) = old {
-            queue.remove_host_timer(id)?;
-        }
-        let id = queue.add_host_timer(interval_ns, on_host_timer, self.key as *mut c_void)?;
-        let mut s = self.state.borrow_mut();
-        s.running = true;
-        s.host_timer = Some(id);
-        Ok(())
-    }
 }
 
 impl Default for DispatcherTimer {
@@ -188,7 +263,11 @@ impl Drop for DispatcherTimer {
         // A timer may be dropped from another thread-local's destructor at thread exit; the
         // registries may already be gone then.
         let _ = TIMERS.try_with(|r| r.borrow_mut().remove(&self.key));
-        let old = self.state.borrow_mut().host_timer.take();
+        let old = {
+            let mut s = self.state.borrow_mut();
+            s.running = false; // a tick may be on the stack: it must not schedule the next one
+            s.host_timer.take()
+        };
         if let Some(id) = old
             && let Some(queue) = DispatcherQueue::get_for_current_thread()
         {
@@ -198,7 +277,8 @@ impl Drop for DispatcherTimer {
 }
 
 /// `Microsoft.UI.Dispatching.DispatcherQueueTimer`: shares the [`DispatcherTimer`]
-/// implementation (Uno's `DispatcherTimer` wraps `DispatcherQueueTimer`).
+/// implementation (Uno's `DispatcherTimer` wraps `DispatcherQueueTimer`). It belongs to its thread;
+/// another thread posts the call (tracking/deviations/15-02-timer-stays-on-its-thread.md).
 pub struct DispatcherQueueTimer {
     inner: DispatcherTimer,
 }
@@ -212,8 +292,20 @@ impl DispatcherQueueTimer {
         self.inner.interval()
     }
 
+    /// Set the interval in 100-ns ticks. Negative values are rejected. While running, the tick
+    /// that is scheduled stays where it is, and the new interval begins after it.
     pub fn set_interval(&self, ticks: i64) -> Result<(), DispatchError> {
-        self.inner.set_interval(ticks)
+        self.inner.store_interval(ticks)
+    }
+
+    /// True when the timer goes on after a tick (the default).
+    pub fn is_repeating(&self) -> bool {
+        !self.inner.state.borrow().one_shot
+    }
+
+    /// With `false` the timer ticks once and stops before its handlers run.
+    pub fn set_is_repeating(&self, value: bool) {
+        self.inner.state.borrow_mut().one_shot = !value;
     }
 
     pub fn is_running(&self) -> bool {

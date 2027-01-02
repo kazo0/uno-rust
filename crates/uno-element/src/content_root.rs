@@ -5,6 +5,7 @@
 //!   winui@14364e6c src/dxaml/xcp/core/dll/VisualTree.cpp
 //!   winui@14364e6c src/dxaml/xcp/components/scaling/RootScale.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/ContentRoot.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Window/Native/NativeWindowWrapperBase.cs
 //!
 //! Only the root-visual ownership slice of WinUI's `CContentRoot`/`VisualTree` is ported:
 //! setting the root visual leaves the old tree, enters the new one and requests the Loaded
@@ -16,6 +17,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use uno_appmodel::DisplayInformation;
 use uno_base::Strong;
 use uno_composition::ContainerVisual;
 use uno_props::DependencyObject;
@@ -25,12 +27,24 @@ use crate::composition_target::VisualSyncCounts;
 use crate::event_manager::{has_dispatcher, request_raise_loaded_on_next_tick};
 use crate::live_tree::{self, LiveTreeError};
 use crate::ui_element::{UIElement, is_ui_element};
+use crate::window::Window;
 use crate::xaml_root::{XamlRoot, XamlRootChangedHandlerList};
+
+/// `Window.SizeChanged`.
+const UNTOLD_WINDOW: u8 = 1;
+/// `XamlRoot.Changed`.
+const UNTOLD_ROOT: u8 = 2;
+/// What else a new size does: adaptive triggers and light-dismiss popups.
+const UNTOLD_SIZE: u8 = 4;
+/// `DisplayInformation.DpiChanged`.
+const UNTOLD_DPI: u8 = 8;
 
 pub(crate) struct ContentRootState {
     root_visual: RefCell<Option<Strong<DependencyObject>>>,
     rasterization_scale: Cell<f32>,
     size: Cell<SizeF>,
+    /// The `UNTOLD_*` events of [`ContentRoot::set_metrics`] that the app has not heard yet.
+    untold: Cell<u8>,
     /// The window size the last `update_layout` pass ran with (`m_previousPluginWidth`/
     /// `m_previousPluginHeight` in `CLayoutManager`); a change forces a measure pass
     /// (LayoutManager.cpp:254-262).
@@ -66,12 +80,38 @@ pub(crate) struct ContentRootState {
     key_tip_manager: RefCell<crate::key_tip_manager::KeyTipManager>,
 }
 
+/// The dispatcher and the root registry can outlive the tables used to leave a tree.
+/// A destroyed table means thread exit. A missing dispatcher alone does not.
+fn leave_tables_available() -> bool {
+    ROOT_REGISTRY.try_with(|_| ()).is_ok()
+        && crate::focus_manager::can_leave_tree()
+        && crate::flyout_base::can_leave_tree()
+        && crate::context_menu_processor::can_leave_tree()
+        && crate::gesture_input::can_leave_tree()
+        && crate::brush_paint::can_leave_tree()
+}
+
 impl Drop for ContentRootState {
     fn drop(&mut self) {
+        // A XamlRoot handle can outlive ContentRoot. At thread exit the handler contexts
+        // may already be gone, so discard the records without calling their release functions.
+        let tables_available = leave_tables_available();
+        if !tables_available {
+            self.changed_handlers.get_mut().records.clear();
+        }
         // A content root going away closes its open popups (`CPopupRoot::
-        // CloseAllPopupsForTreeReset`, Popup.cpp:3987-4024) without raising `Closed`.
+        // CloseAllPopupsForTreeReset`, Popup.cpp:3987-4024) without raising `Closed`. Closing sets
+        // `IsOpen`, which observers and bindings of the app hear. So without a queue only the
+        // children of the popups leave (see `ContentRoot::drop`).
         if let Some(popup_root) = self.popup_root.get_mut().take() {
-            crate::popup_root::close_all_silently(&popup_root);
+            if !tables_available {
+                // The popup's children can have release callbacks of their own (T-15-11).
+                std::mem::forget(popup_root);
+            } else if has_dispatcher() {
+                crate::popup_root::close_all_silently(&popup_root);
+            } else {
+                live_tree::leave_silently(&popup_root);
+            }
         }
     }
 }
@@ -156,7 +196,8 @@ fn address(object: &DependencyObject) -> usize {
 
 fn unregister_root(root: &DependencyObject) {
     let ptr = address(root);
-    ROOT_REGISTRY.with(|roots| {
+    // At thread exit the registry may already be destroyed: nothing is left to remove then.
+    let _ = ROOT_REGISTRY.try_with(|roots| {
         let mut roots = roots.borrow_mut();
         roots.retain(|(p, _)| *p != ptr);
     });
@@ -191,6 +232,7 @@ impl ContentRoot {
                 root_visual: RefCell::new(None),
                 rasterization_scale: Cell::new(1.0),
                 size: Cell::new(SizeF::default()),
+                untold: Cell::new(0),
                 previous_layout_size: Cell::new(None),
                 changed_handlers: RefCell::new(XamlRootChangedHandlerList::default()),
                 composition_root: RefCell::new(None),
@@ -267,32 +309,80 @@ impl ContentRoot {
         self.state.rasterization_scale.get()
     }
 
-    /// Sets the rasterization scale used by layout rounding for the tree (D-03). A non-positive
-    /// or non-finite scale is rejected and the previous value kept (T-03-14: a NaN or zero scale
-    /// would corrupt every layout-rounding computation; upstream has no contract for it). A
-    /// change invalidates the root's measure pass — rounding changes for the whole tree — and
-    /// raises `XamlRoot.Changed` once (`RootScale::ApplyScale`, RootScale.mux.cs:127-152).
+    /// Sets the rasterization scale alone; see [`ContentRoot::set_metrics`].
     pub fn set_rasterization_scale(&self, scale: f32) {
-        if !scale.is_finite() || scale <= 0.0 {
+        self.set_metrics(self.size(), scale);
+    }
+
+    /// The window has this size in DIPs and this scale now: the one entry for both, so that the app
+    /// hears of a change once and every handler reads both new values and the new `Window.Bounds`.
+    ///
+    /// A size that is negative or not finite and a scale that is not finite and positive are
+    /// dropped (WR-03, T-03-14: they would corrupt the layout); the other value still counts. A
+    /// value of before does nothing. A new scale dirties every element, because layout rounding
+    /// depends on it (xcpcore.cpp:6070-6113), a new size only the root.
+    ///
+    /// The order is the one of Uno (`NativeWindowWrapperBase.PublishChanges`, then
+    /// `NotifyDpiChanged` in `Win32WindowWrapper.OnWmDpiChanged`): `Window.SizeChanged`,
+    /// `XamlRoot.Changed`, the adaptive triggers and the light-dismiss popups, `DpiChanged`. The
+    /// host updates what its display service answers before. A handler can change the values again:
+    /// that inner call tells what is still untold, with the last values, and nothing is left here.
+    pub fn set_metrics(&self, size: SizeF, scale: f32) {
+        let state = &self.state;
+        let sized = size.width.is_finite()
+            && size.height.is_finite()
+            && size.width >= 0.0
+            && size.height >= 0.0
+            && state.size.get() != size;
+        let scaled = scale.is_finite() && scale > 0.0 && state.rasterization_scale.get() != scale;
+        if !sized && !scaled {
             return;
         }
-        if self.state.rasterization_scale.get() == scale {
-            return;
+        let mut untold = state.untold.get() | UNTOLD_ROOT;
+        if sized {
+            state.size.set(size);
+            untold |= UNTOLD_WINDOW | UNTOLD_SIZE;
         }
-        self.state.rasterization_scale.set(scale);
-        // Layout clips and rounded border widths depend on the scale without a layout change.
-        for root in self
-            .root_visual()
-            .into_iter()
-            .chain(self.state.popup_root())
-            .chain(crate::popup_root::open_popup_children(self))
-        {
-            uno_props::visual_sync::mark_force(&root);
-        }
-        if let Some(root) = self.root_visual() {
+        if scaled {
+            state.rasterization_scale.set(scale);
+            untold |= UNTOLD_DPI;
+            // Layout clips and rounded border widths depend on the scale without a layout change.
+            if let Some(popup_root) = state.popup_root() {
+                uno_props::visual_sync::mark_force(&popup_root);
+            }
+            for root in self.root_visual().into_iter().chain(crate::popup_root::open_popup_children(self)) {
+                uno_props::visual_sync::mark_force(&root);
+                UIElement::recursive_invalidate_measure(&root);
+            }
+        } else if let Some(root) = self.root_visual() {
             UIElement::invalidate_measure(&root);
         }
-        self.xaml_root().raise_changed();
+        state.untold.set(untold);
+        if sized {
+            Window::store_bounds_of(self);
+        }
+
+        let take = |event: u8| {
+            let untold = state.untold.get();
+            state.untold.set(untold & !event);
+            untold & event != 0
+        };
+        if take(UNTOLD_WINDOW) {
+            Window::on_root_size_changed(self);
+        }
+        if take(UNTOLD_ROOT) {
+            self.xaml_root().raise_changed();
+        }
+        if take(UNTOLD_SIZE) {
+            // The qualifier context's window size changed: adaptive triggers re-evaluate.
+            crate::visual_state_manager::on_window_size_changed();
+            // `Popup::OnXamlRootChanged` (Popup_Partial.cpp:622-655): a size change closes open
+            // light-dismiss-enabled popups.
+            crate::popup_root::on_window_size_changed(state);
+        }
+        if take(UNTOLD_DPI) && self.root_visual().is_some() {
+            DisplayInformation::notify_dpi_changed();
+        }
     }
 
     /// The logical window size the content is laid out against.
@@ -300,28 +390,9 @@ impl ContentRoot {
         self.state.size.get()
     }
 
-    /// Sets the logical window size used by `update_layout`. A change invalidates the root's
-    /// measure pass and raises `XamlRoot.Changed` once. A non-finite or negative width/height
-    /// is ignored and the previous size kept (WR-03: a negative size would later reach a
-    /// placement clamp as an invalid range).
+    /// Sets the logical window size alone; see [`ContentRoot::set_metrics`].
     pub fn set_size(&self, size: SizeF) {
-        if !size.width.is_finite()
-            || !size.height.is_finite()
-            || size.width < 0.0
-            || size.height < 0.0
-        {
-            return;
-        }
-        if self.state.size.get() == size {
-            return;
-        }
-        self.state.size.set(size);
-        if let Some(root) = self.root_visual() {
-            UIElement::invalidate_measure(&root);
-        }
-        self.xaml_root().raise_changed();
-        // The qualifier context's window size changed: adaptive triggers re-evaluate.
-        crate::visual_state_manager::on_window_size_changed();
+        self.set_metrics(size, self.rasterization_scale());
     }
 
     /// The `XamlRoot` for this content root (`XamlRoot.GetForElement`, XamlRoot.mux.cs:64).
@@ -379,15 +450,18 @@ impl ContentRoot {
     /// Replaces the root visual. The old tree leaves (Unloaded queued parent first), the new
     /// tree enters synchronously, and Loaded is raised by the frame that first lays it out.
     ///
-    /// Fails without changing anything when there is no dispatcher queue on this thread, when
-    /// `root` is not a `UIElement`, when it already has a parent, or when it is already in a
-    /// live tree (for example another content root's root visual). Setting the current root
-    /// again is a no-op.
+    /// Fails without changing anything when there is `root` and no dispatcher queue on this
+    /// thread, when `root` is not a `UIElement`, when it already has a parent, or when it is
+    /// already in a live tree (for example another content root's root visual). Setting the
+    /// current root again is a no-op.
+    ///
+    /// `None` needs no queue. Without one the Unloaded events wait until the next queue of the
+    /// thread raises events.
     pub fn set_root_visual(&self, root: Option<Strong<DependencyObject>>) -> Result<(), LiveTreeError> {
-        if !has_dispatcher() {
-            return Err(LiveTreeError::NoDispatcherQueue);
-        }
         if let Some(root) = &root {
+            if !has_dispatcher() {
+                return Err(LiveTreeError::NoDispatcherQueue);
+            }
             if !is_ui_element(root) {
                 return Err(LiveTreeError::NotUIElement);
             }
@@ -438,7 +512,8 @@ impl ContentRoot {
             uno_text::install_text_scale_changed_handler(crate::text_block::on_text_scale_changed);
             live_tree::enter(root);
         }
-        request_raise_loaded_on_next_tick()
+        let requested = request_raise_loaded_on_next_tick();
+        if root.is_some() { requested } else { Ok(()) }
     }
 }
 
@@ -448,19 +523,26 @@ impl Drop for ContentRoot {
     /// content root never strands its element live; the popups close afterwards in
     /// `ContentRootState::drop`.
     ///
-    /// Limits: the tree is left only while the thread's dispatcher queue and thread-locals are
-    /// alive. With no dispatcher queue, or once thread-local destruction has begun
-    /// (`ROOT_REGISTRY` is already destroyed), the element stays live because the thread is
-    /// ending. A `ContentRoot` kept in a thread-local must be dropped before the thread exits,
-    /// or held where thread-local teardown never drops it, as uno-capi's handle table is.
+    /// This is the safety net: a clean end sets the root visual to `None` before, in a normal call.
+    /// With a dispatcher queue the tree leaves as in that call, which can run code of the app here.
+    /// Without one, the elements only stop being live ([`live_tree::leave_silently`]).
     fn drop(&mut self) {
-        if self.state.root_visual().is_none() {
+        if !leave_tables_available() {
+            // The thread is ending. Even dropping the last reference after a silent walk
+            // would run release callbacks of the page, its children and any open popups.
+            // Retain the tree as for pending events (T-15-11). A normal close never does this.
+            std::mem::forget(Rc::clone(&self.state));
             return;
         }
-        if ROOT_REGISTRY.try_with(|_| ()).is_err() {
-            return;
+        if has_dispatcher() {
+            if self.state.root_visual().is_some() {
+                let _ = self.set_root_visual(None);
+            }
+        } else if let Some(root) = self.state.root_visual.take() {
+            unregister_root(&root);
+            uno_styling::framework_theming::unregister_theme_root(&root);
+            live_tree::leave_silently(&root);
         }
-        let _ = self.set_root_visual(None);
     }
 }
 

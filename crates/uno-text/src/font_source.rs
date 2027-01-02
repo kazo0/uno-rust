@@ -29,6 +29,7 @@ pub const DEFAULT_FONT_FAMILY: &str = "Segoe UI";
 thread_local! {
     /// The UI thread's installed font collection (D-09). Hosts install it once per UI thread;
     /// the core never enumerates or opens fonts on its own (D-18).
+    /// Thread end: it has fonts and nothing of an app.
     static INSTALLED_FONT_SOURCE: RefCell<Option<FontSource>> = const { RefCell::new(None) };
 }
 

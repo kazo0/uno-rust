@@ -37,7 +37,7 @@ use uno_styling::framework_theming::{
     register_theme_root,
 };
 use uno_styling::{
-    Application, ResourceDictionary, ResourceKey, ResourceScope, set_theme_resource,
+    Application, ResourceDictionary, ResourceKey, set_theme_resource,
     static_resource,
 };
 use uno_types::{Color, SizeF};
@@ -751,7 +751,7 @@ fn template_consumers_fixture() -> TemplateConsumers {
     let template = ControlTemplate::create_with_scope(
         None,
         TemplateFactory::new(template_theme_consumers),
-        ResourceScope::from_dictionary(template_theme_dictionary()),
+        support::scope_of(template_theme_dictionary()),
     );
     Control::set_template(&control, Some(&template)).expect("Template");
     let root = TestRoot::new(
@@ -1658,7 +1658,7 @@ fn check_box_with_template(checked: Option<bool>) -> Strong<DependencyObject> {
     let template = ControlTemplate::create_with_scope(
         None,
         TemplateFactory::new(check_box_template),
-        ResourceScope::from_dictionary(check_box_theme_dictionary()),
+        support::scope_of(check_box_theme_dictionary()),
     );
     Control::set_template(&check_box, Some(&template)).unwrap();
     ToggleButton::set_is_checked(&check_box, checked).unwrap();

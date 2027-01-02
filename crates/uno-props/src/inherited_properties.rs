@@ -202,7 +202,7 @@ fn corresponding_property_for(
 /// ancestor value (`!IsPropertyDefault`, PropertySystem.cpp:2831).
 pub(crate) fn has_own_value(object: &DependencyObject, property: PropertyIndex) -> bool {
     object
-        .with_existing(property, |entry| entry.base().is_some() || entry.modifier.is_some())
+        .with_existing(property, |entry| entry.base_source().is_some() || entry.modifier.is_some())
         .unwrap_or(false)
 }
 
@@ -397,7 +397,7 @@ pub(crate) fn inherited_properties_set_on_chain(
         {
             let store = node.store.borrow();
             for (property, entry) in store.iter() {
-                if (entry.base().is_some() || entry.modifier.is_some())
+                if (entry.base_source().is_some() || entry.modifier.is_some())
                     && property_inherits(*property)
                 {
                     out.push(*property);
