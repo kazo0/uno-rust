@@ -12,9 +12,9 @@ provides:
 affects: [16-08, 16-13, 19-07, 20, 22]
 actuals:
   tasks: 2
-  commits: 2
+  commits: 3
   plan_head_before: f5d0ec55b87348d4badb17db95afeb4bbdc97130
-  plan_head_after: 2b68f7e000738472990069b2c49622368b603a76
+  plan_head_after: 09a6268356c59df8dba4b05b26ee8ebd5956b690
 tech-stack:
   added: []
 key-files:
@@ -88,6 +88,12 @@ Workspace idle counts held at two frames and two wakes for five seconds. Minimis
 
 Connected Windows surface validation and pointer injection remain open for this revision. The owner's 30-frame timing and mixed-scale monitor checks remain open. Cross-target checks do not exercise a native macOS termination or a Linux window. No CI or manual desktop checks were run here.
 
+## Cleanup callback regression
+
+A platform can attempt a nested launch while uninstalling services. On `2b68f7e0` the nested call was correctly rejected, but it overwrote the outer report and made a successful run return the busy-loop error. Commit `09a62683` saves the report across native cleanup and restores it before returning. The live regression test checks both a successful frame and an injected factory failure.
+
+The locked Windows workspace build, strict Windows and Linux x64 workspace Clippy and all 139 focused tests passed after the fix. The suites ran 80 shared host tests, 56 Win32 host tests and three listener tests with no skips. Windows hello still measured 7,056,896 bytes. See `target/16-07-parent-` logs for `nested-red`, `nested-green`, `host`, `listeners`, `build`, `clippy`, `clippy-linux` and `size-fixed`. The workspace test counts and image comparison above describe `2b68f7e0`. CI still needs to run the unfiltered suite with the fix.
+
 ## Self-check pending connected Windows validation
 
-Both code commits are present. The mutation was restored and the final build, host checks, static gates and picture comparisons passed. The workspace remains red on the 11 Windows failures listed above. T-16-16 remains an accepted risk because a hung graphics driver can prevent the render thread from joining.
+All three code commits are present. The mutation was restored and the final build, host checks, static gates and picture comparisons passed. The workspace remains red on the 11 Windows failures listed above. T-16-16 remains an accepted risk because a hung graphics driver can prevent the render thread from joining.

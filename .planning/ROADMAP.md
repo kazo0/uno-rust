@@ -307,7 +307,7 @@ Plans:
 - [x] 16-12-PLAN.md — Scale, GPU surface and window questions go through the table
 - [x] 16-05-PLAN.md — `host.rs` and `element_host.rs` move, nothing else; CI run
 - [x] 16-06-PLAN.md — One entry point on all desktops; both Linux sizes are reported; CI run
-- [ ] 16-07-PLAN.md — A run ends in `exiting`; app id and name
+- [x] 16-07-PLAN.md — A run ends in `exiting`; app id and name
 - [ ] 16-08-PLAN.md — Visibility, late scale, keys, place for the pointer
 - [ ] 16-09-PLAN.md — Calls around each job, GL resize, refresh interval
 - [ ] 16-13-PLAN.md — `--software`, order of surfaces, report of surface and device
@@ -597,7 +597,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 13. Touch and Scrolling | v2.0 | 11/11 | In Progress | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
 | 15. One Host Driver | v2.0 | 10/11 | In Progress | - |
-| 16. Shared Desktop Loop | v2.0 | 7/13 | In Progress | - |
+| 16. Shared Desktop Loop | v2.0 | 8/13 | In Progress | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
 | 18. System Settings, Services and Fonts | v2.0 | 0/TBD | Not started | - |
 | 19. Screen Reader Core and Windows Bridge | v2.0 | 0/TBD | Not started | - |

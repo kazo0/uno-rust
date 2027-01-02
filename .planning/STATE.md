@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 16
 current_phase_name: Shared Desktop Loop
 status: executing
-stopped_at: Plan 16-06 verified, next 16-07
-last_updated: "2027-01-02T19:06:54.740333+00:00"
+stopped_at: Plan 16-07 implemented, next 16-08
+last_updated: "2027-01-02T19:44:58.515033+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified desktop startup on four runners and both size jobs
-state_head: c8422a313efe0ed33b4b14d84043028b62198253
+last_activity_desc: Verified shutdown, application identity and run reports across nested callbacks
+state_head: 09a6268356c59df8dba4b05b26ee8ebd5956b690
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 16 — Shared Desktop Loop
-Plan: 7 of 13 implemented. Next is 16-07 for shutdown and application identity.
-Status: Windows passed all 15 surface checks and touch and pen injection for 16-06. Display timing, monitor scale and the Phase 15 owner checks remain open.
-Last activity: 2027-01-02 — Verified all four desktop jobs and measured 1,664,424 bytes of Linux window code. See 16-06-SUMMARY.md. Phase 28 owner checks, stack reserve and event cost remain open.
+Plan: 8 of 13 implemented. Next is 16-08 for visibility, scale and input.
+Status: Connected Windows surface checks and touch and pen injection are pending for 16-07. Display timing, monitor scale and the Phase 15 owner checks remain open.
+Last activity: 2027-01-02 — Verified 139 host and listener tests and measured 7,056,896 bytes for Windows hello. See 16-07-SUMMARY.md. Phase 28 owner checks, stack reserve and event cost remain open.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 16-07.
+Stopped at: Continue with 16-08.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify shutdown order, repeat runs and application identity. Keep 28-OWNER-CHECKS.md open for the owner.
+- Check visibility, scale, keys and pointer routing. Keep 28-OWNER-CHECKS.md open for the owner.
