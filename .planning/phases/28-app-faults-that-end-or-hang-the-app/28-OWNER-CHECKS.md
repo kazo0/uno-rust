@@ -1,6 +1,6 @@
 # App fault recovery on Windows
 
-**Commit to check** `d0e6ce5d` or a later commit with the same code. Allow about ten minutes after the builds. Use a locally connected Windows desktop.
+**Commit to check** `f71f90ed` or a later commit with the same code. Allow about ten minutes after the builds. Use a locally connected Windows desktop.
 
 ## Preparation
 
@@ -8,7 +8,7 @@ From the repository root in PowerShell 7, with Skia and the repository fonts alr
 
 ```powershell
 git rev-parse --short HEAD
-git diff --stat d0e6ce5d HEAD -- apps crates tools/wasm
+git diff --stat f71f90ed HEAD -- apps crates tools/wasm
 cargo run --release -p catalog --example app_faults
 ```
 

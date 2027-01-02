@@ -34,6 +34,7 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 28 | A line whose dashes are finer than a thousandth of its thickness is drawn solid; in Uno it can take Skia minutes | Keep it | tracking/deviations/28-02-dashes-too-fine-to-see.md |
 | 28 | Above a cost limit the ends of a dashed line are not trimmed, so half a pixel of a dash can show behind a flat end | Keep it | tracking/deviations/28-02-no-cut-of-many-dashes.md |
 | 28 | Keep the collection guard that can also stop a finite batch of more than 2,500 queued changes when observers respond to each change? | Keep it to bound memory while the queue doubles | 28-OWNER-CHECKS.md, open decision from 28-07 |
+| 28 | The 100-binding chain used 200 of 300 handler levels and 560,480 of 655,360 bytes in debug. The median event cost rose 11% against a 10% target. Should the original half-limit reserve and event-cost targets still apply? | Keep the hard limits. Review the framework reserve separately and repeat the benchmark on an idle machine before changing its target. | 28-SECURITY.md, T-28-36 |
 | all | The size limit of `hello` on Windows, 7,119,974 bytes. 100,454 are free after phase 15, and the plans of phases 16 to 28 may use more than that if each takes its full limit. Until you answer, phone parts go behind a feature and the total stays. | A new number, with the measured sizes of the merged phases | size-budget.toml, `cargo xtask size` |
 
 ## Found on the way
