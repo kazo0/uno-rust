@@ -20,6 +20,7 @@ impl LoadingChild {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "LoadingChild.xaml#L1:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = self.once.clone();
         helpers::register_name(&page, "Once", &obj1);
         helpers::set_object(&page, PropertyIndex(107), obj1);

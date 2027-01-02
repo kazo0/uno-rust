@@ -1,0 +1,37 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures">
+    <StackPanel x:Name="Outer">
+        <UserControl x:Name="Inline">
+            <Grid>
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup>
+                        <VisualState x:Name="On">
+                            <VisualState.Setters>
+                                <Setter Target="Label.Text" Value="on"/>
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+                <TextBlock x:Name="Label" Text="off"/>
+            </Grid>
+        </UserControl>
+        <Page x:Name="Nested">
+            <Grid>
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup>
+                        <VisualState x:Name="Ready">
+                            <VisualState.Setters>
+                                <Setter Target="Status.Text" Value="ready"/>
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+                <TextBlock Name="Status" Text="waiting"/>
+            </Grid>
+        </Page>
+        <local:ScopeChild x:Name="First"/>
+        <local:ScopeChild x:Name="Second"/>
+        <local:ScopeEmpty x:Name="Empty"/>
+    </StackPanel>
+</Page>

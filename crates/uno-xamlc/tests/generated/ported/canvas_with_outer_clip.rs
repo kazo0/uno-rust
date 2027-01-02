@@ -20,6 +20,7 @@ impl CanvasWithOuterClip {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Canvas_With_Outer_Clip.xaml#L2:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = self.outer_grid.clone();
         helpers::register_name(&page, "OuterGrid", &obj1);
         helpers::set_object(&obj1, PropertyIndex(75), uno_props::SolidColorBrush::from_string("#FFFF0000").expect("compiled brush"));

@@ -288,6 +288,8 @@ pub(crate) struct Env<'a> {
     pub(crate) doc: Rc<DocumentInfo>,
     /// The namescope owner (the document root), set by the first object built.
     pub(crate) root: Option<Strong<DependencyObject>>,
+    /// A Page constructed inside the document also owns a scope for its content.
+    pub(crate) inline_page: Option<Strong<DependencyObject>>,
     /// Resource dictionaries of the objects being loaded around the current one, nearest last
     /// (WinUI's parser context).
     pub(crate) scope: Vec<Strong<DependencyObject>>,
@@ -303,6 +305,7 @@ impl Env<'_> {
         Env {
             doc,
             root: None,
+            inline_page: None,
             scope: Vec::new(),
             target_type: None,
             template: None,
@@ -471,6 +474,8 @@ fn populate(
 ) -> Result<(), XamlError> {
     let object = object.clone();
     let ty = node.ty.unwrap_or(object.type_index());
+    let inline_page = env.root.is_some() && env.template.is_none() && ty.0 == uno_meta::tables::TYPE_PAGE;
+    let outer = inline_page.then(|| env.inline_page.replace(object.clone()));
     if env.root.is_none() {
         if env.template.is_none() {
             namescope::ensure_name_scope(&object);
@@ -508,6 +513,9 @@ fn populate(
         Some((_, uid, pos)) => crate::xuid::apply_xuid(&object, uid, *pos, env),
         None => Ok(()),
     });
+    if let Some(outer) = outer {
+        env.inline_page = outer;
+    }
     env.scope.truncate(depth);
     env.target_type = saved_target;
     result
@@ -527,7 +535,12 @@ pub(crate) fn register_name(
         Some(template) => template.register_name(name, object),
         None => {
             let owner = env.root.clone().unwrap_or_else(|| object.clone());
-            namescope::register_name(&owner, name, object)
+            namescope::register_name(&owner, name, object).and_then(|()| {
+                match &env.inline_page {
+                    Some(page) if !page.ptr_eq(object) => namescope::register_name(page, name, object),
+                    _ => Ok(()),
+                }
+            })
         }
     };
     registered.map_err(|error| env.doc.error(node.pos, format!("x:Name '{name}': {error:?}")))
@@ -1571,6 +1584,7 @@ fn materialize_entry(ctx: &LazyContext) -> Value {
             let mut env = Env {
                 doc: recipe.doc.clone(),
                 root: None,
+                inline_page: None,
                 scope,
                 target_type: None,
                 template: None,
@@ -1686,6 +1700,7 @@ fn replay_template_ir(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     let mut env = Env {
         doc: recipe.doc.clone(),
         root: None,
+        inline_page: None,
         scope,
         target_type: recipe.target_type,
         template: Some(cx),

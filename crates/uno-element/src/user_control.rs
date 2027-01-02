@@ -16,9 +16,8 @@
 //! and arranged by Control's single-child layout; there is no ContentPresenter layer. Setting
 //! `Template` on a UserControl is refused (`CUserControl::SetValue`, Control.cpp:1269-1288).
 //!
-//! A `UserControl` is a standard namescope owner (WinUI's parser marks the root it parses
-//! `IsStandardNameScopeOwner` and calls `EnsureNameScope`); here creating one ensures its
-//! standard namescope table so `find_name` stops at it as a scope boundary.
+//! The parser owns scope creation (winui@14364e6c parser.cpp:303-325). A UserControl
+//! written inline shares the surrounding scope. A component root has its own.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -29,7 +28,6 @@ use crate::content_control::{
     content_for_each_child, sync_content_parent, validate_content,
 };
 use crate::control::{CONTROL_VTABLE, control_drain_class_data, create_control_with};
-use crate::namescope::ensure_name_scope;
 
 pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_USERCONTROL),
@@ -43,9 +41,7 @@ pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
 };
 
 fn create_user_control(type_index: TypeIndex) -> Strong<DependencyObject> {
-    let object = create_control_with(type_index, &USER_CONTROL_VTABLE);
-    ensure_name_scope(&object);
-    object
+    create_control_with(type_index, &USER_CONTROL_VTABLE)
 }
 
 fn user_control_for_each_child(

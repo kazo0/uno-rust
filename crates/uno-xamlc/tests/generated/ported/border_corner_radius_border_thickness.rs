@@ -24,6 +24,7 @@ impl BorderCornerRadiusBorderThickness {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Border_CornerRadius_BorderThickness.xaml#L2:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = helpers::activate(TypeIndex(12));
         helpers::set_f64(&obj1, PropertyIndex(90), 10.0);
         helpers::set_f64(&obj1, PropertyIndex(132), 400.0);

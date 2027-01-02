@@ -18,6 +18,7 @@ impl Widget {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Widget.xaml#L1:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = self.caption.clone();
         helpers::register_name(&page, "Caption", &obj1);
         helpers::set_str(&obj1, PropertyIndex(98), "inner");

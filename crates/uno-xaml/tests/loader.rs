@@ -918,3 +918,99 @@ fn without_a_window_the_parser_leaves_triggers_for_tree_entry() {
     root.set_root_visual(Some(page.clone())).expect("first window");
     assert_eq!(column_width(&page), Value::F64(420.0));
 }
+
+// CParser::CreateNamescope (winui@14364e6c parser.cpp:303-325) makes the parse root
+// the owner. The same markup written inline shares the surrounding names.
+fn inline_control(tag: &str) -> Strong<DependencyObject> {
+    load(&format!(r#"<Page NS>
+        <StackPanel x:Name="Outer">
+            <{tag} x:Name="Inline">
+                <Grid>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup>
+                            <VisualState x:Name="On">
+                                <VisualState.Setters>
+                                    <Setter Target="Label.Text" Value="on"/>
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                    <TextBlock Name="Label" Text="off"/>
+                </Grid>
+            </{tag}>
+            <Border x:Name="After"/>
+        </StackPanel>
+    </Page>"#))
+}
+
+#[test]
+fn the_states_of_an_inline_user_control_work() {
+    let page = inline_control("UserControl");
+    let control = FrameworkElement::find_name(&page, "Inline").unwrap();
+    let label = FrameworkElement::find_name(&page, "Label").unwrap();
+    assert_eq!(TextBlock::text(&label), Value::Str("off".into()));
+    assert!(uno_element::VisualStateManager::go_to_state(&control, "On", false));
+    assert_eq!(TextBlock::text(&label), Value::Str("on".into()));
+    assert!(FrameworkElement::find_name(&control, "Label").unwrap().ptr_eq(&label));
+    assert!(FrameworkElement::find_name(&label, "Outer").unwrap().ptr_eq(&control.parent().unwrap()));
+}
+
+#[test]
+fn an_inline_page_finds_its_names() {
+    let page = inline_control("Page");
+    let nested = FrameworkElement::find_name(&page, "Inline").unwrap();
+    let label = FrameworkElement::find_name(&page, "Label").unwrap();
+    assert!(uno_element::VisualStateManager::go_to_state(&nested, "On", false));
+    assert_eq!(TextBlock::text(&label), Value::Str("on".into()));
+    assert!(FrameworkElement::find_name(&nested, "Label").unwrap().ptr_eq(&label));
+    assert!(FrameworkElement::find_name(&label, "Outer").is_none());
+    assert!(FrameworkElement::find_name(&nested, "After").is_none());
+}
+
+#[test]
+fn two_components_with_the_same_names_do_not_meet() {
+    let page = load(r#"<Page NS><StackPanel x:Name="Outer"/></Page>"#);
+    let outer = FrameworkElement::find_name(&page, "Outer").unwrap();
+    let children = Panel::children(&outer).unwrap();
+    let attach = |xaml| {
+        let control = load(xaml);
+        UIElementCollection::append(&children, Value::Object(control.clone())).unwrap();
+        assert!(FrameworkElement::find_name(&control, "Outer").is_none());
+        control
+    };
+    let child = || {
+        let control = attach(r#"<UserControl NS><Border x:Name="Part"/></UserControl>"#);
+        let part = FrameworkElement::find_name(&control, "Part").unwrap();
+        assert!(part.parent().unwrap().ptr_eq(&control));
+        assert!(FrameworkElement::find_name(&part, "Outer").is_none());
+        part
+    };
+    assert!(!child().ptr_eq(&child()));
+    assert!(FrameworkElement::find_name(&page, "Part").is_none());
+    attach("<UserControl NS/>");
+}
+
+#[test]
+fn the_same_name_in_a_page_and_in_an_inline_user_control_is_an_error() {
+    let text = with_namespaces(r#"<Page NS
+      x:Name="Repeated">
+    <UserControl>
+        <Border x:Name="Repeated"/>
+    </UserControl>
+</Page>"#);
+    let error = XamlReader::load(&text, None).err().expect("duplicate name");
+    assert_eq!((error.position().line, error.position().column), (4, 9));
+    assert_eq!(error.message(), r#"x:Name 'Repeated': DuplicateName("Repeated")"#);
+}
+
+#[test]
+fn an_inline_page_replaces_a_deferred_name_in_both_tables() {
+    let page = load(r#"<Page NS><Page x:Name="Inner">
+        <Border x:Load="False" x:Name="Later"><Border x:Name="Child"/></Border>
+    </Page></Page>"#);
+    let inner = FrameworkElement::find_name(&page, "Inner").unwrap();
+    let later = FrameworkElement::find_name(&inner, "Later").unwrap();
+    assert_eq!(later.type_index(), TypeIndex(TYPE_BORDER));
+    assert!(FrameworkElement::find_name(&page, "Later").unwrap().ptr_eq(&later));
+    assert!(FrameworkElement::find_name(&inner, "Child").unwrap().ptr_eq(&Border::child(&later).unwrap()));
+}

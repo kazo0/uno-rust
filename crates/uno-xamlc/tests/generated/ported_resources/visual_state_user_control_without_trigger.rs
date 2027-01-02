@@ -22,6 +22,7 @@ impl VisualStateUserControlWithoutTrigger {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/VisualStateUserControlWithoutTrigger.xaml#L1:2");
+        uno_element::ensure_name_scope(&page);
         let obj1 = helpers::activate(TypeIndex(3));
         let obj2 = helpers::activate(TypeIndex(12));
         let obj3 = self.message_text.clone();

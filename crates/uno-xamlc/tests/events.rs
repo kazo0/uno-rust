@@ -328,10 +328,10 @@ fn a_name_that_a_handler_takes_is_reported() {
     assert_one(&messages, &["After", "Microsoft.UI.Xaml.Controls.TextBlock"]);
 }
 
-/// An inline UserControl has a scope of its own.
+/// An inline UserControl's names belong to the page that declares it.
 #[test]
 fn a_name_that_a_handler_takes_in_an_inline_control_is_reported() {
-    let (_, messages) = late_steps(|page, _| take_name(&page.inner, "Inside"));
+    let (_, messages) = late_steps(|_, whole| take_name(whole, "Inside"));
     assert_one(&messages, &["Inside", "Microsoft.UI.Xaml.Controls.Border"]);
 }
 
