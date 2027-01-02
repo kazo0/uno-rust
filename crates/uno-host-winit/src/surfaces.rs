@@ -25,8 +25,9 @@ use uno_gfx::{DrawingFactory, GlRenderTarget, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaGlTarget};
 use winit::window::Window;
 
+use crate::GpuRequest;
 use crate::render_pacer::RenderPacer;
-use crate::render_thread::{FramePixels, RenderTarget};
+use crate::render_thread::{CreateTarget, FramePixels, RenderTarget};
 
 /// softbuffer surface used on the UI thread. softbuffer's `Surface` and `Buffer` are `!Send`,
 /// so the render thread produces pixels and the UI thread copies them into the window buffer
@@ -164,6 +165,26 @@ pub struct GlChoices {
     pub display: fn(RawWindowHandle) -> DisplayApiPreference,
     pub alpha_size: u8,
     pub swap_interval: SwapInterval,
+}
+
+/// Prepare the window and detached context here. Only the render thread starts Skia.
+pub fn gl_target(request: GpuRequest<'_>, choices: GlChoices) -> Result<CreateTarget, String> {
+    let window = request.window.ok_or("the host has no window")?;
+    let format = &mut request.config.format;
+    let known = match format.as_ref() {
+        Some(value) => Some(value.downcast_ref::<Config>().ok_or("incompatible GL configuration")?),
+        None => None,
+    };
+    let (parts, config) = create_gl_parts(window, known, choices)?;
+    format.get_or_insert_with(|| Box::new(config));
+    let log = request.config.log_reset;
+    Ok(Box::new(move || {
+        let target = GlSurface::new(parts)?;
+        if log {
+            println!("reset of the graphics driver: {}", target.reset_function());
+        }
+        Ok(Box::new(target))
+    }))
 }
 
 /// The UI thread creates the window surface and detached context. The render thread

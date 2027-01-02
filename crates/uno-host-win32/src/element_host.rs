@@ -110,7 +110,7 @@ impl ElementHost {
         Rc::clone(self.driver.content_root())
     }
 
-    /// Records the host window token (the `HWND` value) the content root belongs to.
+    /// Records the opaque host window token the content root belongs to.
     pub fn set_host_window(&self, window: u64) {
         self.host_window.set(window);
     }

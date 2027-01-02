@@ -317,6 +317,26 @@ fn second_run() -> Result<(), String> {
     run(with_a_border, border_frame, small("Uno second run"))
 }
 
+/// Stop at the app factory, before winit has a window to measure.
+#[test]
+fn the_app_starts_with_the_platform_scale_or_one() {
+    with_the_loop(|| {
+        static KNOWN: DesktopPlatform = DesktopPlatform { first_scale: || Some(1.75), ..PLATFORM };
+        static UNKNOWN: DesktopPlatform = DesktopPlatform { first_scale: || None, ..PLATFORM };
+        for (platform, expected) in [(&KNOWN, 1.75), (&UNKNOWN, 1.0)] {
+            let mut scale = None;
+            let make = || {
+                assert_eq!(host::run_window(), 0);
+                scale = Some(uno_imaging::display_scale());
+                Err("stop before the window".to_string())
+            };
+            let result = host::run(platform, make, |_: &mut (), _| None, small("Uno initial scale"));
+            assert_eq!(result, Err("stop before the window".to_string()));
+            assert_eq!(scale, Some(expected));
+        }
+    });
+}
+
 /// There is one event loop. A run that cannot have it says why, and does nothing to the other one.
 #[test]
 fn a_run_on_another_thread_or_inside_of_a_run_is_an_error() {

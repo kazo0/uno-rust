@@ -1,5 +1,6 @@
 //! The part of the desktop host that varies by system.
 
+use std::any::Any;
 use std::ffi::c_void;
 use std::sync::Arc;
 
@@ -10,6 +11,7 @@ use winit::event_loop::EventLoopBuilder;
 use winit::keyboard::PhysicalKey;
 use winit::window::{Window, WindowAttributes};
 
+use crate::render_thread::CreateTarget;
 use crate::{HostEvent, SoftwareSurface};
 
 /// Native codes for a physical key. An unknown key has all fields zero.
@@ -36,6 +38,27 @@ pub struct SystemSettings {
     pub text_percent: Option<u32>,
 }
 
+/// Window-local state for GPU creation. Only the maker knows the pixel format type.
+#[derive(Default)]
+pub struct GpuConfig {
+    pub format: Option<Box<dyn Any>>,
+    /// Report the reset function on the first attempt when logging presents.
+    pub log_reset: bool,
+}
+
+/// Borrowed on the UI thread. The factory returned by the maker owns its render state.
+pub struct GpuRequest<'a> {
+    pub window: Option<&'a Arc<Window>>,
+    pub config: &'a mut GpuConfig,
+}
+
+/// Try these in order until the UI thread can prepare a target for the render thread.
+pub struct GpuSurface {
+    pub name: &'static str,
+    pub make: fn(GpuRequest<'_>) -> Result<CreateTarget, String>,
+}
+
+type WindowMetrics = ((u32, u32), f64);
 type RequestFrame = extern "C" fn(*mut c_void, u64);
 type InputSink = extern "C" fn(*mut c_void, &InputEvent<'_>);
 
@@ -48,6 +71,11 @@ pub struct DesktopPlatform {
     pub window_attributes: fn(WindowAttributes, &str) -> WindowAttributes,
     /// Opaque window token for the core, or zero when unavailable.
     pub window_number: fn(&Window) -> u64,
+    /// Expected scale at the initial position, if known before window creation.
+    pub first_scale: fn() -> Option<f64>,
+    /// Current client size in pixels and scale, including a zero size when minimised.
+    pub window_metrics: fn(Option<&Window>) -> Option<WindowMetrics>,
+    pub ask_redraw: fn(Option<&Window>),
     pub key_codes: fn(PhysicalKey) -> KeyCodes,
     pub composing: fn() -> bool,
     pub install_services: fn(RequestFrame) -> Result<(), ServicesError>,
@@ -60,6 +88,7 @@ pub struct DesktopPlatform {
     pub closed: unsafe fn(u64),
     pub changed: fn() -> Changed,
     pub system_settings: fn() -> Option<SystemSettings>,
+    pub gpu: &'static [GpuSurface],
     pub software_surface: fn(Option<&Arc<Window>>) -> Result<SoftwareSurface, String>,
     /// Mirror the driver deadline in a system modal loop. None cancels the wake.
     pub arm_wake: fn(u64, Option<u64>),
@@ -73,6 +102,13 @@ impl DesktopPlatform {
         event_loop: |_| {},
         window_attributes: |attributes, _| attributes,
         window_number: |_| 0,
+        first_scale: || None,
+        window_metrics: |window| window.map(|w| (w.inner_size().into(), w.scale_factor())),
+        ask_redraw: |window| {
+            if let Some(window) = window {
+                window.request_redraw();
+            }
+        },
         key_codes: |_| KeyCodes::default(),
         composing: || false,
         install_services: |_| Ok(()),
@@ -81,6 +117,7 @@ impl DesktopPlatform {
         closed: |_| {},
         changed: Changed::default,
         system_settings: || None,
+        gpu: &[],
         software_surface: |_| Err("the host has no window".to_string()),
         arm_wake: |_, _| {},
         vsync: || false,
@@ -100,6 +137,10 @@ mod tests {
         assert!(!(table.composing)());
         assert_eq!((table.changed)(), Changed::default());
         assert!((table.system_settings)().is_none());
+        assert_eq!((table.first_scale)(), None);
+        assert!(table.gpu.is_empty());
+        assert_eq!((table.window_metrics)(None), None);
+        (table.ask_redraw)(None);
         assert!((table.software_surface)(None).is_err());
         assert_eq!((table.install_services)(unused), Ok(()));
         assert!(uno_host::services::display_information(0).is_none());

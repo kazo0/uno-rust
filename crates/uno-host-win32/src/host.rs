@@ -13,7 +13,7 @@
 //! [`run_application`] is the D-05 launch path for a Win32 app: it installs the core `Window`
 //! constructor, starts the `Application` subclass through `Application::start`, binds the
 //! framework-owned core `Window` to an [`ElementHost`]'s content root, and connects the winit
-//! window to it (title, `Activate` once the HWND exists, `SizeChanged` on resize, `Close` on a
+//! window to it (title, `Activate` once the native window exists, `SizeChanged` on resize, `Close` on a
 //! close request; a `Closed` handler that sets `Handled` keeps the window open).
 //!
 //! The run functions can be called again after they returned, on the same thread (D-02). winit gives
@@ -35,8 +35,6 @@ use uno_element::InputResult;
 use uno_element::host_driver::{FrameOutcome, HostDriver, Next};
 use uno_host::input_event::InputEvent;
 use uno_host::HostCallbacks;
-use glutin::config::Config;
-use windows_sys::Win32::Foundation::HWND;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
@@ -49,15 +47,14 @@ use uno_props::DependencyObject;
 use winit::window::{Window, WindowId};
 
 use uno_host_winit::{
-    DesktopPlatform, HostEvent, KeyCodes, clock_start, control_flow, notify_render, now_ns, on_wake,
-    open_window, put_loop_back, since, take_loop,
+    DesktopPlatform, GpuConfig, GpuRequest, HostEvent, KeyCodes, clock_start, control_flow,
+    notify_render, now_ns, on_wake, open_window, put_loop_back, since, take_loop,
 };
 use uno_host_winit::render_thread::{RenderEvent, RenderHooks, RenderJob, RenderTarget, RenderThread};
 
 use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::key_map::{self, PressedKeys};
-use crate::platform::{GL_CHOICES, POSITION, display_scale_at};
-use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_parts};
+use crate::surfaces::{RasterTarget, SoftwareSurface};
 
 /// Per-frame information the host passes to the embedder's frame callback.
 #[derive(Clone, Copy, Debug)]
@@ -78,7 +75,7 @@ pub struct FrameInfo {
 pub type FrameCallback<A> = fn(&mut A, FrameInfo) -> Option<FrameSnapshot>;
 
 /// Embedder input callback: deliver one host input event to the app's element tree. `window` is
-/// the host window token (the `HWND` value).
+/// the opaque host window token.
 pub type InputCallback<A> = fn(&mut A, u64, &InputEvent<'_>) -> Result<InputResult, String>;
 
 trait FrameApp {
@@ -245,13 +242,13 @@ struct Core {
     proxy_ctx: usize,
     start: Instant,
     window: Option<Arc<Window>>,
-    hwnd: Option<HWND>,
+    number: u64,
     /// `None`: software drawing failed and is made again at the end of the pause of the driver.
     surface: Option<SurfaceState>,
     /// The number of GL surfaces made for this window, also those that failed.
     gl_attempts: u32,
     /// The configuration of the first GL surface: a window takes one pixel format in its life.
-    gl_config: Option<Config>,
+    gpu_config: GpuConfig,
     /// Frames presented on the present surface.
     surface_frames: u64,
     render: Option<RenderThread>,
@@ -324,10 +321,8 @@ impl Core {
     /// `about_to_wait`, so each way that can change the answer calls this itself: a drain, an event
     /// and the end of a frame.
     fn apply(&self, next: Next) {
-        if next.draw
-            && let Some(window) = &self.window
-        {
-            window.request_redraw();
+        if next.draw {
+            (self.platform.ask_redraw)(self.window.as_deref());
         }
         (self.platform.arm_wake)(self.now_ns(), next.wake_at_ns);
     }
@@ -366,8 +361,7 @@ impl Core {
 
     /// Delivers one host input event to the app's element tree with the host window token.
     fn deliver_input(&mut self, event: &InputEvent<'_>) {
-        let window = self.hwnd.map_or(0, |hwnd| hwnd as usize as u64);
-        if let Err(error) = self.app.input(window, event) {
+        if let Err(error) = self.app.input(self.number, event) {
             eprintln!("input: {error}");
         }
         self.apply(self.driver.next(self.now_ns()));
@@ -424,7 +418,7 @@ impl Core {
         let platform = self.platform;
         let window = Arc::new(open_window(platform, el, attrs, "")?);
         let number = (platform.window_number)(&window);
-        self.hwnd = (number != 0).then_some(number as HWND);
+        self.number = number;
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some((window.clone(), number)));
         self.window = Some(window);
         self.render = Some(RenderThread::spawn_with(
@@ -484,39 +478,29 @@ impl Core {
         }
     }
 
-    /// Draws with GL from now on: makes the parts here, the target on the render thread.
+    /// Prepare the first available GPU surface here, then make its target on the render thread.
     fn attach_gl(&mut self) -> Result<(), String> {
         // First, so that an error below is the failure of this attempt.
         self.surface = Some(SurfaceState::Gl);
         self.gl_attempts += 1;
-        let (Some(window), Some(render)) = (&self.window, &self.render) else {
-            return Err("the host has no window".to_string());
-        };
-        let parts = match create_gl_parts(window, self.gl_config.as_ref(), GL_CHOICES) {
-            Ok((parts, config)) => {
-                self.gl_config = Some(config);
-                Ok(parts)
-            }
-            // The hook sees the real result, on the render thread.
-            Err(error) if self.config.gl_target.is_some() => Err(error),
-            Err(error) => return Err(error),
-        };
         let (hook, attempt) = (self.config.gl_target, self.gl_attempts);
-        let log = self.config.log_presents && attempt == 1;
-        render.attach(Box::new(move || {
-            let target = parts
-                .and_then(GlSurface::new)
-                .inspect(|target| {
-                    if log {
-                        println!("reset of the graphics driver: {}", target.reset_function());
-                    }
-                })
-                .map(|target| Box::new(target) as Box<dyn RenderTarget>);
-            match hook {
-                Some(hook) => hook(attempt, target),
-                None => target,
+        self.gpu_config.log_reset = self.config.log_presents && attempt == 1;
+        let mut result = None;
+        for surface in self.platform.gpu {
+            let request = GpuRequest { window: self.window.as_ref(), config: &mut self.gpu_config };
+            result = Some((surface.make)(request));
+            if matches!(result, Some(Ok(_))) {
+                break;
             }
-        }));
+        }
+        let target = result.ok_or("no GPU surface on this system")?;
+        let render = self.render.as_ref().ok_or("the host has no window")?;
+        // Even a failure on the UI thread goes to the hook on the render thread.
+        if let Some(hook) = hook {
+            render.attach(Box::new(move || hook(attempt, target.and_then(|create| create()))));
+        } else {
+            render.attach(target?);
+        }
         Ok(())
     }
 
@@ -535,8 +519,7 @@ impl Core {
 
     /// `true` when the run is over.
     fn redraw(&mut self) -> bool {
-        let metrics = self.window.as_ref().map(|window| (window.inner_size().into(), window.scale_factor()));
-        self.draw(metrics)
+        self.draw((self.platform.window_metrics)(self.window.as_deref()))
     }
 
     /// Makes the frame when one is due, for a window of this size in pixels and this scale. After each
@@ -730,12 +713,11 @@ impl Handler {
                 with_core(|core| {
                     // Not the size of the event: while the window is made, winit keeps the events back
                     // and then tells of sizes that the window has no longer.
-                    let Some(window) = &core.window else { return };
-                    let (size, scale) = (window.inner_size(), window.scale_factor());
+                    let Some((size, scale)) = (core.platform.window_metrics)(core.window.as_deref()) else { return };
                     if let Some(SurfaceState::Software(soft)) = &mut core.surface {
-                        let _ = soft.resize(size.width, size.height);
+                        let _ = soft.resize(size.0, size.1);
                     }
-                    core.resize(size.into(), scale);
+                    core.resize(size, scale);
                 });
             }
             // The window still has its old size, and nearly always a `Resized` follows. The app hears
@@ -808,9 +790,11 @@ impl ApplicationHandler<HostEvent> for Handler {
             Some(Ok(true)) => {
                 // Installing the hook and setting the title can send window messages.
                 // Release the core borrow before either operation.
-                if let Some((platform, Some(hwnd))) = with_core(|core| (core.platform, core.hwnd)) {
+                if let Some((platform, number)) = with_core(|core| (core.platform, core.number))
+                    && number != 0
+                {
                     // SAFETY: the number belongs to the window just created on this UI thread.
-                    if let Err(error) = unsafe { (platform.opened)(hwnd as usize as u64, on_pointer) } {
+                    if let Err(error) = unsafe { (platform.opened)(number, on_pointer) } {
                         eprintln!("pointer hook: {error}");
                     }
                 }
@@ -1034,7 +1018,8 @@ pub fn run_with_input<A: 'static>(
     let driver = Rc::new(HostDriver::new(disp));
     DRIVER.with(|it| it.replace(Some(Rc::clone(&driver))));
     DRIVER_IS_FREE.set(true);
-    first_metrics(&driver, (config.width, config.height), display_scale_at(POSITION), since(start));
+    let scale = (platform.first_scale)().unwrap_or(1.0);
+    first_metrics(&driver, (config.width, config.height), scale, since(start));
     let app = match make_app() {
         Ok(app) => app,
         Err(error) => {
@@ -1055,10 +1040,10 @@ pub fn run_with_input<A: 'static>(
         proxy_ctx,
         start,
         window: None,
-        hwnd: None,
+        number: 0,
         surface: None,
         gl_attempts: 0,
-        gl_config: None,
+        gpu_config: GpuConfig::default(),
         surface_frames: 0,
         render: None,
         rendering: false,
@@ -1094,7 +1079,7 @@ fn end_run(platform: &DesktopPlatform, driver: Rc<HostDriver>, mut core: Option<
         drop(core.render.take());
     }
     driver.end(now_ns());
-    let hwnd = core.as_ref().and_then(|core| core.hwnd);
+    let number = core.as_ref().map_or(0, |core| core.number);
     drop(BOUND_WINDOW.with(|it| it.take()));
     drop(core);
     release_driver(platform);
@@ -1102,9 +1087,9 @@ fn end_run(platform: &DesktopPlatform, driver: Rc<HostDriver>, mut core: Option<
     // The last one: the surface of the core had one too. winit destroys a window with a message, which
     // only the next run would read. So the window goes by hand below.
     drop(REDRAW_WINDOW.take());
-    if let Some(hwnd) = hwnd {
+    if number != 0 {
         // SAFETY: the window belongs to this thread and its last handle is gone.
-        unsafe { (platform.closed)(hwnd as usize as u64) };
+        unsafe { (platform.closed)(number) };
     }
     // The next run reads the settings of Windows at its start.
     IGNORE_SETTINGS.set(false);
@@ -1175,6 +1160,8 @@ mod tests {
     use uno_meta::tables::{PROP_TIMELINE_BEGINTIME, TYPE_APPLICATION};
     use uno_props::{ClassVTable, LaunchActivatedEventArgs, RoutedEventArgs};
     use uno_types::SizeF;
+
+    mod table;
 
     static APP_VTABLE: ClassVTable = ClassVTable {
         type_index: TypeIndex(TYPE_APPLICATION),
@@ -1365,10 +1352,10 @@ mod tests {
             proxy_ctx: 0,
             start: Instant::now(),
             window: None,
-            hwnd: None,
+            number: 0,
             surface: None,
             gl_attempts: 0,
-            gl_config: None,
+            gpu_config: GpuConfig::default(),
             surface_frames: 0,
             render: None,
             rendering: true,

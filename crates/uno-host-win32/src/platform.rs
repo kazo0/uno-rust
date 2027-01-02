@@ -5,7 +5,7 @@ use std::num::NonZeroU32;
 use glutin::display::DisplayApiPreference;
 use glutin::surface::SwapInterval;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use uno_host_winit::{Changed, DesktopPlatform, KeyCodes, SoftwareSurface, SystemSettings};
+use uno_host_winit::{Changed, DesktopPlatform, GpuSurface, KeyCodes, SoftwareSurface, SystemSettings};
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -15,21 +15,23 @@ use winit::dpi::PhysicalPosition;
 use winit::keyboard::PhysicalKey;
 use winit::window::{Window, WindowAttributes};
 
-use crate::surfaces::GlChoices;
+use crate::surfaces::{GlChoices, gl_target};
 use crate::{host_services, ime, key_map, system_settings, wndproc_hook};
 
-pub(crate) const GL_CHOICES: GlChoices = GlChoices {
+const GL_CHOICES: GlChoices = GlChoices {
     display: |handle| DisplayApiPreference::WglThenEgl(Some(handle)),
     alpha_size: 8,
     swap_interval: SwapInterval::Wait(NonZeroU32::MIN),
 };
 
 /// Where the window opens, in pixels. The initial display scale uses the same point.
-pub(crate) const POSITION: POINT = POINT { x: 120, y: 120 };
+const POSITION: POINT = POINT { x: 120, y: 120 };
 
 pub static PLATFORM: DesktopPlatform = DesktopPlatform {
     window_attributes,
     window_number,
+    first_scale: || Some(display_scale_at(POSITION)),
+    gpu: &[GpuSurface { name: "GL", make: |request| gl_target(request, GL_CHOICES) }],
     key_codes,
     composing: ime::composition_open,
     install_services: host_services::install,
@@ -65,7 +67,7 @@ fn vsync() -> bool {
 }
 
 /// The scale of the display at `point`.
-pub(crate) fn display_scale_at(point: POINT) -> f64 {
+fn display_scale_at(point: POINT) -> f64 {
     let (mut dpi, mut dpi_y) = (0, 0);
     // SAFETY: both pointers are valid for the call; the nearest display always exists, and an error
     // leaves the 0.
