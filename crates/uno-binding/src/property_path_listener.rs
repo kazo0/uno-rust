@@ -30,7 +30,7 @@ use std::rc::{Rc, Weak};
 use smallvec::SmallVec;
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, declaring_type};
-use uno_props::handler_nesting::{self, MAX_HANDLER_ROUNDS, Raised};
+use uno_props::handler_nesting::{self, Listener, MAX_HANDLER_ROUNDS, Raised};
 use uno_props::{CollectionChange, DependencyObject, Value, VectorChangedFn};
 
 use crate::bindable_object::{BindingSource, HeldSource, PropertyChangeFn, SourceError};
@@ -299,7 +299,15 @@ impl PropertyPathListener {
             state.broken = broken;
         }
 
-        (self.callback)(self.ctx, value.as_ref());
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of PropertyPath keep calling each other."),
+            self.callback as usize,
+            self.ctx.addr(),
+            None,
+            Listener::Framework,
+        ) {
+            (self.callback)(self.ctx, value.as_ref());
+        }
     }
 }
 

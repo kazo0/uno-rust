@@ -80,6 +80,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_LOSINGFOCUS, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_NOFOCUSCANDIDATEFOUND,
     PROP_UIELEMENT_FOCUSSTATE, PROP_UIELEMENT_VISIBILITY,
 };
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::events::{EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs};
 use uno_props::{DependencyObject, PropertyChange, Value};
 use uno_types::Rect;
@@ -1055,7 +1056,15 @@ fn raise_static_handlers(event: EventIndex, args: &mut RoutedEventArgs) {
             .collect()
     });
     for (handler, ctx) in snapshot {
-        handler(ctx, args);
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of FocusManager keep calling each other."),
+            handler as usize,
+            ctx.addr(),
+            None,
+            Listener::App,
+        ) {
+            handler(ctx, args);
+        }
     }
 }
 

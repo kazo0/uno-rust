@@ -68,6 +68,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_UIELEMENT_POINTERCANCELED, PROP_UIELEMENT_MANIPULATIONMODE, TYPE_SLIDER, TYPE_THUMB,
 };
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::events::{EventIndex, RoutedEventArgs};
 use uno_props::{DependencyObject, Value};
 use uno_types::Point;
@@ -879,6 +880,13 @@ impl DirectManipulation {
                         // Once inertia starts only the handler that claimed it receives updates.
                         if let Some(handler) = self.inertia_handler
                             && let Some((fns, ctx)) = snapshot_handler(handler)
+                            && let Some(_nested) = handler_nesting::enter(
+                                Raised::Text("The handlers of DirectManipulation.OnDelta keep calling each other."),
+                                fns.on_delta as usize,
+                                ctx,
+                                None,
+                                Listener::Framework,
+                            )
                         {
                             let _ = (fns.on_delta)(ctx, &args);
                         }
@@ -888,7 +896,15 @@ impl DirectManipulation {
                             if !args.delta.is_empty() {
                                 args.last = self.follow_for(id, &args);
                             }
-                            args.delta = (fns.on_delta)(ctx, &args);
+                            if let Some(_nested) = handler_nesting::enter(
+                                Raised::Text("The handlers of DirectManipulation.OnDelta keep calling each other."),
+                                fns.on_delta as usize,
+                                ctx,
+                                None,
+                                Listener::Framework,
+                            ) {
+                                args.delta = (fns.on_delta)(ctx, &args);
+                            }
                             if self.is_cancelled() {
                                 break;
                             }
@@ -918,7 +934,13 @@ impl DirectManipulation {
                             distance_speed: self.distance_speed(id),
                             is_still_held: self.is_still_held(id),
                         };
-                        if (fns.on_inertia_starting)(ctx, &args, is_handled) {
+                        if let Some(_nested) = handler_nesting::enter(
+                            Raised::Text("The handlers of DirectManipulation.OnInertiaStarting keep calling each other."),
+                            fns.on_inertia_starting as usize,
+                            ctx,
+                            None,
+                            Listener::Framework,
+                        ) && (fns.on_inertia_starting)(ctx, &args, is_handled) {
                             self.inertia_handler.get_or_insert(id);
                             is_handled = true;
                         }
@@ -951,7 +973,15 @@ impl DirectManipulation {
                             distance_speed: self.distance_speed(id),
                             is_still_held: self.is_still_held(id),
                         };
-                        (fns.on_completed)(ctx, Some(&args));
+                        if let Some(_nested) = handler_nesting::enter(
+                            Raised::Text("The handlers of DirectManipulation.OnCompleted keep calling each other."),
+                            fns.on_completed as usize,
+                            ctx,
+                            None,
+                            Listener::Framework,
+                        ) {
+                            (fns.on_completed)(ctx, Some(&args));
+                        }
                     }
                 }
                 _ => {}
@@ -1143,11 +1173,28 @@ impl Claim {
     /// Asks `offers` whether the press stops their coast, and then what they claim of it.
     fn ask(&mut self, offers: &[Offer], contact: &DmContact) {
         for offer in offers {
-            if let Some(interrupt) = offer.fns.on_inertia_interrupted {
+            if let Some(interrupt) = offer.fns.on_inertia_interrupted
+                && let Some(_nested) = handler_nesting::enter(
+                    Raised::Text("The handlers of DirectManipulation.OnInertiaInterrupted keep calling each other."),
+                    interrupt as usize,
+                    offer.ctx,
+                    Some(&offer.element),
+                    Listener::Framework,
+                )
+            {
                 self.is_swallowed |= interrupt(offer.ctx, contact);
             }
         }
         for offer in offers.iter().filter(|offer| !offer.is_kept) {
+            let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of DirectManipulation.OnStarting keep calling each other."),
+                offer.fns.on_starting as usize,
+                offer.ctx,
+                Some(&offer.element),
+                Listener::Framework,
+            ) else {
+                continue;
+            };
             let modes = (offer.fns.on_starting)(offer.ctx, &offer.element, contact);
             if modes != MANIPULATION_MODE_NONE {
                 if self.handlers.is_empty() {

@@ -30,6 +30,7 @@ use uno_base::{ObjFlags, Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, TYPE_UIELEMENT};
 
+use crate::handler_nesting::{self, Listener, Raised};
 use crate::dependency_object::DependencyObject;
 use crate::inherited_properties::children_of;
 use crate::value::Value;
@@ -314,7 +315,15 @@ fn notify_theme_listeners(
             .listeners
             .iter()
             .any(|current| current.token == listener.token);
-        if still_registered {
+        if still_registered
+            && let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of ThemeChanged keep calling each other."),
+                listener.callback as usize,
+                listener.ctx.addr(),
+                Some(object),
+                Listener::Framework,
+            )
+        {
             (listener.callback)(listener.ctx, object, old_theme, new_theme);
         }
     }

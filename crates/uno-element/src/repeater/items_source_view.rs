@@ -366,16 +366,16 @@ impl ItemsSourceView {
                     data.collection_changed.iter().any(|(t, _, _)| *t == token)
                 })
                 .unwrap_or(false);
-            if registered {
-                if let Some(_nested) = handler_nesting::enter(
+            if registered
+                && let Some(_nested) = handler_nesting::enter(
                     Raised::Text("The handlers of ItemsSourceView.CollectionChanged keep calling each other."),
                     handler as usize,
                     ctx.addr(),
                     Some(view),
                     Listener::Framework,
-                ) {
-                    handler(ctx, view, args);
-                }
+                )
+            {
+                handler(ctx, view, args);
             }
         }
     }

@@ -464,16 +464,16 @@ fn raise_items_changed(generator: &DependencyObject, args: &ItemsChangedEventArg
                 data.listeners.iter().any(|entry| entry.token == listener.token)
             })
             .unwrap_or(false);
-        if registered {
-            if let Some(_nested) = handler_nesting::enter(
+        if registered
+            && let Some(_nested) = handler_nesting::enter(
                 Raised::Text("The handlers of ItemContainerGenerator.ItemsChanged keep calling each other."),
                 listener.handler as usize,
                 listener.ctx.addr(),
                 Some(generator),
                 Listener::Framework,
-            ) {
-                (listener.handler)(listener.ctx, &sender, args);
-            }
+            )
+        {
+            (listener.handler)(listener.ctx, &sender, args);
         }
     }
 }
