@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 19
 current_phase_name: Screen Reader Core and Windows Bridge
 status: executing
-stopped_at: Plan 19-01 implemented, next 19-10
-last_updated: "2027-01-02T17:43:05.898541+00:00"
+stopped_at: Plan 19-10 implemented, next 19-03
+last_updated: "2027-01-02T18:16:24.762288+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified peer lookup, notification delivery and listener guards
-state_head: 34d81defa8ce943c2ef3120691af675c4029f4dd
+last_activity_desc: Verified listener checks and the inventory of automation peer creation sites
+state_head: 169bfa054bdb40c5fee0228c511d961b05a5c10c
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 19 — Screen Reader Core and Windows Bridge
-Plan: 2 of 14 implemented. Next is 19-10 for tab and combo box event listeners.
+Plan: 3 of 14 implemented. Next is 19-03 for the AccessKit tree and validation.
 Status: The Windows bridge awaits Phase 16. The Phase 28 callback guards remain in place. Eleven Win32 screen checks still need a readable desktop.
-Last activity: 2027-01-02 — Verified 204 focused tests. See 19-01-SUMMARY.md.
+Last activity: 2027-01-02 — Verified 151 focused tests and reviewed the 16 peer creation sites. See 19-10-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 19-10.
+Stopped at: Continue with 19-03.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Check event-only peer creation in tabs and combo boxes. Keep the owner checks and Phase 28 performance decisions open.
+- Build and validate the AccessKit tree, then run the catalog checks in 19-11. Keep the owner checks and Phase 28 performance decisions open.
