@@ -229,3 +229,35 @@ fn modal_dialog_allows_its_own_combo_and_later_popup() {
     let update = build(&mut tree, &host);
     assert!(update.nodes.iter().all(|(id, n)| !tree.behind_dialog(*id) && n.role() != Role::Dialog));
 }
+
+#[test]
+fn focus_falls_back_to_nearest_exposed_ancestor() {
+    use uno_element::automation::AutomationPeerOverrides;
+    use uno_meta::metadata_api::TypeIndex;
+    use uno_props::ClassVTable;
+    static LEAF: AutomationPeerOverrides = AutomationPeerOverrides {
+        get_children_core: Some(|_| Ok(Vec::new())),
+        ..AutomationPeerOverrides::NONE
+    };
+    static PEER: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_FRAMEWORKELEMENTAUTOMATIONPEER),
+        base: Some(Fe::class_vtable()),
+        overrides: Some(&LEAF),
+        ..ClassVTable::EMPTY
+    };
+    static PANEL: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_PANEL),
+        base: Some(Panel::class_vtable()),
+        for_each_child: Panel::class_vtable().for_each_child,
+        on_create_automation_peer: Some(|owner| Some(Fe::create_with_vtable(owner, &PEER))),
+        ..ClassVTable::EMPTY
+    };
+    let parent = Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &PANEL);
+    let button = Button::create();
+    UIElementCollection::append(&Panel::children(&parent).unwrap(), Value::Object(stack(&[&button]))).unwrap();
+    let host = show(&named(parent, "Group"));
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+    let update = build(&mut AccessTree::new(), &host);
+    assert_eq!(update.nodes.len(), 2);
+    assert_eq!(update.focus, find(&update, "Group").0);
+}

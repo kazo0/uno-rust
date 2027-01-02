@@ -397,3 +397,23 @@ fn split_view_light_dismiss_and_duplicate_custom_children() {
     assert_eq!(node.role(), Role::Button);
     assert!(node.supports_action(Action::Click));
 }
+
+#[test]
+fn popup_and_tooltip_control_types() {
+    use uno_element::{Popup, ToolTip};
+    let target = Button::create();
+    let host = show(&target);
+    let popup = named(Popup::create(), "Layer");
+    Popup::set_child(&popup, Some(&Button::create())).unwrap();
+    Popup::set_is_open(&popup, true).unwrap();
+    let tip = named(ToolTip::create(), "Hint");
+    ToolTip::set_placement_target(&tip, Some(&target)).unwrap();
+    ToolTip::set_is_open(&tip, true).unwrap();
+    let update = build(&mut AccessTree::new(), &host);
+    for (element, kind, name, role) in [(&popup, 32, "Layer", Role::Window), (&tip, 22, "Hint", Role::Tooltip)] {
+        assert_eq!(AutomationPeer::get_automation_control_type(&Fe::from_element(element).unwrap()), Ok(kind));
+        assert_eq!(find(&update, name).1.role(), role);
+    }
+    ToolTip::set_is_open(&tip, false).unwrap();
+    Popup::set_is_open(&popup, false).unwrap();
+}

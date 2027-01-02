@@ -170,3 +170,35 @@ fn failed_update_keeps_the_previous_action_targets() {
         assert!(!tree.perform(other.content_root(), &request));
     }
 }
+
+#[test]
+fn endless_chain_of_new_ownerless_peers_stops_at_the_limit() {
+    use uno_element::Panel;
+    use uno_element::automation::{AutomationPeer, AutomationPeerOverrides};
+    use uno_meta::{metadata_api::TypeIndex, tables::{TYPE_AUTOMATIONPEER, TYPE_PANEL}};
+    use uno_props::ClassVTable;
+
+    static CHILDREN: AutomationPeerOverrides = AutomationPeerOverrides {
+        get_children_core: Some(|_| Ok(vec![AutomationPeer::create_with_vtable(&PEER)])),
+        ..AutomationPeerOverrides::NONE
+    };
+    static PEER: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_AUTOMATIONPEER),
+        base: Some(AutomationPeer::class_vtable()),
+        overrides: Some(&CHILDREN),
+        ..ClassVTable::EMPTY
+    };
+    static PANEL: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_PANEL),
+        base: Some(Panel::class_vtable()),
+        on_create_automation_peer: Some(|_| Some(AutomationPeer::create_with_vtable(&PEER))),
+        ..ClassVTable::EMPTY
+    };
+    let panel = Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &PANEL);
+    let host = support::show(&panel);
+    let mut tree = AccessTree::new();
+    let result = support::try_build(&mut tree, &host, 1.0);
+    assert!(matches!(result, Err(TreeFault { rule: Rule::Limit, count: 100_001, .. })));
+    host.content_root().set_root_visual(None).unwrap();
+    assert_eq!(support::build(&mut tree, &host).nodes.len(), 1);
+}
