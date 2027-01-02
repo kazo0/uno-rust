@@ -37,6 +37,9 @@ use uno_gfx::{ClipOp, DrawingFactory, DrawingSession};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_CONTENTPRESENTER_CORNERRADIUS, PROP_CONTROL_BACKGROUND, PROP_LISTVIEWITEMPRESENTER_CHECKMODE,
+    PROP_LISTVIEWITEMPRESENTER_POINTEROVERBACKGROUND, PROP_LISTVIEWITEMPRESENTER_PRESSEDBACKGROUND,
+    PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBACKGROUND, PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBACKGROUND,
+    PROP_LISTVIEWITEMPRESENTER_SELECTEDDISABLEDBACKGROUND,
     PROP_LISTVIEWITEMPRESENTER_CONTENTMARGIN, PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND,
     PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERTHICKNESS,
     PROP_LISTVIEWITEMPRESENTER_SELECTEDINNERBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORBRUSH,
@@ -55,6 +58,7 @@ use crate::content_presenter::{
     content_presenter_property_changed, content_presenter_validate_set,
     create_content_presenter_with as create_presenter_with,
 };
+use crate::selectors::selector_item::{Interaction, list_item_state};
 use crate::ui_element::UIElement;
 
 pub(crate) static LIST_VIEW_ITEM_PRESENTER_VTABLE: ClassVTable = ClassVTable {
@@ -121,7 +125,7 @@ fn for_grid_view(presenter: &DependencyObject) -> bool {
 /// The item's selected state (`SelectorItem.IsSelected`).
 fn is_selected(presenter: &DependencyObject) -> bool {
     owner_item(presenter)
-        .map(|item| crate::selectors::selector_item::get_is_selected(&item))
+        .map(|item| list_item_state(&item).selected)
         .unwrap_or(false)
 }
 
@@ -230,7 +234,9 @@ fn list_view_item_presenter_record(
         height: size.height,
     };
     let corner = corner_radius(element, PROP_CONTENTPRESENTER_CORNERRADIUS, GENERAL_CORNER_RADIUS);
-    let selected = is_selected(element);
+    let Some(item) = owner_item(element) else { return };
+    let state = list_item_state(&item);
+    let selected = state.selected;
     let grid = for_grid_view(element);
 
     // Uno's ListViewBaseItemChrome.uno.cs implements IBorderInfoProvider. Its
@@ -241,8 +247,7 @@ fn list_view_item_presenter_record(
         session.clip_round_rect(&clip, ClipOp::Intersect);
     }
 
-    // Backplate (`EnsureBackplate` + `SetBackplateBackground`): the selected fill, or the
-    // parent item's Background otherwise.
+    // SetBackplateBackground (ListViewBaseItemChrome.cpp:4232-4302).
     let backplate_inset = if grid {
         if selected {
             (
@@ -257,26 +262,20 @@ fn list_view_item_presenter_record(
     } else {
         BACKPLATE_MARGIN
     };
-    if selected {
-        fill(
-            element,
-            PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND,
-            deflate(bounds, backplate_inset),
-            corner,
-            session,
-            factory,
-        );
-    } else if let Some(item) = owner_item(element) {
-        // The WinUI quirk: the item's own Background fills the backplate until the next state
-        // change. The Fluent item backgrounds are transparent, so this usually paints nothing.
-        fill(
-            &item,
-            PROP_CONTROL_BACKGROUND,
-            deflate(bounds, backplate_inset),
-            corner,
-            session,
-            factory,
-        );
+    let background = match (selected, state.interaction) {
+        (true, Interaction::Disabled) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDDISABLEDBACKGROUND),
+        (true, Interaction::Pressed) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBACKGROUND),
+        (true, Interaction::Over) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBACKGROUND),
+        (true, Interaction::Rest) => Some(PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND),
+        (false, Interaction::Pressed) => Some(PROP_LISTVIEWITEMPRESENTER_PRESSEDBACKGROUND),
+        (false, Interaction::Over) => Some(PROP_LISTVIEWITEMPRESENTER_POINTEROVERBACKGROUND),
+        (false, _) => None,
+    };
+    let backplate = deflate(bounds, backplate_inset);
+    if let Some(property) = background {
+        fill(element, property, backplate, corner, session, factory);
+    } else if state.interaction == Interaction::Rest {
+        fill(&item, PROP_CONTROL_BACKGROUND, backplate, corner, session, factory);
     }
 
     if grid {

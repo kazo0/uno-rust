@@ -29,6 +29,7 @@ use uno_meta::tables::{
     PROP_LISTVIEWITEMPRESENTER_DISABLEDOPACITY, PROP_PANEL_BACKGROUND,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Value};
+use uno_styling::framework_theming::FixedSystemSettings;
 use uno_styling::{Application, ResourceDictionary};
 
 fn window(width: usize) -> HeadlessHost {
@@ -1974,5 +1975,94 @@ mod keyboard {
         page.settle();
         assert_eq!(Selector::selected_index(&page.list), 50);
         assert_eq!(page.offset(), 0.0, "selecting from code must not scroll a list that has no focus");
+    }
+}
+
+// The host clears to transparent. At scale one the backplate sample misses both
+// rings, the selection mark and the content, so its RGBA is the theme brush itself.
+struct Chrome {
+    host: HeadlessHost,
+    list: Strong<DependencyObject>,
+    item: Strong<DependencyObject>,
+    presenter: Strong<DependencyObject>,
+}
+
+impl Chrome {
+    fn new(grid: bool, settings: FixedSystemSettings) -> Self {
+        let mut host = window(200);
+        uno_host_headless::apply_system_settings(std::sync::Arc::new(settings), 1.0);
+        let (list, item) = if grid {
+            (GridView::create(), GridViewItem::create())
+        } else {
+            (ListView::create(), ListViewItem::create())
+        };
+        ContentControl::set_content(&item, Value::Str("I".into())).unwrap();
+        ItemCollection::append(&ItemsControl::items(&list), Value::Object(item.clone()));
+        host.set_content(list.clone()).unwrap();
+        host.run_until_idle().unwrap();
+        let presenter = Control::template_root(&item).unwrap();
+        Self { host, list, item, presenter }
+    }
+
+    fn mouse(&mut self, kind: InputKind, x: f64) {
+        let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        if kind == InputKind::PointerDown {
+            flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+        }
+        let event = InputEvent::new(kind, 1_000_000)
+            .with_pointer(1, PointerDeviceKind::Mouse, x, 20.0)
+            .with_flags(flags);
+        self.host.input(&event).unwrap();
+        self.host.run_until_idle().unwrap();
+    }
+
+    fn brush(&self, property: u32) -> [u8; 4] {
+        let Value::Object(brush) = self.presenter.get_value(PropertyIndex(property)) else {
+            panic!("missing theme brush {property}");
+        };
+        let c = SolidColorBrush::color(&brush).unwrap();
+        [c.r, c.g, c.b, c.a]
+    }
+
+    fn backplate(&self, property: u32) {
+        assert_eq!(pixel(&self.host.pixels(), 200, 35, 20), self.brush(property), "brush {property}");
+    }
+}
+
+fn check_backplates(grid: bool, settings: FixedSystemSettings) {
+    use uno_meta::tables::*;
+    let mut page = Chrome::new(grid, settings);
+    let rest = pixel(&page.host.pixels(), 200, 35, 20);
+    page.mouse(InputKind::PointerMove, 20.0);
+    page.backplate(PROP_LISTVIEWITEMPRESENTER_POINTEROVERBACKGROUND);
+    page.mouse(InputKind::PointerDown, 20.0);
+    page.backplate(PROP_LISTVIEWITEMPRESENTER_PRESSEDBACKGROUND);
+    page.mouse(InputKind::PointerUp, 20.0);
+    assert_eq!(Selector::selected_index(&page.list), 0);
+    page.backplate(PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBACKGROUND);
+    page.mouse(InputKind::PointerMove, 250.0);
+    page.backplate(PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND);
+    page.mouse(InputKind::PointerMove, 20.0);
+    page.mouse(InputKind::PointerDown, 20.0);
+    page.backplate(PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBACKGROUND);
+    set_enabled(&page.item, false);
+    page.host.run_until_idle().unwrap();
+    page.backplate(PROP_LISTVIEWITEMPRESENTER_SELECTEDDISABLEDBACKGROUND);
+    Selector::set_selected_index(&page.list, -1).unwrap();
+    page.host.run_until_idle().unwrap();
+    assert_eq!(pixel(&page.host.pixels(), 200, 35, 20), rest);
+}
+
+#[test]
+fn list_items_show_the_pointer_and_the_press() {
+    for settings in [FixedSystemSettings::light(), FixedSystemSettings::dark()] {
+        check_backplates(false, settings);
+    }
+}
+
+#[test]
+fn grid_items_show_the_pointer_and_the_press() {
+    for settings in [FixedSystemSettings::light(), FixedSystemSettings::dark()] {
+        check_backplates(true, settings);
     }
 }

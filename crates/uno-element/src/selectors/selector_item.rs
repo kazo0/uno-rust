@@ -51,7 +51,8 @@ use crate::event_manager::add_handler_record;
 use crate::focus_events::FocusState;
 use crate::pointer::PointerRoutedEventArgs;
 use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
-use crate::selectors::selector;
+use crate::selectors::list_view_base::ListViewBase;
+use crate::selectors::selector::{self, SelectionModeKind};
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
 
@@ -60,6 +61,8 @@ use crate::visual_state_manager::VisualStateManager;
 struct SelectorItemData {
     pointer_over: bool,
     pressed: bool,
+    /// ListViewBaseItem::m_pendingTapPointerIDs. A right press gives feedback only.
+    pending_taps: Vec<i32>,
     /// `ComboBoxItem.m_appearSelected`: a keyboard-navigated or search-result item shown
     /// selected without being the selection.
     appear_selected: Option<bool>,
@@ -170,6 +173,48 @@ pub(crate) fn appear_selected(item: &DependencyObject) -> Option<bool> {
     with_data(item, |data| data.appear_selected).flatten()
 }
 
+/// VisualStatesHelper::GetValidVisualStatesListViewBaseItem. The template and
+/// the presenter must see the same masked selection and interaction.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Interaction {
+    Disabled,
+    Rest,
+    Over,
+    Pressed,
+}
+
+pub(super) struct ListItemState {
+    pub selected: bool,
+    pub interaction: Interaction,
+    pub indicator: bool,
+    multi: bool,
+}
+
+pub(super) fn list_item_state(item: &DependencyObject) -> ListItemState {
+    let list = selector::parent_selector(item);
+    let mode = list.as_deref().map(selector::selection_mode).unwrap_or(SelectionModeKind::Single);
+    let selectable = mode != SelectionModeKind::None;
+    let (over, pressed) = pointer_state(item);
+    let interaction = if !is_enabled(item) {
+        Interaction::Disabled
+    } else if !selectable && !list.as_deref().is_some_and(ListViewBase::is_item_click_enabled) {
+        Interaction::Rest
+    } else if pressed {
+        Interaction::Pressed
+    } else if over {
+        Interaction::Over
+    } else {
+        Interaction::Rest
+    };
+    ListItemState {
+        selected: selectable && is_selected(item),
+        interaction,
+        indicator: matches!(mode, SelectionModeKind::Single | SelectionModeKind::Extended),
+        multi: mode == SelectionModeKind::Multiple
+            && list.as_deref().is_some_and(ListViewBase::is_multi_select_check_box_enabled),
+    }
+}
+
 /// `ChangeVisualState(useTransitions)` for the item. Public so tests and the item controls can
 /// resync the template states after a property change.
 pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: bool) {
@@ -183,62 +228,41 @@ pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: boo
     if let Some(root) = crate::control::Control::template_root(item) {
         UIElement::invalidate_render(&root);
     }
-    let enabled = is_enabled(item);
-    let selected = is_selected(item);
-    let (pointer_over, pressed) = with_data(item, |data| (data.pointer_over, data.pressed))
-        .unwrap_or((false, false));
     let focused = crate::focus_manager::focus_state_of(item) != FocusState::Unfocused;
-    let parent = selector::parent_selector(item);
-    let mode = parent
-        .as_ref()
-        .map(|selector| selector::selection_mode(selector))
-        .unwrap_or(selector::SelectionModeKind::Single);
-    let multi_select = matches!(
-        mode,
-        selector::SelectionModeKind::Multiple | selector::SelectionModeKind::Extended
-    );
-
-    if is_list_view_item(item) {
-        // `ListViewBaseItem::ChangeVisualStateWithContextNewStyle` (:2400-2500).
-        let common = if !enabled {
-            "Disabled"
-        } else if pressed {
-            "Pressed"
-        } else if pointer_over {
-            "PointerOver"
-        } else {
-            "Normal"
-        };
-        VisualStateManager::go_to_state(item, common, use_transitions);
-        let selection = if selected {
-            if pressed {
-                "PressedSelected"
-            } else if pointer_over {
-                "PointerOverSelected"
-            } else {
-                "Selected"
-            }
-        } else {
-            "Normal"
-        };
-        VisualStateManager::go_to_state(item, selection, use_transitions);
-        VisualStateManager::go_to_state(
-            item,
-            if multi_select {
-                "MultiSelectEnabled"
-            } else {
-                "MultiSelectDisabled"
-            },
-            use_transitions,
-        );
-        VisualStateManager::go_to_state(
-            item,
-            if enabled { "Enabled" } else { "Disabled" },
-            use_transitions,
-        );
-        VisualStateManager::go_to_state(item, "DataAvailable", use_transitions);
-        VisualStateManager::go_to_state(item, "NoReorderHint", use_transitions);
+    let enabled = is_enabled(item);
+    let focus = if !focused || !enabled {
+        "Unfocused"
+    } else if UIElement::focus_state(item) == FocusState::Pointer {
+        "PointerFocused"
     } else {
+        "Focused"
+    };
+    if is_list_view_item(item) {
+        let state = list_item_state(item);
+        let common = match (state.selected, state.interaction) {
+            (true, Interaction::Pressed) => "PressedSelected",
+            (true, Interaction::Over) => "PointerOverSelected",
+            (true, _) => "Selected",
+            (false, Interaction::Pressed) => "Pressed",
+            (false, Interaction::Over) => "PointerOver",
+            (false, _) => "Normal",
+        };
+        for name in [
+            "DataAvailable",
+            focus,
+            if state.multi { "MultiSelectEnabled" } else { "MultiSelectDisabled" },
+            if state.indicator { "SelectionIndicatorEnabled" } else { "SelectionIndicatorDisabled" },
+            if enabled { "Enabled" } else { "Disabled" },
+            common,
+            "NoReorderHint",
+            "NotDragging",
+        ] {
+            VisualStateManager::go_to_state(item, name, use_transitions);
+        }
+    } else {
+        let selected = is_selected(item);
+        let (pointer_over, pressed) = pointer_state(item);
+        let parent = selector::parent_selector(item);
         // `ListBoxItem::ChangeVisualState` (ListBoxItem_Partial.cpp:393-490).
         let common = if !enabled {
             "Disabled"
@@ -269,13 +293,6 @@ pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: boo
             "Unselected"
         };
         VisualStateManager::go_to_state(item, selection, use_transitions);
-        let focus = if !focused || !enabled {
-            "Unfocused"
-        } else if UIElement::focus_state(item) == FocusState::Pointer {
-            "PointerFocused"
-        } else {
-            "Focused"
-        };
         VisualStateManager::go_to_state(item, focus, use_transitions);
     }
 }
@@ -311,6 +328,7 @@ fn selector_item_property_changed(object: &DependencyObject, change: &PropertyCh
                 with_data(&item, |data| {
                     data.pointer_over = false;
                     data.pressed = false;
+                    data.pending_taps.clear();
                 });
             }
             change_visual_state(&item, true);
@@ -323,6 +341,7 @@ fn selector_item_property_changed(object: &DependencyObject, change: &PropertyCh
                 with_data(&item, |data| {
                     data.pointer_over = false;
                     data.pressed = false;
+                    data.pending_taps.clear();
                 });
             }
             change_visual_state(&item, true);
@@ -354,11 +373,14 @@ extern "C" fn on_pointer_entered(
 extern "C" fn on_pointer_exited(
     _ctx: *mut c_void,
     sender: &DependencyObject,
-    _args: &mut RoutedEventArgs,
+    args: &mut RoutedEventArgs,
 ) {
     let Some(item) = uno_base::Weak::from_ref(sender).upgrade() else {
         return;
     };
+    if let Some(event) = args.payload::<PointerRoutedEventArgs>() {
+        take_pending_tap(&item, event.pointer().pointer_id);
+    }
     with_data(&item, |data| {
         data.pressed = false;
         data.pointer_over = false;
@@ -369,7 +391,7 @@ extern "C" fn on_pointer_exited(
 extern "C" fn on_pointer_pressed(
     _ctx: *mut c_void,
     sender: &DependencyObject,
-    _args: &mut RoutedEventArgs,
+    args: &mut RoutedEventArgs,
 ) {
     let Some(item) = uno_base::Weak::from_ref(sender).upgrade() else {
         return;
@@ -377,8 +399,25 @@ extern "C" fn on_pointer_pressed(
     if !is_enabled(&item) {
         return;
     }
-    with_data(&item, |data| data.pressed = true);
+    let list_item = is_list_view_item(&item);
+    with_data(&item, |data| {
+        data.pressed = true;
+        if list_item && let Some(event) = args.payload::<PointerRoutedEventArgs>() {
+            let point = event.current_point();
+            if point.properties.is_left_button_pressed && !point.properties.is_right_button_pressed {
+                data.pending_taps.push(point.pointer_id);
+            }
+        }
+    });
     change_visual_state(&item, false);
+}
+
+fn take_pending_tap(item: &DependencyObject, id: i32) -> bool {
+    with_data(item, |data| {
+        let Some(index) = data.pending_taps.iter().position(|&tap| tap == id) else { return false };
+        data.pending_taps.swap_remove(index);
+        true
+    }).unwrap_or(false)
 }
 
 extern "C" fn on_pointer_released(
@@ -395,6 +434,12 @@ extern "C" fn on_pointer_released(
         return;
     }
     change_visual_state(&item, true);
+    if is_list_view_item(&item) {
+        let Some(event) = args.payload::<PointerRoutedEventArgs>() else { return };
+        if !take_pending_tap(&item, event.pointer().pointer_id) {
+            return;
+        }
+    }
     UIElement::focus(&item, FocusState::Pointer);
     selector::on_item_clicked(&item, modifiers_of(args));
 }
@@ -402,11 +447,14 @@ extern "C" fn on_pointer_released(
 extern "C" fn on_pointer_capture_lost(
     _ctx: *mut c_void,
     sender: &DependencyObject,
-    _args: &mut RoutedEventArgs,
+    args: &mut RoutedEventArgs,
 ) {
     let Some(item) = uno_base::Weak::from_ref(sender).upgrade() else {
         return;
     };
+    if let Some(event) = args.payload::<PointerRoutedEventArgs>() {
+        take_pending_tap(&item, event.pointer().pointer_id);
+    }
     with_data(&item, |data| {
         data.pressed = false;
         data.pointer_over = false;
@@ -441,7 +489,7 @@ extern "C" fn on_lost_focus(
 /// `ControlOverrides::OnRightTappedUnhandled` (`ListBoxItem_Partial.cpp:151-172`): a right tap
 /// (the gesture a touch hold produces) selects the item.
 fn on_right_tapped_unhandled(item: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
-    if args.handled() || !is_enabled(item) {
+    if args.handled() || !is_enabled(item) || is_list_view_item(item) {
         return;
     }
     UIElement::focus(item, FocusState::Pointer);
