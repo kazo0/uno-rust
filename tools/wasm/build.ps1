@@ -326,7 +326,7 @@ $DiagnosticExports = @('_uno_diagnostic_build', '_uno_probe_post', '_uno_probe_t
     # 12.1-05 time of one frame of an animated image (apps/catalog/src/browser.rs `animation`).
     '_uno_diag_animation_buffer', '_uno_diag_animation_open', '_uno_diag_animation_step',
     # 14-02 the XAML parts of the platform (apps/catalog/src/browser.rs).
-    '_uno_diag_platform')
+    '_uno_diag_platform', '_uno_diag_nesting')
 
 # A job-local writable copy of the pack's Emscripten cache (SDK files stay untouched).
 function Get-EmCache($Tools) {

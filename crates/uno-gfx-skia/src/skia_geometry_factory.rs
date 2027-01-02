@@ -24,17 +24,20 @@ use crate::skia_path_builder::SkiaPathBuilder;
 pub(crate) struct SkiaGeometry {
     lib: Arc<SkiaLibrary>,
     path: SkPath,
+    /// The path is a stroke with dashes, so its contours may be many and lie over each other.
+    dashed: bool,
 }
 
 impl SkiaGeometry {
     pub(crate) fn new(lib: Arc<SkiaLibrary>, path: SkPath) -> Self {
-        Self { lib, path }
+        Self { lib, path, dashed: false }
     }
 
     pub(crate) fn empty(lib: &Arc<SkiaLibrary>) -> Self {
         Self {
             lib: Arc::clone(lib),
             path: SkPath::new(lib),
+            dashed: false,
         }
     }
 
@@ -132,6 +135,13 @@ impl Geometry for SkiaGeometry {
         if self.is_null() || other.is_null() {
             return Arc::new(SkiaGeometry::empty(&self.lib));
         }
+        if mode == GeometryCombineMode::Union
+            && self.dashed
+            && other.dashed
+            && let Some(both) = both_if_slow_to_unite(&self.lib, &self.path, &other.path)
+        {
+            return Arc::new(SkiaGeometry { dashed: true, ..SkiaGeometry::new(Arc::clone(&self.lib), both) });
+        }
         let dest = SkPath::new(&self.lib);
         if !dest.raw().is_null() {
             let op = match mode {
@@ -200,7 +210,16 @@ impl Geometry for SkiaGeometry {
             style.start_cap != style.end_cap || style.start_cap == StrokeCap::Triangle;
         let mut dash: Option<SkPathEffect> = None;
         let mut dash_values: Vec<f32> = Vec::new();
-        if !style.dash_array.is_empty() {
+        // Numbers that are not finite make no pattern: the line is solid. Test them before
+        // `max(0.0)` below, which turns NaN into 0. So is a line whose dashes and gaps are on average
+        // below a thousandth of its thickness: nobody sees them, and Skia can need minutes to fill them.
+        let count = style.dash_array.len() as f32;
+        let total: f32 = style.dash_array.iter().map(|v| v.max(0.0)).sum();
+        if !style.dash_array.is_empty()
+            && style.dash_offset.is_finite()
+            && style.dash_array.iter().all(|v| v.is_finite())
+            && (total == 0.0 || total >= style.thickness * 0.001 * count)
+        {
             // SAFETY: paint is live; dash caps apply to each dash.
             unsafe {
                 self.lib
@@ -298,7 +317,10 @@ impl Geometry for SkiaGeometry {
         }
         let detached = builder.detach();
         match SkPath::from_raw(&self.lib, detached) {
-            Some(path) => Arc::new(SkiaGeometry::new(Arc::clone(&self.lib), path)),
+            Some(path) => Arc::new(SkiaGeometry {
+                dashed: !dash_values.is_empty(),
+                ..SkiaGeometry::new(Arc::clone(&self.lib), path)
+            }),
             None => Arc::new(SkiaGeometry::empty(&self.lib)),
         }
     }
@@ -391,13 +413,13 @@ fn add_custom_caps(
         if !measure.is_closed() && length > 0.0 {
             if start_cap != StrokeCap::Butt
                 && let Some((position, tangent)) = measure.pos_tan(0.0)
-                && let Some(cap) = build_cap_path(lib, position, negate(tangent), stroke_width, start_cap)
+                && let Some(cap) = build_cap_path(lib, position, negate(tangent), stroke_width, start_cap, UPSTREAM_TURN)
             {
                 append_path(lib, builder, &cap);
             }
             if end_cap != StrokeCap::Butt
                 && let Some((position, tangent)) = measure.pos_tan(length)
-                && let Some(cap) = build_cap_path(lib, position, tangent, stroke_width, end_cap)
+                && let Some(cap) = build_cap_path(lib, position, tangent, stroke_width, end_cap, UPSTREAM_TURN)
             {
                 append_path(lib, builder, &cap);
             }
@@ -410,6 +432,85 @@ fn add_custom_caps(
 
 fn negate(p: PointF) -> PointF {
     PointF { x: -p.x, y: -p.y }
+}
+
+/// Whether Skia can work on `path` with `sk_pathop_op` this many times without a pause that a
+/// person sees. The call compares the edges of the whole path, and it is slowest for dashes that
+/// lie over each other: 15 square dashes on one place take as long as 1,000 that stand apart. So
+/// the path is taken as pieces of at most eight edges, a dash being one, and the cost of a call is
+/// the larger of two numbers: the sum over the pieces of the cube of the number of pieces that each
+/// one touches (itself too), and the square of the number of pieces, divided by 120. Of 23,000
+/// measured calls with a cost below 5,000, seven took 0.1 to 0.22 seconds and all others less.
+/// 5,000 is 774 dashes that stand apart, 185 that each touch the next, or 8 on one place. With more
+/// figures in the path the calls share the limit: the worst is 100 figures, 0.2 seconds in all.
+fn path_op_is_fast(lib: &SkiaLibrary, path: &SkPath, times: u64) -> bool {
+    // The costs of all calls together: two at 5,000, because a line has two ends.
+    const LIMIT: u64 = 10_000;
+    const SEGMENTS_IN_A_PIECE: usize = 8;
+    let budget = LIMIT / times.max(2);
+    let most_pieces = (120 * budget).isqrt() as usize;
+    let mut pieces: Vec<sys::sk_rect_t> = Vec::new();
+    let mut segments = 0;
+    // SAFETY: path outlives the iterator; `points` has room for the four points of a cubic.
+    unsafe {
+        let iterator = lib.sk.sk_path_create_iter(path.raw(), 1);
+        if iterator.is_null() {
+            return false;
+        }
+        while pieces.len() <= most_pieces {
+            let mut points = [sys::sk_point_t { x: 0.0, y: 0.0 }; 4];
+            let count = match lib.sk.sk_path_iter_next(iterator, points.as_mut_ptr()) {
+                sys::sk_path_verb_t_MOVE_SK_PATH_VERB => {
+                    segments = 0;
+                    continue;
+                }
+                sys::sk_path_verb_t_LINE_SK_PATH_VERB => 2,
+                sys::sk_path_verb_t_QUAD_SK_PATH_VERB | sys::sk_path_verb_t_CONIC_SK_PATH_VERB => 3,
+                sys::sk_path_verb_t_CUBIC_SK_PATH_VERB => 4,
+                sys::sk_path_verb_t_CLOSE_SK_PATH_VERB => continue,
+                _ => break,
+            };
+            if segments % SEGMENTS_IN_A_PIECE == 0 {
+                pieces.push(sk_rect_ltrb(points[0].x, points[0].y, points[0].x, points[0].y));
+            }
+            segments += 1;
+            if let Some(piece) = pieces.last_mut() {
+                for point in &points[..count] {
+                    piece.left = piece.left.min(point.x);
+                    piece.top = piece.top.min(point.y);
+                    piece.right = piece.right.max(point.x);
+                    piece.bottom = piece.bottom.max(point.y);
+                }
+            }
+        }
+        lib.sk.sk_path_iter_destroy(iterator);
+    }
+    if pieces.len() > most_pieces {
+        return false;
+    }
+    let mut sum = 0;
+    for a in &pieces {
+        let touched = pieces
+            .iter()
+            .filter(|b| a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom)
+            .count() as u64;
+        sum += touched.pow(3);
+        if sum > budget {
+            return false;
+        }
+    }
+    true
+}
+
+/// Two strokes in one path when Skia would need too long to unite them. Filled, it is their union,
+/// because the outlines of dashes all turn the same way. Only the cap at the end of a line turns
+/// the other way (`UPSTREAM_TURN`): where it lies over a dash of the other stroke, a hole stays.
+fn both_if_slow_to_unite(lib: &Arc<SkiaLibrary>, one: &SkPath, two: &SkPath) -> Option<SkPath> {
+    let builder = SkPathBuilder::new(lib).ok()?;
+    append_path(lib, &builder, one);
+    append_path(lib, &builder, two);
+    let both = SkPath::from_raw(lib, builder.detach())?;
+    (!path_op_is_fast(lib, &both, 1)).then_some(both)
 }
 
 /// Removes everything on the `direction` side of `position` (a half-plane cutter, as
@@ -473,6 +574,10 @@ fn poly_path(lib: &Arc<SkiaLibrary>, points: &[PointF]) -> Option<SkPath> {
     SkPath::from_raw(lib, builder.detach())
 }
 
+/// Which way the outline of a cap of `BuildCapPath` turns: against the outline that Skia makes of a
+/// dash. So a cap over a dash makes a hole there, if it does not turn by `-UPSTREAM_TURN`.
+const UPSTREAM_TURN: f32 = 1.0;
+
 /// `BuildCapPath`: a cap of `cap` kind at `position` extending along `direction`.
 fn build_cap_path(
     lib: &Arc<SkiaLibrary>,
@@ -480,11 +585,12 @@ fn build_cap_path(
     direction: PointF,
     stroke_width: f32,
     cap: StrokeCap,
+    turn: f32,
 ) -> Option<SkPath> {
     let half = stroke_width / 2.0;
     let normal = PointF {
-        x: -direction.y,
-        y: direction.x,
+        x: -direction.y * turn,
+        y: direction.x * turn,
     };
     match cap {
         StrokeCap::Round => {
@@ -493,7 +599,7 @@ fn build_cap_path(
             let rect = sk_rect_ltrb(position.x - half, position.y - half, position.x + half, position.y + half);
             // SAFETY: builder and rect are live for the calls.
             unsafe {
-                lib.sk.sk_pathbuilder_add_arc(builder.raw(), &rect, start_angle, -180.0);
+                lib.sk.sk_pathbuilder_add_arc(builder.raw(), &rect, start_angle, -180.0 * turn);
                 lib.sk.sk_pathbuilder_close(builder.raw());
             }
             SkPath::from_raw(lib, builder.detach())
@@ -536,13 +642,12 @@ fn build_cap_path(
     }
 }
 
-/// `IsPositionInDash`: whether `position` along the path falls in a dash (not a gap).
-fn is_position_in_dash(position: f32, dashes: &[f32], offset: f32) -> bool {
-    let total: f32 = dashes.iter().sum();
+/// `IsPositionInDash` at the start of every open figure in this stroke.
+fn starts_in_dash(dashes: &[f32], offset: f32, total: f32) -> bool {
     if total <= 0.0 {
         return true;
     }
-    let mut pattern = (position + offset) % total;
+    let mut pattern = offset % total;
     if pattern < 0.0 {
         pattern += total;
     }
@@ -556,6 +661,10 @@ fn is_position_in_dash(position: f32, dashes: &[f32], offset: f32) -> bool {
     true
 }
 
+/// Skia makes no dashes when a path would have more than 1,000,000 of them (`kMaxDashCount` in
+/// SkDashPath.cpp). A dash and its gap are two steps of `endpoint_dash_state`.
+const MAX_DASH_STEPS: usize = 2_000_000;
+
 #[derive(PartialEq)]
 enum EndpointDashState {
     InRenderedDash,
@@ -564,10 +673,10 @@ enum EndpointDashState {
 }
 
 /// `GetEndpointDashState`: WinUI renders a zero-length dash at the endpoint only when it lands on
-/// a gap/dash boundary (within `MIN_DASH_ARRAY_LENGTH` = 0.1 px).
-fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32) -> EndpointDashState {
+/// a gap/dash boundary (within `MIN_DASH_ARRAY_LENGTH` = 0.1 px). `steps` is what is left of
+/// `MAX_DASH_STEPS` for all figures of the stroke, including zero-length entries.
+fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32, total: f32, steps: &mut usize) -> EndpointDashState {
     const TOLERANCE: f32 = 0.1;
-    let total: f32 = dashes.iter().sum();
     if total <= 0.0 {
         return EndpointDashState::InRenderedDash;
     }
@@ -576,8 +685,20 @@ fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32) -> Endpoin
         start -= total;
     }
     let mut position = start;
+    let mut round_start = f32::NAN;
     let mut index = 0;
     while position < path_length {
+        if index % dashes.len() == 0 {
+            // Dashes smaller than the smallest step of `position` would never reach the end.
+            if position == round_start {
+                return EndpointDashState::InRenderedDash;
+            }
+            round_start = position;
+        }
+        let Some(left) = steps.checked_sub(1) else {
+            return EndpointDashState::InRenderedDash;
+        };
+        *steps = left;
         let length = dashes[index % dashes.len()];
         if length <= 0.0 {
             index += 1;
@@ -600,8 +721,23 @@ fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32) -> Endpoin
     EndpointDashState::InGap
 }
 
+/// The number of figures in `path` that have two ends.
+fn open_figures(lib: &Arc<SkiaLibrary>, path: *const sys::sk_path_t) -> u64 {
+    let Some(measure) = PathMeasure::new(lib, path) else {
+        return 0;
+    };
+    let mut count = 0;
+    loop {
+        count += u64::from(!measure.is_closed() && measure.length() > 0.0);
+        if !measure.next_contour() {
+            return count;
+        }
+    }
+}
+
 /// `FixDashEndpointCaps`: Skia caps every dash with the dash cap, but WinUI uses the start/end
-/// caps at the ends of an open figure. Swap them there.
+/// caps at the ends of an open figure. Swap them there. When Skia would need too long to cut the
+/// dash caps away, the new caps are drawn over them.
 fn fix_dash_endpoint_caps(
     lib: &Arc<SkiaLibrary>,
     builder: &SkPathBuilder,
@@ -614,36 +750,48 @@ fn fix_dash_endpoint_caps(
     };
     let width = style.thickness;
     let (dash_cap, start_cap, end_cap) = (style.dash_cap, style.start_cap, style.end_cap);
+    let cuts = u64::from(dash_cap != start_cap) + u64::from(dash_cap != end_cap);
+    let too_slow = dash_cap != StrokeCap::Butt
+        && cuts > 0
+        // SAFETY: builder is live; the snapshot is owned by `path`.
+        && SkPath::from_raw(lib, unsafe { lib.sk.sk_pathbuilder_snapshot_path(builder.raw()) })
+            .is_none_or(|path| !path_op_is_fast(lib, &path, cuts * open_figures(lib, source)));
+    let cut = dash_cap != StrokeCap::Butt && !too_slow;
+    let turn = if too_slow { -UPSTREAM_TURN } else { UPSTREAM_TURN };
+    // Every figure starts at the same pattern offset. Even a short figure can
+    // consume the entire pattern when it begins with many zero-length entries.
+    let total = dashes.iter().sum();
+    let replace_start = dash_cap != start_cap && starts_in_dash(dashes, style.dash_offset, total);
+    let mut steps = MAX_DASH_STEPS;
     loop {
         let length = measure.length();
         if !measure.is_closed() && length > 0.0 {
-            if dash_cap != start_cap
+            if replace_start
                 && let Some((position, tangent)) = measure.pos_tan(0.0)
-                && is_position_in_dash(0.0, dashes, style.dash_offset)
             {
                 let back = negate(tangent);
-                if dash_cap != StrokeCap::Butt {
+                if cut {
                     cut_half_plane(lib, builder, position, back, width);
                 }
-                if let Some(cap) = build_cap_path(lib, position, back, width, start_cap) {
+                if let Some(cap) = build_cap_path(lib, position, back, width, start_cap, turn) {
                     append_path(lib, builder, &cap);
                 }
             }
             if let Some((position, tangent)) = measure.pos_tan(length) {
-                match endpoint_dash_state(length, dashes, style.dash_offset) {
+                match endpoint_dash_state(length, dashes, style.dash_offset, total, &mut steps) {
                     EndpointDashState::InRenderedDash if dash_cap != end_cap => {
-                        if dash_cap != StrokeCap::Butt {
+                        if cut {
                             cut_half_plane(lib, builder, position, tangent, width);
                         }
-                        if let Some(cap) = build_cap_path(lib, position, tangent, width, end_cap) {
+                        if let Some(cap) = build_cap_path(lib, position, tangent, width, end_cap, turn) {
                             append_path(lib, builder, &cap);
                         }
                     }
                     EndpointDashState::AtGapBoundary => {
-                        if let Some(cap) = build_cap_path(lib, position, negate(tangent), width, dash_cap) {
+                        if let Some(cap) = build_cap_path(lib, position, negate(tangent), width, dash_cap, turn) {
                             append_path(lib, builder, &cap);
                         }
-                        if let Some(cap) = build_cap_path(lib, position, tangent, width, end_cap) {
+                        if let Some(cap) = build_cap_path(lib, position, tangent, width, end_cap, turn) {
                             append_path(lib, builder, &cap);
                         }
                     }
@@ -688,5 +836,103 @@ impl GeometryFactory for SkiaGeometryFactory {
         &self,
     ) -> Result<Box<dyn PrimitiveGeometryBuilder>, GfxError> {
         Ok(Box::new(SkiaPathBuilder::new(&self.lib)?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{endpoint_dash_state, EndpointDashState, MAX_DASH_STEPS};
+
+    /// `endpoint_dash_state` as it was before it got an end for tiny dashes.
+    fn old_walk(path_length: f32, dashes: &[f32], offset: f32) -> EndpointDashState {
+        const TOLERANCE: f32 = 0.1;
+        let total: f32 = dashes.iter().sum();
+        if total <= 0.0 {
+            return EndpointDashState::InRenderedDash;
+        }
+        let mut start = -(offset % total);
+        if start > 0.0 {
+            start -= total;
+        }
+        let mut position = start;
+        let mut index = 0;
+        while position < path_length {
+            let length = dashes[index % dashes.len()];
+            if length <= 0.0 {
+                index += 1;
+                continue;
+            }
+            let end = position + length;
+            let is_dash = index % 2 == 0;
+            if end >= path_length - TOLERANCE {
+                if is_dash && position < path_length {
+                    return EndpointDashState::InRenderedDash;
+                }
+                if !is_dash && (end - path_length).abs() < TOLERANCE {
+                    return EndpointDashState::AtGapBoundary;
+                }
+                return EndpointDashState::InGap;
+            }
+            position = end;
+            index += 1;
+        }
+        EndpointDashState::InGap
+    }
+
+    #[test]
+    fn short_figures_share_the_walk_budget_from_the_first_step() {
+        let dashes = [0.0, 0.0, 0.0, 1000.0];
+        let total = dashes.iter().sum();
+        let mut steps = 9;
+        for remaining in [5, 1] {
+            let state = endpoint_dash_state(1.0, &dashes, 0.0, total, &mut steps);
+            assert!(state == EndpointDashState::InGap);
+            assert_eq!(steps, remaining);
+        }
+        for _ in 0..2 {
+            let state = endpoint_dash_state(1.0, &dashes, 0.0, total, &mut steps);
+            assert!(state == EndpointDashState::InRenderedDash);
+            assert_eq!(steps, 0);
+        }
+    }
+
+    /// The walk does not know the caps, so one comparison stands for all of them.
+    #[test]
+    fn the_walk_over_ordinary_dashes_gives_what_it_gave() {
+        let mut seed: u64 = 0x1234_5678_9abc_def1;
+        let mut random = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 40) as f32 / (1u32 << 24) as f32
+        };
+        let mut seen = [0; 3];
+        for round in 0..1000 {
+            let count = 2 * (1 + (random() * 3.0) as usize);
+            let mut dashes: Vec<f32> = (0..count)
+                .map(|_| match (random() * 10.0) as u32 {
+                    0 => 0.0,
+                    // A step that no longer moves the position, beside steps that do.
+                    1 => 1e-12,
+                    2..5 => (random() * 20.0).round(),
+                    _ => 0.05 + random() * 20.0,
+                })
+                .collect();
+            dashes[round % count] += 1.0;
+            let offset = (random() - 0.5) * 200.0;
+            // Some lines end at a dash or a gap, the others anywhere.
+            let length = match round % 3 {
+                0 => dashes.iter().sum::<f32>() * (1.0 + (random() * 9.0).floor()) - offset,
+                1 => (random() * 2000.0).round(),
+                _ => random() * 2000.0,
+            };
+            let state = endpoint_dash_state(length, &dashes, offset, dashes.iter().sum(), &mut { MAX_DASH_STEPS });
+            assert!(
+                state == old_walk(length, &dashes, offset),
+                "{dashes:?} with offset {offset} on a line of {length}"
+            );
+            seen[state as usize] += 1;
+        }
+        assert!(seen.iter().all(|count| *count > 50), "the patterns reach each state: {seen:?}");
     }
 }

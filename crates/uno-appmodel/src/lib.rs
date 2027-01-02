@@ -32,6 +32,8 @@ use std::ffi::c_void;
 use std::fmt;
 use std::thread::LocalKey;
 
+use uno_props::handler_nesting::{self, Listener, Raised};
+
 pub use application_data::{
     ApplicationData, ApplicationDataContainer, ApplicationDataLocality, SettingValue,
     StorageFolder, resolve_app_data_uri,
@@ -108,10 +110,18 @@ impl ChangedHandlers {
     }
 
     /// Runs every handler registered when the raise started, with no borrow held.
-    pub(crate) fn raise(list: &'static LocalKey<RefCell<ChangedHandlers>>) {
+    pub(crate) fn raise(list: &'static LocalKey<RefCell<ChangedHandlers>>, cause: &'static str) {
         let snapshot: Vec<_> = list.with(|list| list.borrow().handlers.clone());
         for (_, f, ctx) in snapshot {
-            f(ctx);
+            if let Some(_nested) = handler_nesting::enter(
+                Raised::Text(cause),
+                f as usize,
+                ctx.addr(),
+                None,
+                Listener::App,
+            ) {
+                f(ctx);
+            }
         }
     }
 }

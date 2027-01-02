@@ -579,14 +579,18 @@ impl Changes {
             .filter(|(_, o)| o.field == field).map(|(&id, &o)| (id, o)).collect();
         for (id, o) in snapshot {
             // A prior callback may have unsubscribed and released this context.
-            if self.observers.borrow().contains_key(&id) {
-                (o.callback)(o.ctx);
-            }
+            if !self.observers.borrow().contains_key(&id) { continue; }
+            // Bindings listen here, so only the hard limit of the guard leaves one out.
+            let raised = uno_props::handler_nesting::Raised::Text("The bindings of a property change that property again without an end.");
+            let listener = uno_props::handler_nesting::Listener::Framework;
+            let Some(_running) = uno_props::handler_nesting::enter(raised, o.callback as usize, o.ctx.addr(), None, listener) else { continue };
+            (o.callback)(o.ctx);
         }
     }
 }
 
 use std::{any::Any, cell::{Cell, OnceCell, RefCell}, ffi::c_void, rc::{Rc, Weak}};
+use uno_props::handler_nesting;
 
 struct Dispatch {
     owner: Weak<dyn Any>,
@@ -682,7 +686,7 @@ struct Watch(uno_base::Weak<DependencyObject>, PropertyIndex, u64);
 
 impl Watch {
     fn new(source: &Strong<DependencyObject>, prop: PropertyIndex, callback: uno_props::PropertyChangedCallbackFn, ctx: *mut c_void) -> Self {
-        Self(source.downgrade(), prop, source.register_property_changed_callback(prop, callback, ctx))
+        Self(source.downgrade(), prop, source.register_framework_callback(prop, callback, ctx))
     }
 }
 
@@ -756,7 +760,7 @@ impl Link {
                 let _ = dispatch.target.set(target.downgrade());
                 dispatch.note_focus();
                 target.set_expression(prop, dispatch.clone());
-                let add = |event, handler| uno_element::UIElement::add_handler(
+                let add = |event, handler| uno_element::UIElement::add_framework_handler(
                     target, uno_props::EventIndex(event), handler, ctx, None, true);
                 (prop, [
                     add(uno_meta::tables::EVENT_UIELEMENT_GOTFOCUS, got_focus),
@@ -778,13 +782,25 @@ impl Link {
             self.pending.set(true);
             return;
         }
+        // Dropped last: the app hears of a stop then, and may change the source.
+        let mut quiet = None;
         let _reset = Reset(&self.refreshing);
+        let (mut rounds, stops) = (0, handler_nesting::stops());
         loop {
             self.pending.set(false);
             self.sources.borrow_mut().clear();
             apply();
-            if !self.pending.get() { break; }
+            rounds += 1;
+            if !self.pending.get() || quiet.is_some() { break; }
+            // A loop inside of this one that was stopped would start again in each round.
+            if rounds == handler_nesting::MAX_HANDLER_ROUNDS || handler_nesting::stops() != stops {
+                // The last value goes to the target once more without a listener of the app.
+                quiet = Some(handler_nesting::without_app_listeners());
+                handler_nesting::loop_stopped(None, handler_nesting::Raised::Text(
+                    "The source of an x:Bind changes again at each update of its target, so the binding was stopped."));
+            }
         }
+        self.pending.set(false);
     }
 
     /// Returns whether `apply` ran and wrote the value.

@@ -238,7 +238,7 @@ fn subscribe_ancestor_state(icon: &Strong<DependencyObject>, ancestor: &Strong<D
         id
     });
     let ctx = std::ptr::without_provenance_mut::<c_void>(id as usize);
-    let token = ancestor.register_property_changed_callback(
+    let token = ancestor.register_framework_callback(
         PropertyIndex(PROP_ANIMATEDICON_STATE),
         on_ancestor_state_changed,
         ctx,

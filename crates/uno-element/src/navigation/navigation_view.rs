@@ -81,7 +81,7 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
-    EVENT_ITEMSREPEATER_ELEMENTPREPARED,
+    EVENT_ITEMSREPEATER_ELEMENTPREPARED, EVENT_MENUFLYOUTITEM_CLICK,
     EVENT_NAVIGATIONVIEW_BACKREQUESTED, EVENT_UIELEMENT_GETTINGFOCUS,
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_PREVIEWKEYDOWN, PROP_UIELEMENT_ISTABSTOP, EVENT_NAVIGATIONVIEW_COLLAPSED,
     EVENT_NAVIGATIONVIEW_DISPLAYMODECHANGED, EVENT_NAVIGATIONVIEW_EXPANDING,
@@ -594,9 +594,9 @@ fn create_navigation_view(type_index: TypeIndex) -> Strong<DependencyObject> {
     LINKS.with(|links| links.borrow_mut().push((link, nav.downgrade())));
 
     let menu_items = ItemCollection::create();
-    ItemCollection::add_vector_changed(&menu_items, on_menu_items_changed, link_ctx(link));
+    ItemCollection::add_framework_vector_changed(&menu_items, on_menu_items_changed, link_ctx(link));
     let footer_items = ItemCollection::create();
-    ItemCollection::add_vector_changed(&footer_items, on_footer_items_changed, link_ctx(link));
+    ItemCollection::add_framework_vector_changed(&footer_items, on_footer_items_changed, link_ctx(link));
     let template_settings = NavigationViewTemplateSettings::create();
     let _ = nav.set_value_internal(
         PropertyIndex(PROP_NAVIGATIONVIEW_TEMPLATESETTINGS),
@@ -1607,7 +1607,8 @@ fn update_top_overflow_menu(nav: &DependencyObject) {
         let menu_item = MenuFlyoutItem::create();
         let _ = MenuFlyoutItem::set_text(&menu_item, &text);
         let _ = menu_item.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), item);
-        MenuFlyoutItem::add_click_handler(&menu_item, on_overflow_menu_item_click, link_ctx(link), None);
+        let click = EventIndex(EVENT_MENUFLYOUTITEM_CLICK);
+        add_handler_record(&menu_item, click, on_overflow_menu_item_click, link_ctx(link), None, false);
         ItemCollection::append(&items, Value::Object(menu_item));
     }
 }
@@ -1788,8 +1789,9 @@ fn on_repeater_getting_focus_impl(nav: &Strong<DependencyObject>, sender: &Depen
     let root_for_selected = parent_root_items_repeater(nav, &selected);
     if root_for_selected.is_some_and(|root| root.ptr_eq(&new_root)) && focus_outside_current_root {
         // Focus enters the root repeater holding the selected item: put it on that item.
-        let payload = args.payload_mut::<GettingFocusEventArgs>().expect("GettingFocusEventArgs payload");
-        if payload.try_set_new_focused_element(Some(&selected)) {
+        if let Some(payload) = args.payload_mut::<GettingFocusEventArgs>()
+            && payload.try_set_new_focused_element(Some(&selected))
+        {
             args.set_handled(true);
         }
     } else if !focus_outside_current_root
@@ -1816,8 +1818,10 @@ fn on_repeater_getting_focus_impl(nav: &Strong<DependencyObject>, sender: &Depen
         for item in &tab_stops_off {
             let _ = item.set_value(PropertyIndex(PROP_UIELEMENT_ISTABSTOP), Value::Bool(true));
         }
-        let payload = args.payload_mut::<GettingFocusEventArgs>().expect("GettingFocusEventArgs payload");
-        if next.is_some() && payload.try_set_new_focused_element(next.as_ref()) {
+        if next.is_some()
+            && let Some(payload) = args.payload_mut::<GettingFocusEventArgs>()
+            && payload.try_set_new_focused_element(next.as_ref())
+        {
             args.set_handled(true);
         }
     }
@@ -2211,7 +2215,7 @@ fn on_items_source_changed(nav: &Strong<DependencyObject>, source_property: u32,
     let link = with_data(nav, |data| data.link).unwrap_or(0);
     if let Some(source) = &source {
         let callback = if is_menu { on_menu_source_vector_changed } else { on_footer_source_vector_changed };
-        let token = source.add_vector_changed(callback, link_ctx(link));
+        let token = source.add_framework_vector_changed(callback, link_ctx(link));
         with_data_mut(nav, |data| {
             if is_menu {
                 data.menu_source = Some((Rc::clone(source), token));

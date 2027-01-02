@@ -188,13 +188,13 @@ fn rebuild(cvs: &Strong<DependencyObject>) {
     let mut items = Vec::new();
     let mut groups = Vec::new();
     if let Some(source) = collection_of(&source_value) {
-        subscriptions.push((Rc::clone(&source), source.add_vector_changed(on_source_changed, ctx)));
+        subscriptions.push((Rc::clone(&source), source.add_framework_vector_changed(on_source_changed, ctx)));
         if grouped {
             for group in snapshot(&*source) {
                 let group_items = if path.is_empty() { group.clone() } else { resolve_path(&group, &path) };
                 let start = items.len() as u32;
                 if let Some(collection) = collection_of(&group_items) {
-                    subscriptions.push((Rc::clone(&collection), collection.add_vector_changed(on_source_changed, ctx)));
+                    subscriptions.push((Rc::clone(&collection), collection.add_framework_vector_changed(on_source_changed, ctx)));
                     items.extend(snapshot(&*collection));
                 }
                 groups.push(CollectionViewGroup { group, start, count: items.len() as u32 - start });

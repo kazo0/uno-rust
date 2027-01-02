@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 15
-current_phase_name: One Host Driver
+current_phase: 28
+current_phase_name: App Faults That End or Hang the App
 status: executing
-stopped_at: Phase 15, plan 15-09 awaits the six owner checks
-last_updated: "2027-01-02T11:03:23.822Z"
+stopped_at: All ten Phase 28 plans implemented, six review findings fixed, CI and owner verification pending
+last_updated: "2027-01-02T14:40:48.487697+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the shared host driver at 560e0c00 and recorded the remaining checks
-state_head: 560e0c00780206af76659ce9f15ffa92780bc6b2
+last_activity_desc: Verified the review fixes with 800 release tests and 100 focused debug tests at f71f90ed
+state_head: f71f90edd2209ac6b3eeeb5ffb3975e1b5c102c2
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phases 13, 14, 15 and 28, side by side on own branches
+**Current focus:** Phase 28 app fault recovery and verification
 
 ## Current Position
 
-Phase: 15 — One Host Driver
-Plan: 10 of 11 done. Plan 15-09 remains open.
-Status: Windows CI passed. Owner verification remains open. Merge requires all required checks to pass.
-Last activity: 2027-01-02 — Tested 560e0c00. See 15-09-SUMMARY.md and OWNER-RETURN.md.
+Phase: 28 — App Faults That End or Hang the App
+Plan: 10 of 10 implemented. Plans 28-06, 28-09 and 28-10 await CI.
+Status: 85 of 88 plan truths verified. Stack headroom and event cost missed the 28-03 targets. Unfiltered CI and owner checks remain open.
+Last activity: 2027-01-02 — Verified all six fixes and the mirrored collection reset. See 28-REVIEW-FIX.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Plan 15-09 awaits hands-on results. The Windows CI runner passed all 15 surface scenarios.
+Stopped at: Phase 28 verification found gaps. See 28-VERIFICATION.md. CI, T-28-36 and the owner checklist remain open.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Continue Phases 28 and 16 with the reviewed driver. Keep the hands-on checks for Phases 13, 14 and 15 open.
+- Verify all 15 Windows surface scenarios and the touch and pen test in CI. Keep 28-OWNER-CHECKS.md open for the owner.

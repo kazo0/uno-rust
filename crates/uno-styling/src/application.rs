@@ -25,7 +25,8 @@
 //!
 //! `UnhandledException` (Uno `Application.RaiseRecoverableUnhandledException`): the app
 //! subclass's `unhandled_exception` slot and then every subscriber see the args; the call
-//! returns `Handled`. A panic in `on_launched` is raised this way, and resumes unwinding when no
+//! returns `Handled`. Handlers that were stopped because they start each other again without an end
+//! (`uno_props::handler_nesting`) are reported this way too. A panic in `on_launched` is raised this way, and resumes unwinding when no
 //! handler handled it (Uno `InvokeOnLaunched` rethrows).
 
 use std::cell::{Cell, RefCell};
@@ -40,7 +41,7 @@ use uno_meta::tables::{
 };
 use uno_props::{
     ClassVTable, DependencyObject, LaunchActivatedEventArgs, LocalValue, PropertyChange,
-    PropertyError, Theme, UnhandledExceptionEventArgs, Value,
+    PropertyError, Theme, UnhandledExceptionEventArgs, Value, handler_nesting,
 };
 
 use crate::debug_settings::DebugSettings;
@@ -138,10 +139,11 @@ fn create_application_with(
     type_index: TypeIndex,
     class: &'static ClassVTable,
 ) -> Strong<DependencyObject> {
+    handler_nesting::set_reporter(Application::raise_recoverable_unhandled_exception);
     let application = DependencyObject::with_type(type_index, class);
     // A runtime `RequestedTheme` set drives the theme walk (D-13). The observer runs after the
     // store mutation with no borrow held.
-    application.register_property_changed_callback(
+    application.register_framework_callback(
         PropertyIndex(PROP_APPLICATION_REQUESTEDTHEME),
         application_requested_theme_changed,
         std::ptr::null_mut(),
@@ -234,6 +236,8 @@ impl Application {
     /// `Application.UnhandledException += handler`; returns a token for
     /// [`Application::remove_unhandled_exception`].
     pub fn add_unhandled_exception(handler: UnhandledExceptionHandlerFn, ctx: *mut c_void) -> u64 {
+        // A subscriber hears of stopped handlers without an `Application` too.
+        handler_nesting::set_reporter(Self::raise_recoverable_unhandled_exception);
         UNHANDLED_HANDLERS.with(|list| {
             let mut list = list.borrow_mut();
             list.next += 1;
@@ -258,15 +262,25 @@ impl Application {
     /// and returns `Handled`. A caller propagates the exception when this returns `false`. No
     /// borrow is held while a handler runs (T-06-12).
     pub fn raise_recoverable_unhandled_exception(message: &str) -> bool {
+        use handler_nesting::{Listener, Raised};
+
+        // An explicit raise can recurse through either entry point. When reporting a
+        // guard stop, handler_nesting already suppresses a second report of that stop.
+        const RAISED: Raised = Raised::Text("The handlers of Application.UnhandledException keep raising exceptions.");
         let mut args = UnhandledExceptionEventArgs { message: message.to_string(), handled: false };
         if let Some(app) = Self::existing()
             && let Some(slot) = app.class().find_unhandled_exception()
+            && let Some(_nested) = handler_nesting::enter(RAISED, slot as usize, 0, Some(&app), Listener::App)
         {
             slot(&app, &mut args);
         }
-        let handlers: Vec<_> = UNHANDLED_HANDLERS.with(|list| list.borrow().handlers.clone());
+        // While the thread ends the list may be gone already.
+        let handlers: Vec<_> =
+            UNHANDLED_HANDLERS.try_with(|list| list.borrow().handlers.clone()).unwrap_or_default();
         for (_, handler, ctx) in handlers {
-            handler(ctx, &mut args);
+            if let Some(_nested) = handler_nesting::enter(RAISED, handler as usize, ctx.addr(), None, Listener::App) {
+                handler(ctx, &mut args);
+            }
         }
         args.handled
     }
@@ -286,7 +300,7 @@ impl Application {
     /// The thread's application when one already exists (`FrameworkApplication::GetCurrentNoRef`);
     /// never creates one.
     pub fn existing() -> Option<Strong<DependencyObject>> {
-        CURRENT.with(|cell| cell.borrow().clone())
+        CURRENT.try_with(|cell| cell.borrow().clone()).ok().flatten()
     }
 
     /// `Application.Resources`: the application resource dictionary, created on first access.

@@ -44,6 +44,11 @@ pub trait CollectionSource {
     fn set_at(&self, index: u32, value: Value) -> bool;
     /// Registers a `VectorChanged` observer and returns its token.
     fn add_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64;
+    /// Registers a binding or control that must still see changes during loop recovery.
+    #[doc(hidden)]
+    fn add_framework_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
+        self.add_vector_changed(callback, ctx)
+    }
     /// Removes the observer registered under `token`.
     fn remove_vector_changed(&self, token: u64);
 }

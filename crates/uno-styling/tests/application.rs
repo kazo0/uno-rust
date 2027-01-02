@@ -177,6 +177,63 @@ fn raise_recoverable_unhandled_exception_returns_handled() {
     );
 }
 
+// Keep a cutoff even when the guard is absent. The diagnostic itself must not
+// start a second reporting cycle if the app raises another exception from it.
+fn raise_again(args: &mut UnhandledExceptionEventArgs) {
+    let calls = SEEN.with_borrow_mut(|seen| {
+        seen.push(args.message.clone());
+        seen.len()
+    });
+    args.handled = true;
+    let recurse = matches!(args.message.as_str(), "first" | "nested") || args.message.starts_with("initial report");
+    if recurse && calls < 320 {
+        Application::raise_recoverable_unhandled_exception("nested");
+    }
+}
+
+fn check_recursive_exception() {
+    use uno_props::handler_nesting::{self, Raised};
+
+    for from_report in [false, true] {
+        let stops = handler_nesting::stops();
+        if from_report {
+            handler_nesting::loop_stopped(None, Raised::Text("initial report"));
+        } else {
+            assert!(Application::raise_recoverable_unhandled_exception("first"));
+        }
+        let seen = SEEN.take();
+        assert!((2..320).contains(&seen.len()), "{} calls", seen.len());
+        assert_eq!(seen.iter().filter(|s| s.contains("Do not undo")).count(), 1);
+        assert!(handler_nesting::stops() > stops);
+        assert!(Application::raise_recoverable_unhandled_exception("after"));
+        assert_eq!(SEEN.take(), ["after"]);
+    }
+}
+
+#[test]
+fn runaway_exception_subscriber_recovers() {
+    extern "C" fn recursive(_: *mut c_void, args: &mut UnhandledExceptionEventArgs) {
+        raise_again(args);
+    }
+    let token = Application::add_unhandled_exception(recursive, std::ptr::null_mut());
+    check_recursive_exception();
+    Application::remove_unhandled_exception(token);
+}
+
+#[test]
+fn runaway_exception_slot_recovers() {
+    static RECURSIVE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_APPLICATION),
+        base: Some(Application::class_vtable()),
+        unhandled_exception: Some(|_, args| raise_again(args)),
+        ..ClassVTable::EMPTY
+    };
+    install_test_factory();
+    Application::start(|| Application::create_subclass(&RECURSIVE)).expect("start");
+    check_recursive_exception();
+    Application::exit();
+}
+
 #[test]
 fn a_handled_on_launched_exception_does_not_propagate() {
     install_test_factory();

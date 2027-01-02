@@ -293,7 +293,7 @@ pub use run::{Run, RunSegment};
 pub use sample_edit::SampleEdit;
 pub use span::{Bold, Italic, Span, Underline};
 pub use layout_manager::{
-    LayoutError, MAX_LAYOUT_ITERATIONS, WARNING_LAYOUT_ITERATIONS, size_changed_queue_len,
+    LayoutError, MAX_LAYOUT_DEPTH, MAX_LAYOUT_ITERATIONS, WARNING_LAYOUT_ITERATIONS, size_changed_queue_len,
     take_layout_error, update_layout,
 };
 pub use layout_storage::LayoutStorage;

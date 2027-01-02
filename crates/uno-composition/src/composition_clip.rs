@@ -622,7 +622,7 @@ impl CompositionGeometricClip {
             }
             _ => unreachable!(),
         });
-        drop(old);
+        CompositionObject::release_dependent(old.flatten(), None, &self.clip.object);
         if changed {
             if let Some(geometry) = geometry {
                 geometry.object.add_dependent(&self.clip.object);

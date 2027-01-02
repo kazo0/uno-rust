@@ -785,6 +785,82 @@ mod diag {
     }
 }
 
+/// Run one recursive pair on a fresh diagnostic page. The level high-water mark is per thread.
+#[cfg(feature = "browser-diagnostic")]
+mod nesting {
+    use std::cell::Cell;
+    use std::ffi::c_void;
+    use std::ptr::{null_mut, without_provenance_mut};
+
+    use uno_element::commands::AppBar;
+    use uno_element::{EventIndex, Panel, RoutedEventArgs, ToolTip, UIElement, UIElementCollection};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{
+        EVENT_APPBAR_CLOSED, EVENT_APPBAR_OPENED, EVENT_TOOLTIP_CLOSED, EVENT_TOOLTIP_OPENED, PROP_APPBAR_ISOPEN,
+        PROP_TOOLTIP_ISOPEN,
+    };
+    use uno_props::{DependencyObject, Value, handler_nesting};
+
+    thread_local! {
+        static EVENTS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    extern "C" fn undo(ctx: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        let property = PropertyIndex(ctx.addr() as u32);
+        let open = sender.get_value(property) == Value::Bool(true);
+        let _ = sender.set_value(property, Value::Bool(!open));
+    }
+
+    extern "C" fn count(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        EVENTS.set(EVENTS.get() + 1);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_diag_nesting(which: u32) -> i32 {
+        let (control, property, opened, closed) = match which {
+            0 => (ToolTip::create(), PROP_TOOLTIP_ISOPEN, EVENT_TOOLTIP_OPENED, EVENT_TOOLTIP_CLOSED),
+            1 => (AppBar::create(), PROP_APPBAR_ISOPEN, EVENT_APPBAR_OPENED, EVENT_APPBAR_CLOSED),
+            _ => return -1,
+        };
+        // AppBar only raises Opened/Closed in a live tree. Attach it before its first
+        // measure, so there is no template waiting for a visual state transition.
+        let marker = super::diag::MARKER.with_borrow(Clone::clone);
+        let Some(children) = marker.as_ref().and_then(|m| Panel::children(m)) else { return -2 };
+        if which == 1 && UIElementCollection::append(&children, Value::Object(control.clone())).is_err() {
+            return -2;
+        }
+        let result = exercise(&control, property, opened, closed);
+        if which == 1 && !UIElementCollection::remove(&children, &Value::Object(control)) {
+            return -2;
+        }
+        result
+    }
+
+    fn exercise(control: &uno_base::Strong<DependencyObject>, property: u32, opened: u32, closed: u32) -> i32 {
+        let add = |event, handler, ctx| UIElement::add_handler(control, EventIndex(event), handler, ctx, None, false);
+        let set = |open| control.set_value(PropertyIndex(property), Value::Bool(open)).is_ok();
+        let ctx = without_provenance_mut(property as usize);
+        let before = handler_nesting::stops();
+        let pair = [add(opened, undo, ctx), add(closed, undo, ctx)];
+        let started = set(true);
+        for token in pair {
+            if !UIElement::remove_handler(control, token) {
+                return -2;
+            }
+        }
+        if !started || handler_nesting::stops() != before + 1 || !set(false) {
+            return -3;
+        }
+        EVENTS.set(0);
+        add(opened, count, null_mut());
+        add(closed, count, null_mut());
+        if !set(true) || EVENTS.get() != 1 || !set(false) || EVENTS.get() != 2 || handler_nesting::stops() != before + 1 {
+            return -4;
+        }
+        handler_nesting::deepest().0 as i32
+    }
+}
+
 /// Diagnostic packages only (12.1-05): an animated image of the page's choice, for the cases `animated`
 /// and `animated-view` of `tools/wasm/scenarios/measure.mjs`. The page is as before until `open`.
 #[cfg(feature = "browser-diagnostic")]

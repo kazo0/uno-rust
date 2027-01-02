@@ -1,0 +1,9 @@
+kind: behaviour
+files: crates/uno-binding/src/property_path_listener.rs, crates/uno-props/src/handler_nesting.rs
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/BindingExpression_Partial.cpp:1534-1562
+reason: WinUI drops a change of the source that comes while the binding writes its target (`m_state != BEState::Normal`), so the target stays one step behind the source and nothing loops. The port delivers such a change after the write, so an observer that corrects the source once leaves target and source equal. An observer that changes the source at each delivery would then loop without an end; that loop is stopped and reported.
+evidence: crates/uno-element/tests/app_faults.rs (runaway_with_a_binding_in_the_chain, runaway_with_a_two_way_binding_in_the_chain); crates/uno-binding/tests/property_path.rs (runaway_listener_is_stopped_and_listens_again, runaway_listener_with_three_writes_in_each_round, runaway_loop_in_the_last_transfer_gives_no_second_report, a_thousand_writes_from_one_callback_are_all_delivered, two_hundred_and_fifty_rounds_are_allowed)
+
+The limit is 250 rounds. A round is all the changes that the round before it brought, so a thousand writes in one callback are one round and are all delivered. A loop that makes two or more changes at each delivery grows with every round; it is stopped after 10,000 deliveries that were answered with another change.
+
+At the limit the changes that still wait are dropped. The last value of the source goes to the target once more, and no listener of the app is called during that transfer: it could change the source again. So target and source are equal, but an observer of the app does not hear of this one last change of the target. Bindings and the built-in classes hear of it. Then the app gets one error through `UnhandledException`, and the binding works as before.

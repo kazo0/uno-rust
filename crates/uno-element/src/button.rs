@@ -79,6 +79,7 @@ use uno_meta::tables::{
     PROP_BUTTONBASE_ISPOINTEROVER, PROP_BUTTONBASE_ISPRESSED, PROP_CONTROL_ISENABLED,
     PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON, TYPE_BUTTONBASE,
 };
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::events::raise_direct_event;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, RoutedEventArgs, Value};
 use uno_types::Point;
@@ -343,12 +344,33 @@ impl ICommand {
 
     /// `ICommand.CanExecute(parameter)`; `None` when `command` is not an `ICommand`.
     pub fn can_execute(command: &Strong<DependencyObject>, parameter: &Value) -> Option<bool> {
-        Self::fns(command).map(|fns| (fns.can_execute)(command, parameter))
+        let can_execute = Self::fns(command)?.can_execute;
+        let Some(_nested) = handler_nesting::enter(
+            Raised::Text("ICommand.CanExecute keeps calling itself."),
+            can_execute as usize,
+            0,
+            Some(command),
+            Listener::App,
+        ) else {
+            // As with no command. The outer call supplies the final answer.
+            return Some(true);
+        };
+        Some(can_execute(command, parameter))
     }
 
     /// `ICommand.Execute(parameter)`; false when `command` is not an `ICommand`.
     pub fn execute(command: &Strong<DependencyObject>, parameter: &Value) -> bool {
-        Self::fns(command).map(|fns| (fns.execute)(command, parameter)).is_some()
+        let Some(fns) = Self::fns(command) else { return false };
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("ICommand.Execute keeps calling itself."),
+            fns.execute as usize,
+            0,
+            Some(command),
+            Listener::App,
+        ) {
+            (fns.execute)(command, parameter);
+        }
+        true
     }
 
     /// Raises `ICommand.CanExecuteChanged` on `command` (the implementer's notification).

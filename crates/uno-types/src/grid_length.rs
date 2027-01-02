@@ -49,9 +49,11 @@ impl GridLength {
         })
     }
 
-    /// `CGridLength::Validate`: finite and non-negative.
+    /// `CGridLength::Validate`: finite and non-negative. The value is a float there, so 1e300 is
+    /// infinity.
     pub fn is_valid(&self) -> bool {
-        self.value.is_finite() && self.value >= 0.0
+        let value = self.value as f32;
+        value.is_finite() && value >= 0.0
     }
 }
 
