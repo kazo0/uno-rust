@@ -34,7 +34,7 @@ key-files:
     - tools/xtask/src/main.rs
     - .github/workflows/ci.yml
 requirements-completed: []
-status: checkpoint
+status: complete
 ---
 
 # Phase 16 plan 06 — Desktop entry and Linux size measurement
@@ -78,4 +78,29 @@ The following retries passed. The logs use the `target/16-06-parent-` prefix.
 - Strict Linux x64 Clippy for all workspace targets, API generator drift and the default Emscripten catalog check passed. The latter still warns about the unused `scale` parameter in the unchanged browser entry. The extra strict default browser Clippy run remains red.
 - Windows `hello` measured 7,055,872 bytes in both the default build and the window feature build. The canary measured 7,580,160 bytes. The normal check rejected that 460,186-byte overrun with exit 1 and report mode printed the same size with exit 0. All six verdict tests passed, including rejection of a failed build.
 
-The [manual CI run](https://github.com/kazo0/uno-rust/actions/runs/53338029612) targets `c8422a31`. The CI checkpoint needs all four test runners, Windows surface and pointer results, macOS entry output, both size jobs and the Linux default and window builds. Record the size difference, default headroom under 7,621,622 bytes and the exact winit, softbuffer and glutin sizes from `bloat-window.txt`. Investigate growth below 500,000 bytes. Only the default build enforces the budget.
+## Four-platform verification
+
+All 14 required checks on [#30](https://github.com/kazo0/uno-rust/pull/30) passed at `c8422a31`. The [manual CI run](https://github.com/kazo0/uno-rust/actions/runs/53338029612) tested the same revision. Strict Clippy, workspace tests, catalog build and compiled tests passed on [Windows](https://github.com/kazo0/uno-rust/actions/runs/53338029612/job/165183747957), [Linux x64](https://github.com/kazo0/uno-rust/actions/runs/53338029612/job/165183747861), [Linux ARM64](https://github.com/kazo0/uno-rust/actions/runs/53338029612/job/165183748057) and [macOS](https://github.com/kazo0/uno-rust/actions/runs/53338029612/job/165183747860). Both Linux runners also passed the separate hello window-feature Clippy and test step. Windows passed all 15 surface scenarios and the touch and pen test without a skip in both the manual run and [pull request job](https://github.com/kazo0/uno-rust/actions/runs/53338005245/job/165183746346).
+
+On macOS both `catalog` and `hello` produced the following `tests/entry.rs` output. The no-argument invocation returned exit 1 with guidance to use headless mode. Headless rendering wrote a PNG.
+
+```text
+test without_a_window_host_the_program_explains_how_to_run ... ok
+test headless_writes_a_png ... ok
+```
+
+## Size measurements
+
+| Build | Bytes | Budget | Bytes remaining |
+|---|---:|---:|---:|
+| [Linux default](https://github.com/kazo0/uno-rust/actions/runs/53338029612/job/165183748094) | 7,561,672 | 7,621,622 | 59,950 |
+| Linux with `window` | 9,226,096 | Report only | — |
+| [Windows default](https://github.com/kazo0/uno-rust/actions/runs/53338029612/job/165183747831) | 7,055,360 | 7,119,974 | 64,614 |
+
+The Linux window feature adds **1,664,424 bytes**. The unstripped `bloat-window.txt` report identified winit at 304.3 KiB, glutin at 19.9 KiB and softbuffer at 8.2 KiB. The size canary exceeded the enforced budget by 467,474 bytes on Linux and 459,674 bytes on Windows. Both jobs correctly rejected it. The local Windows build was 512 bytes larger than the CI build, with zero growth across this plan on the same machine.
+
+## Self-Check: PASSED
+
+The two window module tests ran on macOS and on both Linux architectures with `window`. The three implementation commits and both entry test files are present. All 84 candidate hashes matched. The existing CI job names, golden sets and size limits are unchanged. The six verdict tests and the canary cover both reporting and enforcement.
+
+The automated desktop entry and size checkpoint passed. HOST-04 remains open for later plans and the owner's display checks.

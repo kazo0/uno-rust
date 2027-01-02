@@ -21,7 +21,7 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | `phases/13-touch-and-scrolling/13-OWNER-CHECKS.md` | open, about ten minutes, a Windows touch screen or a phone is needed |
 | 14 | `phases/14-text-keys-and-theme-animations/14-OWNER-CHECKS.md` | open, about ten minutes, a Japanese input method is needed |
 | 15 | `phases/15-one-host-driver/15-OWNER-CHECKS.md` | Open. Use commit `560e0c00` on a local Windows desktop with a graphics card and a browser. |
-| 16 | `phases/16-shared-desktop-loop/16-03-SUMMARY.md` | Open. Verify 30-frame display timing on a connected Windows desktop and move the window between monitors with different scales. [Windows CI](https://github.com/kazo0/uno-rust/actions/runs/53327752931/job/165151078623) passed all 15 surface scenarios and pointer injection. |
+| 16 | `phases/16-shared-desktop-loop/16-03-SUMMARY.md` | Open. Verify 30-frame display timing on a connected Windows desktop and move the window between monitors with different scales. [Windows CI](https://github.com/kazo0/uno-rust/actions/runs/53338029612/job/165183747957) passed all 15 surface scenarios and pointer injection. |
 | 28 | `phases/28-app-faults-that-end-or-hang-the-app/28-OWNER-CHECKS.md` | Open. Try the ten faults on Windows, repeat them, optionally run the Chrome measurement and close the example normally. |
 
 ## Decisions
@@ -32,7 +32,7 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
 | 15 | If a thread ends before the app closes or a retained root loses access to framework tables, the framework can retain objects until process exit. This prevents late release callbacks from aborting the process. | Accept T-15-11 | 15-SECURITY.md, accepted risks |
-| 16 | Nine choices for the shared desktop loop, D-03 to D-11: a new crate `uno-host-winit`, one entry point, a new option `--software`, and others | Keep them | 16-CONTEXT.md |
+| 16 | Nine choices for the shared desktop loop, D-03 to D-11: a new crate `uno-host-winit`, one entry point, a new option `--software`, and others | Keep them. The Linux window feature adds 1,664,424 bytes. The default build has 59,950 bytes free under its limit. | 16-CONTEXT.md and 16-06-SUMMARY.md |
 | 28 | A line whose dashes are finer than a thousandth of its thickness is drawn solid; in Uno it can take Skia minutes | Keep it | tracking/deviations/28-02-dashes-too-fine-to-see.md |
 | 28 | Above a cost limit the ends of a dashed line are not trimmed, so half a pixel of a dash can show behind a flat end | Keep it | tracking/deviations/28-02-no-cut-of-many-dashes.md |
 | 28 | Keep the collection guard that can also stop a finite batch of more than 2,500 queued changes when observers respond to each change? | Keep it to bound memory while the queue doubles | 28-OWNER-CHECKS.md, open decision from 28-07 |
