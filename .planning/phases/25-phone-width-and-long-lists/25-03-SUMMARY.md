@@ -112,6 +112,12 @@ The Rust harness reported 6,975 passes. The separate `surface_loss_win32` runner
 
 The existing documentation example in control_template.rs line 13 was ignored. Only `synthetic_touch_and_pen_streams_arrive_as_input_events` was filtered to avoid injecting input on the desktop. The local run covered Windows and the Wasm adapter. No macOS or Linux desktop run was performed.
 
+## Desktop CI at `5fae876a`
+
+[All 14 required checks](https://github.com/kazo0/uno-rust/actions/runs/53334156926) passed for [#32](https://github.com/kazo0/uno-rust/pull/32). The phone layout, header and keyboard focus tests passed on Windows, Linux x64, Linux ARM64 and macOS. [Windows CI](https://github.com/kazo0/uno-rust/actions/runs/53334156926/job/165171383745) passed all 15 surface scenarios and the touch and pen test without a skip.
+
+All 65 compiled images matched the loader with zero pixel differences on both [Windows](https://github.com/kazo0/uno-rust/actions/runs/53334156926/job/165171383710) and [Linux](https://github.com/kazo0/uno-rust/actions/runs/53334156926/job/165171383650). Windows passed 83 fresh comparisons and one stored scene. The informational Linux step failed 71 of 83 comparisons to the reference set. The pixel counts and verdicts for all 83 matched [main at `d7ab2bc8`](https://github.com/kazo0/uno-rust/actions/runs/53327095464/job/165148839215). These results precede 25-04.
+
 ## For the orchestrator and owner
 
 - Check the **wasm-browser** CI job after publication. Only that job checks the browser references. No browser reference scenario, CI operation, manual device check, push or PR was run here.

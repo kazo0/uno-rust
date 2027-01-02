@@ -32,7 +32,7 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
 | 15 | If a thread ends before the app closes or a retained root loses access to framework tables, the framework can retain objects until process exit. This prevents late release callbacks from aborting the process. | Accept T-15-11 | 15-SECURITY.md, accepted risks |
-| 25 | The choices of the research, D-03 to D-12 | Keep them | 25-CONTEXT.md |
+| 25 | The choices of the research, D-03 to D-12, including the extra viewport update after a listener or ancestor moves | Keep D-05. The first menu opening showed 10 of 10 items. The largest increase in minimum page time was 0.99% across 21 pairs per page. | 25-CONTEXT.md, 25-04-SUMMARY.md and `tracking/deviations/25-04-viewport-after-transform.md` |
 | 25 | The number `max_ms` for how long a page may take to open; pictures at a width of 390 px, yes or no | Measured numbers come with the phase | 25-CONTEXT.md |
 | 28 | A line whose dashes are finer than a thousandth of its thickness is drawn solid; in Uno it can take Skia minutes | Keep it | tracking/deviations/28-02-dashes-too-fine-to-see.md |
 | 28 | Above a cost limit the ends of a dashed line are not trimmed, so half a pixel of a dash can show behind a flat end | Keep it | tracking/deviations/28-02-no-cut-of-many-dashes.md |

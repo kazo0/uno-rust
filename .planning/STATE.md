@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 25
 current_phase_name: Phone Width and Long Lists
 status: executing
-stopped_at: Plan 25-03 implemented, next 25-04
-last_updated: "2027-01-02T17:44:23.325835+00:00"
+stopped_at: Plan 25-04 implemented, next 25-05
+last_updated: "2027-01-02T18:24:35.008736+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified phone layouts, accessibility checks and unchanged desktop captures
-state_head: eb61f9e6dcd1ee0b2d2fbcbc9e66cf191a5fd79b
+last_activity_desc: Verified menu opening, transformed viewports and 462 paired page launches
+state_head: dc541996e607fd0baae3f779e73c275cbd14e383
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phone navigation and effective viewport changes on the Phase 25 branch
+**Current focus:** XAML name scopes and layout on tree re-entry on the Phase 25 branch
 
 ## Current Position
 
 Phase: 25 — Phone Width and Long Lists
-Plan: 3 of 9 implemented. Next is 25-04 for effective viewports after transforms.
-Status: Browser references await CI. Eleven Win32 screen checks still require a readable desktop. See OWNER-RETURN.md for the focus and text findings.
-Last activity: 2027-01-02 — Verified 11 pages at three widths in both builds and matched all 132 desktop captures. See 25-03-SUMMARY.md.
+Plan: 4 of 9 implemented. Next is 25-05 for XAML name scopes and layout on tree re-entry.
+Status: Windows CI passed all 15 surface checks and touch and pen input for 25-03. The 25-04 changes still need a connected runner. Browser and page timing results remain open. See OWNER-RETURN.md for the focus and text findings.
+Last activity: 2027-01-02 — Verified 124 focused tests. The catalog shows all ten items at first opening. See 25-04-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 25-04.
+Stopped at: Continue with 25-05.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Check the first menu opening and measure page times before and after viewport changes. Keep the outstanding owner checks and Phase 28 performance decisions open.
+- Check inline and component name scopes in both builds, then verify layout on tree re-entry. Keep the outstanding owner checks and Phase 28 performance decisions open.
