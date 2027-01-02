@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 
 Phase: 28 — App Faults That End or Hang the App
 Plan: 10 of 10 implemented. Plans 28-06, 28-09 and 28-10 await CI.
-Status: The browser and automated example passed. Windows screen reads and the owner checks remain open.
+Status: 85 of 88 plan truths verified. Stack headroom and event cost missed the 28-03 targets. Unfiltered CI and owner checks remain open.
 Last activity: 2027-01-02 — Verified all six fixes and the mirrored collection reset. See 28-REVIEW-FIX.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
@@ -236,7 +236,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Phase 28 awaits unfiltered CI and hands-on verification. T-28-36 remains open for owner review.
+Stopped at: Phase 28 verification found gaps. See 28-VERIFICATION.md. CI, T-28-36 and the owner checklist remain open.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
