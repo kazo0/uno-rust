@@ -59,6 +59,7 @@ impl fmt::Display for NameScopeError {
 impl std::error::Error for NameScopeError {}
 
 thread_local! {
+    // Thread end: both kinds of table have names and weak references.
     static ROOT: RefCell<NameScopeRoot> = RefCell::new(NameScopeRoot::new());
 }
 

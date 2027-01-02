@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 13
-current_phase_name: Touch and Scrolling
+current_phase: 19
+current_phase_name: Screen Reader Core and Windows Bridge
 status: executing
-stopped_at: Phase 13 is built and reviewed; its check by hand is open (13-OWNER-CHECKS.md)
-last_updated: "2026-12-31T15:08:36.325Z"
-last_activity: 2027-01-01
-last_activity_desc: Plan 13-11 closed the gap of the verification
-state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
+stopped_at: Start 19-02 for position and size in automation sets
+last_updated: "2027-01-02T16:34:08.807984+00:00"
+last_activity: 2027-01-02
+last_activity_desc: Integrated Phase 15 and checked the independent automation peer files for 19-02
+state_head: d0e03073b106318c8c0d9538e2f4ff5e2f394912
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phases 13, 14, 15 and 28, side by side on own branches
+**Current focus:** Automation peers on the Phase 19 branch
 
 ## Current Position
 
-Phase: 14 — Text, Keys and Theme Animations
-Plan: 9 of 10 done; 14-09 waits for the checks of the owner
-Status: Merged when CI is green, checks by hand open
-Last activity: 2027-01-01 — What the owner approved and has to check is in OWNER-RETURN.md
+Phase: 19 — Screen Reader Core and Windows Bridge
+Plan: 0 of 14 implemented. Start with 19-02 for item positions and set sizes.
+Status: The Windows bridge awaits Phase 16. Phase 28 also changes automation_event_sink.rs. Preserve its callback guards when integrating 19-01.
+Last activity: 2027-01-02 — Integrated main at d0e03073. Phase 15 owner checks remain open.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -235,10 +235,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31
-Stopped at: Phase 12.1 complete, ready to plan Phase 13
-Resume file: None
+Last session: 2027-01-02
+Stopped at: Start 19-02.
+Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Execute phase 14 with `/gsd-execute-phase 14`, then 13 and 28
+- Verify positions and set sizes for each peer type. Keep the hands-on checks for Phases 13, 14 and 15 open.

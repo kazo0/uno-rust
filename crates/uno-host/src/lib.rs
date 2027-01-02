@@ -17,6 +17,7 @@ pub mod services;
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Callbacks the host registers once at [`Dispatcher::init`].
@@ -68,6 +69,10 @@ pub struct PumpResult {
 /// Identifies a timer added with [`Dispatcher::add_timer`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TimerId(u64);
+
+/// One counter for the process, so that a timer of a dispatcher that is gone names no timer of the
+/// next one.
+static NEXT_TIMER_ID: AtomicU64 = AtomicU64::new(0);
 
 /// Passed to timer callbacks.
 pub struct TimerCtx {
@@ -197,7 +202,6 @@ pub struct Dispatcher {
     shared: Arc<Shared>,
     timers: Vec<Timer>,
     now_ns: u64,
-    next_timer_id: u64,
 }
 
 impl Dispatcher {
@@ -207,7 +211,6 @@ impl Dispatcher {
             shared: Arc::new(Shared { queue: Mutex::new(Lanes::default()), cb }),
             timers: Vec::new(),
             now_ns: 0,
-            next_timer_id: 0,
         }
     }
 
@@ -215,12 +218,13 @@ impl Dispatcher {
         Poster(self.shared.clone())
     }
 
-    /// Repeating timer, first due `interval_ns` after the last pump time.
+    /// Repeating timer, first due `interval_ns` after [`Dispatcher::now_ns`]. A time past the end
+    /// of the clock is `u64::MAX`: such a timer never fires.
     pub fn add_timer(&mut self, interval_ns: u64, f: TimerFn, ctx: *mut c_void) -> TimerId {
         let interval_ns = interval_ns.max(1);
-        let id = TimerId(self.next_timer_id);
-        self.next_timer_id += 1;
-        self.timers.push(Timer { id, interval_ns, due_ns: self.now_ns + interval_ns, f, ctx });
+        let id = TimerId(NEXT_TIMER_ID.fetch_add(1, Ordering::Relaxed));
+        let due_ns = self.now_ns.saturating_add(interval_ns);
+        self.timers.push(Timer { id, interval_ns, due_ns, f, ctx });
         id
     }
 
@@ -233,10 +237,16 @@ impl Dispatcher {
         true
     }
 
-    /// The host time of the latest pump (`now_ns` of the last [`Dispatcher::take_due`]); 0
-    /// before the first pump. Lets core code measure elapsed host time without a clock (D-18).
+    /// The latest host time that [`Dispatcher::take_due`] or [`Dispatcher::advance`] was given; 0
+    /// before the first. Lets core code measure elapsed host time without a clock (D-18).
     pub fn now_ns(&self) -> u64 {
         self.now_ns
+    }
+
+    /// Moves the time on to `now_ns` without running or collecting anything. An earlier time
+    /// changes nothing.
+    pub fn advance(&mut self, now_ns: u64) {
+        self.now_ns = self.now_ns.max(now_ns);
     }
 
     /// Ask the host for a frame outside a pump.
@@ -247,7 +257,7 @@ impl Dispatcher {
     /// Collect posted work (High, Normal, Low, Idle) and timers due at `now_ns`
     /// into an owned [`Due`] without running anything.
     pub fn take_due(&mut self, now_ns: u64) -> Due {
-        self.now_ns = self.now_ns.max(now_ns);
+        self.advance(now_ns);
         let now = self.now_ns;
         let mut due = Due { now_ns: now, ..Due::default() };
         {
@@ -258,9 +268,9 @@ impl Dispatcher {
             if t.due_ns <= now {
                 due.timers.push(DueTimer { f: t.f, ctx: t.ctx });
                 // One fire per pump; a late pump skips missed ticks rather than bursting.
-                t.due_ns += t.interval_ns;
+                t.due_ns = t.due_ns.saturating_add(t.interval_ns);
                 if t.due_ns <= now {
-                    t.due_ns = now + t.interval_ns;
+                    t.due_ns = now.saturating_add(t.interval_ns);
                 }
             }
         }
@@ -293,7 +303,7 @@ impl Drop for Dispatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
 
     extern "C" fn count(ctx: *mut c_void) {
         unsafe { &*(ctx as *const AtomicUsize) }.fetch_add(1, Ordering::SeqCst);
@@ -375,5 +385,32 @@ mod tests {
         let r = d.pump(100);
         assert_eq!(fired.load(Ordering::SeqCst), 1);
         assert_eq!(r.next_wake_ns, Some(110));
+    }
+
+    #[test]
+    fn the_longest_interval_never_fires() {
+        let wakes = AtomicUsize::new(0);
+        let fired = AtomicUsize::new(0);
+        let mut d = Dispatcher::init(cb(&wakes));
+        d.pump(1); // the sum with the clock overflows only above 0
+        d.add_timer(u64::MAX, tick, &fired as *const _ as *mut c_void);
+        assert_eq!(d.next_wake(), Some(u64::MAX));
+        let r = d.pump(3_600_000_000_000);
+        assert_eq!(fired.load(Ordering::SeqCst), 0);
+        assert_eq!(r, PumpResult { needs_frame: false, next_wake_ns: Some(u64::MAX) });
+    }
+
+    #[test]
+    fn a_repeating_timer_at_the_end_of_time_does_not_overflow() {
+        let wakes = AtomicUsize::new(0);
+        let fired = AtomicUsize::new(0);
+        let mut d = Dispatcher::init(cb(&wakes));
+        d.add_timer(10, tick, &fired as *const _ as *mut c_void);
+        // The pump is late: the next time counts from the clock.
+        assert_eq!(d.pump(u64::MAX - 1).next_wake_ns, Some(u64::MAX));
+        assert_eq!(fired.load(Ordering::SeqCst), 1);
+        // The pump is on time: the next time counts from the last one.
+        assert_eq!(d.pump(u64::MAX).next_wake_ns, Some(u64::MAX));
+        assert_eq!(fired.load(Ordering::SeqCst), 2);
     }
 }

@@ -32,6 +32,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
@@ -43,6 +44,7 @@ use uno_meta::tables::{
 use uno_props::{ClassVTable, CollectionChange, CollectionSource, DependencyObject, PropertyChange, PropertyError, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
+use crate::host_driver::drop_dead;
 use crate::item_collection::ItemCollection;
 use crate::observable_vector::class_data_collection;
 
@@ -69,14 +71,20 @@ struct CvsState {
 }
 
 thread_local! {
-    static SOURCES: RefCell<Vec<CvsState>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static SOURCES: ManuallyDrop<RefCell<Vec<CvsState>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
     static NEXT_LINK: Cell<u64> = const { Cell::new(1) };
 }
 
+/// Drops the views of sources that are gone, and says whether there was one.
+pub(crate) fn drop_dead_sources() -> bool {
+    SOURCES.with(|list| drop_dead(list, |entry| &entry.weak))
+}
+
 fn with_state<R>(cvs: &DependencyObject, f: impl FnOnce(&mut CvsState) -> R) -> Option<R> {
+    drop_dead_sources();
     SOURCES.with(|list| {
         let mut list = list.borrow_mut();
-        list.retain(|entry| entry.weak.upgrade().is_some());
         list.iter_mut()
             .find(|entry| entry.weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, cvs)))
             .map(f)

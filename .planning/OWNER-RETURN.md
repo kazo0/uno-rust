@@ -20,6 +20,7 @@ New reference pictures, a higher size budget and packages outside the set still 
 |---|---|---|
 | 13 | `phases/13-touch-and-scrolling/13-OWNER-CHECKS.md` | open, about ten minutes, a Windows touch screen or a phone is needed |
 | 14 | `phases/14-text-keys-and-theme-animations/14-OWNER-CHECKS.md` | open, about ten minutes, a Japanese input method is needed |
+| 15 | `phases/15-one-host-driver/15-OWNER-CHECKS.md` | Open. Use commit `560e0c00` on a local Windows desktop with a graphics card and a browser. |
 
 ## Decisions
 
@@ -28,10 +29,12 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | The glide of a flicked list ends with the list and does not go on in the page | Keep it | 13-OWNER-CHECKS.md, decision 1 |
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
+| 15 | If a thread ends before the app closes or a retained root loses access to framework tables, the framework can retain objects until process exit. This prevents late release callbacks from aborting the process. | Accept T-15-11 | 15-SECURITY.md, accepted risks |
 | 19 | Ten choices for the reader core, D-06 to D-15: ids of list items, dots for a password, a tree at most each 100 ms, PowerShell as the client in CI, and others | Keep them | 19-CONTEXT.md |
 | 19 | May `windows` 0.62.2 and `accesskit_consumer` become packages of our own, for tests only? Other packages bring both already | Yes | 19-CONTEXT.md, D-14 |
 | 19 | Screen reader support on by default in every app? It needs about 165,000 bytes more budget; now only the catalog has it | Your choice | 19-CONTEXT.md, D-07 |
 | 19 | May two crashes be reported to the AccessKit project? | Yes | 19-CONTEXT.md, D-17 |
+| all | The size limit of `hello` on Windows, 7,119,974 bytes. 100,454 are free after phase 15, and the plans of phases 16 to 28 may use more than that if each takes its full limit. Until you answer, phone parts go behind a feature and the total stays. | A new number, with the measured sizes of the merged phases | size-budget.toml, `cargo xtask size` |
 
 ## Found on the way
 

@@ -111,6 +111,7 @@ pub type NotifyFn = extern "C" fn(*mut c_void);
 static NEXT_RECOGNIZER_KEY: AtomicUsize = AtomicUsize::new(1);
 
 thread_local! {
+    // Thread end: gestures and their timers go, which ask for their tables with `try_with`.
     static RECOGNIZERS: RefCell<HashMap<usize, Rc<RefCell<RecognizerState>>>> =
         RefCell::new(HashMap::new());
     // The press for which a recogniser last raised Holding (Uno's static `_lastHeldPress`).

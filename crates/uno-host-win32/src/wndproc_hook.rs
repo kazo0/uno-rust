@@ -5,14 +5,14 @@
 //! was consumed is not forwarded, so no duplicate `WM_CHAR` characters follow; other IME
 //! messages are forwarded. Messages the hook does not handle, and any message whose handling
 //! panics (T-05-21), go to the previous window procedure through `CallWindowProcW`; the hook is
-//! removed on `WM_NCDESTROY` (T-05-23). `WM_SETTINGCHANGE` only raises a flag the host drains
-//! ([`take_settings_changed`]).
+//! removed on `WM_NCDESTROY` (T-05-23). `WM_SETTINGCHANGE` and `WM_DISPLAYCHANGE` only raise a flag
+//! each that the host drains ([`take_settings_changed`], [`take_display_changed`]).
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Devices/Input/Win32WindowWrapper.Pointers.cs
-//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/UI/Xaml/Window/Win32WindowWrapper.cs (WM_IME_*)
+//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/UI/Xaml/Window/Win32WindowWrapper.cs (WM_IME_*, WM_DISPLAYCHANGE)
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -33,7 +33,7 @@ use windows_sys::Win32::UI::Input::Pointer::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GWLP_WNDPROC, GetMessageTime, LoadCursorW,
     POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH, SetCursor, SetWindowLongPtrW, WM_IME_COMPOSITION,
-    WM_IME_ENDCOMPOSITION, WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_NCDESTROY,
+    WM_DISPLAYCHANGE, WM_IME_ENDCOMPOSITION, WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_NCDESTROY,
     WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERHWHEEL,
     WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_POINTERWHEEL, WM_SETCURSOR,
     WM_SETTINGCHANGE, WNDPROC,
@@ -53,6 +53,8 @@ struct HookState {
 
 thread_local! {
     static HOOKS: RefCell<HashMap<isize, HookState>> = RefCell::new(HashMap::new());
+    /// Set by `WM_DISPLAYCHANGE`. The window procedure and the pump run on the same thread.
+    static DISPLAY_CHANGED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Set by `WM_SETTINGCHANGE` (theme, high contrast, colors, text scale) and drained by the host's
@@ -63,6 +65,11 @@ static SETTINGS_CHANGED: AtomicBool = AtomicBool::new(false);
 /// Whether a `WM_SETTINGCHANGE` arrived since the last call (clears the flag).
 pub fn take_settings_changed() -> bool {
     SETTINGS_CHANGED.swap(false, Ordering::Relaxed)
+}
+
+/// Whether a `WM_DISPLAYCHANGE` arrived on this thread since the last call (clears the flag).
+pub fn take_display_changed() -> bool {
+    DISPLAY_CHANGED.take()
 }
 
 static ENABLE_MOUSE: Once = Once::new();
@@ -195,6 +202,10 @@ unsafe extern "system" fn hook_proc(
 
     if msg == WM_SETTINGCHANGE {
         SETTINGS_CHANGED.store(true, Ordering::Relaxed);
+    }
+
+    if msg == WM_DISPLAYCHANGE {
+        DISPLAY_CHANGED.set(true);
     }
 
     if msg == WM_SETCURSOR {
@@ -412,4 +423,72 @@ fn rect_tuple(rect: RECT) -> (f64, f64, f64, f64) {
         rect.right as f64,
         rect.bottom as f64,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, HWND_MESSAGE, RegisterClassW, SendMessageW, WNDCLASSW,
+    };
+
+    use super::*;
+
+    thread_local! {
+        /// The messages that reached the window procedure from before the hook.
+        static SEEN: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    }
+
+    unsafe extern "system" fn first_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        SEEN.with(|seen| seen.borrow_mut().push(msg));
+        // SAFETY: the values of the message as they came.
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+    }
+
+    extern "C" fn no_sink(_: *mut c_void, _: &InputEvent<'_>) {}
+
+    /// The messages go to a message-only window of this test, which is never shown and gets no
+    /// broadcast.
+    #[test]
+    fn a_display_change_asks_for_one_frame() {
+        let class_name: Vec<u16> = "UnoDisplayChangeTest\0".encode_utf16().collect();
+        // SAFETY: the class name ends with NUL and outlives the window, which lives on this thread
+        // until DestroyWindow.
+        unsafe {
+            let instance = GetModuleHandleW(std::ptr::null());
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(first_proc),
+                hInstance: instance,
+                lpszClassName: class_name.as_ptr(),
+                ..WNDCLASSW::default()
+            };
+            assert_ne!(RegisterClassW(&class), 0);
+            let hwnd = CreateWindowExW(
+                0,
+                class_name.as_ptr(),
+                std::ptr::null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                std::ptr::null_mut(),
+                instance,
+                std::ptr::null(),
+            );
+            assert!(!hwnd.is_null());
+            install(hwnd, no_sink, std::ptr::null_mut()).expect("hook");
+            SEEN.take();
+
+            SendMessageW(hwnd, WM_SETTINGCHANGE, 0, 0);
+            assert!(!take_display_changed(), "a change of the settings is no change of the display");
+            SendMessageW(hwnd, WM_DISPLAYCHANGE, 32, 0);
+            SendMessageW(hwnd, WM_DISPLAYCHANGE, 32, 0);
+            assert!(take_display_changed());
+            assert!(!take_display_changed(), "one frame for both");
+            assert_eq!(SEEN.take(), [WM_SETTINGCHANGE, WM_DISPLAYCHANGE, WM_DISPLAYCHANGE]);
+            DestroyWindow(hwnd);
+        }
+    }
 }

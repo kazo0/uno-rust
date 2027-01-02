@@ -17,6 +17,7 @@ use uno_host::input_event::{
     InputEvent, InputKind, UNO_INPUT_FLAG_KEY_EXTENDED, UNO_INPUT_FLAG_KEY_MENU,
     UNO_INPUT_FLAG_KEY_WAS_DOWN,
 };
+use uno_types::SizeF;
 use winit::keyboard::{Key, KeyCode, NamedKey};
 
 /// `Windows.System.VirtualKeyModifiers::Control`.
@@ -406,6 +407,13 @@ impl PressedKeys {
     }
 }
 
+/// The size in DIPs of a window with `size_px` pixels. The one calculation for the `Resize` event and
+/// for the metrics of the driver: two that differ in the last bit would count as two sizes, and the
+/// app would hear of both.
+pub fn size_in_dips((width, height): (u32, u32), scale: f32) -> SizeF {
+    SizeF { width: width as f32 / scale, height: height as f32 / scale }
+}
+
 /// Builds a `Resize` event in DIPs from a physical pixel size and scale. A zero (minimised) or
 /// non-finite size, or a non-finite/non-positive scale, produces no event.
 pub fn resize_event(
@@ -417,9 +425,10 @@ pub fn resize_event(
     if width_px == 0 || height_px == 0 || !scale.is_finite() || scale <= 0.0 {
         return None;
     }
+    let size = size_in_dips((width_px, height_px), scale as f32);
     Some(
         InputEvent::new(InputKind::Resize, timestamp_ns)
-            .with_size(width_px as f64 / scale, height_px as f64 / scale)
+            .with_size(f64::from(size.width), f64::from(size.height))
             .with_scale(scale),
     )
 }
@@ -617,6 +626,18 @@ mod tests {
         assert!((event.scale - 1.5).abs() < 1e-9, "scale was {}", event.scale);
         assert_eq!(event.timestamp_ns, 10);
         assert_eq!(event.validate(), Ok(()));
+    }
+
+    /// At 110 %, 1,201 of these widths differ in the last bit when one of the two divides in f64.
+    #[test]
+    fn event_and_metrics_have_the_same_size() {
+        let scale = 106.0 / 96.0;
+        for width in 200..=2_999 {
+            let event = resize_event(width, width, scale, 0).expect("resize event");
+            let metrics = size_in_dips((width, width), scale as f32);
+            assert_eq!((event.width as f32).to_bits(), metrics.width.to_bits(), "{width}");
+            assert_eq!((event.height as f32).to_bits(), metrics.height.to_bits(), "{width}");
+        }
     }
 
     #[test]

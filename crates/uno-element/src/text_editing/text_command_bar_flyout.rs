@@ -40,6 +40,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -73,6 +74,7 @@ use crate::dropdowns::combo_box;
 use crate::flyout_base::flyout_base_drain_class_data;
 use crate::focus_events::FocusInputDeviceKind;
 use crate::flyout_base_placement::{PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT, PLACEMENT_TOP_EDGE_ALIGNED_LEFT};
+use crate::host_driver::drop_dead;
 use crate::keyboard::{KeyRoutedEventArgs, VIRTUAL_KEY_MODIFIER_CONTROL};
 use crate::{
     ContentControl, ContentPresenter, ControlTemplate, DependencyObjectCollection, FocusManager,
@@ -145,8 +147,14 @@ type DefaultFlyout = (Weak<DependencyObject>, u32, Strong<DependencyObject>);
 
 thread_local! {
     /// The default `ContextFlyout`/`SelectionFlyout` of each text control.
-    static DEFAULT_FLYOUTS: RefCell<Vec<DefaultFlyout>> =
-        const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static DEFAULT_FLYOUTS: ManuallyDrop<RefCell<Vec<DefaultFlyout>>> =
+        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
+}
+
+/// Drops the default flyouts of controls that are gone, and says whether there was one.
+pub(crate) fn drop_dead_flyouts() -> bool {
+    DEFAULT_FLYOUTS.with(|table| drop_dead(table, |(owner, _, _)| owner))
 }
 
 fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObject> {
@@ -158,12 +166,9 @@ fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObj
         events::add_handler_record(&flyout, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
     // Entries whose flyout is gone are dropped after the borrow ends (ADR 0003).
-    let (id, dead) = MENUS.with(|menus| {
+    drop_dead_menus();
+    let id = MENUS.with(|menus| {
         let mut menus = menus.borrow_mut();
-        let (alive, dead) = std::mem::take(&mut *menus)
-            .into_iter()
-            .partition::<Vec<_>, _>(|menu: &Menu| menu.flyout.upgrade().is_some());
-        *menus = alive;
         // The ids only grow, so the last entry has the largest.
         let id = menus.last().map_or(1, |menu| menu.id + 1);
         menus.push(Menu {
@@ -174,9 +179,8 @@ fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObj
             hooked: Vec::new(),
             device: FocusInputDeviceKind::None,
         });
-        (id, dead)
+        id
     });
-    drop(dead);
     let ctx = std::ptr::without_provenance_mut::<c_void>(id);
     DependencyObjectCollection::add_vector_changed(
         &CommandBarFlyout::primary_commands(&flyout),
@@ -208,7 +212,13 @@ struct Menu {
 }
 
 thread_local! {
-    static MENUS: RefCell<Vec<Menu>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static MENUS: ManuallyDrop<RefCell<Vec<Menu>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
+}
+
+/// Drops the buttons of flyouts that are gone, and says whether there was one.
+pub(crate) fn drop_dead_menus() -> bool {
+    MENUS.with(|menus| drop_dead(menus, |menu| &menu.flyout))
 }
 
 /// Runs `f` on the fields of `flyout`. `f` must not call out.
@@ -718,15 +728,7 @@ extern "C" fn on_block_menu_closed(_: *mut c_void, sender: &DependencyObject, _:
 pub(crate) fn default_flyout(owner: &DependencyObject, property: u32) -> Value {
     let key = Weak::from_ref(owner);
     // Entries whose owner is gone are dropped after the borrow ends (ADR 0003).
-    let dead: Vec<_> = DEFAULT_FLYOUTS.with(|table| {
-        let mut table = table.borrow_mut();
-        let (alive, dead) = std::mem::take(&mut *table)
-            .into_iter()
-            .partition(|(weak, _, _)| weak.upgrade().is_some());
-        *table = alive;
-        dead
-    });
-    drop(dead);
+    drop_dead_flyouts();
     let cached = DEFAULT_FLYOUTS.with(|table| {
         table
             .borrow()

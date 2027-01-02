@@ -63,6 +63,11 @@ thread_local! {
         const { std::mem::ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
+/// Lets go of every pool, for an app that ends: a template can live on with its theme.
+pub(crate) fn clear() {
+    drop(ATTACHED.with(|table| table.take()));
+}
+
 fn addr(object: &DependencyObject) -> usize {
     std::ptr::from_ref(object).addr()
 }

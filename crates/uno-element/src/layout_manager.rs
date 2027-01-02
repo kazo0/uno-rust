@@ -28,6 +28,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::fmt;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_props::DependencyObject;
@@ -138,7 +139,8 @@ struct LayoutState {
 }
 
 thread_local! {
-    static LAYOUT: RefCell<LayoutState> = RefCell::new(LayoutState::default());
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static LAYOUT: ManuallyDrop<RefCell<LayoutState>> = ManuallyDrop::new(RefCell::new(LayoutState::default()));
 }
 
 fn address(object: &DependencyObject) -> usize {

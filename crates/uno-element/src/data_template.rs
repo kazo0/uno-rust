@@ -95,6 +95,11 @@ thread_local! {
         const { std::mem::ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
+/// Empties the pool of every template, for an app that ends: a template can live on with its theme.
+pub(crate) fn clear_pools() {
+    drop(POOLS.with(|pools| pools.take()));
+}
+
 /// `VirtualizationInformation::SetSelectedTemplate`.
 fn set_selected_template(element: &DependencyObject, template: &DependencyObject) {
     let dropped: Vec<_> = SELECTED.with(|table| {

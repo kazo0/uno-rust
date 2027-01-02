@@ -220,6 +220,11 @@ thread_local! {
     static NEXT_ID: Cell<u64> = const { Cell::new(1) };
 }
 
+/// The live tree consults this table on leave, even for an element with no entry.
+pub(crate) fn can_leave_tree() -> bool {
+    LINKS.try_with(|_| ()).is_ok()
+}
+
 fn address(object: &DependencyObject) -> usize {
     object as *const DependencyObject as usize
 }

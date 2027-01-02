@@ -29,6 +29,15 @@ fn setup() -> (HeadlessHost, SampleEdit) {
     (host, edit)
 }
 
+#[test]
+fn a_sample_edit_goes_with_its_app() {
+    let (mut host, edit) = setup();
+    let weak = edit.element().downgrade();
+    drop(edit);
+    host.end();
+    assert!(weak.upgrade().is_none(), "the SampleEdit of the old app");
+}
+
 fn ime_calls(host: &HeadlessHost) -> Vec<(bool, f64, f64, f64, f64, u32)> {
     host.services_log()
         .into_iter()

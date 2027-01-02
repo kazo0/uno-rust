@@ -8,9 +8,12 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
 ## Threading model
 
 - **UI thread.** Owns the winit event loop, the `Dispatcher` pump, the window and the embedder
-  state. `next_wake` maps to `ControlFlow::Poll` / `WaitUntil` / `Wait`. The SPIKE-04 deviation
-  (D-04) arms a Win32 thread timer (`SetTimer(NULL, ...)`) from `next_wake` after every pump, so
-  the core keeps pumping during the Windows modal move/size loop (winit #3272). On
+  state. The shared `HostDriver` (`uno-element`) decides when a frame is due and when to wake; the
+  host asks it after each event, input and frame. Its wake time maps to `ControlFlow::Poll` /
+  `WaitUntil` / `Wait`. The SPIKE-04 deviation (D-04) also arms a Win32 thread timer
+  (`SetTimer(NULL, ...)`) for that time, so the core keeps pumping during the Windows modal
+  move/size loop (winit #3272). Nothing due: no timer, and the thread sleeps until Windows has a
+  message for it. On
   `RedrawRequested` the host calls the embedder's frame callback, commits a `FrameSnapshot` and
   submits it to the render thread.
 - **Render thread.** Owns the target (surface and Skia context) and replays the snapshot there
@@ -24,7 +27,7 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
 - **One frame in flight.** The UI thread does not commit the next snapshot before
   `RenderEvent::Presented` arrives through the `EventLoopProxy`. A submit that arrives while a
   frame is in flight is held (newest wins) and rendered after `Presented`, matching Uno's
-  re-enqueue flag; a redraw requested meanwhile is remembered and re-requested on `Presented`.
+  re-enqueue flag; a frame asked for meanwhile stays owed in the driver until `Presented`.
 - **Failure reporting.** Each job that the thread takes gives one event: `Presented`,
   `PresentedWithoutCapture { message }` or `Failed { message }`. The creation, the frame and the
   drop of a target run inside `catch_unwind`, so an error or a panic there does not end the
@@ -46,30 +49,43 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   such a run is never taken for a GPU run. A GL surface that is made again prints
   `GL surface lost (...); making it again`. What Uno does:
   `tracking/deviations/12-06-lost-surface.md`.
+- **A reset of the graphics driver** gives no error by itself, so the render thread asks the target
+  before and after each frame (`RenderTarget::reset_status`). A display change asks for one frame,
+  so that a page at rest asks too: `tracking/deviations/15-03-asks-for-a-reset.md`. Skia reads
+  `glGetError` until there is no error, so it gets one that hides `GL_CONTEXT_LOST`, which a driver
+  may answer for good (`get_error` in `surfaces.rs`).
 - **A new surface is never blank because nothing changed.** The host shares the last snapshot with
   the job (`Arc`, no copy). When the frame callback gives `None` and the surface has presented
   nothing yet, the host draws that snapshot again, with the size and scale that the window has now.
   Its layout is the old one: where the window has grown it shows the background until the app draws.
 - **Pause before a retry.** 16 ms, doubled after each fault in a row up to 1 s; a presented frame
   ends it. It holds for software that fails, and for a frame callback that gives no picture in a
-  `continuous` run or when a redraw had waited for it. `Core::pump` asks for the redraw when the
-  time has come, so it also comes while Windows runs its own loop during a resize. No thread sleeps.
-  After a failure other redraw requests do not shorten the pause; after an empty frame they do.
+  `continuous` run, before the first picture was shown, or when a frame was asked for in that same
+  callback. `Core::pump` asks for the redraw when the time has come, so it also comes while Windows
+  runs its own loop during a resize. No thread sleeps, and no other request shortens the pause.
 - **The number of a frame** (`FrameInfo::frame`) counts presented frames, and `capture_at` uses the
   same number. After an empty frame or a lost one the next call has the same number again.
 - **A capture file that cannot be written** is not a fault of the surface: the frame is presented,
   the surface stays, and the host prints `capture failed: ...` once.
 - **Errors that end a run with `max_frames`.** Software that fails ends it at once, and so does a
-  capture that fails. 20 empty frames in a row end it after 14 s, the sum of the pauses; a frame
-  that another request makes during a pause does not count. `run` returns the error. A run that is
-  not `continuous` rests after an empty frame instead, because there it means that nothing changed.
+  capture that fails. 20 empty frames in a row end it after 14 s, the sum of the pauses. `run`
+  returns the error. A run that is not `continuous` rests after an empty frame instead, because
+  there it means that nothing changed.
 - **`HostConfig::gl_target`.** The injection point for tests and for the check on a real GPU: a
   plain `fn` that gets the attempt number (from 1) and the real result of the GL creation on the
   render thread, and returns what takes its place. It has an effect only with `gl`, and only the
   program itself can set it. `apps/catalog/tests/surface_loss_win32.rs` uses it and reads the
   pixels of the real window, because a capture is right even when the window stays blank.
-- **Closing.** The host first drops the render thread, which waits until the target is dropped. Only
-  then it removes its window hook and lets go of the window.
+- **`HostConfig::activate`.** `false` opens the window without the focus, for tests and other
+  automatic runs.
+- **Closing, and the next run.** `end_run` takes everything of a run along, also when the app or its
+  surface could not be made: the render thread (it waits until the target is dropped), the app
+  (`HostDriver::end`), the thread timer, the window hook and the capture, the window, the flags, the
+  services. winit destroys a window with a message that only its next loop reads, so the host calls
+  `DestroyWindow` itself. Then a run function can be called again, on the same thread: winit makes one
+  event loop in a process, and the host keeps it. winit also keeps the last events of the old window
+  and of the old render thread; the next run drops them, by the `WindowId` and because it waits for no
+  job. The clock goes on over all runs. Scenarios `ten_empty_runs` and `ten_starts`.
 - **Resize.** The size travels in the snapshot (`size_px`); only the render thread resizes its
   target before replay (T-03-26). The UI thread never resizes the GL surface.
 
@@ -107,8 +123,11 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
 
 ## Window states
 
-- **Minimized:** while the window client size has a zero dimension the host skips commits (no
-  snapshot is submitted) and resumes on restore. No upstream test pins this behaviour.
+- **At rest:** nothing changes, so nothing is drawn and no timer runs. The scenario `idle` of
+  `apps/catalog/tests/surface_loss_win32.rs` counts both for 5 s.
+- **Minimized:** while the window client size has a zero dimension the driver holds the window for
+  hidden: no snapshot is submitted, animations wake nobody, and a frame that is due comes on restore
+  (scenario `idle_minimised`). No upstream test pins this behaviour.
 
 ## Example
 
@@ -125,17 +144,18 @@ driver cannot provide OpenGL 2.0). Per-frame present timestamps are logged to st
 
 `ElementHost` embeds a `ContentRoot` on the UI thread. Build it inside `run`'s app factory (the
 thread's `DispatcherQueue` exists by then) and call `ElementHost::frame(info)` from the frame
-callback. Each frame forwards the window's physical size and scale to the root
-(`set_rasterization_scale` / `set_size`, raising `XamlRoot.Changed` once per change; a NaN or
-non-positive scale is ignored), pumps posted work (asset-load completions) until the tree settles
-(at most 8 passes) and commits through `composition_target::frame`. Fonts are the system's
-through `fontique` (D-09), or the committed set with `committed_fonts` (D-08, for captures that
-are diffed; the Windows theme, high contrast, accent colour and text size are then ignored, also
-when they change during the run: the host starts light with the default accent and 100 % text, and
-what the app sets itself stays). `ms-appx:///` assets load from the executable's directory, or from
-`package_root`, through the headless host's loader (canonical-root containment, T-03-50). `HostConfig::continuous`
-requests the next frame on every present (the render target paces it). `apps/hello` is the
-embedder:
+callback. Before the content is bound the host gives the driver the size and scale that the window
+will have, and later each new pair in one call (`HostDriver::set_metrics`): `XamlRoot.Changed`,
+`DpiChanged` and `Window.SizeChanged` come once per change, and their handlers read values that fit
+each other. Each frame pumps posted work (asset-load completions) until the tree settles (at most 8
+passes) and commits through `composition_target::frame`. Fonts are the system's through `fontique`
+(D-09), or the committed set with `committed_fonts` (D-08, for captures that are diffed; the Windows
+theme, high contrast, accent colour and text size are then ignored, also when they change during the
+run: the host starts light with the default accent and 100 % text, and what the app sets itself
+stays). `ms-appx:///` assets load from the executable's directory, or from `package_root`, through
+the headless host's loader (canonical-root containment, T-03-50). `HostConfig::continuous` asks for
+the next frame on every present (the render target paces it); only a run with a number of frames
+needs it. `apps/hello` is the embedder:
 
 ```bash
 cargo run -p hello -- --frames 3 --committed-fonts --capture target/w32-combined-100.png

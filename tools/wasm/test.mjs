@@ -354,7 +354,19 @@ async function launchBrowser(resources, { visible = false } = {}) {
   }
   if (!target) throw new Error('no page target');
   const version = await (await fetch(`http://127.0.0.1:${cdpPort}/json/version`)).json();
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  const page = await connectPage(target.webSocketDebuggerUrl, resources, visible);
+  // A second tab, in front of the first one, with the same functions.
+  const openTab = async () => {
+    const { targetId } = await page.send('Target.createTarget', { url: 'about:blank' });
+    const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
+    return connectPage(list.find((t) => t.id === targetId).webSocketDebuggerUrl, resources, visible);
+  };
+  return { ...page, openTab, version, profile };
+}
+
+// One tab over its DevTools socket.
+async function connectPage(url, resources, visible) {
+  const ws = new WebSocket(url);
   resources.unshift(() => { try { ws.close(); } catch { /* closed */ } });
   const closed = new Promise((resolveClosed) => { ws.onclose = resolveClosed; });
   const pending = new Map();
@@ -416,7 +428,7 @@ async function launchBrowser(resources, { visible = false } = {}) {
       ws.send(JSON.stringify({ id: ++nextId, method: 'Page.screencastFrameAck', params: { sessionId: msg.params.sessionId } }));
     }
   });
-  return { send, evaluate, waitFor, errors, consoleLines, events, version, profile, closed };
+  return { send, evaluate, waitFor, errors, consoleLines, events, closed };
 }
 
 // ---------------------------------------------------------------------------------------------

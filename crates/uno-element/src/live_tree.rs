@@ -30,11 +30,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::mem::ManuallyDrop;
 
 use uno_base::{ObjFlags, Strong};
+use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT};
-use uno_props::DependencyObject;
+use uno_props::{ClassVTable, DependencyObject};
 
 use crate::event_manager;
 use crate::ui_element::UIElement;
@@ -70,6 +72,9 @@ impl std::error::Error for LiveTreeError {}
 /// (`false`) the live tree, in walk order (WinUI's element added/removed trace events).
 pub type LiveTreeObserverFn = fn(&DependencyObject, bool);
 
+/// The id of a walk and an element that it entered.
+type WaitingElement = (u64, Strong<DependencyObject>);
+
 thread_local! {
     static OBSERVER: Cell<Option<LiveTreeObserverFn>> = const { Cell::new(None) };
     /// The roots whose [`enter`] walk runs now, by address, outermost first.
@@ -78,8 +83,9 @@ thread_local! {
     static LAST_WALK: Cell<u64> = const { Cell::new(0) };
     /// Elements that wait for the `DataContextChanged` of their entry, parents first, with the id
     /// of the walk.
-    static DATA_CONTEXT_WAITING: RefCell<VecDeque<(u64, Strong<DependencyObject>)>> =
-        const { RefCell::new(VecDeque::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static DATA_CONTEXT_WAITING: ManuallyDrop<RefCell<VecDeque<WaitingElement>>> =
+        const { ManuallyDrop::new(RefCell::new(VecDeque::new())) };
 }
 
 /// Takes the waiting elements that `matches` accepts out of the queue. At thread exit the queue
@@ -98,6 +104,11 @@ fn stop_waiting(matches: impl Fn(&Strong<DependencyObject>) -> bool) {
     // The references drop here, after the borrow.
 }
 
+/// No element waits any longer, for an app that ends.
+pub(crate) fn clear_waiting() {
+    DATA_CONTEXT_WAITING.with(|it| it.take());
+}
+
 /// `element` hears its current `DataContext` now, or leaves: its entry has nothing to add.
 pub(crate) fn data_context_heard(element: &DependencyObject) {
     stop_waiting(|waiting| std::ptr::eq(&**waiting, element));
@@ -114,7 +125,8 @@ pub(crate) fn data_context_handled(element: &DependencyObject) {
 /// Raises `DataContextChanged` on the elements that `walk` noted. No borrow is held while a
 /// handler runs.
 fn raise_data_context_of_entry(walk: u64) {
-    while let Some(element) = DATA_CONTEXT_WAITING.with_borrow_mut(|waiting| {
+    while let Some(element) = DATA_CONTEXT_WAITING.with(|waiting| {
+        let mut waiting = waiting.borrow_mut();
         let index = waiting.iter().position(|(id, _)| *id == walk)?;
         waiting.remove(index).map(|(_, element)| element)
     }) {
@@ -189,11 +201,16 @@ fn is_live_text_element(element: &DependencyObject) -> bool {
 /// The element's tree children: a templated control's template root (its only visual child,
 /// WinUI `GetFirstChildNoAddRef`), else the class's `for_each_child` children.
 pub(crate) fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    children_as(element, element.class())
+}
+
+/// [`children_of`], as `class` answers it.
+fn children_as(element: &DependencyObject, class: &ClassVTable) -> Vec<Strong<DependencyObject>> {
     if let Some(root) = crate::control::template_child(element) {
         return vec![root];
     }
     let mut children = Vec::new();
-    if let Some(for_each_child) = element.class().for_each_child {
+    if let Some(for_each_child) = class.for_each_child {
         for_each_child(element, &mut |child| children.push(child.clone()));
     }
     children
@@ -231,7 +248,7 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         element.header().set_flag(ObjFlags::IN_LIVE_TREE);
         notify(&element, true);
         // Its bindings and template below may enter children first, which hear the event later.
-        let place = DATA_CONTEXT_WAITING.with_borrow(VecDeque::len);
+        let place = DATA_CONTEXT_WAITING.with(|waiting| waiting.borrow().len());
         // `EnterImpl`'s theme block (depends.cpp:1039-1048): an element entering a subtree
         // with an established theme takes that theme synchronously. A root visual with no
         // parent takes the application base theme (WinUI `RequestedThemeForSubTree`).
@@ -263,8 +280,10 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         // registers with its nearest IScrollAnchorProvider ancestor.
         crate::repeater::viewport_manager_with_platform_features::on_element_entering_live_tree(&element);
         if crate::framework_element::hears_data_context(&element) {
-            DATA_CONTEXT_WAITING.with_borrow_mut(|waiting| {
-                waiting.insert(place.min(waiting.len()), (walk, element.clone()));
+            DATA_CONTEXT_WAITING.with(|waiting| {
+                let mut waiting = waiting.borrow_mut();
+                let place = place.min(waiting.len());
+                waiting.insert(place, (walk, element.clone()));
             });
         }
         let children = children_of(&element);
@@ -358,4 +377,27 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
     // bookkeeping so a later re-enter is treated as a new element.
     crate::transition_target::TransitionTarget::release_within(root);
     crate::layout_transition::on_subtree_left(root);
+}
+
+/// Takes `root` and everything below it out of the live tree without a word, for a root that goes
+/// when the thread has no dispatcher queue: an element only stops being live and waiting for its
+/// Loaded, so that it can enter another root.
+///
+/// "No queue" is also so when the thread ends. So this raises no event, writes no edit, and calls
+/// no code of the app: a class that was registered at run time is asked for its children as its
+/// nearest class of the port. Children that only such a class knows stay live.
+pub(crate) fn leave_silently(root: &Strong<DependencyObject>) {
+    let mut stack = vec![root.clone()];
+    while let Some(element) = stack.pop() {
+        if !is_live(&element) {
+            continue;
+        }
+        element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
+        event_manager::remove_requests(&element);
+        let class = std::iter::successors(Some(element.class()), |class| class.base)
+            .find(|class| class.type_index.0 < DYNAMIC_BASE);
+        if let Some(class) = class {
+            stack.extend(children_as(&element, class));
+        }
+    }
 }

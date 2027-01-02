@@ -25,6 +25,7 @@
 //!   tree and the light-dismiss `PopupRootAutomationPeer` (`CUIElement::GetAPPopupChildren`).
 
 use std::cell::RefCell;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -56,6 +57,7 @@ use crate::focus_events::FocusState;
 use crate::focus_properties::{allow_focus_when_disabled, is_enabled, is_focusable};
 use crate::focus_rect::global_bounds_with_clipping as global_bounds;
 use crate::gesture_events::RightTappedRoutedEventArgs;
+use crate::host_driver::drop_dead;
 use crate::live_tree::is_live;
 use crate::pointer::PointerDeviceType;
 use crate::popup;
@@ -127,17 +129,26 @@ pub(crate) static FRAMEWORK_ELEMENT_AUTOMATION_PEER_VTABLE: ClassVTable = ClassV
     ..ClassVTable::EMPTY
 };
 
+/// An element, held weakly, and its peer.
+type PeerEntry = (Weak<DependencyObject>, Strong<DependencyObject>);
+
 thread_local! {
     /// `UIElement::m_tpAP` for every element that has created a peer: (element, peer).
     // ponytail: linear scan with dead-entry pruning; key by element id if peer counts get large.
-    static PEERS: RefCell<Vec<(Weak<DependencyObject>, Strong<DependencyObject>)>> =
-        const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static PEERS: ManuallyDrop<RefCell<Vec<PeerEntry>>> =
+        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
+}
+
+/// Drops the peers of elements that are gone, and says whether there was one.
+pub(crate) fn drop_dead_peers() -> bool {
+    PEERS.with(|peers| drop_dead(peers, |(owner, _)| owner))
 }
 
 fn cached_peer(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    drop_dead_peers();
     PEERS.with(|peers| {
-        let mut peers = peers.borrow_mut();
-        peers.retain(|(owner, _)| owner.upgrade().is_some());
+        let peers = peers.borrow();
         peers
             .iter()
             .find(|(owner, _)| owner.upgrade().is_some_and(|owner| owner.ptr_eq(element)))

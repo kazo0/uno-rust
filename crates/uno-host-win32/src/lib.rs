@@ -23,6 +23,8 @@ pub use host::{
     ApplicationHost, FrameCallback, FrameInfo, GlTargetHook, HostConfig, InputCallback, run,
     run_application, run_with_input,
 };
+#[doc(hidden)]
+pub use host::wakes;
 pub use uno_host::input_event::InputEvent;
 pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
 pub use render_thread::{

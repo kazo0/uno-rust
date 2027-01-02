@@ -25,6 +25,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
 use uno_dispatch::{CoreDispatcherPriority, run_async};
@@ -116,7 +117,8 @@ struct PhaseWork {
 }
 
 thread_local! {
-    static PENDING: RefCell<Vec<PhaseWork>> = const { RefCell::new(Vec::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static PENDING: ManuallyDrop<RefCell<Vec<PhaseWork>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
     static SCHEDULED: Cell<bool> = const { Cell::new(false) };
 }
 

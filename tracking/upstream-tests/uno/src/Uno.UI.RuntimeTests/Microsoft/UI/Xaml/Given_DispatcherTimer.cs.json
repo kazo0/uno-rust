@@ -1,0 +1,24 @@
+{
+  "blob": "5912f31ff1cb9e303a34fcb931b3d7985b9cfea5",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_DispatcherTimer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Change_Interval_Higher"
+    },
+    {
+      "disposition": "n/a:a Tick handler is an `extern \"C\"` function without a result: it cannot fail, and a panic in it ends the process in every profile, so there is no tick after it",
+      "name": "When_Exception_In_Tick"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_No_Interval_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Sleep_In_Tick"
+    }
+  ]
+}

@@ -29,8 +29,10 @@ const DEFAULT_DISPLAY: DisplayInfo = DisplayInfo {
 };
 
 thread_local! {
-    static DPI_CHANGED: RefCell<ChangedHandlers> = RefCell::new(ChangedHandlers::default());
-    static ORIENTATION_CHANGED: RefCell<ChangedHandlers> = RefCell::new(ChangedHandlers::default());
+    static DPI_CHANGED: RefCell<ChangedHandlers> =
+        const { RefCell::new(ChangedHandlers { next: 0, handlers: Vec::new() }) };
+    static ORIENTATION_CHANGED: RefCell<ChangedHandlers> =
+        const { RefCell::new(ChangedHandlers { next: 0, handlers: Vec::new() }) };
 }
 
 /// `Windows.Graphics.Display.DisplayInformation`: a snapshot of the current view's display.
@@ -100,6 +102,13 @@ impl DisplayInformation {
     /// `DisplayInformation.OrientationChanged -= token`.
     pub fn remove_orientation_changed(token: EventToken) -> bool {
         ChangedHandlers::remove(&ORIENTATION_CHANGED, token)
+    }
+
+    /// Removes every handler, for an app that ends.
+    pub fn clear_handlers() {
+        for list in [&DPI_CHANGED, &ORIENTATION_CHANGED] {
+            list.with_borrow_mut(|list| list.handlers.clear());
+        }
     }
 
     /// Host entry: the display's DPI changed; raises `DpiChanged`.
