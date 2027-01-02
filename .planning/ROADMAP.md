@@ -343,7 +343,7 @@ Plans:
   2. A test shows that no tree is built while no reader is on, and the cost for a list of 1,000 items is measured and written down.
   3. Narrator says each focus change, each announcement and the place of the caret in a text box.
   4. A person reads and operates every catalog page with Narrator, including the flyouts and menus of check 4.
-**Plans**: 4/14 plans executed
+**Plans**: 5/14 plans executed
 
 Plans:
 - [x] 19-01-PLAN.md (wave 1, after phase 15): fast peer lookup; notifications keep their text; InfoBar and Expander make no peer for nobody
@@ -353,7 +353,7 @@ Plans:
 - [ ] 19-04-PLAN.md (wave 2): all reader actions and their refusals
 - [ ] 19-05-PLAN.md (wave 2): row ids, build rhythm with refused trees, announcements
 - [x] 19-10-PLAN.md (wave 2): tabs and combo box make no peer for nobody; a test lists all places that make one
-- [ ] 19-11-PLAN.md (wave 2): every catalog page through checker and adapter; licence and approval
+- [x] 19-11-PLAN.md (wave 2): every catalog page through checker and adapter; licence and approval
 - [ ] 19-06-PLAN.md (wave 3): text, caret, selection; the proof that no password leaves
 - [ ] 19-09-PLAN.md (wave 3): Uno's reader tests; the record of what we cannot guard
 - [ ] 19-12-PLAN.md (wave 4): nothing without a reader; the cost of 1,000 items
@@ -600,7 +600,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
 | 18. System Settings, Services and Fonts | v2.0 | 0/TBD | Not started | - |
-| 19. Screen Reader Core and Windows Bridge | v2.0 | 4/14 | In Progress | - |
+| 19. Screen Reader Core and Windows Bridge | v2.0 | 5/14 | In Progress | - |
 | 20. Linux Window, Drawing and Input | v2.0 | 0/TBD | Not started | - |
 | 21. Linux Typing, Services and Orca | v2.0 | 0/TBD | Not started | - |
 | 22. macOS Window with Metal | v2.0 | 0/TBD | Not started | - |

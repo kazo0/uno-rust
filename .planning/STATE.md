@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 19
 current_phase_name: Screen Reader Core and Windows Bridge
 status: executing
-stopped_at: Plan 19-03 implemented, next 19-11
-last_updated: "2027-01-02T19:08:04.458858+00:00"
+stopped_at: Plan 19-11 implemented, next 19-13
+last_updated: "2027-01-02T19:40:16.134657+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the AccessKit tree, node validation and Windows adapter
-state_head: aaf56c19cde06e3f870ada780b45ca76de4ebfa5
+last_activity_desc: Verified catalog trees, stable navigation ids, popup coverage and notices
+state_head: 5a84cd52aec2b356ae9dd65c279a8dcd4449692f
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 19 — Screen Reader Core and Windows Bridge
-Plan: 4 of 14 implemented. Next is 19-11 for catalog pages, popups and license notices.
+Plan: 5 of 14 implemented. Next is 19-13 for read-only text snapshots.
 Status: The Windows bridge awaits Phase 16. The Phase 28 callback guards remain in place. Eleven Win32 screen checks still need a readable desktop.
-Last activity: 2027-01-02 — Verified 28 accessibility tests, including password masking and duplicate child rejection. See 19-03-SUMMARY.md.
+Last activity: 2027-01-02 — Verified 74 focused tests across catalog and AccessKit builds. See 19-11-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 19-11.
+Stopped at: Continue with 19-13.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify catalog pages and popups through both the checker and the Windows adapter. Keep the owner checks and Phase 28 performance decisions open.
+- Check read-only text geometry, selection and password exclusion. Keep the owner checks and Phase 28 performance decisions open.
