@@ -1,5 +1,5 @@
 kind: behaviour
-files: crates/uno-styling/src/framework_theming.rs, crates/uno-styling/src/resource_resolver.rs, crates/uno-host-win32/src/host.rs
+files: crates/uno-styling/src/framework_theming.rs, crates/uno-styling/src/resource_resolver.rs, crates/uno-host-winit/src/host.rs
 upstream: uno@2644c82a6f src/Uno.UI.Runtime.Skia.Win32/Accessibility/Win32Accessibility.cs
 reason: A11Y-02 in Phase 8 is the peer tree, keyboard-only catalog operation, high contrast and text scaling; the OS UI Automation provider bridge for the Win32 host (Uno's Win32 UIA bridge, about 5.5k lines, Win32 only) is deferred to v2 A11Y-03 with the other platform bridges (ARIA on WASM, AT-SPI, NSAccessibility). Without it, UIA clients (Narrator, Inspect, UIA test drivers) cannot see the Win32 catalog until v2.
 evidence: plan 08-18 checkpoint:decision auto-selected `peer-tree-scope` (2026-12-19); REQUIREMENTS.md places platform accessibility bridges in v2 A11Y-03; no Phase 8 success criterion needs the OS bridge (SC2 and SC4 are checked through the peer tree, keyboard-only runs, theme/text-scale flips and headless tests).

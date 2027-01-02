@@ -11,11 +11,11 @@ workspace = true
 uno-base.workspace = true
 uno-dispatch.workspace = true
 uno-host.workspace = true
+uno-host-common.workspace = true
 uno-element.workspace = true
 uno-composition.workspace = true
 uno-gfx.workspace = true
 uno-gfx-skia.workspace = true
-uno-text.workspace = true
 uno-imaging.workspace = true
 uno-props.workspace = true
 uno-styling.workspace = true
@@ -24,4 +24,5 @@ uno-meta.workspace = true
 uno-binding.workspace = true
 
 [dev-dependencies]
+uno-text.workspace = true
 uno-element = { workspace = true, features = ["sample-edit"] }

@@ -37,8 +37,8 @@ C ABI; Skia is the only renderer.
 │ apps: catalog (Fluent control catalog) · hello             │
 ├────────────────────────────────────────────────────────────┤
 │ hosts (own the event loop)                                 │
-│   uno-host-win32 (winit, Windows) · uno-host-headless      │
-│   (CI + goldens) · uno-host-wasm (browser)                 │
+│   uno-host-win32 (Windows) → uno-host-winit (desktop)      │
+│   uno-host-headless (CI + goldens) · uno-host-wasm (web)   │
 ├────────────────────────────────────────────────────────────┤
 │ C ABI seam: uno-capi + api-gen                             │
 │   property-bag + handle surface, generational IDs,         │
@@ -59,6 +59,10 @@ C ABI; Skia is the only renderer.
 ```
 
 ### The frame loop
+
+[uno-host-winit](crates/uno-host-winit/README.md) runs the desktop loop, commits
+frames and manages the render thread and surfaces. [uno-host-win32](crates/uno-host-win32/README.md)
+provides Windows services and passes the Windows platform table to that loop.
 
 The host always owns the event loop — Win32 message pump, browser
 `requestAnimationFrame`, or a .NET-owned loop later. The contract is deliberately

@@ -553,6 +553,18 @@ mod tests {
     }
 
     #[test]
+    fn the_handler_of_dpi_changed_reads_the_window() {
+        assert_ne!(display_info(0, |_| 264).logical_dpi, 264.0, "the system, without a window");
+        set_host_window(0x10);
+        let info = display_info(0, |window| {
+            assert_eq!(window, 0x10);
+            264
+        });
+        assert_eq!(info.logical_dpi, 264.0);
+        uninstall();
+    }
+
+    #[test]
     fn app_services_report_the_data_root_and_display_metrics() {
         assert_eq!(install(noop_frame), Ok(()));
         let root = uno_host::services::application_data_root().expect("root");

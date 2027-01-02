@@ -10,7 +10,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 /// Crates allowed to own threads or read clocks: hosts drive the pump, `uno-skia-sys` is FFI.
-const EXCLUDED_CRATES: [&str; 3] = ["uno-host-headless", "uno-host-win32", "uno-skia-sys"];
+const EXCLUDED_CRATES: [&str; 4] = [
+    "uno-host-headless",
+    "uno-host-win32",
+    "uno-host-winit",
+    "uno-skia-sys",
+];
 
 /// Tokens forbidden outside test modules.
 const TOKENS: [&str; 5] = [

@@ -11,6 +11,8 @@ workspace = true
 # Deliberate 512 KiB regression; CI proves `cargo xtask size` rejects it. The table must stay larger
 # than the 5% headroom in size-budget.toml.
 size-canary = []
+# Measure the Linux window host separately from the default size budget.
+window = ["dep:uno-host-winit", "dep:uno-composition"]
 
 [dependencies]
 uno-base.workspace = true
@@ -23,4 +25,11 @@ uno-host-headless.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 uno-host-win32.workspace = true
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+uno-host-winit.workspace = true
 uno-composition.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+uno-host-winit = { workspace = true, optional = true }
+uno-composition = { workspace = true, optional = true }

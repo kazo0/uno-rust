@@ -117,7 +117,7 @@ jobs:
         if: always()
         run: df -h .
 
-      # The seven checks from here on also run when the step `Tests` failed, and the job stays red.
+      # The checks from here on also run when the step `Tests` failed, and the job stays red.
       # Without this condition one failing test would hide their results.
 
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
@@ -131,6 +131,12 @@ jobs:
       - name: Catalog build
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: cargo build -p catalog
+
+      - name: Hello with the window code
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' && runner.os == 'Linux' }}
+        run: |
+          cargo clippy --locked -p hello --all-targets --features window -- -D warnings
+          cargo test --locked -p hello --features window
 
       - name: Catalog pages and accessibility suites
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
@@ -261,6 +267,10 @@ jobs:
             exit 1
           fi
 
+      - name: Size of hello with the window code (report, no limit)
+        if: runner.os == 'Linux'
+        run: cargo xtask size --features window --report
+
       - name: Per-crate size report (informational)
         if: runner.os == 'Linux'
         run: |
@@ -268,11 +278,26 @@ jobs:
           # dist strips symbols; cargo-bloat needs them, so unstrip for the report only.
           CARGO_PROFILE_DIST_STRIP=false cargo bloat -p hello --profile dist --crates -n 40 | tee bloat.txt
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Window code is in the binary
         if: runner.os == 'Linux'
+        run: |
+          set -o pipefail
+          CARGO_PROFILE_DIST_STRIP=false cargo bloat -p hello --profile dist --features window --crates -n 0 | tee bloat-window.txt
+          # File, .text, Size, Crate. The shared host name also ends in winit.
+          for crate in winit softbuffer glutin; do
+            if ! awk -v name="$crate" '$4 == name { found = 1 } END { exit !found }' bloat-window.txt; then
+              echo "Missing crate in the window build: $crate"
+              exit 1
+            fi
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         with:
           name: bloat
-          path: bloat.txt
+          path: |
+            bloat.txt
+            bloat-window.txt
 
   # OBJM-09/ADR 0003: the only module with raw-pointer code (uno-base refcount) is checked
   # under Miri on every push, using the STATE.md nightly pin.

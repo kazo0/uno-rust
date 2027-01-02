@@ -1,5 +1,5 @@
 kind: behaviour
-files: crates/uno-host-win32/src/host.rs, crates/uno-host-win32/src/render_thread.rs, crates/uno-host-win32/src/surfaces.rs
+files: crates/uno-host-winit/src/host.rs, crates/uno-host-winit/src/render_thread.rs, crates/uno-host-winit/src/surfaces.rs
 upstream: winui@14364e6c src/dxaml/xcp/components/theming/FrameworkTheming.cpp:306-334
 reason: The port has no CRootVisual element. Clearing the Win32 raster and GL surfaces before replay gives the same presented pixels as an opaque root and follows Uno's IXamlRootHost.BackgroundColor.
 evidence: uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.Rendering.cs:583 and the replay_clears_to_the_job_background and live_win32_dark_selected_navigation_item_is_readable tests.

@@ -21,8 +21,12 @@ icu_properties = { version = "=2.4.0", features = ["unicode_bidi"] }
 icu_locale = "=2.4.0"
 unicode-bidi = "=0.3.18"
 fontique = { version = "=0.14.0", default-features = false, features = ["std"] }
-winit = "=0.30.13"
-softbuffer = "=0.4.8"
+winit = { version = "=0.30.13", default-features = false, features = [
+    "rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle",
+] }
+softbuffer = { version = "=0.4.8", default-features = false, features = [
+    "x11", "x11-dlopen", "wayland", "wayland-dlopen",
+] }
 glutin = "=0.32.3"
 raw-window-handle = "=0.6.2"
 windows-sys = "=0.101.0"
@@ -44,8 +48,10 @@ uno-gfx-skia = { path = "crates/uno-gfx-skia" }
 uno-composition = { path = "crates/uno-composition" }
 uno-text = { path = "crates/uno-text" }
 uno-imaging = { path = "crates/uno-imaging" }
+uno-host-common = { path = "crates/uno-host-common" }
 uno-host-headless = { path = "crates/uno-host-headless" }
 uno-host-win32 = { path = "crates/uno-host-win32" }
+uno-host-winit = { path = "crates/uno-host-winit" }
 # Phase 4 crates (D-12: no external crate added; uno-binding -> uno-styling is added by 04-07).
 uno-styling = { path = "crates/uno-styling" }
 uno-anim = { path = "crates/uno-anim" }
@@ -80,5 +86,5 @@ panic = "abort"
 
 # SoftwareSurface::present_rgba converts every pixel on the UI thread; unoptimised it takes
 # ~8 ms at 1120x700 and 44-130 ms under CPU load, missing vblanks (G-03-3).
-[profile.dev.package.uno-host-win32]
+[profile.dev.package.uno-host-winit]
 opt-level = 3

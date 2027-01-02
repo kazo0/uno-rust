@@ -254,7 +254,7 @@
     },
     {
       "name": "When_Ctrl_Letter_Should_Not_Type",
-      "disposition": "n/a:the host drops the character of a Ctrl key before the core gets it; tested in a real window on Windows only, by a_real_window_types_no_letter_for_a_ctrl_key in crates/uno-host-win32/src/host.rs"
+      "disposition": "n/a:the host drops the character of a Ctrl key before the core gets it; tested in a real window on Windows only, by a_real_window_types_no_letter_for_a_ctrl_key in crates/uno-host-win32/src/live_tests.rs"
     },
     {
       "name": "When_Cut_Paste",

@@ -1,4 +1,4 @@
-//! Window surfaces for the Win32 host: softbuffer software presentation on the UI thread and
+//! Window surfaces for desktop hosts: softbuffer software presentation on the UI thread and
 //! the Skia raster target the render thread replays into (APP-03, D-05).
 //!
 //! Port of:
@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::ffi::{CStr, c_char, c_void};
 use std::num::NonZeroU32;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use glutin::config::{Config, ConfigTemplateBuilder, GlConfig as _};
 use glutin::context::{
@@ -18,27 +18,28 @@ use glutin::display::{Display, DisplayApiPreference, DisplayFeatures, GetGlDispl
 use glutin::surface::{
     GlSurface as _, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface,
 };
-use raw_window_handle::{HasDisplayHandle as _, HasWindowHandle as _};
+use raw_window_handle::{HasDisplayHandle as _, HasWindowHandle as _, RawWindowHandle};
 use uno_composition::FrameSnapshot;
 use uno_composition::frame_snapshot::replay as replay_snapshot;
 use uno_gfx::{DrawingFactory, GlRenderTarget, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaGlTarget};
 use winit::window::Window;
 
+use crate::GpuRequest;
 use crate::render_pacer::RenderPacer;
-use crate::render_thread::{FramePixels, RenderTarget};
+use crate::render_thread::{CreateTarget, FramePixels, RenderTarget};
 
 /// softbuffer surface used on the UI thread. softbuffer's `Surface` and `Buffer` are `!Send`,
 /// so the render thread produces pixels and the UI thread copies them into the window buffer
 /// (RESEARCH assumption A4, recorded in the README).
 pub struct SoftwareSurface {
-    _context: softbuffer::Context<Rc<Window>>,
-    surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
+    _context: softbuffer::Context<Arc<Window>>,
+    surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
     size: (u32, u32),
 }
 
 impl SoftwareSurface {
-    pub fn new(window: Rc<Window>) -> Result<Self, String> {
+    pub fn new(window: Arc<Window>) -> Result<Self, String> {
         let context = softbuffer::Context::new(window.clone())
             .map_err(|e| format!("softbuffer context: {e}"))?;
         let surface = softbuffer::Surface::new(&context, window)
@@ -91,8 +92,7 @@ impl SoftwareSurface {
     }
 }
 
-/// Skia raster target owned by the render thread for the software context. Paced by `DwmFlush`
-/// after each presented frame, degrading to a timer on failure (`Win32RenderPacer`).
+/// The render thread's Skia raster target, paced by the display with a timer fallback.
 pub struct RasterTarget {
     factory: SkiaDrawingFactory,
     target: Option<Box<dyn SoftwareRenderTarget>>,
@@ -159,15 +159,43 @@ impl RenderTarget for RasterTarget {
     }
 }
 
-/// The glutin pieces created on the UI thread and moved to the render thread. RESEARCH A4: the
-/// WGL context is created on the UI thread (where the window lives) and made current on the
-/// render thread; glutin's WGL context and window surface are `Send`, so only they move.
+/// Platform choices for creating the GL display and pacing its window surface.
+#[derive(Clone, Copy)]
+pub struct GlChoices {
+    pub display: fn(RawWindowHandle) -> DisplayApiPreference,
+    pub alpha_size: u8,
+    pub swap_interval: SwapInterval,
+}
+
+/// Prepare the window and detached context here. Only the render thread starts Skia.
+pub fn gl_target(request: GpuRequest<'_>, choices: GlChoices) -> Result<CreateTarget, String> {
+    let window = request.window.ok_or("the host has no window")?;
+    let format = &mut request.config.format;
+    let known = match format.as_ref() {
+        Some(value) => Some(value.downcast_ref::<Config>().ok_or("incompatible GL configuration")?),
+        None => None,
+    };
+    let (parts, config) = create_gl_parts(window, known, choices)?;
+    format.get_or_insert_with(|| Box::new(config));
+    let log = request.config.log_reset;
+    Ok(Box::new(move || {
+        let target = GlSurface::new(parts)?;
+        if log {
+            println!("reset of the graphics driver: {}", target.reset_function());
+        }
+        Ok(Box::new(target))
+    }))
+}
+
+/// The UI thread creates the window surface and detached context. The render thread
+/// makes the context current and owns it for the rest of its lifetime.
 pub struct GlWindowParts {
     display: Display,
     context: NotCurrentContext,
     /// The context tells about a reset (see [`robust_or_plain`]).
     robust: bool,
     surface: Surface<WindowSurface>,
+    swap_interval: SwapInterval,
 }
 
 /// Makes the GL parts for a window that exists already, on the UI thread; for the start and for
@@ -176,6 +204,7 @@ pub struct GlWindowParts {
 pub fn create_gl_parts(
     window: &Window,
     known: Option<&Config>,
+    choices: GlChoices,
 ) -> Result<(GlWindowParts, Config), String> {
     let raw_window_handle = window
         .window_handle()
@@ -188,12 +217,12 @@ pub fn create_gl_parts(
                 .display_handle()
                 .map_err(|e| format!("display handle: {e}"))?
                 .as_raw();
-            let preference = DisplayApiPreference::WglThenEgl(Some(raw_window_handle));
+            let preference = (choices.display)(raw_window_handle);
             // SAFETY: both handles are those of the live window.
             let display = unsafe { Display::new(display_handle, preference) }
                 .map_err(|e| format!("GL display: {e}"))?;
             let template = ConfigTemplateBuilder::new()
-                .with_alpha_size(8)
+                .with_alpha_size(choices.alpha_size)
                 .compatible_with_native_window(raw_window_handle)
                 .build();
             // SAFETY: the template names the live window.
@@ -244,6 +273,7 @@ pub fn create_gl_parts(
         context,
         robust,
         surface,
+        swap_interval: choices.swap_interval,
     };
     Ok((parts, config))
 }
@@ -350,9 +380,7 @@ extern "C" fn gl_proc(name: *const c_char, ctx: *mut c_void) -> *const c_void {
     proc_for_skia(name, display.get_proc_address(name))
 }
 
-/// GL target owned by the render thread for the lifetime of the window: the current WGL
-/// context, the window surface and the Ganesh direct context (PITFALLS 11: all GPU state lives
-/// on the render thread). Swap interval 1 paces present at the display refresh.
+/// The render thread owns the current GL context, window surface and Ganesh direct context.
 pub struct GlSurface {
     // Field order matters for drop: the Ganesh context is released while the GL context is
     // still current, before the display, surface and context drop.
@@ -377,20 +405,16 @@ impl GlSurface {
             context,
             robust,
             surface,
+            swap_interval,
         } = parts;
         let context = context
             .make_current(&surface)
             .map_err(|e| format!("make GL context current: {e}"))?;
-        // Swap interval 1 blocks SwapBuffers at the display refresh. Drivers without
-        // WGL_EXT_swap_control (e.g. the Microsoft software rasterizer) cannot set it; fall back
-        // to DwmFlush pacing instead of failing the context (Uno logs a warning and continues).
-        let pacer = match surface.set_swap_interval(
-            &context,
-            SwapInterval::Wait(NonZeroU32::MIN),
-        ) {
+        // Keep the context when the driver lacks swap control and pace after present.
+        let pacer = match surface.set_swap_interval(&context, swap_interval) {
             Ok(()) => None,
             Err(error) => {
-                eprintln!("set swap interval failed ({error}); pacing with DwmFlush");
+                eprintln!("set swap interval failed ({error}); pacing by the display");
                 Some(RenderPacer::new(true))
             }
         };

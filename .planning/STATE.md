@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 28
-current_phase_name: App Faults That End or Hang the App
+current_phase: 16
+current_phase_name: Shared Desktop Loop
 status: executing
-stopped_at: All ten Phase 28 plans implemented, six review findings fixed, CI and owner verification pending
-last_updated: "2027-01-02T14:40:48.487697+00:00"
+stopped_at: Plan 16-07 implemented, next 16-08
+last_updated: "2027-01-02T19:44:58.515033+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the review fixes with 800 release tests and 100 focused debug tests at f71f90ed
-state_head: f71f90edd2209ac6b3eeeb5ffb3975e1b5c102c2
+last_activity_desc: Verified shutdown, application identity and run reports across nested callbacks
+state_head: 09a6268356c59df8dba4b05b26ee8ebd5956b690
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 28 app fault recovery and verification
+**Current focus:** The shared desktop loop on the Phase 16 branch
 
 ## Current Position
 
-Phase: 28 — App Faults That End or Hang the App
-Plan: 10 of 10 implemented. Plans 28-06, 28-09 and 28-10 await CI.
-Status: 85 of 88 plan truths verified. Stack headroom and event cost missed the 28-03 targets. Unfiltered CI and owner checks remain open.
-Last activity: 2027-01-02 — Verified all six fixes and the mirrored collection reset. See 28-REVIEW-FIX.md.
+Phase: 16 — Shared Desktop Loop
+Plan: 8 of 13 implemented. Next is 16-08 for visibility, scale and input.
+Status: Connected Windows surface checks and touch and pen injection are pending for 16-07. Display timing, monitor scale and the Phase 15 owner checks remain open.
+Last activity: 2027-01-02 — Verified 139 host and listener tests and measured 7,056,896 bytes for Windows hello. See 16-07-SUMMARY.md. Phase 28 owner checks, stack reserve and event cost remain open.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Phase 28 verification found gaps. See 28-VERIFICATION.md. CI, T-28-36 and the owner checklist remain open.
+Stopped at: Continue with 16-08.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify all 15 Windows surface scenarios and the touch and pen test in CI. Keep 28-OWNER-CHECKS.md open for the owner.
+- Check visibility, scale, keys and pointer routing. Keep 28-OWNER-CHECKS.md open for the owner.

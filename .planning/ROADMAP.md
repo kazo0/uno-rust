@@ -298,7 +298,23 @@ Plans:
   1. Catalog and hello start on Windows from one entry point, and CI builds the same loop and entry point for Linux and macOS without a change to them.
   2. All Windows tests, pictures, limits and size budgets pass unchanged, and the Windows host no longer needs the headless host.
   3. A person does check 1 again on Windows with a real graphics card and moves the window between two monitors with different scales.
-**Plans**: TBD
+**Plans**: 13 plans, one per wave in this order, because `Cargo.lock` and `host.rs` are shared.
+
+- [x] 16-01-PLAN.md — Smallest loop in `uno-host-winit` opens the Windows window; it compiles on Linux and macOS in CI
+- [x] 16-02-PLAN.md — The Windows host no longer needs the headless host; new small crate `uno-host-common`
+- [x] 16-03-PLAN.md — Surfaces, pacer, keys and render thread move
+- [x] 16-04-PLAN.md — Services, settings, keys and timer go through the table
+- [x] 16-12-PLAN.md — Scale, GPU surface and window questions go through the table
+- [x] 16-05-PLAN.md — `host.rs` and `element_host.rs` move, nothing else; CI run
+- [x] 16-06-PLAN.md — One entry point on all desktops; both Linux sizes are reported; CI run
+- [x] 16-07-PLAN.md — A run ends in `exiting`; app id and name
+- [ ] 16-08-PLAN.md — Visibility, late scale, keys, place for the pointer
+- [ ] 16-09-PLAN.md — Calls around each job, GL resize, refresh interval
+- [ ] 16-13-PLAN.md — `--software`, order of surfaces, report of surface and device
+- [ ] 16-10-PLAN.md — "No drawable now"; one frame now with a time limit
+- [ ] 16-11-PLAN.md — Full run, CI and the owner's check
+
+Constraints of all plans: a commit moves code or changes behaviour, never both; 84 pictures byte for byte; the live tests stay as they are; at most 12,000 bytes together; no change to goldens, tolerances, policies or size budgets.
 
 ### Phase 17: Text Contract, Keys and Precise Scrolling
 **Goal**: Any system can ask for text, selection and place and can replace a range, with one rule for all, and shortcuts and trackpads follow the system.
@@ -581,7 +597,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 13. Touch and Scrolling | v2.0 | 11/11 | In Progress | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
 | 15. One Host Driver | v2.0 | 10/11 | In Progress | - |
-| 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
+| 16. Shared Desktop Loop | v2.0 | 8/13 | In Progress | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
 | 18. System Settings, Services and Fonts | v2.0 | 0/TBD | Not started | - |
 | 19. Screen Reader Core and Windows Bridge | v2.0 | 0/TBD | Not started | - |

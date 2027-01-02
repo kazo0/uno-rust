@@ -1,19 +1,17 @@
-//! Display-driven frame pacing for the software context: `DwmFlush` after present, degrading to
-//! a timer after repeated failures (port of Uno's `Win32RenderPacer`).
+//! Display-driven pacing after present, degrading to a timer after repeated failures.
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Rendering/Win32RenderPacer.cs
 
 use std::time::Duration;
 
-/// After this many consecutive `DwmFlush` failures the pacer stops calling it and paces with a
-/// timer instead (Uno `DwmFlushFailureThreshold = 3`).
+/// Consecutive display wait failures before switching to the timer (Uno's threshold).
 pub const DWM_FLUSH_FAILURE_THRESHOLD: u32 = 3;
 
 /// Timer fallback interval: 60 Hz (Uno's default `FrameRate`).
 const FALLBACK_INTERVAL: Duration = Duration::from_nanos(16_666_667);
 
-/// Paces the render thread to the DWM compositor's vsync, degrading permanently to a timer
+/// Paces the render thread to the display, degrading permanently to a timer
 /// after [`DWM_FLUSH_FAILURE_THRESHOLD`] consecutive failures.
 pub struct RenderPacer {
     follow_refresh_rate: bool,
@@ -38,18 +36,19 @@ impl RenderPacer {
     /// Blocks until the next frame is due: the compositor's next vsync when following the
     /// refresh rate, otherwise the timer deadline.
     pub fn wait_for_next_frame(&mut self) {
-        if self.follow_refresh_rate && !self.degraded {
-            // SAFETY: DwmFlush takes no arguments and is safe to call from any thread.
-            let ok = unsafe { windows_sys::Win32::Graphics::Dwm::DwmFlush() >= 0 };
-            self.note_flush(ok);
-            if ok {
-                return;
-            }
-        }
-        std::thread::sleep(FALLBACK_INTERVAL);
+        self.wait_with_timer(std::thread::sleep);
     }
 
-    /// Records one `DwmFlush` outcome; returns true when the flush succeeded.
+    pub(crate) fn wait_with_timer(&mut self, wait: impl FnOnce(Duration)) {
+        if self.follow_refresh_rate && !self.degraded
+            && self.note_flush(crate::render_thread::wait_for_vsync())
+        {
+            return;
+        }
+        wait(FALLBACK_INTERVAL);
+    }
+
+    /// Records one display wait and returns whether it succeeded.
     pub fn note_flush(&mut self, ok: bool) -> bool {
         if ok {
             self.consecutive_failures = 0;
