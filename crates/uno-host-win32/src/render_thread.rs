@@ -59,6 +59,11 @@ pub trait RenderTarget {
     fn present(&mut self) -> Result<(), String>;
     /// Runs after the frame's pixels are handed off, before the next job is taken (pacing).
     fn after_present(&mut self) {}
+    /// What the graphics driver says about the context: 0 is good, also for a target that has no
+    /// answer. Every other value is a loss of the surface.
+    fn reset_status(&mut self) -> u32 {
+        0
+    }
     /// Encodes the last replayed frame as PNG (used by `--capture`).
     fn encode_png(&self) -> Result<Vec<u8>, String>;
     /// Pixels for a host that presents on the UI thread; `None` when the target presents itself.
@@ -318,6 +323,7 @@ fn run_job(
 ) -> Result<Option<String>, String> {
     let (width, height) = job.snapshot.size_px;
     target.resize(width, height)?;
+    ask_for_a_reset(target)?;
     let uno_types::Color { a, r, g, b } = job.background;
     target.replay(&job.snapshot, u32::from_be_bytes([a, r, g, b]))?;
     let mut capture_error = None;
@@ -329,11 +335,21 @@ fn run_job(
         capture_error = capture_error.or(written.err());
     }
     target.present()?;
+    // A reset gives no error by itself: drawing and present can both have been good.
+    ask_for_a_reset(target)?;
     if let Some(frame) = target.take_pixels() {
         *pixels.lock().unwrap_or_else(|e| e.into_inner()) = Some(frame);
     }
     target.after_present();
     Ok(capture_error)
+}
+
+/// D-05: a reset that the driver reports is a fault of the target like any other.
+fn ask_for_a_reset(target: &mut dyn RenderTarget) -> Result<(), String> {
+    match target.reset_status() {
+        0 => Ok(()),
+        status => Err(format!("the graphics driver reports a reset, status {status:#x}")),
+    }
 }
 
 fn panic_message(payload: Box<dyn Any + Send>) -> String {

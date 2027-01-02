@@ -5,7 +5,7 @@ milestone_name: Every platform
 current_phase: 28
 current_phase_name: App Faults That End or Hang the App
 status: executing
-stopped_at: Phase 28, plans 28-01 to 28-05 and 28-07 merged (6 of 10)
+stopped_at: Phase 28, plans 28-01 through 28-07 merged (7 of 10)
 last_updated: "2026-12-31T15:08:36.325Z"
 last_activity: 2027-01-01
 last_activity_desc: Plans 28-01 to 28-07 are merged into the branch of phase 28

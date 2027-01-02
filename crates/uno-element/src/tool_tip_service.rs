@@ -42,6 +42,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
@@ -136,9 +137,11 @@ struct Registration {
 }
 
 thread_local! {
-    static SERVICE: RefCell<ServiceState> = RefCell::new(ServiceState::default());
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static SERVICE: ManuallyDrop<RefCell<ServiceState>> = ManuallyDrop::new(RefCell::new(ServiceState::default()));
     /// By owner address: the entry is removed before the owner's memory is freed.
-    static REGISTRATIONS: RefCell<BTreeMap<usize, Registration>> = const { RefCell::new(BTreeMap::new()) };
+    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
+    static REGISTRATIONS: ManuallyDrop<RefCell<BTreeMap<usize, Registration>>> = const { ManuallyDrop::new(RefCell::new(BTreeMap::new())) };
 }
 
 /// The owner's key in [`REGISTRATIONS`], and the context of its handlers.
@@ -152,6 +155,13 @@ fn now_ms() -> u64 {
         .and_then(|queue| queue.now_ns())
         .map(|ns| ns / 1_000_000)
         .unwrap_or(0)
+}
+
+/// Lets go of the open tooltip and of the timers, which stop as they drop ([`HostDriver::end`]).
+///
+/// [`HostDriver::end`]: crate::host_driver::HostDriver::end
+pub(crate) fn reset() {
+    drop(SERVICE.with(|it| it.take()));
 }
 
 fn stop_timer(kind: TimerKind) {
@@ -217,7 +227,8 @@ fn initial_show_delay_ms(mode: InputMode, is_reshow: bool) -> u64 {
 }
 
 fn actual_tool_tip(owner: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    REGISTRATIONS.with_borrow(|registrations| {
+    REGISTRATIONS.with(|registrations| {
+        let registrations = registrations.borrow();
         registrations
             .get(&key_of(owner))
             .map(|registration| registration.tooltip.clone())
@@ -226,7 +237,8 @@ fn actual_tool_tip(owner: &DependencyObject) -> Option<Strong<DependencyObject>>
 
 /// The owner and tooltip behind the context of a property observer.
 fn registration_of(ctx: *mut c_void) -> Option<(Strong<DependencyObject>, Strong<DependencyObject>)> {
-    REGISTRATIONS.with_borrow(|registrations| {
+    REGISTRATIONS.with(|registrations| {
+        let registrations = registrations.borrow();
         let registration = registrations.get(&ctx.addr())?;
         Some((registration.owner.upgrade()?, registration.tooltip.clone()))
     })
@@ -855,7 +867,7 @@ fn register_tool_tip(owner: &Strong<DependencyObject>, tooltip: &Strong<Dependen
         tokens,
         callbacks,
     };
-    let previous = REGISTRATIONS.with_borrow_mut(|registrations| registrations.insert(key, registration));
+    let previous = REGISTRATIONS.with(|registrations| registrations.borrow_mut().insert(key, registration));
     debug_assert!(previous.is_none(), "one registration per owner");
     tool_tip::set_owner(tooltip, Some(owner));
     // Last: it writes the DataContext, so a binding in the tooltip can run app code that changes
@@ -865,7 +877,8 @@ fn register_tool_tip(owner: &Strong<DependencyObject>, tooltip: &Strong<Dependen
 
 /// Stops a pending open of `owner`'s tooltip and closes the tooltip if it is open.
 fn close_for_owner(owner: &DependencyObject, tooltip: &Strong<DependencyObject>) {
-    let is_owner = SERVICE.with_borrow(|service| {
+    let is_owner = SERVICE.with(|service| {
+        let service = service.borrow();
         service
             .owner
             .as_ref()
@@ -883,7 +896,7 @@ fn close_for_owner(owner: &DependencyObject, tooltip: &Strong<DependencyObject>)
 
 /// `UnregisterToolTip` (ToolTipService_Partial.cpp:251-300).
 fn unregister_for_owner(owner: &DependencyObject) {
-    let removed = REGISTRATIONS.with_borrow_mut(|registrations| registrations.remove(&key_of(owner)));
+    let removed = REGISTRATIONS.with(|registrations| registrations.borrow_mut().remove(&key_of(owner)));
     let Some(registration) = removed else {
         return;
     };

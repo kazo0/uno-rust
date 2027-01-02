@@ -33,6 +33,17 @@ pub const COMMITTED_FONTS: [&str; 7] = [
     "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
 ];
 
+thread_local! {
+    static DEFINITIONS: std::cell::RefCell<Vec<Strong<DependencyObject>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The scope of a template that `dictionary` defines. The scope does not hold the dictionary, so the
+/// test does, in place of the page or the application of an app.
+pub fn scope_of(dictionary: Strong<DependencyObject>) -> uno_styling::ResourceScope {
+    DEFINITIONS.with_borrow_mut(|held| held.push(dictionary.clone()));
+    uno_styling::ResourceScope::from_dictionary(dictionary)
+}
+
 /// The repository root (the workspace root, where `tests/` and `spikes/` live).
 pub fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -107,8 +118,11 @@ extern "C" fn noop(_: *mut c_void) {}
 /// A headless content root on a test `DispatcherQueue`, mirroring the live tree setup in
 /// `loaded_order.rs`.
 pub struct TestRoot {
-    _queue: DispatcherQueue,
+    // Before the queue: fields drop in this order, and a root leaves its live tree, with the
+    // Unloaded events, only while the thread has a queue. The queue then goes with the work item
+    // for them, and the next `TestRoot` of the thread raises them with its own.
     root: Rc<ContentRoot>,
+    _queue: DispatcherQueue,
 }
 
 impl TestRoot {
@@ -123,8 +137,8 @@ impl TestRoot {
         root.set_size(window);
         root.set_rasterization_scale(scale);
         TestRoot {
-            _queue: queue,
             root,
+            _queue: queue,
         }
     }
 

@@ -277,6 +277,13 @@ extern "C" fn complete_requests(_: *mut c_void) {
     }
 }
 
+/// Forgets the loads of a host that is gone: its queue went with the work that answers them, and
+/// nothing would post it again.
+pub(crate) fn forget_requests() {
+    REQUESTS.take();
+    POSTED.set(false);
+}
+
 /// Installs `entries` as the package and registers its byte provider and asset loader (once per
 /// thread). The bytes live for the module's lifetime.
 pub fn install_package(entries: Vec<(&'static str, &'static [u8])>) {

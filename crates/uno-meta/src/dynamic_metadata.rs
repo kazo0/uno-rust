@@ -193,18 +193,19 @@ pub(crate) fn type_by_index(index: TypeIndex) -> Option<DynamicTypeRef> {
     .flatten()
 }
 
-/// The base of a dynamic type, without cloning its name; `None` when it is not registered.
+/// The base of a dynamic type, without cloning its name; `None` when it is not registered. At
+/// thread exit the registry may already be destroyed, and an object that goes then has no known
+/// type any more.
 pub(crate) fn base_of(index: TypeIndex) -> Option<TypeIndex> {
-    REGISTRY.try_with(|registry| {
+    let base = REGISTRY.try_with(|registry| {
         registry
             .borrow()
             .types
             .get(slot(index.0)?)
             .filter(|ty| ty.index == index)
             .map(|ty| ty.base)
-    })
-    .ok()
-    .flatten()
+    });
+    base.ok().flatten()
 }
 
 /// The runtime-registered property called `name` that `owner` itself declares.

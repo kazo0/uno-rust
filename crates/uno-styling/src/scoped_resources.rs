@@ -12,16 +12,19 @@
 //! templated parent. This module holds that captured scope; [`crate::resource_resolver`] applies
 //! the lookup order.
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_props::{DependencyObject, Theme, Value};
 
 use crate::resource_dictionary::{ResourceDictionary, ResourceKey};
 use crate::resource_resolver::resources_dictionary;
 
-/// The resource dictionaries captured at a template's definition site, nearest first.
+/// The resource dictionaries captured at a template's definition site, nearest first. They are held
+/// weakly, because the dictionary that holds the template is one of them: WinUI replaces the
+/// instances of the saved parser stack "with weakrefs", "in order to avoid circular references"
+/// (`ObjectWriterRuntime::RemoveObjectReferencesFromStack`, ObjectWriterRuntime.cpp:733, 793-813).
 #[derive(Clone, Default)]
 pub struct ResourceScope {
-    dictionaries: Vec<Strong<DependencyObject>>,
+    dictionaries: Vec<Weak<DependencyObject>>,
 }
 
 impl ResourceScope {
@@ -34,7 +37,7 @@ impl ResourceScope {
     pub fn from_dictionary(dictionary: Strong<DependencyObject>) -> Self {
         let mut scope = Self::empty();
         if ResourceDictionary::is_resource_dictionary(&dictionary) {
-            scope.dictionaries.push(dictionary);
+            scope.dictionaries.push(dictionary.downgrade());
         }
         scope
     }
@@ -45,8 +48,9 @@ impl ResourceScope {
     pub fn from_dictionaries(dictionaries: Vec<Strong<DependencyObject>>) -> Self {
         Self {
             dictionaries: dictionaries
-                .into_iter()
+                .iter()
                 .filter(|dictionary| ResourceDictionary::is_resource_dictionary(dictionary))
+                .map(Strong::downgrade)
                 .collect(),
         }
     }
@@ -60,7 +64,7 @@ impl ResourceScope {
             let parent = {
                 let current = node.get();
                 if let Some(dictionary) = resources_dictionary(current) {
-                    dictionaries.push(dictionary);
+                    dictionaries.push(dictionary.downgrade());
                 }
                 current.parent()
             };
@@ -75,9 +79,9 @@ impl ResourceScope {
         self.dictionaries.is_empty()
     }
 
-    /// The captured dictionaries, nearest first.
-    pub fn dictionaries(&self) -> &[Strong<DependencyObject>] {
-        &self.dictionaries
+    /// The captured dictionaries that are still there, nearest first.
+    pub fn dictionaries(&self) -> Vec<Strong<DependencyObject>> {
+        self.dictionaries.iter().filter_map(Weak::upgrade).collect()
     }
 }
 
@@ -89,12 +93,11 @@ pub fn lookup(
     theme: Theme,
     high_contrast: bool,
 ) -> Option<Value> {
-    for dictionary in &scope.dictionaries {
-        if let Some(value) = ResourceDictionary::lookup(dictionary, key, theme, high_contrast) {
-            return Some(value);
-        }
-    }
-    None
+    scope
+        .dictionaries
+        .iter()
+        .filter_map(Weak::upgrade)
+        .find_map(|dictionary| ResourceDictionary::lookup(&dictionary, key, theme, high_contrast))
 }
 
 enum Node<'a> {

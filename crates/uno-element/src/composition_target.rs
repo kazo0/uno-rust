@@ -50,6 +50,7 @@ pub struct RenderingToken(u64);
 
 thread_local! {
     /// `Compositor.GetSharedCompositor()` (Uno): one lean compositor per UI thread.
+    // Thread end: it counts visuals and has none.
     static SHARED_COMPOSITOR: Compositor = Compositor::new();
     /// `CompositionTarget.Rendering` subscribers, in registration order.
     static RENDERING_HANDLERS: RefCell<Vec<(u64, RenderingHandler, usize)>> =
@@ -78,7 +79,8 @@ pub fn add_rendering_handler(handler: RenderingHandler, ctx: usize) -> Rendering
 
 /// Unsubscribes the handler `token` names; an unknown or already removed token is ignored.
 pub fn remove_rendering_handler(token: RenderingToken) {
-    RENDERING_HANDLERS.with(|h| h.borrow_mut().retain(|(id, ..)| *id != token.0));
+    // Also from the drop of an element at the end of a thread, when the table can be gone.
+    let _ = RENDERING_HANDLERS.try_with(|h| h.borrow_mut().retain(|(id, ..)| *id != token.0));
 }
 
 /// Whether any `CompositionTarget.Rendering` handler is registered
@@ -133,6 +135,13 @@ fn perform_phased_work(now_ns: u64) -> (bool, bool) {
         remains |= work(*ctx, now_ns, PHASED_WORK_BUDGET_NS);
     }
     (!snapshot.is_empty(), remains)
+}
+
+/// Removes the Rendering handlers and the phased work of an app that ends.
+pub(crate) fn clear_callbacks() {
+    RENDERING_HANDLERS.with_borrow_mut(Vec::clear);
+    PHASED_WORK.with_borrow_mut(Vec::clear);
+    crate::repeater::build_tree_scheduler::reset();
 }
 
 /// The thread's shared `Compositor` (Uno `Compositor.GetSharedCompositor`).

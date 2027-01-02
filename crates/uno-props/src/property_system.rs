@@ -29,7 +29,7 @@
 //!
 //! Every borrow of the store or observer list is scoped to one statement or helper that
 //! returns before any callout, so a callback may set properties, register or unregister
-//! observers, and drop objects without a borrow panic (ADR 0003, ARCHITECTURE §7.7 rule 5).
+//! observers, and drop objects without a borrow panic (ADR 0003, ARCHITECTURE Â§7.7 rule 5).
 
 use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{
@@ -38,7 +38,7 @@ use uno_meta::metadata_api::{
 };
 use uno_meta::tables::*;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_types::{CornerRadius, Thickness};
 
 use crate::class_vtable::ClassVTable;
@@ -60,11 +60,48 @@ pub struct EffectiveValueCoercion {
     pub coerce: crate::class_vtable::CoerceValueFn,
 }
 
+/// Whether the local value of `property` is stored as a weak pointer
+/// (`CDependencyObject::IsDependencyPropertyWeakRef`, PropertySystem.cpp:124-162; Uno
+/// has `FrameworkPropertyMetadataOptions.WeakStorage`, but not on these two): it points back at an object that holds the
+/// owner, so a strong pointer would keep both for good. It reads as null once the object is gone.
+///
+/// - `Page.Frame`: the first property of WinUI's list. The other ones of the list are strong here.
+/// - `OrientedVirtualizingPanel.ScrollOwner`: no dependency property in WinUI, which holds the
+///   owner weakly in `ScrollData` (ScrollData.cpp:40-49, `m_wrScrollOwner`, `ctl::AsWeak`).
+fn is_weak_ref(property: PropertyIndex) -> bool {
+    matches!(property.0, PROP_PAGE_FRAME | PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER)
+}
+
+/// A local value as the store holds it. A style or animation value has no weak form: its setter
+/// or key frame holds the object anyway.
+pub(crate) enum Stored {
+    Value(Value),
+    Weak(Weak<DependencyObject>),
+}
+
+impl Stored {
+    /// "Wrap value in weak ref if necessary (e.g. Page_Frame)" (DependencyObject.cpp:1399).
+    fn wrap(property: PropertyIndex, value: Value) -> Stored {
+        match value {
+            Value::Object(object) if is_weak_ref(property) => Stored::Weak(object.downgrade()),
+            value => Stored::Value(value),
+        }
+    }
+
+    /// "Unwrap value from weak ref if necessary (e.g. Page_Frame)" (DependencyObject.cpp:1049).
+    fn unwrap(&self) -> Value {
+        match self {
+            Stored::Value(value) => value.clone(),
+            Stored::Weak(object) => object.upgrade().map_or(Value::Null, Value::Object),
+        }
+    }
+}
+
 /// One sparse store entry: the settable base levels, the animation modifier and the
 /// template-bound bit. An entry holding none of them is removed.
 #[derive(Default)]
 pub(crate) struct Entry {
-    pub(crate) local: Option<Value>,
+    pub(crate) local: Option<Stored>,
     pub(crate) style: Option<Value>,
     pub(crate) built_in_style: Option<Value>,
     pub(crate) modifier: Option<Box<ModifiedValue>>,
@@ -89,15 +126,21 @@ impl Entry {
 
     /// `EvaluateBaseValue` (PropertySystem.cpp:1230-1307): local, style, built-in style;
     /// `None` means the default.
-    pub(crate) fn base(&self) -> Option<(&Value, BaseSource)> {
-        if let Some(value) = &self.local {
-            Some((value, BaseSource::Local))
-        } else if let Some(value) = &self.style {
-            Some((value, BaseSource::Style))
+    fn base(&self) -> Option<Value> {
+        match &self.local {
+            Some(stored) => Some(stored.unwrap()),
+            None => self.style.as_ref().or(self.built_in_style.as_ref()).cloned(),
+        }
+    }
+
+    /// The level [`Entry::base`] comes from.
+    pub(crate) fn base_source(&self) -> Option<BaseSource> {
+        if self.local.is_some() {
+            Some(BaseSource::Local)
+        } else if self.style.is_some() {
+            Some(BaseSource::Style)
         } else {
-            self.built_in_style
-                .as_ref()
-                .map(|value| (value, BaseSource::BuiltInStyle))
+            self.built_in_style.as_ref().map(|_| BaseSource::BuiltInStyle)
         }
     }
 
@@ -116,7 +159,7 @@ impl Entry {
             Some(modifier) if !(modifier.local_newer && self.local.is_some()) => {
                 Some(modifier.animated.clone())
             }
-            _ => self.base().map(|(value, _)| value.clone()),
+            _ => self.base(),
         }
     }
 
@@ -151,7 +194,11 @@ impl Entry {
 
     /// Every value the entry holds, for the iterative release loop.
     pub(crate) fn into_values(self) -> impl Iterator<Item = Value> {
-        self.local
+        let local = match self.local {
+            Some(Stored::Value(value)) => Some(value),
+            _ => None,
+        };
+        local
             .into_iter()
             .chain(self.style)
             .chain(self.built_in_style)
@@ -168,7 +215,8 @@ impl Entry {
                 out.push(object.clone());
             }
         };
-        if let Some(value) = &self.local {
+        // Not a weak value: WinUI walks no back reference (`IsDependencyPropertyBackReference`).
+        if let Some(Stored::Value(value)) = &self.local {
             push(value);
         }
         if let Some(value) = &self.style {
@@ -638,7 +686,7 @@ impl DependencyObject {
         validate_for_set(property, &value, &info)?;
         validate_number(property, &value)?;
         self.validate_class(property, &value)?;
-        let value = self.coerce_class(property, value);
+        let value = Stored::wrap(property, self.coerce_class(property, value));
         self.update(property, Some(BaseSource::Local), |entry| {
             let old = entry.local.replace(value);
             entry.stop_template_binding();
@@ -655,7 +703,7 @@ impl DependencyObject {
         template_bound: bool,
     ) -> Result<(), PropertyError> {
         let value = self.check_writable(property, value)?;
-        let value = self.coerce_class(property, value);
+        let value = Stored::wrap(property, self.coerce_class(property, value));
         if !template_bound
             && !self
                 .expression(property)
@@ -960,7 +1008,7 @@ impl DependencyObject {
             entry
                 .modifier
                 .is_some()
-                .then(|| entry.base().map(|(value, _)| value.clone()))
+                .then(|| entry.base())
         });
         match animated_base.flatten() {
             Some(Some(value)) => value,
@@ -974,7 +1022,7 @@ impl DependencyObject {
     /// [`BaseSource::Inherited`].
     pub fn base_value_source(&self, property: PropertyIndex) -> BaseSource {
         if let Some(source) = self
-            .with_existing(property, |entry| entry.base().map(|(_, source)| source))
+            .with_existing(property, Entry::base_source)
             .flatten()
         {
             return source;
@@ -997,8 +1045,8 @@ impl DependencyObject {
             } else {
                 entry
                     .local
-                    .clone()
-                    .map_or(LocalValue::Unset, LocalValue::Value)
+                    .as_ref()
+                    .map_or(LocalValue::Unset, |stored| LocalValue::Value(stored.unwrap()))
             }
         })
         .unwrap_or(LocalValue::Unset)

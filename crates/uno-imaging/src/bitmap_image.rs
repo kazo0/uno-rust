@@ -94,6 +94,7 @@ thread_local! {
     /// Uno `FeatureConfiguration.Image.EnableBitmapImageCache` (default on).
     static ENABLE_BITMAP_IMAGE_CACHE: Cell<bool> = const { Cell::new(true) };
     /// Uno `_bitmapImageCache`: least recently used first.
+    /// Thread end: only pictures go. The sources that wait are weak references.
     static CACHE: RefCell<Vec<(CacheKey, Rc<RefCell<CacheLoad>>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -591,6 +592,12 @@ fn open_uri(source: &Strong<DependencyObject>, token: u64, version: u64, uri: &s
             version,
         }),
     }
+}
+
+/// Takes the loads without a result out of the cache. They hold no source, so this runs no code of
+/// the app.
+pub(crate) fn drop_unfinished_loads() {
+    CACHE.with(|cache| cache.borrow_mut().retain(|(_, load)| load.borrow().result.is_some()));
 }
 
 /// The stored entry for `key`, most recently used now; a failed load is a miss (and dropped), so

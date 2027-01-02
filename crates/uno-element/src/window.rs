@@ -218,13 +218,15 @@ impl Window {
         }
     }
 
+    /// The window that is bound to `root`. A closed or rebound window no longer owns this root. No
+    /// borrow is open when this returns, so the caller can run code of the app.
+    fn of_root(root: &ContentRoot) -> Option<Strong<DependencyObject>> {
+        let window = root.input_state().borrow().window.as_ref().and_then(Weak::upgrade)?;
+        bound_root(&window).is_some_and(|bound| std::ptr::eq(&*bound, root)).then_some(window)
+    }
+
     pub(crate) fn on_host_deactivated(root: &ContentRoot) {
-        // Release the input borrow before calling app code. A closed or rebound window
-        // no longer owns this root.
-        let window = root.input_state().borrow().window.as_ref().and_then(Weak::upgrade);
-        if let Some(window) = window
-            && bound_root(&window).is_some_and(|bound| std::ptr::eq(&*bound, root))
-        {
+        if let Some(window) = Self::of_root(root) {
             Self::raise_activated(&window, WINDOW_ACTIVATION_STATE_DEACTIVATED);
         }
     }
@@ -263,13 +265,33 @@ impl Window {
             .unwrap_or(false)
     }
 
-    /// Host entry: the window's client area changed to `size` DIPs. Resizes the bound root,
-    /// updates `Bounds` and raises `SizeChanged`.
+    /// Host entry: the window's client area changed to `size` DIPs. With a bound root the rest
+    /// comes out of [`ContentRoot::set_size`], and the size of before does nothing; a window without
+    /// one updates `Bounds` and raises `SizeChanged`.
     pub fn on_host_size_changed(window: &DependencyObject, size: SizeF) {
         if let Some(root) = bound_root(window) {
             root.set_size(size);
+            return;
         }
         Self::store_bounds(window, size);
+        Self::raise_size_changed(window, size);
+    }
+
+    /// The bound window of `root` takes its new size as `Bounds`, before any event.
+    pub(crate) fn store_bounds_of(root: &ContentRoot) {
+        if let Some(window) = Self::of_root(root) {
+            Self::store_bounds(&window, root.size());
+        }
+    }
+
+    /// `SizeChanged` of the bound window of `root`.
+    pub(crate) fn on_root_size_changed(root: &ContentRoot) {
+        if let Some(window) = Self::of_root(root) {
+            Self::raise_size_changed(&window, root.size());
+        }
+    }
+
+    fn raise_size_changed(window: &DependencyObject, size: SizeF) {
         let mut args = RoutedEventArgs::new();
         args.set_payload(WindowSizeChangedEventArgs {
             size: Size {

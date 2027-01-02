@@ -4,6 +4,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Rendering/Win32GraphicsContext.cs
 
+use std::cell::Cell;
 use std::ffi::{CStr, c_char, c_void};
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -11,9 +12,9 @@ use std::rc::Rc;
 use glutin::config::{Config, ConfigTemplateBuilder, GlConfig as _};
 use glutin::context::{
     ContextAttributesBuilder, NotCurrentContext, NotCurrentGlContext as _,
-    PossiblyCurrentContext, PossiblyCurrentGlContext as _,
+    PossiblyCurrentContext, PossiblyCurrentGlContext as _, Robustness,
 };
-use glutin::display::{Display, DisplayApiPreference, GetGlDisplay as _, GlDisplay as _};
+use glutin::display::{Display, DisplayApiPreference, DisplayFeatures, GetGlDisplay as _, GlDisplay as _};
 use glutin::surface::{
     GlSurface as _, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface,
 };
@@ -164,6 +165,8 @@ impl RenderTarget for RasterTarget {
 pub struct GlWindowParts {
     display: Display,
     context: NotCurrentContext,
+    /// The context tells about a reset (see [`robust_or_plain`]).
+    robust: bool,
     surface: Surface<WindowSurface>,
 }
 
@@ -201,10 +204,14 @@ pub fn create_gl_parts(
         }
     };
     let display = config.display();
-    let context_attrs = ContextAttributesBuilder::new().build(Some(raw_window_handle));
-    // SAFETY: the raw handle is the live window the display was created for.
-    let context = unsafe { display.create_context(&config, &context_attrs) }
-        .map_err(|e| format!("GL context: {e}"))?;
+    let (context, robust) = robust_or_plain(|robustness| {
+        let attrs = ContextAttributesBuilder::new().with_robustness(robustness).build(Some(raw_window_handle));
+        // SAFETY: the raw handle is the live window the display was created for.
+        unsafe { display.create_context(&config, &attrs) }
+    })
+    .map_err(|e| format!("GL context: {e}"))?;
+    // Without WGL_ARB_create_context glutin makes a plain context and says nothing.
+    let robust = robust && display.supported_features().contains(DisplayFeatures::CONTEXT_ROBUSTNESS);
     let size = window.inner_size();
     let surface_attrs = SurfaceAttributesBuilder::<WindowSurface>::new().build(
         raw_window_handle,
@@ -235,6 +242,7 @@ pub fn create_gl_parts(
     let parts = GlWindowParts {
         display,
         context,
+        robust,
         surface,
     };
     Ok((parts, config))
@@ -245,6 +253,39 @@ pub fn create_gl_parts(
 /// above its RGBA8 max (G-03-1).
 fn pick_config<C>(configs: impl Iterator<Item = C>, samples: impl Fn(&C) -> u8) -> Option<C> {
     configs.min_by_key(samples)
+}
+
+/// A context that tells about a reset of the graphics driver (`true`), or the plain one where the
+/// driver refuses that. A plain context always answers "no reset" (D-05).
+fn robust_or_plain<C, E: std::fmt::Display>(
+    create: impl Fn(Robustness) -> Result<C, E>,
+) -> Result<(C, bool), E> {
+    match create(Robustness::RobustLoseContextOnReset) {
+        Ok(context) => Ok((context, true)),
+        Err(error) => {
+            eprintln!("no robust GL context ({error}); a reset of the graphics driver stays unseen");
+            create(Robustness::NotRobust).map(|context| (context, false))
+        }
+    }
+}
+
+type ResetStatus = unsafe extern "system" fn() -> u32;
+
+/// One function, `GLenum (void)`, under the names of GL 4.5 and of the three robustness extensions.
+const RESET_STATUS_NAMES: [&CStr; 4] = [
+    c"glGetGraphicsResetStatus",
+    c"glGetGraphicsResetStatusARB",
+    c"glGetGraphicsResetStatusKHR",
+    c"glGetGraphicsResetStatusEXT",
+];
+
+/// The first name that `lookup` finds, with its address. For a name that it does not know,
+/// `wglGetProcAddress` answers null and with some drivers 1, 2, 3 or -1, which glutin hands on.
+fn first_address<'a>(
+    names: &[&'a CStr],
+    lookup: impl Fn(&CStr) -> *const c_void,
+) -> Option<(&'a CStr, *const c_void)> {
+    names.iter().map(|&name| (name, lookup(name))).find(|found| !(-1..=3).contains(&(found.1 as isize)))
 }
 
 /// Reads `GL_VERSION` from the current GL context.
@@ -271,6 +312,33 @@ fn parse_major(version: &str) -> Option<i32> {
     version.split('.').next()?.trim().parse().ok()
 }
 
+type GetError = unsafe extern "system" fn() -> u32;
+
+thread_local! {
+    /// `glGetError` of the driver, for the context of this render thread.
+    static GET_ERROR: Cell<Option<GetError>> = const { Cell::new(None) };
+}
+
+/// `glGetError` as Skia gets it. Skia reads the errors until there is none, but after a reset a
+/// robust context may answer `GL_CONTEXT_LOST` for good: that is "no error" here, or the window
+/// would stand still. The loss itself comes from [`RenderTarget::reset_status`].
+unsafe extern "system" fn get_error() -> u32 {
+    const GL_CONTEXT_LOST: u32 = 0x0507;
+    // SAFETY: loaded for the context that is current on this thread, as for each call of Skia.
+    let error = GET_ERROR.get().map_or(0, |ask| unsafe { ask() });
+    if error == GL_CONTEXT_LOST { 0 } else { error }
+}
+
+/// What Skia gets for `name`: what the driver has there, but [`get_error`] for `glGetError`.
+fn proc_for_skia(name: &CStr, address: *const c_void) -> *const c_void {
+    if name != c"glGetError" || address.is_null() {
+        return address;
+    }
+    // SAFETY: the address of `GLenum glGetError(void)`.
+    GET_ERROR.set(Some(unsafe { std::mem::transmute::<*const c_void, GetError>(address) }));
+    get_error as GetError as *const c_void
+}
+
 extern "C" fn gl_proc(name: *const c_char, ctx: *mut c_void) -> *const c_void {
     if name.is_null() || ctx.is_null() {
         return std::ptr::null();
@@ -279,7 +347,7 @@ extern "C" fn gl_proc(name: *const c_char, ctx: *mut c_void) -> *const c_void {
     let display = unsafe { &*(ctx as *const Display) };
     // SAFETY: name is a NUL-terminated C string supplied by Skia.
     let name = unsafe { CStr::from_ptr(name) };
-    display.get_proc_address(name)
+    proc_for_skia(name, display.get_proc_address(name))
 }
 
 /// GL target owned by the render thread for the lifetime of the window: the current WGL
@@ -298,6 +366,8 @@ pub struct GlSurface {
     samples: i32,
     stencil_bits: i32,
     pacer: Option<RenderPacer>,
+    /// Of `context`, and good for this one only, with its name. `None`: nobody to ask.
+    reset_status: Option<(&'static CStr, ResetStatus)>,
 }
 
 impl GlSurface {
@@ -305,6 +375,7 @@ impl GlSurface {
         let GlWindowParts {
             display,
             context,
+            robust,
             surface,
         } = parts;
         let context = context
@@ -325,6 +396,15 @@ impl GlSurface {
         };
         let display = Box::new(display);
         let (framebuffer, samples, stencil_bits) = query_gl_state(&display);
+        let found = if robust {
+            first_address(&RESET_STATUS_NAMES, |name| display.get_proc_address(name))
+        } else {
+            None
+        };
+        // SAFETY: the address belongs to one of the four names, which all have this signature in
+        // the GL registry, and was looked up with the context current.
+        let reset_status =
+            found.map(|(name, it)| (name, unsafe { std::mem::transmute::<*const c_void, ResetStatus>(it) }));
         let factory = SkiaDrawingFactory::load_default().map_err(|e| e.to_string())?;
         let gl = factory
             .create_gl_target(gl_proc, display.as_ref() as *const Display as *mut c_void)
@@ -340,7 +420,13 @@ impl GlSurface {
             samples,
             stencil_bits,
             pacer,
+            reset_status,
         })
+    }
+
+    /// The function that tells about a reset of the graphics driver, for the log.
+    pub fn reset_function(&self) -> &'static str {
+        self.reset_status.and_then(|(name, _)| name.to_str().ok()).unwrap_or("none")
     }
 }
 
@@ -385,6 +471,16 @@ impl RenderTarget for GlSurface {
         }
     }
 
+    fn reset_status(&mut self) -> u32 {
+        // SAFETY: loaded for `context`, which is current on this thread as long as the target lives.
+        let status = self.reset_status.map_or(0, |(_, ask)| unsafe { ask() });
+        if status != 0 {
+            // The context is dead: Skia must not call into it when the target is dropped.
+            self.gl.abandon();
+        }
+        status
+    }
+
     fn encode_png(&self) -> Result<Vec<u8>, String> {
         self.gl.encode_png().map_err(|e| e.to_string())
     }
@@ -416,6 +512,8 @@ fn query_gl_state(display: &Display) -> (u32, i32, i32) {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
     use super::*;
 
     #[test]
@@ -432,5 +530,109 @@ mod tests {
     fn pick_config_takes_the_first_of_equals() {
         let configs = [("a", 4), ("b", 2), ("c", 2)];
         assert_eq!(pick_config(configs.into_iter(), |config| config.1), Some(("b", 2)));
+    }
+
+    /// A driver that knows the names of `known`, and answers `unknown` for all others.
+    fn found(known: &[(&CStr, usize)], unknown: isize) -> Option<(&'static CStr, usize)> {
+        let lookup = |name: &CStr| {
+            known.iter().find(|it| it.0 == name).map_or(unknown as *const c_void, |it| it.1 as *const c_void)
+        };
+        first_address(&RESET_STATUS_NAMES, lookup).map(|(name, address)| (name, address as usize))
+    }
+
+    #[test]
+    fn no_name_of_the_reset_question_is_no_answer() {
+        for unknown in [0, 1, 2, 3, -1] {
+            assert_eq!(found(&[], unknown), None, "{unknown}");
+        }
+    }
+
+    #[test]
+    fn the_first_name_that_is_found_is_used() {
+        let [_, arb, khr, ext] = RESET_STATUS_NAMES;
+        for unknown in [0, 1, 2, 3, -1] {
+            assert_eq!(found(&[(khr, 0x3000), (arb, 0x2000)], unknown), Some((arb, 0x2000)), "{unknown}");
+            assert_eq!(found(&[(ext, 0x4000)], unknown), Some((ext, 0x4000)), "{unknown}");
+        }
+    }
+
+    thread_local! {
+        /// What the driver of a test answers to `glGetError`, for good.
+        static ERROR: Cell<u32> = const { Cell::new(0) };
+        /// The names that Skia asked for.
+        static ASKED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    unsafe extern "system" fn error_of_the_driver() -> u32 {
+        ERROR.get()
+    }
+
+    fn ask(address: *const c_void) -> u32 {
+        // SAFETY: the address of one of the two functions of this file with this signature.
+        unsafe { std::mem::transmute::<*const c_void, GetError>(address)() }
+    }
+
+    #[test]
+    fn a_lost_context_is_no_error_for_skia() {
+        let of_the_driver = error_of_the_driver as GetError as *const c_void;
+        let for_skia = proc_for_skia(c"glGetError", of_the_driver);
+        // None, the usual ones, out of memory, and a lost context.
+        for (error, expected) in [(0, 0), (0x0500, 0x0500), (0x0502, 0x0502), (0x0505, 0x0505), (0x0507, 0)] {
+            ERROR.set(error);
+            assert_eq!(ask(for_skia), expected, "{error:#06x}");
+        }
+        for name in RESET_STATUS_NAMES.into_iter().chain([c"glGetString", c"glGetErrorX", c"GetError"]) {
+            assert_eq!(proc_for_skia(name, of_the_driver), of_the_driver, "{name:?}");
+        }
+        assert!(proc_for_skia(c"glGetError", std::ptr::null()).is_null());
+    }
+
+    unsafe extern "system" fn string(name: u32) -> *const c_char {
+        // GL_VERSION, or GL_SHADING_LANGUAGE_VERSION and the rest.
+        if name == 0x1F02 { c"4.6.0".as_ptr() } else { c"4.60".as_ptr() }
+    }
+
+    unsafe extern "system" fn string_at(_: u32, _: u32) -> *const c_char {
+        c"GL_ARB_none".as_ptr()
+    }
+
+    unsafe extern "system" fn no_integer(_: u32, value: *mut i32) {
+        // SAFETY: Skia passes a place for one number.
+        unsafe { *value = 0 };
+    }
+
+    /// A driver with only the three functions that Skia needs to find out what there is.
+    extern "C" fn proc_of_a_poor_driver(name: *const c_char, _: *mut c_void) -> *const c_void {
+        // SAFETY: a NUL-terminated name from Skia.
+        let name = unsafe { CStr::from_ptr(name) };
+        ASKED.with_borrow_mut(|asked| asked.push(name.to_string_lossy().into_owned()));
+        match name.to_bytes() {
+            b"glGetString" => string as unsafe extern "system" fn(u32) -> *const c_char as *const c_void,
+            b"glGetStringi" => string_at as unsafe extern "system" fn(u32, u32) -> *const c_char as *const c_void,
+            b"glGetIntegerv" => no_integer as unsafe extern "system" fn(u32, *mut i32) as *const c_void,
+            _ => std::ptr::null(),
+        }
+    }
+
+    /// [`proc_for_skia`] knows one name. A Skia that reads the errors through another one fails here.
+    #[test]
+    fn skia_asks_for_the_errors_by_one_name() {
+        let skia = SkiaDrawingFactory::load_default().expect("load skia");
+        assert!(skia.create_gl_target(proc_of_a_poor_driver, std::ptr::null_mut()).is_err());
+        let asked = ASKED.take();
+        assert!(asked.len() > 100, "{} names", asked.len());
+        let errors: Vec<_> = asked.iter().filter(|name| name.contains("Error")).collect();
+        assert_eq!(errors, ["glGetError"]);
+    }
+
+    #[test]
+    fn a_driver_that_refuses_a_robust_context_gives_a_plain_one() {
+        let refuses = |robustness| match robustness {
+            Robustness::NotRobust => Ok("plain"),
+            _ => Err("not supported"),
+        };
+        assert_eq!(robust_or_plain(refuses), Ok(("plain", false)));
+        assert_eq!(robust_or_plain(Ok::<_, String>), Ok((Robustness::RobustLoseContextOnReset, true)));
+        assert_eq!(robust_or_plain(|_| Err::<(), _>("no context")), Err("no context"));
     }
 }

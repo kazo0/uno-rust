@@ -366,13 +366,16 @@ impl BindingExpression {
     }
 
     /// Sets the effective source and re-evaluates (`ConnectToEffectiveSource` +
-    /// `RefreshBindingValue`). A Self or TemplatedParent source is held weakly.
+    /// `RefreshBindingValue`). An element source that can hold the target is held weakly: Self,
+    /// TemplatedParent, and a named element, which may be an ancestor (Uno: `ElementNameSubject`).
     fn set_source(&self, source: Option<Value>) {
         let weak = match &source {
             Some(Value::Object(object))
                 if matches!(
                     self.source_type.get(),
-                    EffectiveSourceType::Target | EffectiveSourceType::TemplatedParent
+                    EffectiveSourceType::ElementName
+                        | EffectiveSourceType::Target
+                        | EffectiveSourceType::TemplatedParent
                 ) =>
             {
                 Some(object)

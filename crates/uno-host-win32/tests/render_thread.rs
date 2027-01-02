@@ -422,6 +422,10 @@ enum Frame {
 #[derive(Default)]
 struct FaultyTarget {
     frames: std::collections::VecDeque<Frame>,
+    /// The answers to the question about a reset. After the end of `resets` there is none (0).
+    resets: std::collections::VecDeque<u32>,
+    /// `replay` and `present`, in the order of the calls.
+    calls: Arc<Mutex<Vec<&'static str>>>,
     /// Hands these pixels to the host in each good frame.
     pixels: Option<FramePixels>,
     /// Sees the drop of the target.
@@ -462,10 +466,16 @@ impl RenderTarget for FaultyTarget {
     }
 
     fn replay(&mut self, _snapshot: &FrameSnapshot, _background: u32) -> Result<(), String> {
+        self.calls.lock().unwrap().push("replay");
         Ok(())
     }
 
+    fn reset_status(&mut self) -> u32 {
+        self.resets.pop_front().unwrap_or(0)
+    }
+
     fn present(&mut self) -> Result<(), String> {
+        self.calls.lock().unwrap().push("present");
         match self.frames.pop_front() {
             None | Some(Frame::Good) => Ok(()),
             Some(Frame::Fails) => Err("surface lost (injected)".to_string()),
@@ -544,6 +554,30 @@ fn present_failure_is_one_event_and_the_next_job_runs() {
     assert_eq!(run_frame(&thread, &events, 3), RenderEvent::Presented { frame_id: 3 });
     drop(thread);
     assert_eq!(events.try_iter().count(), 0, "one event per job");
+}
+
+#[test]
+fn a_reset_before_the_frame_draws_nothing() {
+    let (thread, events) = spawn_bare();
+    // Asked twice in each frame; 1 has no name in GL and is a loss all the same.
+    let target = FaultyTarget { resets: [0, 0, 1].into(), ..Default::default() };
+    let calls = Arc::clone(&target.calls);
+    target.attach_to(&thread);
+    assert_eq!(run_frame(&thread, &events, 1), RenderEvent::Presented { frame_id: 1 });
+    assert_failed(run_frame(&thread, &events, 2), "status 0x1");
+    assert_eq!(*calls.lock().unwrap(), ["replay", "present"], "of frame 1 only");
+}
+
+#[test]
+fn a_reset_after_the_frame_is_a_failure() {
+    let (thread, events) = spawn_bare();
+    let pixels = FramePixels { width: 1, height: 1, rgba: vec![1, 2, 3, 255] };
+    let target = FaultyTarget { resets: [0, 0x8253].into(), pixels: Some(pixels), ..Default::default() };
+    let calls = Arc::clone(&target.calls);
+    target.attach_to(&thread);
+    assert_failed(run_frame(&thread, &events, 1), "status 0x8253");
+    assert_eq!(*calls.lock().unwrap(), ["replay", "present"], "the present itself was good");
+    assert!(thread.take_pixels().is_none(), "pixels of a lost target do not reach the window");
 }
 
 #[test]

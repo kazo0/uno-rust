@@ -150,14 +150,15 @@ mod window {
             gl: options.gl,
             capture_path: options.capture.clone(),
             max_frames: options.max_frames,
-            // ponytail: redraws every presented frame, as apps/hello does; switch to dirty-driven
-            // frame requests when the core reports render invalidation to the host.
-            continuous: true,
+            // A run with a frame limit has to reach it. Any other draws when something changes.
+            continuous: options.max_frames.is_some(),
+            // A run with a frame limit is for its result: it leaves the focus to the person at the PC.
+            activate: options.max_frames.is_none(),
             ..HostConfig::default()
         };
         let page = crate::first_page(options).to_string();
         let chosen = options.settings;
-        run_with_input(
+        let result = run_with_input(
             move || {
                 let host = ElementHost::new(&element_options)?;
                 host.set_content(shell::startup()?)?;
@@ -170,7 +171,9 @@ mod window {
             frame,
             Some(input),
             config,
-        )
+        );
+        shell::shutdown();
+        result
     }
 }
 

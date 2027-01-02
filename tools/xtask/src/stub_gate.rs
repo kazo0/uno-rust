@@ -4,7 +4,8 @@
 //! `spikes/` and `crates/uno-skia-sys/src/generated*`). Reports every `todo` macro invocation,
 //! every `unimplemented` macro invocation, and every ignore attribute whose reason is not
 //! `waiver: <reason> <link>` with an `http` link. Workspace lints deny the first two at compile
-//! time; this scan is the fast, cross-crate check CI runs before building.
+//! time; this scan is the fast, cross-crate check CI runs before building. It also reports the
+//! thread-locals that [`thread_locals`](crate::thread_locals) finds.
 //!
 //! Exit codes: 0 clean, 1 findings, 3 usage or I/O error.
 
@@ -47,6 +48,7 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
 fn scan_root(root: &Path) -> Result<Vec<Finding>, String> {
     let files = scan_files(root)?;
     let mut findings = Vec::new();
+    let mut sources = Vec::new();
     for file in files {
         let text = std::fs::read_to_string(&file)
             .map_err(|e| format!("{}: {e}", file.display()))?;
@@ -56,6 +58,10 @@ fn scan_root(root: &Path) -> Result<Vec<Finding>, String> {
             .to_string_lossy()
             .replace('\\', "/");
         scan_text(&text, &rel, &mut findings);
+        sources.push((rel, text));
+    }
+    for (path, line) in crate::thread_locals::scan(&sources) {
+        findings.push(Finding { path: path.to_string(), line, kind: crate::thread_locals::KIND });
     }
     findings.sort();
     Ok(findings)

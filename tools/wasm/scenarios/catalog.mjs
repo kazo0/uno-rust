@@ -1139,10 +1139,12 @@ async function caseCi(ctx, report) {
   const failures = [];
   const record = (name, ok, detail) => { try { report.check(name, ok, detail); } catch (e) { failures.push(e.message); } };
   const scenarios = [['link'], ['surface'], ['pump'], ['input-fonts'], ['catalog', '--case', 'live'], ['catalog', '--case', 'pairs']];
+  // Guards against a hang, not limits of quality. `pump` starts the catalog more than 20 times.
+  const limits = { catalog: '3600000', pump: '900000' };
   const results = {};
   for (const args of scenarios) {
     const name = args.join('-').replace(/--case-/, '');
-    const r = await runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/test.mjs'), ...args, '--timeout-ms', args[0] === 'catalog' ? '3600000' : '300000'],
+    const r = await runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/test.mjs'), ...args, '--timeout-ms', limits[args[0]] ?? '300000'],
       join(reports, `cdp-${name}.log`), 5400);
     results[name] = r.status;
     const childReport = join(ctx.repo, 'target/wasm/evidence', args[0], 'report.json');

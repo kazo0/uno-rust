@@ -608,6 +608,7 @@ fn set_scroll_owner_impl(panel: &DependencyObject, owner: Option<&Strong<Depende
     st_mut(panel, |state| {
         state.scroll_owner = owner.map(Strong::downgrade);
     });
+    // The property holds its owner weakly too, whoever sets it (`is_weak_ref` of the store).
     let _ = panel.set_value_internal(
         PropertyIndex(PROP_ORIENTEDVIRTUALIZINGPANEL_SCROLLOWNER),
         match owner {
