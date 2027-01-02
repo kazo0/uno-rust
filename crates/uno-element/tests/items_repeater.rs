@@ -27,6 +27,7 @@ use uno_element::{Border, ItemCollection, UIElement, UIElementCollection};
 #[derive(Default)]
 struct StackState {
     initialized: bool,
+    on_initialize: Option<Rc<dyn Fn()>>,
     on_measure: Option<Rc<dyn Fn()>>,
     measure_count: u32,
     arrange_count: u32,
@@ -180,6 +181,10 @@ fn checked_layout(height: f32) -> Strong<DependencyObject> {
     static OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLayoutOverrides {
         initialize_for_context_core: Some(|layout, _| {
             stack_state(layout).borrow_mut().initialized = true;
+            let action = stack_state(layout).borrow().on_initialize.clone();
+            if let Some(action) = action {
+                action();
+            }
         }),
         uninitialize_for_context_core: Some(|layout, _| {
             assert!(stack_state(layout).borrow_mut().initialized);
@@ -939,6 +944,7 @@ fn collection_item(collection: &DependencyObject, index: u32) -> Strong<Dependen
 
 #[derive(Default)]
 struct EventLog {
+    on_index_changed: Option<Rc<dyn Fn(i32)>>,
     prepared: Vec<(i32, Strong<DependencyObject>)>,
     clearing: Vec<i32>,
     index_changed: Vec<(i32, i32)>,
@@ -1004,7 +1010,13 @@ extern "C" fn record_index_changed(
         ItemsRepeaterElementIndexChangedEventArgs::old_index(&args),
         ItemsRepeaterElementIndexChangedEventArgs::new_index(&args),
     );
-    EVENTS.with(|log| log.borrow_mut().index_changed.push(pair));
+    let action = EVENTS.with_borrow_mut(|log| {
+        log.index_changed.push(pair);
+        log.on_index_changed.clone()
+    });
+    if let Some(action) = action {
+        action(pair.1);
+    }
 }
 
 fn subscribe_element_events(repeater: &Strong<DependencyObject>) {
@@ -1182,6 +1194,136 @@ fn virtualization_info_tracks_owner_index_and_arrange_bounds() {
         ItemsRepeater::virtualization_info(&repeater, &items[3]).map(|info| info.pin_count()),
         Some(0)
     );
+}
+
+thread_local! {
+    static REPORTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+fn listen_for_stops() {
+    REPORTS.take();
+    handler_nesting::set_reporter(|message| {
+        REPORTS.with_borrow_mut(|reports| reports.push(message.to_owned()));
+        true
+    });
+}
+
+fn assert_one_repeater_stop() {
+    let reports = REPORTS.take();
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert!(reports[0].contains("ItemsRepeater"), "{reports:?}");
+}
+
+// Keep the fault probes finite even when the repeater has no guard.
+const CALLBACK_CUTOFF: u32 = handler_nesting::MAX_HANDLER_ROUNDS * 2;
+
+#[test]
+fn runaway_deferred_edits_from_index_changed_end_with_a_reset() {
+    let root = tall_root();
+    listen_for_stops();
+    let (collection, items) = border_collection(1);
+    let layout = window_layout(0, 3);
+    let repeater = windowed_repeater(&collection, &layout);
+    let calls = Rc::new(Cell::new(0));
+    EVENTS.with_borrow_mut(|log| {
+        log.insert_on_prepared = Some((0, collection.clone()));
+        let collection = collection.clone();
+        let calls = Rc::clone(&calls);
+        log.on_index_changed = Some(Rc::new(move |index| {
+            calls.set(calls.get() + 1);
+            if calls.get() < CALLBACK_CUTOFF {
+                if index == 1 {
+                    ItemCollection::remove_at(&collection, 0).expect("remove temporary item");
+                } else {
+                    ItemCollection::insert_at(&collection, 0, Value::Object(Border::create())).expect("insert");
+                }
+            }
+        }));
+    });
+    root.set_content(&repeater);
+    root.layout().expect("index changes settle");
+    EVENTS.with_borrow_mut(|log| log.on_index_changed = None);
+    assert_eq!(calls.get(), handler_nesting::MAX_HANDLER_ROUNDS);
+    assert_eq!(window_state(&layout).borrow().changes.last(), Some(&NotifyCollectionChangedArgs::RESET));
+    assert_row(&repeater, 0, &collection_item(&collection, 0), 20.0);
+    assert_row(&repeater, 1, &items[0], 20.0);
+    root.pump();
+    ItemCollection::remove_at(&collection, 0).expect("ordinary edit");
+    root.layout().expect("next frame");
+    assert_row(&repeater, 0, &items[0], 20.0);
+    assert!(ItemsRepeater::try_get_element(&repeater, 1).is_none());
+    assert_one_repeater_stop();
+}
+
+#[test]
+fn runaway_layout_initializers_defer_the_last_request() {
+    let root = tall_root();
+    listen_for_stops();
+    let items = [Border::create()];
+    let repeater = repeater_with(&items, None);
+    let first = checked_layout(20.0);
+    let next = checked_layout(30.0);
+    let calls = Rc::new(Cell::new(0));
+    for (layout, other) in [(&first, &next), (&next, &first)] {
+        let weak = repeater.downgrade();
+        let other = other.downgrade();
+        let calls = Rc::clone(&calls);
+        stack_state(layout).borrow_mut().on_initialize = Some(Rc::new(move || {
+            calls.set(calls.get() + 1);
+            if calls.get() < CALLBACK_CUTOFF {
+                ItemsRepeater::set_layout(&weak.upgrade().unwrap(), other.upgrade().as_ref()).expect("layout");
+            }
+        }));
+    }
+    root.set_content(&repeater);
+    ItemsRepeater::set_layout(&repeater, Some(&first)).expect("start alternating");
+    root.layout().expect("initializers yield");
+    assert_eq!(calls.get(), 1 + handler_nesting::MAX_HANDLER_ROUNDS);
+    assert_row(&repeater, 0, &items[0], 20.0);
+    assert!(ItemsRepeater::layout(&repeater).unwrap().ptr_eq(&next));
+    for height in [30.0, 20.0] {
+        let before = calls.get();
+        root.pump();
+        root.layout().expect("one handoff per pump while the loop continues");
+        assert_eq!(calls.get(), before + 1);
+        assert_row(&repeater, 0, &items[0], height);
+    }
+    for layout in [&first, &next] {
+        stack_state(layout).borrow_mut().on_initialize = None;
+    }
+    root.pump();
+    root.layout().expect("apply the last request");
+    assert_row(&repeater, 0, &items[0], 30.0);
+    ItemsRepeater::set_layout(&repeater, Some(&first)).expect("ordinary layout change");
+    root.layout().expect("independent layout");
+    assert_row(&repeater, 0, &items[0], 20.0);
+    assert_one_repeater_stop();
+}
+
+#[test]
+fn a_large_batch_of_deferred_edits_is_one_round() {
+    let root = tall_root();
+    let (collection, items) = border_collection(1);
+    let layout = checked_layout(20.0);
+    let repeater = windowed_repeater(&collection, &layout);
+    let once = Cell::new(true);
+    stack_state(&layout).borrow_mut().on_measure = Some(Rc::new(move || {
+        if once.replace(false) {
+            for _ in 0..handler_nesting::MAX_HANDLER_ROUNDS {
+                ItemCollection::insert_at(&collection, 0, Value::Object(Border::create())).expect("insert");
+                ItemCollection::remove_at(&collection, 0).expect("remove");
+            }
+        }
+    }));
+    let stops = handler_nesting::stops();
+    root.set_content(&repeater);
+    root.layout().expect("finite batch");
+    assert_eq!(
+        EVENTS.with_borrow(|log| log.index_changed.len()),
+        2 * handler_nesting::MAX_HANDLER_ROUNDS as usize
+    );
+    assert_row(&repeater, 0, &items[0], 20.0);
+    assert_eq!(handler_nesting::stops(), stops);
 }
 
 #[test]

@@ -97,13 +97,14 @@ use uno_meta::tables::{
     PROP_ITEMSREPEATER_LAYOUT, PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_ITEMSREPEATER,
 };
 use uno_props::events::{EventIndex, RoutedEventArgs, has_handler, raise_direct_event};
-use uno_props::handler_nesting::{Raised, loop_stopped};
+use uno_props::handler_nesting::{Raised, loop_stopped, without_app_listeners};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 use uno_types::{PointF, RectF, SizeF};
 
 use crate::data_template::DataTemplate;
 use crate::data_template_selector::DataTemplateSelector;
 use crate::framework_element::{FRAMEWORK_ELEMENT_VTABLE, FrameworkElement};
+use crate::observable_vector::Rounds;
 use crate::repeater::element_factory::{ElementFactory, ElementFactoryError};
 use crate::repeater::item_template_wrapper::ItemTemplateWrapper;
 use crate::repeater::inspecting_data_source::InspectingDataSource;
@@ -547,7 +548,7 @@ fn items_repeater_property_changed(object: &DependencyObject, change: &PropertyC
             // the elements, so the change follows, see `flush_deferred_changes`. What waits already
             // comes first.
             let waits = with_repeater_data(&repeater, |data| {
-                let is_busy = data.is_busy();
+                let is_busy = data.is_busy() || data.flushing;
                 let deferred = &mut data.deferred_properties;
                 let waits = is_busy || !deferred.is_empty();
                 if waits && deferred.iter().all(|entry| entry.0 != change.property) {
@@ -938,37 +939,97 @@ extern "C" fn apply_held_changes(ctx: *mut c_void) {
 /// pass or another change is in progress. Each change ends with a call of this; the loop of the first
 /// call takes what is left. Properties that are held stay.
 fn flush_deferred_changes(repeater: &Strong<DependencyObject>) {
-    if with_repeater_data(repeater, |data| std::mem::replace(&mut data.flushing, true)).unwrap_or(true) {
+    let Some(mut properties_left) = with_repeater_data(repeater, |data| {
+        if data.is_busy() || data.flushing {
+            return None;
+        }
+        data.flushing = true;
+        // Once held, replay only the properties already waiting when the dispatcher called us.
+        Some(if data.change_rounds > MAX_CHANGE_ROUNDS {
+            data.deferred_properties.len()
+        } else {
+            usize::MAX
+        })
+    })
+    .flatten() else {
         return;
-    }
+    };
+    // Both queues can refill one another after the original vector dispatch has returned.
+    let mut rounds = Rounds::default();
     loop {
+        let waiting = with_repeater_data(repeater, |data| {
+            if properties_left == 0 && !data.deferred_properties.is_empty() {
+                data.properties_held = true;
+            }
+            let properties = if data.properties_held { 0 } else { data.deferred_properties.len() };
+            data.deferred_changes.len() + properties
+        })
+        .unwrap_or(0);
+        if waiting == 0 {
+            break;
+        }
+        if !rounds.go_on(waiting) {
+            return stop_deferred_changes(repeater);
+        }
         let property = with_repeater_data(repeater, |data| {
-            if data.is_busy() || data.properties_held || data.deferred_properties.is_empty() {
+            if data.properties_held || data.deferred_properties.is_empty() {
                 return None;
             }
             // The elements are cleared, so the StackLayout must not give up before it made new ones.
             data.stack_layout_measure_counter = 0;
+            // A replay may apply one layout and hold its successor in the same flush.
+            data.layout_is_unmeasured = true;
             Some(data.deferred_properties.remove(0))
         })
         .flatten();
         if let Some((property, old_value)) = property {
+            properties_left -= 1;
             on_items_property_changed(repeater, property, &old_value, &repeater.get_value(property));
             continue;
         }
-        let next = with_repeater_data(repeater, |data| {
-            if data.is_busy() {
-                None
-            } else {
-                data.deferred_changes.pop_front()
-            }
-        })
-        .flatten();
+        let next = with_repeater_data(repeater, |data| data.deferred_changes.pop_front()).flatten();
         let Some((sender, args)) = next else {
             break;
         };
         process_items_source_view_change(repeater, &sender, &args);
     }
     with_repeater_data(repeater, |data| data.flushing = false);
+    if properties_left == 0 {
+        post_held_changes(repeater);
+    }
+}
+
+/// A reset supersedes all the pending indices. Property writes are already coalesced by property,
+/// so keep their order and apply the latest values on the next dispatcher pass.
+fn stop_deferred_changes(repeater: &Strong<DependencyObject>) {
+    let quiet = without_app_listeners();
+    let pending = with_repeater_data(repeater, |data| std::mem::take(&mut data.deferred_changes))
+        .unwrap_or_default();
+    if let Some((sender, _)) = pending.front() {
+        process_items_source_view_change(repeater, sender, &NotifyCollectionChangedArgs::RESET);
+        UIElement::invalidate_measure(repeater);
+    }
+    drop(pending);
+    // A custom layout may edit the source even during Reset. The next measure reads its final state.
+    drop(with_repeater_data(repeater, |data| std::mem::take(&mut data.deferred_changes)));
+    let report = with_repeater_data(repeater, |data| {
+        let report = data.change_rounds <= MAX_CHANGE_ROUNDS;
+        if !data.deferred_properties.is_empty() {
+            data.properties_held = true;
+            data.change_rounds = MAX_CHANGE_ROUNDS + 1;
+        }
+        data.flushing = false;
+        report
+    })
+    .unwrap_or(false);
+    post_held_changes(repeater);
+    if report {
+        loop_stopped(
+            Some(repeater),
+            Raised::Text("The handlers of an ItemsRepeater keep changing its items or properties while changes are applied."),
+        );
+    }
+    drop(quiet);
 }
 
 fn process_items_source_view_change(
@@ -1166,12 +1227,12 @@ fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF
         return with_repeater_data(element, |data| data.last_desired).unwrap_or_default();
     }
     let held = with_repeater_data(element, |data| {
-        data.layout_is_unmeasured = false;
         !data.flush_posted && std::mem::take(&mut data.properties_held)
     });
     if held.unwrap_or(false) {
         flush_deferred_changes(&repeater);
     }
+    with_repeater_data(element, |data| data.layout_is_unmeasured = false);
     let layout = effective_layout(element);
     if let Some(layout) = &layout
         && StackLayout::is_stack_layout(layout)
@@ -1216,12 +1277,8 @@ fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF
     viewport_manager::set_layout_extent(&repeater, extent);
     // Changes deferred during the pass run now; this element is still on the measure stack,
     // so the re-measure they need is requested from ArrangeOverride.
-    let has_properties = with_repeater_data(element, |data| !data.deferred_properties.is_empty());
     if apply_changes_of_pass(&repeater) {
-        with_repeater_data(element, |data| {
-            data.pending_invalidate_measure = true;
-            data.layout_is_unmeasured = has_properties.unwrap_or(false) && !data.properties_held;
-        });
+        with_repeater_data(element, |data| data.pending_invalidate_measure = true);
     }
     desired
 }
