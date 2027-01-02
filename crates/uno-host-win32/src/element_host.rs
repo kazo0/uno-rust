@@ -44,7 +44,7 @@ pub struct ElementHostOptions {
     /// high contrast, accent colour and text size, at the start and when they change; for captures
     /// that are diffed against goldens. The host starts light, with the default accent and 100 %
     /// text, as the headless host does. An app can still set its own values after
-    /// [`ElementHost::new`], with `uno_host_headless::apply_system_settings`; they stay. A later
+    /// [`ElementHost::new`], with `uno_host_common::apply_system_settings`; they stay. A later
     /// host with system fonts in the same run follows Windows from the next change of a setting.
     pub committed_fonts: bool,
     /// Root of the `ms-appx:///` package; `None` = the executable's directory.
@@ -65,7 +65,7 @@ impl ElementHost {
     pub fn new(options: &ElementHostOptions) -> Result<ElementHost, String> {
         ignore_platform_settings(options.committed_fonts);
         if options.committed_fonts {
-            uno_host_headless::install_committed_fonts().map_err(|e| e.to_string())?;
+            uno_host_common::install_committed_fonts().map_err(|e| e.to_string())?;
         } else {
             let provider = SkiaFontProvider::load_default().map_err(|e| e.to_string())?;
             reset_font_cache();
@@ -174,6 +174,6 @@ fn executable_dir() -> Result<PathBuf, String> {
 /// The package loader reads only canonical paths under the canonical root (T-03-50, the same
 /// loader as the headless host's T-03-48).
 fn install_package_root(root: &Path) -> Result<(), String> {
-    uno_host_headless::install_package_loader(root)
+    uno_host_common::install_package_loader(root)
         .map_err(|e| format!("package root {}: {e}", root.display()))
 }

@@ -910,7 +910,7 @@ impl ApplicationHandler<HostEvent> for Handler {
 }
 
 /// Reads the OS theme, high contrast, palette and text scale and applies them through the
-/// shared host path (`uno_host_headless::apply_system_settings`, D-04): once at init and again
+/// shared host path (`uno_host_common::apply_system_settings`, D-04): once at init and again
 /// after every `WM_SETTINGCHANGE` (A11Y-02). The host crate may read OS state, the core never
 /// does (D-02). Applies nothing while [`ignore_platform_settings`] holds.
 fn apply_platform_system_settings() {
@@ -928,7 +928,7 @@ fn apply_settings(
     let text_scale = text_percent
         .filter(|percent| (100..=225).contains(percent))
         .map_or(1.0, |percent| percent as f32 / 100.0);
-    uno_host_headless::apply_system_settings(settings, text_scale);
+    uno_host_common::apply_system_settings(settings, text_scale);
 }
 
 /// Whether this thread ignores the Windows theme, high contrast, accent colour and text size
@@ -940,7 +940,7 @@ pub(crate) fn ignore_platform_settings(ignore: bool) {
     IGNORE_SETTINGS.with(|cell| cell.set(ignore));
     if ignore {
         let light = uno_styling::framework_theming::FixedSystemSettings::light();
-        uno_host_headless::apply_system_settings(Arc::new(light), 1.0);
+        uno_host_common::apply_system_settings(Arc::new(light), 1.0);
     }
 }
 
@@ -1530,7 +1530,7 @@ mod tests {
             )
         };
         let applied = |settings: FixedSystemSettings, text_scale| {
-            uno_host_headless::apply_system_settings(Arc::new(settings), text_scale);
+            uno_host_common::apply_system_settings(Arc::new(settings), text_scale);
             current()
         };
         let host = |committed_fonts| {
@@ -2695,7 +2695,7 @@ mod tests {
                 let host = with_a_border()?;
                 let pink = uno_types::Color { a: 255, r: 255, g: 0, b: 128 };
                 let own = FixedSystemSettings { accent_color: pink, ..FixedSystemSettings::dark() };
-                uno_host_headless::apply_system_settings(Arc::new(own), 2.0);
+                uno_host_common::apply_system_settings(Arc::new(own), 2.0);
                 Ok(host)
             };
             run(own_settings, border_frame, small("Uno own settings")).expect("run");

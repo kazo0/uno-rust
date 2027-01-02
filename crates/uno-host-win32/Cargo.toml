@@ -8,13 +8,14 @@ publish = false
 workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
+uno-host-headless.workspace = true
 uno-meta.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 uno-base.workspace = true
 uno-host.workspace = true
 uno-dispatch.workspace = true
-uno-host-headless.workspace = true
+uno-host-common.workspace = true
 uno-element.workspace = true
 uno-composition.workspace = true
 uno-gfx.workspace = true

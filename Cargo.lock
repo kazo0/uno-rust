@@ -2139,6 +2139,7 @@ dependencies = [
  "uno-gfx",
  "uno-gfx-skia",
  "uno-host",
+ "uno-host-common",
  "uno-host-headless",
  "uno-host-winit",
  "uno-imaging",
