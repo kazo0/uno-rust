@@ -21,7 +21,7 @@ use uno_element::layout_controls::{
     SplitView, SplitViewDisplayMode, SplitViewLightDismissAutomationPeer, SplitViewPaneClosingEventArgs,
     SplitViewPanePlacement, SplitViewTemplateSettings,
 };
-use uno_element::automation::AutomationPeer;
+use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use uno_element::{
     Border, ColumnDefinition, ColumnDefinitionCollection, CompositeTransform, Control,
     ControlTemplate, Grid, Rectangle, RectangleGeometry, TemplateContext,
@@ -966,6 +966,32 @@ fn expander_automation_peer_reports_expand_collapse() {
 }
 
 #[test]
+fn expander_without_a_listener_only_needs_the_header_peer() {
+    let before = FrameworkElementAutomationPeer::peer_count();
+    let (_root, expander) = expander_fixture();
+    let applied = FrameworkElementAutomationPeer::peer_count();
+    Expander::set_is_expanded(&expander, true).expect("expand");
+    Expander::set_is_expanded(&expander, false).expect("collapse");
+    assert_eq!(FrameworkElementAutomationPeer::peer_count(), applied);
+    assert_eq!(applied - before, 1, "the template only needs the header peer");
+}
+
+#[test]
+fn expander_takes_its_header_name_without_a_listener() {
+    fn named_header(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let button = RepeatButton::create();
+        cx.register_name("ExpanderHeader", &button).expect("header");
+        automation_properties::set_name(&button, "Details").expect("header name");
+        button
+    }
+    let root = TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let expander = template_control(TypeIndex(uno_meta::tables::TYPE_EXPANDER), named_header);
+    root.set_content(&expander);
+    root.layout().expect("layout");
+    assert_eq!(automation_properties::get_name(&expander), "Details");
+}
+
+#[test]
 fn expander_peer_raises_expand_collapse_property_changed() {
     thread_local! {
         static CHANGES: RefCell<Vec<(u8, i64, i64)>> = const { RefCell::new(Vec::new()) };
@@ -1341,6 +1367,31 @@ fn infobar_closable_foreground_and_content_position_states() {
         .expect("Foreground");
     root.layout().expect("layout");
     assert_eq!(info_bar_state(&info_bar, "ForegroundStates").as_deref(), Some("ForegroundSet"));
+}
+
+#[test]
+fn infobar_without_a_listener_does_not_create_a_peer() {
+    let before = FrameworkElementAutomationPeer::peer_count();
+    let (_root, bar) = info_bar_fixture();
+    for open in [true, false, true] {
+        InfoBar::set_is_open(&bar, open).expect("IsOpen");
+    }
+    assert_eq!(FrameworkElementAutomationPeer::peer_count(), before);
+}
+
+#[test]
+fn unrelated_listener_does_not_create_infobar_or_expander_peers() {
+    static SINK: AutomationEventSinkFns = AutomationEventSinkFns {
+        listener_exists: |_, event| event == 5,
+        on_event: |_, _, _| {},
+        on_property_changed: |_, _, _, _, _| {},
+        on_structure_changed: |_, _, _, _| {},
+        on_invalidate_peer: |_, _| {},
+    };
+    let id = register_automation_event_sink(&SINK, 0);
+    infobar_without_a_listener_does_not_create_a_peer();
+    expander_without_a_listener_only_needs_the_header_peer();
+    unregister_automation_event_sink(id);
 }
 
 #[test]

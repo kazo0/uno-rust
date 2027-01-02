@@ -452,6 +452,8 @@ fn update_visibility(info_bar: &Strong<DependencyObject>, notify: bool, force: b
             && let Some(peer) = &peer
         {
             let severity = prop_enum(info_bar, PROP_INFOBAR_SEVERITY, INFO_BAR_SEVERITY_INFORMATIONAL);
+            #[cfg(test)]
+            MESSAGE_BUILDS.set(MESSAGE_BUILDS.get() + 1);
             let notification = format!(
                 "{} {} {}",
                 icon_severity_name(severity),
@@ -801,4 +803,26 @@ impl InfoBar {
             _ => None,
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static MESSAGE_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[test]
+fn infobar_skips_message_formatting_without_a_listener_even_with_a_cached_peer() {
+    use crate::automation::automation_event_sink::{
+        register_notification_receiver, unregister_automation_event_sink,
+    };
+    let bar = InfoBar::create();
+    info_bar_on_apply_template(&bar);
+    let _peer = FrameworkElementAutomationPeer::from_element(&bar).expect("peer");
+    InfoBar::set_is_open(&bar, true).unwrap();
+    InfoBar::set_is_open(&bar, false).unwrap();
+    assert_eq!(MESSAGE_BUILDS.get(), 0);
+    let receiver = register_notification_receiver(|_, _, _| {}, 0);
+    InfoBar::set_is_open(&bar, true).unwrap();
+    assert_eq!(MESSAGE_BUILDS.get(), 1);
+    unregister_automation_event_sink(receiver);
 }
