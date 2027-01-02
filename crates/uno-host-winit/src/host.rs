@@ -17,8 +17,8 @@
 //! close request; a `Closed` handler that sets `Handled` keeps the window open).
 //!
 //! The run functions can be called again after they returned, on the same thread (D-02). winit gives
-//! one event loop to a process, so the first run makes it and the next ones use it again; [`end_run`]
-//! takes everything else of a run along.
+//! one event loop to a process. [`finish_run`] ends the app in winit's exiting callback. The host
+//! releases the native window and returns the loop to its slot after the loop returns.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -108,6 +108,18 @@ impl<A> FrameApp for AppAdapter<A> {
 pub type GlTargetHook =
     fn(u32, Result<Box<dyn RenderTarget>, String>) -> Result<Box<dyn RenderTarget>, String>;
 
+/// Result of the most recent run on this thread.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunReport {
+    pub presented: u64,
+    pub error: Option<String>,
+}
+
+/// Before the first run, returns zero frames and no error.
+pub fn last_run() -> RunReport {
+    LAST_RUN.with_borrow(Clone::clone)
+}
+
 /// Host configuration for [`run`].
 #[derive(Clone, Debug)]
 pub struct HostConfig {
@@ -194,6 +206,7 @@ extern "C" fn on_pointer(_: *mut c_void, event: &InputEvent<'_>) {
 }
 
 thread_local! {
+    static LAST_RUN: RefCell<RunReport> = const { RefCell::new(RunReport { presented: 0, error: None }) };
     /// The core `Window` `run_application` bound to this host (APP-01, D-06).
     /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
     static BOUND_WINDOW: ManuallyDrop<RefCell<Option<Strong<DependencyObject>>>> =
@@ -844,6 +857,11 @@ impl ApplicationHandler<HostEvent> for Handler {
         }
     }
 
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        // macOS can terminate the process without returning from run_app_on_demand.
+        finish_run(None);
+    }
+
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         self.pump(el);
     }
@@ -1002,8 +1020,9 @@ pub fn run_with_input<A: 'static>(
     input: Option<InputCallback<A>>,
     config: HostConfig,
 ) -> Result<(), String> {
-    (platform.check)()?;
-    let (event_loop, proxy) = take_loop(platform)?;
+    let (event_loop, proxy) = (platform.check)().and_then(|()| take_loop(platform)).inspect_err(|error| {
+        LAST_RUN.replace(RunReport { presented: 0, error: Some(error.clone()) });
+    })?;
     let start = clock_start();
     let proxy_ctx = proxy as *const EventLoopProxy<HostEvent> as usize;
     let disp = DispatcherQueue::create_on_current_thread(HostCallbacks {
@@ -1023,14 +1042,13 @@ pub fn run_with_input<A: 'static>(
     let app = match make_app() {
         Ok(app) => app,
         Err(error) => {
-            end_run(platform, driver, None);
-            put_loop_back((event_loop, proxy));
-            return Err(error);
+            finish_run(Some((platform, driver, error)));
+            return close_run(platform, (event_loop, proxy));
         }
     };
     let core = Core {
         platform,
-        driver: Rc::clone(&driver),
+        driver,
         app: Box::new(AppAdapter {
             state: app,
             frame,
@@ -1062,30 +1080,38 @@ pub fn run_with_input<A: 'static>(
     let run_result = event_loop
         .run_app_on_demand(&mut handler)
         .map_err(|e| format!("run app: {e}"));
-    let mut core = CORE.with(|it| it.take());
-    let failed = core.as_mut().and_then(|core| core.failed.take());
-    end_run(platform, driver, core);
-    put_loop_back((event_loop, proxy));
-    run_result?;
-    failed.map_or(Ok(()), Err)
+    // A failed loop may have returned without calling exiting.
+    finish_run(None);
+    if let Err(error) = run_result {
+        LAST_RUN.with_borrow_mut(|report| report.error = Some(error));
+    }
+    close_run(platform, (event_loop, proxy))
 }
 
-/// Takes everything of a run away, in this order, also after an error of the loop or of the app; then
-/// there is no `core`. Call it with [`CORE`] empty, because code of the app runs in here.
-fn end_run(platform: &DesktopPlatform, driver: Rc<HostDriver>, mut core: Option<Core>) {
-    // This waits until the render thread has dropped its target, which draws into the window (Uno:
-    // stop the render thread before destroying the window).
-    if let Some(core) = &mut core {
+/// Take the core out before calling any app code. Only a failed launch has a driver but no core.
+fn finish_run(failed_launch: Option<(&DesktopPlatform, Rc<HostDriver>, String)>) {
+    let mut core = CORE.with(|it| it.take());
+    let (platform, driver, report) = if let Some(core) = &mut core {
+        // Join the render thread, including any capture and the drop of its target.
         drop(core.render.take());
-    }
+        let report = RunReport { presented: core.presented, error: core.failed.take() };
+        (core.platform, Rc::clone(&core.driver), report)
+    } else if let Some((platform, driver, error)) = failed_launch {
+        (platform, driver, RunReport { presented: 0, error: Some(error) })
+    } else {
+        return;
+    };
     driver.end(now_ns());
-    let number = core.as_ref().map_or(0, |core| core.number);
     drop(BOUND_WINDOW.with(|it| it.take()));
     drop(core);
     release_driver(platform);
     drop(driver);
-    // The last one: the surface of the core had one too. winit destroys a window with a message, which
-    // only the next run would read. So the window goes by hand below.
+    LAST_RUN.replace(report);
+}
+
+/// winit may still read window messages until the loop returns. Only now release the last handle.
+fn close_run(platform: &DesktopPlatform, kept: crate::event_loop::Loop) -> Result<(), String> {
+    let number = run_window();
     drop(REDRAW_WINDOW.take());
     if number != 0 {
         // SAFETY: the window belongs to this thread and its last handle is gone.
@@ -1095,6 +1121,8 @@ fn end_run(platform: &DesktopPlatform, driver: Rc<HostDriver>, mut core: Option<
     IGNORE_SETTINGS.set(false);
     (platform.changed)();
     (platform.uninstall_services)();
+    put_loop_back(kept);
+    last_run().error.map_or(Ok(()), Err)
 }
 
 /// The window has another scale. See [`Core::set_metrics`] for what the app hears, and when.
@@ -1161,6 +1189,7 @@ mod tests {
     use uno_props::{ClassVTable, LaunchActivatedEventArgs, RoutedEventArgs};
     use uno_types::SizeF;
 
+    mod end;
     mod table;
 
     static APP_VTABLE: ClassVTable = ClassVTable {

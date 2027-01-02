@@ -19,7 +19,7 @@ pub enum HostEvent {
 }
 
 /// The event loop of the process, and the way to it from other threads.
-type Loop = (&'static mut EventLoop<HostEvent>, &'static EventLoopProxy<HostEvent>);
+pub(crate) type Loop = (&'static mut EventLoop<HostEvent>, &'static EventLoopProxy<HostEvent>);
 
 /// When the clock of all runs began. It goes on from one run to the next, so that no time which
 /// something keeps lies in the future.

@@ -362,6 +362,7 @@ fn a_run_that_fails_leaves_nothing() {
         let no_app = || ApplicationHost::launch(create_app, &options).and_then(|_| Err("no app (injected)".to_string()));
         let result = run(no_app, |_: &mut (), _| None, small("Uno no app"));
         assert_eq!(result, Err("no app (injected)".to_string()));
+        assert_eq!(last_run(), RunReport { presented: 0, error: result.err() });
         assert_nothing_is_left("no app");
 
         static NO_SURFACE: DesktopPlatform = DesktopPlatform {
@@ -370,6 +371,7 @@ fn a_run_that_fails_leaves_nothing() {
         };
         let result = host::run(&NO_SURFACE, with_a_border, border_frame, small("Uno no surface"));
         assert_eq!(result, Err("no surface (injected)".to_string()));
+        assert_eq!(last_run(), RunReport { presented: 0, error: result.err() });
         assert_nothing_is_left("no surface");
         let title = system_settings::wide("Uno no surface");
         // SAFETY: `title` ends with NUL; a null class name matches every class.
@@ -386,6 +388,7 @@ fn a_run_that_fails_leaves_nothing() {
         let result = run(with_a_border, border_frame, small("Uno a good run"));
         assert_eq!(result, Ok(()));
         assert!(!LAST.get().is_null());
+        assert_eq!(last_run(), RunReport { presented: 1, error: None });
         assert_nothing_is_left("a good run");
     });
 }

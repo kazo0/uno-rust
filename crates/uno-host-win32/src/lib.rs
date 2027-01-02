@@ -24,7 +24,7 @@ pub mod wndproc_hook;
 
 pub use host::{
     ApplicationHost, ElementHost, ElementHostOptions, FrameCallback, FrameInfo, GlTargetHook,
-    HostConfig, InputCallback,
+    HostConfig, InputCallback, RunReport, last_run,
 };
 #[doc(hidden)]
 pub use host::{left_over, run_window};

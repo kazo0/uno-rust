@@ -18,7 +18,7 @@ pub use event_loop::{
     put_loop_back, since, take_loop,
 };
 pub use host::{
-    ApplicationHost, FrameCallback, FrameInfo, GlTargetHook, HostConfig, InputCallback, run,
+    ApplicationHost, FrameCallback, FrameInfo, GlTargetHook, HostConfig, InputCallback, RunReport, last_run, run,
     run_application, run_with_input, wake_from_system,
 };
 #[doc(hidden)]
