@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const CRATES: [&str; 5] = ["uno-element", "uno-binding", "uno-styling", "uno-host-win32", "uno-xamlc"];
+const CRATES: [&str; 6] = ["uno-element", "uno-binding", "uno-styling", "uno-host-win32", "uno-host-winit", "uno-xamlc"];
 
 /// Public functions that register code of the app and are not named `add_<name>_handler`.
 const PUBLIC: [&str; 7] = [
@@ -61,10 +61,12 @@ const KNOWN: &[(&str, &str, usize, &str)] = &[
     ("add_opened_handler", "uno-element/src/flyout_base.rs", 1, PUBLIC_FUNCTION),
     ("add_closing_handler", "uno-element/src/flyout_base.rs", 1, PUBLIC_FUNCTION),
     ("add_closed_handler", "uno-element/src/flyout_base.rs", 1, PUBLIC_FUNCTION),
-    ("add_closed_handler", "uno-host-win32/src/host.rs", 2, "unit tests for cancellation and close order"),
-    ("add_changed_handler", "uno-host-win32/src/host.rs", 1, "a unit test observes XamlRoot.Changed as the app"),
-    ("add_size_changed_handler", "uno-host-win32/src/host.rs", 1, "a unit test observes Window.SizeChanged as the app"),
-    ("add_handler", "uno-host-win32/src/host.rs", 4, "unit tests for Loaded and Unloaded during a run"),
+    ("add_closed_handler", "uno-host-win32/src/live_tests.rs", 1, "Windows tests count window closes"),
+    ("add_handler", "uno-host-win32/src/live_tests.rs", 2, "Windows tests observe Loaded and Unloaded"),
+    ("add_closed_handler", "uno-host-winit/src/host.rs", 1, "a unit test cancels a window close"),
+    ("add_changed_handler", "uno-host-winit/src/host.rs", 1, "a unit test observes XamlRoot.Changed as the app"),
+    ("add_size_changed_handler", "uno-host-winit/src/host.rs", 1, "a unit test observes Window.SizeChanged as the app"),
+    ("add_handler", "uno-host-winit/src/host.rs", 2, "unit tests for Loaded and Unloaded during a run"),
     ("add_invalidated_handler", "uno-element/src/image_brush.rs", 1, OWN_LIST),
     ("add_measure_invalidated_handler", "uno-element/src/repeater/items_repeater.rs", 1, OWN_LIST),
     ("add_arrange_invalidated_handler", "uno-element/src/repeater/items_repeater.rs", 1, OWN_LIST),
