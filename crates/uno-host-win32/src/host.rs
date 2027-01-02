@@ -39,7 +39,6 @@ use glutin::config::Config;
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
@@ -59,6 +58,7 @@ use uno_host_winit::render_thread::{RenderEvent, RenderHooks, RenderJob, RenderT
 
 use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::key_map::{self, PressedKeys};
+use crate::modal_timer::arm_timer;
 use crate::platform::{GL_CHOICES, POSITION};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_parts};
 
@@ -217,7 +217,6 @@ thread_local! {
     static DRIVER: ManuallyDrop<RefCell<Option<Rc<HostDriver>>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     /// No [`ElementHost`] has taken the driver of the run yet.
     static DRIVER_IS_FREE: Cell<bool> = const { Cell::new(false) };
-    pub(crate) static TIMER_ID: Cell<usize> = const { Cell::new(0) };
     /// See [`ignore_platform_settings`].
     static IGNORE_SETTINGS: Cell<bool> = const { Cell::new(false) };
 }
@@ -680,32 +679,6 @@ impl Core {
     }
 }
 
-/// The time from `now` until the thread timer fires: rounded up, so that it does not come before the
-/// work is due, and never 0. `None`: nothing is due, and there is no timer (CO-73).
-fn timer_ms(now: u64, next_wake: Option<u64>) -> Option<u32> {
-    next_wake.map(|due| due.saturating_sub(now).div_ceil(1_000_000).clamp(1, i32::MAX as u64) as u32)
-}
-
-/// SPIKE-04 deviation (D-04): a Win32 thread timer (`hwnd = NULL`) is dispatched by the
-/// system modal loops too, so the core keeps pumping during a window drag/resize (winit #3272).
-fn arm_timer(now: u64, next_wake: Option<u64>) {
-    TIMER_ID.with(|id| {
-        // SAFETY: a null hwnd is a thread timer; the id is 0 or that of the timer of this thread, and
-        // the proc is a valid extern "system" fn.
-        let new = unsafe {
-            match timer_ms(now, next_wake) {
-                Some(ms) => SetTimer(std::ptr::null_mut(), id.get(), ms, Some(timer_proc)),
-                None if id.get() != 0 => {
-                    KillTimer(std::ptr::null_mut(), id.get());
-                    0
-                }
-                None => 0,
-            }
-        };
-        id.set(new);
-    });
-}
-
 /// How often the host has woken itself: its two timers, a wait that is over at once, and posted work.
 static WAKES: AtomicU64 = AtomicU64::new(0);
 
@@ -720,7 +693,7 @@ fn count_wake() {
     WAKES.fetch_add(1, Ordering::Relaxed);
 }
 
-unsafe extern "system" fn timer_proc(_: HWND, _: u32, _: usize, _: u32) {
+pub(crate) unsafe extern "system" fn timer_proc(_: HWND, _: u32, _: usize, _: u32) {
     count_wake();
     with_core(|core| {
         core.pump();
@@ -1207,6 +1180,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::modal_timer::TIMER_ID;
     use uno_composition::SnapshotItem;
     use uno_element::{DisplayInformation, UIElement, XamlRoot, XamlRootChangedEventArgs};
     use uno_host::services::{DisplayInfo, HostServices};
@@ -2030,24 +2004,6 @@ mod tests {
         draw(&mut core, WINDOW.0, 1.0);
         assert_eq!(HEARD.take(), ["Loaded 640 640x400"]);
         end_app(core);
-    }
-
-    #[test]
-    fn the_timer_waits_as_long_as_nothing_is_due() {
-        const NOW: u64 = 5_000 * MS;
-        let day = 86_400_000 * MS;
-        for (next_wake, expected) in [
-            (None, None),
-            (Some(0), Some(1)),
-            (Some(NOW), Some(1)),
-            (Some(NOW + 400_000), Some(1)),
-            (Some(NOW + 1_400_000), Some(2)),
-            (Some(NOW + 600_000 * MS), Some(600_000)),
-            (Some(NOW + 60 * day), Some(i32::MAX as u32)),
-            (Some(u64::MAX), Some(i32::MAX as u32)),
-        ] {
-            assert_eq!(timer_ms(NOW, next_wake), expected, "{next_wake:?}");
-        }
     }
 
     #[test]

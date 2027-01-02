@@ -304,7 +304,7 @@ fn create_app() -> Strong<DependencyObject> {
 fn assert_nothing_is_left(run: &str) {
     let left = [
         ("services", uno_host::services::display_information(0).is_some()),
-        ("timer", host::TIMER_ID.get() != 0),
+        ("timer", modal_timer::TIMER_ID.get() != 0),
         ("hook", wndproc_hook::is_installed(LAST.get())),
         ("native window", exists(LAST.get())),
     ];

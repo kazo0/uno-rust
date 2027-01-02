@@ -17,6 +17,7 @@ mod host;
 mod live_tests;
 pub mod host_services;
 pub mod ime;
+mod modal_timer;
 mod platform;
 pub mod pointer_map;
 mod system_settings;
