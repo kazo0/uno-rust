@@ -201,7 +201,7 @@ type Scenario = (&'static str, fn(first: bool));
 
 /// The ends of a thread. `ends_main.rs` tries them on the main thread,
 /// which the test harness gives to no test.
-pub const SCENARIOS: [Scenario; 13] = [
+pub const SCENARIOS: [Scenario; 16] = [
     ("a_thread_that_ends_with_events_that_wait_ends_well", with_events_that_wait),
     ("an_app_that_never_ended_ends_well", with_an_app_that_never_ended),
     ("handlers_of_an_app_that_never_ended_end_well", with_handlers_to_release),
@@ -215,6 +215,9 @@ pub const SCENARIOS: [Scenario; 13] = [
     ("elements_of_every_class_that_the_app_keeps_end_well", with_elements_of_every_class),
     ("a_provider_with_a_pending_transition_ends_well", with_a_pending_transition),
     ("a_root_that_the_app_keeps_ends_well", with_a_root_of_the_app),
+    ("a_focused_root_that_the_app_keeps_ends_well", with_a_focused_root),
+    ("a_root_with_a_release_that_the_app_keeps_ends_well", with_a_root_with_a_release),
+    ("a_xaml_root_that_outlives_its_content_root_ends_well", with_a_xaml_root),
 ];
 
 /// Runs this program again as a child process for `scenario`, with the thread-locals of the app made
@@ -334,6 +337,21 @@ fn a_provider_with_a_pending_transition_ends_well() {
 #[test]
 fn a_root_that_the_app_keeps_ends_well() {
     assert_ends_well_on_a_second_thread("a_root_that_the_app_keeps_ends_well");
+}
+
+#[test]
+fn a_focused_root_that_the_app_keeps_ends_well() {
+    assert_ends_well_on_a_second_thread("a_focused_root_that_the_app_keeps_ends_well");
+}
+
+#[test]
+fn a_root_with_a_release_that_the_app_keeps_ends_well() {
+    assert_ends_well_on_a_second_thread("a_root_with_a_release_that_the_app_keeps_ends_well");
+}
+
+#[test]
+fn a_xaml_root_that_outlives_its_content_root_ends_well() {
+    assert_ends_well_on_a_second_thread("a_xaml_root_that_outlives_its_content_root_ends_well");
 }
 
 /// A process that aborts ends at once, without a window that waits for a click.
@@ -716,6 +734,71 @@ fn with_a_root_of_the_app(first: bool) {
     update_layout(&root).expect("layout");
     pump(&queue);
     KEPT_ROOT.set(Some((root, queue)));
+}
+
+#[test]
+fn a_root_without_a_queue_still_releases_its_changed_handlers() {
+    thread_local! {
+        static RELEASES: Cell<u32> = const { Cell::new(0) };
+    }
+    extern "C" fn released(_: *mut c_void) {
+        RELEASES.set(RELEASES.get() + 1);
+    }
+    let queue = queue();
+    let root = root_with(&Canvas::create());
+    let handle = root.xaml_root();
+    handle.add_changed_handler(on_root_changed, std::ptr::null_mut(), Some(released));
+    drop(queue);
+    drop(root);
+    assert_eq!(RELEASES.get(), 0);
+    drop(handle);
+    assert_eq!(RELEASES.get(), 1);
+}
+
+/// The ordinary leave tables can still be there when the first focus tables have gone.
+fn with_a_focused_root(first: bool) {
+    let queue = queue();
+    let root = Rc::new(root_with(&Canvas::create()));
+    root.set_root_visual(None).expect("ordinary leave");
+    let button = Button::create();
+    root.set_root_visual(Some(button.clone())).expect("button");
+    if first {
+        KEPT_ROOT.with(|_| ());
+    }
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+    pump(&queue);
+    KEPT_ROOT.set(Some((root, queue)));
+}
+
+/// Releasing XamlRoot.Changed can call back into a destroyed thread-local of the app.
+fn with_a_root_with_a_release(first: bool) {
+    if first {
+        KEPT_ROOT.with(|_| ());
+    }
+    let queue = queue();
+    let page = Canvas::create();
+    UIElement::add_handler(&page, FrameworkElement::LOADED, on_event, std::ptr::null_mut(), Some(release), false);
+    let root = Rc::new(root_with(&page));
+    root.xaml_root().add_changed_handler(on_root_changed, std::ptr::null_mut(), Some(release));
+    OF_THE_APP.with(|_| ());
+    KEPT_ROOT.set(Some((root, queue)));
+}
+
+/// The XamlRoot alone can keep the handler list alive after an ordinary close.
+fn with_a_xaml_root(first: bool) {
+    thread_local! {
+        static HANDLE: RefCell<Option<XamlRoot>> = const { RefCell::new(None) };
+    }
+    if first {
+        HANDLE.with(|_| ());
+    }
+    let _queue = queue();
+    let root = root_with(&Canvas::create());
+    let handle = root.xaml_root();
+    handle.add_changed_handler(on_root_changed, std::ptr::null_mut(), Some(release));
+    drop(root);
+    OF_THE_APP.with(|_| ());
+    HANDLE.set(Some(handle));
 }
 
 // What the app has put into an object that the thread keeps, also after a good end of the app.

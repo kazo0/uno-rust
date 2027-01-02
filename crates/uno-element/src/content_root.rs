@@ -80,11 +80,11 @@ pub(crate) struct ContentRootState {
     key_tip_manager: RefCell<crate::key_tip_manager::KeyTipManager>,
 }
 
-/// A queue and the root registry can outlive other thread-locals used on every leave.
-/// Check before releasing focus or closing popups, since either can call back into the app.
-fn can_leave_tree() -> bool {
-    has_dispatcher()
-        && ROOT_REGISTRY.try_with(|_| ()).is_ok()
+/// The dispatcher and the root registry can outlive the tables used to leave a tree.
+/// A destroyed table means thread exit. A missing dispatcher alone does not.
+fn leave_tables_available() -> bool {
+    ROOT_REGISTRY.try_with(|_| ()).is_ok()
+        && crate::focus_manager::can_leave_tree()
         && crate::flyout_base::can_leave_tree()
         && crate::context_menu_processor::can_leave_tree()
         && crate::gesture_input::can_leave_tree()
@@ -93,12 +93,21 @@ fn can_leave_tree() -> bool {
 
 impl Drop for ContentRootState {
     fn drop(&mut self) {
+        // A XamlRoot handle can outlive ContentRoot. At thread exit the handler contexts
+        // may already be gone, so discard the records without calling their release functions.
+        let tables_available = leave_tables_available();
+        if !tables_available {
+            self.changed_handlers.get_mut().records.clear();
+        }
         // A content root going away closes its open popups (`CPopupRoot::
         // CloseAllPopupsForTreeReset`, Popup.cpp:3987-4024) without raising `Closed`. Closing sets
         // `IsOpen`, which observers and bindings of the app hear. So without a queue only the
         // children of the popups leave (see `ContentRoot::drop`).
         if let Some(popup_root) = self.popup_root.get_mut().take() {
-            if can_leave_tree() {
+            if !tables_available {
+                // The popup's children can have release callbacks of their own (T-15-11).
+                std::mem::forget(popup_root);
+            } else if has_dispatcher() {
                 crate::popup_root::close_all_silently(&popup_root);
             } else {
                 live_tree::leave_silently(&popup_root);
@@ -516,11 +525,16 @@ impl Drop for ContentRoot {
     ///
     /// This is the safety net: a clean end sets the root visual to `None` before, in a normal call.
     /// With a dispatcher queue the tree leaves as in that call, which can run code of the app here.
-    /// Without one, or if a table needed to leave has already been destroyed, the thread
-    /// may be ending, so the elements only stop being live
-    /// ([`live_tree::leave_silently`]).
+    /// Without one, the elements only stop being live ([`live_tree::leave_silently`]).
     fn drop(&mut self) {
-        if can_leave_tree() {
+        if !leave_tables_available() {
+            // The thread is ending. Even dropping the last reference after a silent walk
+            // would run release callbacks of the page, its children and any open popups.
+            // Retain the tree as for pending events (T-15-11). A normal close never does this.
+            std::mem::forget(Rc::clone(&self.state));
+            return;
+        }
+        if has_dispatcher() {
             if self.state.root_visual().is_some() {
                 let _ = self.set_root_visual(None);
             }

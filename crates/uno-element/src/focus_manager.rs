@@ -1092,6 +1092,11 @@ thread_local! {
     static NEXT_QUEUED_FOCUS_EVENT: Cell<usize> = const { Cell::new(1) };
 }
 
+/// Clearing focus on root removal uses both static handlers and pending focus events.
+pub(crate) fn can_leave_tree() -> bool {
+    STATIC_HANDLERS.try_with(|_| ()).is_ok() && QUEUED_FOCUS_EVENTS.try_with(|_| ()).is_ok()
+}
+
 /// Posts `event` to the current thread's dispatcher; raises it at once when there is none.
 fn queue_focus_event(event: QueuedFocusEvent) {
     let Some(queue) = DispatcherQueue::get_for_current_thread() else {
