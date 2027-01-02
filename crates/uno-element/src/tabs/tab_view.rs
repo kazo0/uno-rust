@@ -315,7 +315,7 @@ fn create_tab_view(type_index: TypeIndex) -> Strong<DependencyObject> {
         id
     });
     LINKS.with(|links| links.borrow_mut().push((link, tab_view.downgrade())));
-    let token = ItemCollection::add_vector_changed(&items, on_tab_items_vector_changed, link_ctx(link));
+    let token = ItemCollection::add_framework_vector_changed(&items, on_tab_items_vector_changed, link_ctx(link));
     let _ = tab_view.set_value_internal(PropertyIndex(PROP_TABVIEW_TABITEMS), Value::Object(items.clone()));
     tab_view.class_data_mut::<ControlData, _>(|data| {
         data.extra = Some(Box::new(TabViewData {

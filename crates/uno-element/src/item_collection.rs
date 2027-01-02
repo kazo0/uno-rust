@@ -118,6 +118,15 @@ impl ItemCollection {
         callback: VectorChangedFn,
         ctx: *mut c_void,
     ) -> u64 {
+        Self::vector(collection).add_observer(callback, ctx, uno_props::handler_nesting::Listener::App)
+    }
+
+    /// Control state and realized containers must follow Items even during loop recovery.
+    pub(crate) fn add_framework_vector_changed(
+        collection: &DependencyObject,
+        callback: VectorChangedFn,
+        ctx: *mut c_void,
+    ) -> u64 {
         Self::vector(collection).add_vector_changed(callback, ctx)
     }
 

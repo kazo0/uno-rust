@@ -214,7 +214,7 @@ fn create_flip_view(type_index: TypeIndex) -> Strong<DependencyObject> {
     });
     // Registered after `Selector`'s own items observer, so it runs once the base
     // `OnItemsChanged` processing has settled the selection.
-    ItemCollection::add_vector_changed(&ItemsControl::items(&control), after_items_changed, link_ctx(link));
+    ItemCollection::add_framework_vector_changed(&ItemsControl::items(&control), after_items_changed, link_ctx(link));
     for (event, handler) in [
         (EVENT_UIELEMENT_POINTERWHEELCHANGED, on_pointer_wheel_changed as crate::routed_event::RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered),

@@ -10,7 +10,7 @@ A round is what the round before it brought, so a handler that makes a thousand 
 
 **Selection.** The requests that wait are dropped. The selection is checked against the items once more, so an item that a handler removed is not selected any more, and the app hears of that. Then SelectedIndex, SelectedItem and SelectedValue are written back from the selection that is shown. No handler of the app is called for this last write.
 
-**Collections.** The changes that wait are dropped, and every observer gets one Reset, which tells it to read the collection again. An observer that changes the collection even then does not get another one; the others get a second Reset after it. So a list shows the items that are in the collection. No handler of the app for an event or a property is called while the lists take the Reset. One case stays: a list whose own Items have an observer that changes the source of the list at each change can miss the last of these changes.
+**Collections.** The changes that wait are dropped, and every observer gets one Reset, which tells it to read the collection again. An observer that changes the collection even then does not get another one; the others get a second Reset after it. So a list shows the items that are in the collection. No handler of the app for an event or a property is called while the lists take the Reset. The final Reset still reaches the observers of the source. While a list copies it into Items, the control updates its containers and skips app observers of Items so they cannot change the source again.
 
 **x:Bind.** The last value goes to the target once more without a listener of the app, so target and source are equal, as in `28-01-binding-change-during-transfer.md`.
 

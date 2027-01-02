@@ -10,6 +10,7 @@
 //! | `UIElement::add_handler` | `UIElement::add_framework_handler` or `event_manager::add_handler_record` |
 //! | `events::add_handler_record` | `events::add_framework_handler_record` |
 //! | `register_property_changed_callback` | `register_framework_callback` |
+//! | `ItemCollection::add_vector_changed` | `ItemCollection::add_framework_vector_changed` |
 //!
 //! [`calls`] finds every use of a door of the app in the port, also through a public function such
 //! as `add_current_state_changed`. [`KNOWN`] has each of them with a reason. It reads names, not
@@ -127,6 +128,7 @@ fn calls(source: &str) -> Vec<Call> {
             let reached = || before.ends_with("::") || before.ends_with('.') || imported(word);
             let is_call = match word {
                 "add_handler" => before.ends_with("UIElement::"),
+                "add_vector_changed" => before.ends_with("ItemCollection::"),
                 "add_framework_handler" => false,
                 "add_app_handler_record" => true,
                 "add_handler_record" => !before.ends_with("event_manager::") && reached(),
@@ -231,6 +233,8 @@ fn add_event_handler(group: &DependencyObject) {
     group.register_framework_callback(property);
     Window::add_handler(group);
     unregister_completed_callback(group);
+    ItemCollection::add_vector_changed(group);
+    ItemCollection::add_framework_vector_changed(group);
 }
 ";
     let found: Vec<_> = calls(source)
@@ -245,6 +249,7 @@ fn add_event_handler(group: &DependencyObject) {
         (12, "add_opened_handler", true),
         (15, "add_click_handler", false),
         (16, "add_current_state_changed", false),
+        (24, "add_vector_changed", false),
     ];
     assert_eq!(found, expected.map(|(line, name, public)| (line, name.to_owned(), public)));
 

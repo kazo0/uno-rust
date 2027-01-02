@@ -234,7 +234,7 @@ fn create_items_control_with(
     });
     LINKS.with(|links| links.borrow_mut().push((link, control.downgrade())));
     let items = ItemCollection::create();
-    ItemCollection::add_vector_changed(&items, on_items_vector_changed, link_ctx(link));
+    ItemCollection::add_framework_vector_changed(&items, on_items_vector_changed, link_ctx(link));
     let _ = control.set_value_internal(PropertyIndex(PROP_ITEMSCONTROL_ITEMS), Value::Object(items));
     control.class_data_mut::<ControlData, _>(|data| {
         data.extra = Some(Box::new(ItemsControlData {

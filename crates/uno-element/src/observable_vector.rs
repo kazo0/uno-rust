@@ -92,6 +92,7 @@ struct VectorObserver {
     token: u64,
     callback: VectorChangedFn,
     ctx: *mut c_void,
+    listener: Listener,
 }
 
 thread_local! {
@@ -294,6 +295,10 @@ impl ObservableVector {
 
     /// Registers a `VectorChanged` observer and returns its token.
     pub fn add_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
+        self.add_observer(callback, ctx, Listener::Framework)
+    }
+
+    pub(crate) fn add_observer(&self, callback: VectorChangedFn, ctx: *mut c_void, listener: Listener) -> u64 {
         let token = NEXT_TOKEN.with(|c| {
             let token = c.get();
             c.set(token.wrapping_add(1));
@@ -303,6 +308,7 @@ impl ObservableVector {
             token,
             callback,
             ctx,
+            listener,
         });
         token
     }
@@ -352,14 +358,14 @@ impl ObservableVector {
             };
             let snapshot: Vec<VectorObserver> = self.observers.borrow().clone();
             for observer in &snapshot {
-                self.notify(observer, change, index);
+                self.notify(observer, change, index, observer.listener);
             }
         }
         self.dispatching.set(false);
     }
 
     /// Returns whether the observer changed the collection.
-    fn notify(&self, observer: &VectorObserver, change: CollectionChange, index: u32) -> bool {
+    fn notify(&self, observer: &VectorObserver, change: CollectionChange, index: u32, listener: Listener) -> bool {
         // An observer removed during an earlier callback of this dispatch does not receive the
         // notification.
         let registered = self.observers.borrow().iter().any(|o| o.token == observer.token);
@@ -372,7 +378,7 @@ impl ObservableVector {
                 observer.callback as usize,
                 observer.ctx.addr(),
                 None,
-                Listener::Framework,
+                listener,
             )
         {
             (observer.callback)(observer.ctx, change, index);
@@ -384,8 +390,6 @@ impl ObservableVector {
     /// the changes that still wait, and it tells every observer to read the collection again. An
     /// observer that changes the collection even then does not get another one; all the others get
     /// it again after that, so the last thing that a list sees is the final state.
-    // ponytail: a list whose own items have an observer that changes this collection counts as such
-    // an observer, so it can miss that last change. Two kinds of observers would end that.
     fn stop_loop(&self) {
         let quiet = handler_nesting::without_app_listeners();
         handler_nesting::loop_stopped(
@@ -398,7 +402,10 @@ impl ObservableVector {
         let mut observers: Vec<VectorObserver> = self.observers.borrow().clone();
         loop {
             let count = observers.len();
-            observers.retain(|observer| !self.notify(observer, CollectionChange::Reset, 0));
+            // The source owes its observers a final Reset, even in the quiet pass. A
+            // list mirroring that Reset into its own Items still calls its framework
+            // listeners, but an app observer there cannot change this source again.
+            observers.retain(|observer| !self.notify(observer, CollectionChange::Reset, 0, Listener::Framework));
             if observers.len() == count {
                 break;
             }

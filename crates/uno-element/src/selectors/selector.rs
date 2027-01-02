@@ -280,7 +280,7 @@ pub(crate) fn create_selector_derived(
     let control = ItemsControl::create_derived(type_index, vtable);
     let link = register(&control);
     let items = ItemsControl::items(&control);
-    ItemCollection::add_vector_changed(&items, on_items_changed, link_ctx(link));
+    ItemCollection::add_framework_vector_changed(&items, on_items_changed, link_ctx(link));
     control
 }
 

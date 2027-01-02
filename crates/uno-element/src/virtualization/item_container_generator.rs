@@ -743,7 +743,7 @@ impl ItemContainerGenerator {
         LINKS.with(|links| links.borrow_mut().push((link, generator.downgrade())));
         let items = ItemsControl::items(host);
         let count = ItemCollection::size(&items) as usize;
-        let token = ItemCollection::add_vector_changed(
+        let token = ItemCollection::add_framework_vector_changed(
             &items,
             on_items_vector_changed,
             link_ctx(link),

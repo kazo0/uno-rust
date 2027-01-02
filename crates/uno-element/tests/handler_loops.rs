@@ -914,6 +914,34 @@ fn runaway_collection_ends_with_the_same_items() {
     }
 }
 
+#[test]
+fn runaway_items_observer_does_not_leave_the_list_one_change_behind() {
+    let lists = Lists::new(&[], false, 3);
+    let calls = Rc::new(Cell::new(0));
+    let seen = Rc::clone(&calls);
+    let active = Rc::clone(&lists.active);
+    let source = lists.source.clone();
+    observe(&ItemsControl::items(&lists.list), move |_, _| {
+        seen.set(seen.get() + 1);
+        if active.get() && seen.get() < MOST_CALLS {
+            ItemCollection::set_at(&source, 0, text(&format!("edit {}", seen.get()))).expect("first item");
+        }
+    });
+    ItemCollection::append(&lists.source, text("start"));
+    assert_one_report("collection");
+    assert!((2..MOST_CALLS).contains(&calls.get()));
+    layout_and_pump(&lists.root);
+    lists.assert_shows_the_source("after the final reset");
+
+    lists.active.set(false);
+    let before = calls.get();
+    ItemCollection::append(&lists.source, text("next"));
+    assert_eq!(calls.get(), before + 1);
+    layout_and_pump(&lists.root);
+    lists.assert_shows_the_source("after an independent change");
+    assert_no_report();
+}
+
 /// One observer with two new items for each change: 250 rounds would be 2^250 items.
 #[test]
 fn runaway_collection_that_doubles() {

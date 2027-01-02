@@ -594,9 +594,9 @@ fn create_navigation_view(type_index: TypeIndex) -> Strong<DependencyObject> {
     LINKS.with(|links| links.borrow_mut().push((link, nav.downgrade())));
 
     let menu_items = ItemCollection::create();
-    ItemCollection::add_vector_changed(&menu_items, on_menu_items_changed, link_ctx(link));
+    ItemCollection::add_framework_vector_changed(&menu_items, on_menu_items_changed, link_ctx(link));
     let footer_items = ItemCollection::create();
-    ItemCollection::add_vector_changed(&footer_items, on_footer_items_changed, link_ctx(link));
+    ItemCollection::add_framework_vector_changed(&footer_items, on_footer_items_changed, link_ctx(link));
     let template_settings = NavigationViewTemplateSettings::create();
     let _ = nav.set_value_internal(
         PropertyIndex(PROP_NAVIGATIONVIEW_TEMPLATESETTINGS),
