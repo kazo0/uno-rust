@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 16
 current_phase_name: Shared Desktop Loop
 status: executing
-stopped_at: Plan 16-03 implemented, next 16-04
-last_updated: "2027-01-02T14:54:39.701703+00:00"
+stopped_at: Plan 16-04 implemented, next 16-12
+last_updated: "2027-01-02T15:29:40.824007+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the four shared desktop moves, 31 shared tests and 84 candidate hashes
-state_head: a5f38281c9ac86e9e9d69524179b443fefd0866c
+last_activity_desc: Verified nested Windows message dispatch and all 84 candidate hashes
+state_head: dec6e630a11d09c92e41f223badef1c6d203ef33
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 16 — Shared Desktop Loop
-Plan: 3 of 13 implemented. Next is 16-04 for Windows platform services and the modal timer.
-Status: 16-02 and 16-03 await 11 screen checks and touch and pen injection. Live frame timing also remains open. Phase 15 owner checks remain open.
-Last activity: 2027-01-02 — Verified a5f38281. See 16-03-SUMMARY.md.
+Plan: 4 of 13 implemented. Next is 16-12 for display scale, GPU surfaces and window queries.
+Status: 16-02 through 16-04 await 11 screen checks and touch and pen injection. Live frame timing also remains open. Phase 15 owner checks remain open.
+Last activity: 2027-01-02 — Verified dec6e630. See 16-04-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,7 +236,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 16-04, then 16-12. Recheck Windows on CI after 16-05.
+Stopped at: Continue with 16-12, then 16-05. Recheck Windows on CI after 16-05.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
