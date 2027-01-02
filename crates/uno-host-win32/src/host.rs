@@ -57,7 +57,7 @@ use winit::window::{Window, WindowId};
 use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::host_services;
 use crate::key_map::{self, PressedKeys};
-use crate::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
+use uno_host_winit::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_parts};
 use crate::wndproc_hook;
 

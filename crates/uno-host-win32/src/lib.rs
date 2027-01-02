@@ -14,7 +14,6 @@ pub mod ime;
 pub mod key_map;
 pub mod pointer_map;
 mod render_pacer;
-mod render_thread;
 mod surfaces;
 pub mod wndproc_hook;
 
@@ -27,7 +26,7 @@ pub use host::{
 pub use host::wakes;
 pub use uno_host::input_event::InputEvent;
 pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
-pub use render_thread::{
+pub use uno_host_winit::render_thread::{
     CreateTarget, FramePixels, NotifyFn, RenderEvent, RenderJob, RenderTarget, RenderThread,
     SubmitOutcome,
 };

@@ -6,3 +6,5 @@
 use glutin as _;
 use raw_window_handle as _;
 use softbuffer as _;
+
+pub mod render_thread;
