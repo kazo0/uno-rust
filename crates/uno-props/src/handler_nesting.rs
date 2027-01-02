@@ -327,14 +327,20 @@ fn report() {
         return;
     }
     let text = text(raised);
-    // Not `eprintln!`, which panics when nobody can read the line.
-    let _ = writeln!(std::io::stderr(), "uno: handlers stopped: {text}");
+    write_report(std::io::stderr(), &text);
     if let Some(reporter) = STATE.with(|state| state.reporter.get()) {
         STATE.with(|state| state.reporting.set(true));
         let _reporting = Reporting;
         // The app goes on whether or not it handled the error.
         reporter(&text);
     }
+}
+
+fn write_report(mut out: impl Write, text: &str) {
+    // Build the line before writing it. When stdout and stderr share a pipe, a test
+    // result can otherwise land between the prefix and the message. Ignore I/O errors.
+    let line = format!("uno: handlers stopped: {text}\n");
+    let _ = out.write_all(line.as_bytes());
 }
 
 /// `ToolTip.Opened`, or the sentence. An id that the metadata does not know stays a number.
@@ -406,6 +412,25 @@ mod tests {
 
     thread_local! {
         static REPORTS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn the_report_reaches_the_writer_in_one_piece() {
+        struct Writes(Vec<Vec<u8>>);
+        impl Write for Writes {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.push(bytes.to_vec());
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let mut out = Writes(Vec::new());
+        write_report(&mut out, "loop");
+        assert_eq!(out.0.len(), 1);
+        assert_eq!(out.0[0], b"uno: handlers stopped: loop\n");
     }
 
     fn count(text: &str) -> bool {
