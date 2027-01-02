@@ -67,7 +67,7 @@ Paths below are relative to `crates/`. The old column uses the phase base unless
 
 The run signatures and repository callers are unchanged. One earlier phase-16 change matters to direct surface users outside this tree. `SoftwareSurface::new` has taken `Arc<Window>` since 16-04, where the phase base took `Rc<Window>`.
 
-For 17-08, keep the real keyboard test under `-p uno-host-win32`. For 19-07, route platform operations through `DesktopPlatform`. When merging phase 28, include `uno-host-winit` in the crate list in `listener_doors.rs` and count one `add_closed_handler` in each of the shared host and Windows live tests. That test file is absent here.
+For 17-08, keep the real keyboard test under `-p uno-host-win32`. For 19-07, route platform operations through `DesktopPlatform`. The Phase 28 merge below updates the listener inventory for both desktop crates.
 
 ## Local verification
 
@@ -97,6 +97,14 @@ Both runs of `surface_loss_win32` passed `no_picture`, `nothing_changed`, `bad_c
 The workspace idle frame and wake counts held at (2, 2) for five seconds and the minimised counts held at (26, 3). Five ticks produced zero frames while minimised. The screen checks still failed.
 
 Local evidence is in `target/16-05-*`. See `results.txt`, `checks.log`, `tree-locked.log`, `build.log`, `clippy.log`, `clippy-linux.log`, `winit.log`, `win32.log`, `surface.log`, `test.log`, `counts.log`, `port-status.log`, `pictures.log`, `candidates.sha256`, `image-final.log`, `size-before.log` and `size-after.log`.
+
+## Integration with Phase 28
+
+After merging main at `d7ab2bc8`, the listener check failed on four references to the former host file and three unlisted calls in the Windows live tests. Commit `74966e0a` adds the shared crate to the scan and retains all eight listener registrations. Five are in the shared host and three in Windows live tests.
+
+All three listener checks, 76 shared host tests, 54 Windows host tests and strict Clippy for the listener test passed. The integrated Windows executable measured 7,055,872 bytes, leaving 64,102 bytes under the unchanged cap. See `target/16-05-guard-*.log`. The earlier workspace and image comparison results describe the branch before this merge.
+
+The [Phase 28 Windows CI run](https://github.com/kazo0/uno-rust/actions/runs/53321296092/job/165130571169) passed all 15 surface scenarios and the pointer injection test. The updated desktop branch still needs its own four-platform CI run.
 
 ## Self-Check: CHECKPOINT
 
