@@ -1,9 +1,9 @@
 ---
 phase: "15"
 slug: "one-host-driver"
-status: open
+status: secured
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
-threats_open: 1
+threats_open: 0
 asvs_level: 1
 created: "2027-01-01"
 ---
@@ -14,15 +14,15 @@ created: "2027-01-01"
 
 The gsd-security-auditor wrote this register on 2027-01-01 and found 29 threats closed and 5 open. Fixes of the same day were for four of these: T-15-09 (high, it blocks), T-15-36 (medium), T-15-35 and T-15-37 (low). This paper then called all four closed. **That was too early for two of them:** an independent audit at `1542eb7c` found that T-15-09 and T-15-37 were only partly fixed, and one new point, N2, which belongs to T-15-35.
 
-A second round of fixes came (`60e764ee`, `48ad1857`, `07dfa733`, `e6e1b50b`, `6dd0a267`). The independent auditor read it at `b5b273ef` and ran tests. **T-15-37 and N2 are closed. T-15-09 stays open and blocks, for one way that is left:** an app that keeps a button with a command in a thread-local of its own aborts the process, also after a normal end. All else of T-15-09 is fixed. 15-REVIEW-FIX.md has the red runs of the fixers and a table of all thread-locals that can hold something of an app.
+The audit at `b5b273ef` closed T-15-37 and N2. It reproduced an abort when an app kept a button with a command in its own thread-local storage. A further review at `a11f44b4` found two ways a retained root could still call into destroyed state. The independent review at `560e0c00` confirmed the fixes for these paths.
 
-It holds 38 threats now: 32 closed, 1 accepted by its plan (T-15-11, low), 3 open until the paper of plan 15-09 is written (T-15-31, T-15-32, T-15-33), 1 open that blocks (T-15-09, high), and 1 open below the blocking severity (T-15-18, low), which phase 28 takes.
+Of 38 threats, 36 are mitigated. Plan 15-10 accepts T-15-11. T-15-18 remains open for Phase 28 at low severity. No blocking threat remains.
 
 ## Scope and method
 
 - The register covers all eleven plans: T-15-01 to T-15-35, and T-15-SC, which repeats in every plan. The audit added T-15-36 and T-15-37.
 - The audit read `dbe4e1d3`. The base of the phase is `18665065` (origin/main and the merge base). The phase has 100 commits and changes 142 files.
-- **Plan 15-09 is not built.** Its three threats of its own are open until its paper is written. They are not counted as blocking.
+- The checklist for 15-09 is in the branch. Its results table is empty pending the owner’s checks.
 - **The first audit checked by reading only.** It ran no build and no test. A named test exists and checks the named thing; that it passes is a claim of the summaries. No log was read. A claim in a summary was not taken as evidence.
 - **The audit at `b5b273ef`** covers T-15-09, T-15-11, T-15-35 with N2, and T-15-37 only. It ran on Windows, and all passed: `ends`, `ends_main` and `host_driver` of `uno-element`, the two tests `a_thread_that_ends_*` of `uno-host-win32`, `thread_end` of `uno-theme-fluent`, and the tests of the new check in `xtask`. It also ran the check itself on the sources of `1542eb7c` and `b5b273ef`, and a small program of its own against the crates, which is not in the repository. It did not run the whole test suite, and not the browser.
 - The line numbers are those of `dbe4e1d3`, but in the rows that name `2520c035`, `6dd0a267` or `b5b273ef` they are those of that commit.
@@ -58,7 +58,7 @@ Category: S spoofing, T tampering, R repudiation, I information disclosure, D de
 | T-15-06 | 15-03 | D | A driver that refuses the robust context | high | mitigate | `win32/src/surfaces.rs` 259 tries the robust context and then the plain one; the version check (234) and the fall back to software stay. Unit tested. Missing clause: the session of 15-03 had OpenGL 1.1, so no real driver has answered yet | closed |
 | T-15-07 | 15-03 | T | The pointer of the reset function | high | mitigate | `surfaces.rs` 283 leaves out null and the values 1, 2, 3 and -1; the four names (274) have one signature (271). It is looked up with the context current (354, 372), only for a robust context, and kept with that context. Unit tested | closed |
 | T-15-08 | 15-03 | D | A driver that reports a reset for good | medium | mitigate | `win32/src/host.rs`, `next_step`: GL, GL once more, then software, with unit tests. `win32/src/render_thread.rs` 326 and 339 ask before and after the frame; `win32/tests/render_thread.rs` 560 and 572. `loss.rs`, scenario `reset_reported`, checks the attempts. Missing clause: when each reset comes after 60 good frames or more, GL is made again each time. That is a driver that works in between, not one that reports a reset for good, and the old surface goes before the new one is made, so nothing piles up | closed |
-| T-15-09 | 15-10 | D | Code of the app while thread-locals are destroyed | high | mitigate | **First round,** at `2520c035`: `CURRENT` and `WINDOW` in `crates/uno-styling/src/application.rs` 100 and 105, `DRIVER` and `BOUND_WINDOW` in `win32/src/host.rs` 231 and 238, the time manager, and the tables of `el` that can have the last reference to an object are in `ManuallyDrop`, as `PENDING` in `el/src/event_manager.rs`. `el/src/live_tree.rs`: the walk of `Drop for ContentRoot` calls no code of the app. `el/tests/ends.rs` 190: seven ends in child processes, on a second thread and with `ends_main.rs` on the main thread, each with the thread-locals of the app made first and last; `a_thread_that_ends_with_a_driver_releases_nothing` (`win32/src/host.rs` 2018). **The independent audit at `1542eb7c`** found ten thread-locals that this had missed, among them the images that load, where the process aborted, and `CORE`, which a panic in a callback leaves full. **Second round,** at `6dd0a267`: these ten and five more are in `ManuallyDrop` too. All 61 thread-locals that can hold something of an app or a type with a drop are in a table in 15-REVIEW-FIX.md: 43 have no destructor, 18 keep it with a reason, and `stub-gate` (`tools/xtask/src/thread_locals.rs`) reports a new one without either. `el/tests/ends.rs`: nine ends in child processes, and a test for each other table; `crates/uno-theme-fluent/tests/thread_end.rs`; `a_thread_that_ends_with_a_core_drops_nothing` (`win32/src/host.rs` 2042). **The audit at `b5b273ef`** confirms this for all tables of the framework. **Not stopped:** an element that the app keeps in a thread-local of its own. `el/src/button.rs` 376 asks `COMMAND_SUBSCRIBERS` with `with` when a button is freed, and the process aborts. See "Open threats" | **open** |
+| T-15-09 | 15-10 | D | Code of the app while thread-locals are destroyed | high | mitigate | **First round,** at `2520c035`: `CURRENT` and `WINDOW` in `crates/uno-styling/src/application.rs` 100 and 105, `DRIVER` and `BOUND_WINDOW` in `win32/src/host.rs` 231 and 238, the time manager, and the tables of `el` that can have the last reference to an object are in `ManuallyDrop`, as `PENDING` in `el/src/event_manager.rs`. `el/src/live_tree.rs`: the walk of `Drop for ContentRoot` calls no code of the app. `el/tests/ends.rs` 190: seven ends in child processes, on a second thread and with `ends_main.rs` on the main thread, each with the thread-locals of the app made first and last; `a_thread_that_ends_with_a_driver_releases_nothing` (`win32/src/host.rs` 2018). **The independent audit at `1542eb7c`** found ten thread-locals that this had missed, among them the images that load, where the process aborted, and `CORE`, which a panic in a callback leaves full. **Second round,** at `6dd0a267`: these ten and five more are in `ManuallyDrop` too. All 61 thread-locals that can hold something of an app or a type with a drop are in a table in 15-REVIEW-FIX.md: 43 have no destructor, 18 keep it with a reason, and `stub-gate` (`tools/xtask/src/thread_locals.rs`) reports a new one without either. `el/tests/ends.rs`: nine ends in child processes, and a test for each other table; `crates/uno-theme-fluent/tests/thread_end.rs`; `a_thread_that_ends_with_a_core_drops_nothing` (`win32/src/host.rs` 2042). **The audit at `b5b273ef`** confirms this for all tables of the framework. At `560e0c00` the framework also handles app-owned roots, commands and pending transitions when their tables have gone. See the 2027-01-02 recheck below. | closed |
 | T-15-10 | 15-10 | E | A foreign class after its host has gone | high | mitigate | `live_tree.rs` 390 asks the nearest class with a number below `DYNAMIC_BASE`. `ends.rs` 500: `the_silent_walk_runs_no_code_of_the_app` | closed |
 | T-15-11 | 15-10 | D | Memory that stays when a thread ends with events that wait | low | accept | See "Accepted risks" | accepted |
 | T-15-12 | 15-04 | E | The context pointer of a handler of the ended app | high | mitigate | `hd` `clear_lists` empties every list that holds such a pointer: transitions, time manager, `Application`, `DisplayInformation`, `Clipboard`, `FocusManager`, `AccessKeyManager`, `Rendering`, live tree and `XamlRoot.Changed`. It runs twice, because a release function can add a handler. `hdt` 1092: `handlers_of_the_old_app_get_nothing` (12 kinds, and it counts the releases). The audit searched `crates/uno-*/src` for thread-locals and found none that the tables of 15-04, 15-08 and 15-11 leave out | closed |
@@ -80,9 +80,9 @@ Category: S spoofing, T tampering, R repudiation, I information disclosure, D de
 | T-15-28 | 15-08 | T | An old `CloseRequested` | medium | mitigate | `win32/src/host.rs` 815 compares the `WindowId` before every window event, and late events of an old render thread are dropped. Two unit tests | closed |
 | T-15-29 | 15-08 | D | Windows, threads and handles over the starts | medium | mitigate | `loss.rs` 1027 and 1052, scenarios `ten_starts` and `ten_empty_runs`: threads, windows and GDI objects after run 3 and run 10. Missing clause: other kernel handles are not counted | closed |
 | T-15-30 | 15-08 | T | A window that is destroyed twice | medium | mitigate | winit 0.30.13 only posts a message to the handle when its window drops (`platform_impl/windows/window.rs` 1107-1113). `end_run` drops the last owner first and destroys the window in the same call after that, so the message goes with the window. `loss.rs` 1078 checks that no window and no such message is left | closed |
-| T-15-31 | 15-09 | I | Names, folders or PC names in the owner's answers | medium | mitigate | Not built. There is no 15-OWNER-CHECKS.md | open until the paper is written, not counted |
-| T-15-32 | 15-09 | R | An answer that nobody gave | medium | mitigate | Not built, as above | open until the paper is written, not counted |
-| T-15-33 | 15-09 | I | The small server of the checks | low | mitigate | Not built, as above. The plan asks for 127.0.0.1 | open until the paper is written, not counted |
+| T-15-31 | 15-09 | I | Names, folders or PC names in the owner's answers | medium | mitigate | 15-OWNER-CHECKS.md asks for the device kind only. The path check passed. | closed |
+| T-15-32 | 15-09 | R | An answer that nobody gave | medium | mitigate | Only the owner supplies results. The empty table requires the date, device and commit. | closed |
+| T-15-33 | 15-09 | I | The small server of the checks | low | mitigate | The server in point 4 binds to 127.0.0.1 and has a stop instruction. | closed |
 | T-15-34 | 15-11 | D | Images of the old app that the next one waits for | medium | mitigate | `img/asset_loader.rs` 151 (`drop_image_requests`), `img/pending_image_releases.rs` 275 (`release_waiting`) and 376: the timer counts only for its own queue. Tests in `hdt`, and `an_unfinished_load_does_not_stop_the_next_host` in `wasm/tests/driver.rs` | closed |
 | T-15-35 | 15-11 | D | The rounds over the tables | low | mitigate | At `2520c035`: one pass over a table takes no more entries than it has when it begins (`hd` 132-148), and there are at most eight passes (`END_ROUNDS`, 433). What a release function still adds stays until the next use of its table. `hdt` 1643: `a_release_that_leaves_a_dead_entry_does_not_hang_the_end`. The independent audit found N2 (low): a release function that leaves two dead entries could begin the next `drop_dead` inside of the first one until the stack was used up. At `6dd0a267` the inner one does nothing (`hd` 139); `hdt` 1655: `releases_that_leave_two_dead_entries_are_not_nested`. Read and run at `b5b273ef`: the flag covers all tables. Missing clause: when a drop panics there and the panic is caught, the dead entries of this thread stay; that is a leak only | closed, with N2 |
 | T-15-36 | audit | D | A graphics driver that keeps reporting a lost context | medium | mitigate | At `2520c035`: `proc_for_skia` and `get_error` in `win32/src/surfaces.rs` 325-340 give Skia a `glGetError` that answers "no error" for 0x0507; all else is as the driver gives it, and the reset status asks its own function. Tests there: `a_lost_context_is_no_error_for_skia`, and `skia_asks_for_the_errors_by_one_name`, which lets the Skia of the package ask for its functions. Missing clause: no real driver has answered like that | closed |
@@ -93,15 +93,7 @@ Category: S spoofing, T tampering, R repudiation, I information disclosure, D de
 
 **Critical:** none.
 
-**High (blocking):**
-
-- **T-15-09: a button with a command in a thread-local of the app aborts the process.**
-  - **What is fixed.** No thread-local of the framework is left whose destructor frees an object of an app or aborts. The auditor traced all types again, and read the reasons of those that keep a destructor in the code. What a normal end emptied before, it still empties, and now also frozen foregrounds of elements that are gone.
-  - **What happens.** When a `Button` (or a class based on it) with a `Command` is freed, `detach_can_execute_changed` in `el/src/button.rs` 376 uses `COMMAND_SUBSCRIBERS.with`. An app may keep that button in its own `thread_local!`. If the app used its thread-local before the first command was set, the table is destroyed first. Then `with` panics in a destructor, and the process aborts.
-  - **Tested at `b5b273ef`.** A small program did this: "thread local panicked on drop, aborting". It happens on the main thread and on a second thread, for `Button` and for `RadioButton`. **It also happens after `HostDriver::end`.** With the other order, or without a command, the program ends well. All 305 types that can be created, in their first state and without a theme, end well too.
-  - **Why it is open.** This row named the way as a missing clause, but only as "goes in the destructor of the app". In fact it is the framework that aborts, and no panic and no missing end is needed. T-15-37 is low because the hosts end the app before the thread ends; that reason does not help here. To keep elements in a thread-local is usual: the catalog does it (`SHELL`, which the second round had to put in `ManuallyDrop`).
-  - **What speaks for less.** The line is older than the phase, and the process is at its end anyway when the thread is the main thread. Whoever wants to rate this way lower than the row has to decide that; the audit does not.
-  - **Missing.** `try_with` in `button.rs` 376, as `el/src/menu_flyout_item.rs` 512 has it for the same case, and in `remove_rendering_handler` (`el/src/composition_target.rs` 82), which the drop of an `ItemCollectionTransitionProvider` calls (from reading, not run). And a case in `el/tests/ends.rs`: a button with a command in the thread-local of the test, made first and last. The search for more such places went by names, so it can have missed one.
+**High (blocking):** none.
 
 **Medium:** none. T-15-36 was open and is closed, see "Closed on 2027-01-01".
 
@@ -109,15 +101,24 @@ Category: S spoofing, T tampering, R repudiation, I information disclosure, D de
 
 - **T-15-18: a handler that sets another scale each time never ends.**
   - **What happens.** `set_metrics` raises its events in the same call. A handler of `XamlRoot.Changed` or `DpiChanged` that calls it with a new value starts the next call inside the first one. Nothing limits the depth, so the stack runs out and the process ends.
-  - **Why open.** The row names this way and gives it to phase 28. The roadmap text of phase 28 does not name it. Only its point about handlers that call each other without end comes near, and there is no entry for it in the carry-over list.
+  - **Why open.** Plan 28-09 on the Phase 28 branch assigns both events to the handler nesting guard once Phase 15 has merged. It sends this to 28-10 if the merge comes later. No test of that guard is part of Phase 15.
   - **Why not more.** It needs code in the same process with a handler of that kind.
-  - **Missing.** An entry for phase 28, or a limit with a test.
+  - **Missing.** A limit with a regression test for each event.
 
-**Open until the paper of 15-09 is written, not counted:** T-15-31, T-15-32 and T-15-33.
+## Closed on 2027-01-02
+
+### T-15-09
+
+- **Tested at `b5b273ef`.** A small program did this: "thread local panicked on drop, aborting". It happens on the main thread and on a second thread, for `Button` and for `RadioButton`. **It also happens after `HostDriver::end`.** With the other order, or without a command, the program ends well. All 305 types that can be created, in their first state and without a theme, end well too.
+
+- `5bd023ae` uses `try_with` to detach command and rendering subscriptions. Both operations had aborted in child processes. A third abort occurred when a live dispatcher and root registry outlasted the open flyouts.
+- At `a11f44b4` the independent review found that focus tables can go first too. Releasing a root can also call an app through its changed handlers. Both cases aborted in tests. A page handler still aborted after the changed handlers alone were protected.
+- At `560e0c00`, `content_root.rs` checks the tables needed for focus and the leave walk before calling into the tree. If a table has gone, it retains the root. A surviving XamlRoot discards its handler records without invoking release callbacks and retains popup content. Ordinary removal without a queue still releases the handlers once.
+- The independent auditor reviewed the fix by reading the source. The executor ran the Windows tests. See 15-REVIEW-FIX.md for the cases and counts.
+
+If all the checked tables are alive, normal cleanup can still call into the app. An app that stores objects in its own thread-locals must keep callback state alive until it releases those objects. The framework cannot tell that an unrelated thread-local of the app has gone.
 
 ## Closed on 2027-01-01
-
-T-15-09 was in this section. It is under "Open threats" again.
 
 - **T-15-35: the end of an app did not finish when a release function adds a dead entry each time.** It has a limit now. Before the change the test ran until its own stop at 1,000 entries. N2, which the independent audit found beside it, is closed at `b5b273ef`: see the row.
 - **T-15-36 and T-15-37** are in the next section. T-15-37 was closed too early at first and is closed at `b5b273ef`.
@@ -154,7 +155,7 @@ T-15-36 and T-15-37 are closed since. The text is that of the first audit, about
 
 ## Notes of the audit at `b5b273ef` (information, not counted)
 
-- **The check in `stub-gate`** (`tools/xtask/src/thread_locals.rs`) reports 31 thread-locals at `1542eb7c`, among them all ten of the independent audit, and none at `b5b273ef`. It is a good net and no proof. It reads names, so these pass by accident: a `ManuallyDrop` anywhere in the type beside a `Strong`; `Strong` under another name (`use ... as`); a struct with a bracket in its generics; `impl Drop` for a type with a path; a type of another crate with the same name; a reason that is not true. None of these is in the code today. It also does not look for the way that is left in T-15-09: framework code in a drop that uses `with` on a table with a destructor.
+- **The check in `stub-gate`** (`tools/xtask/src/thread_locals.rs`) reports 31 thread-locals at `1542eb7c`, among them all ten of the independent audit, and none at `b5b273ef`. It is a good net and no proof. It reads names, so these pass by accident: a `ManuallyDrop` anywhere in the type beside a `Strong`; `Strong` under another name (`use ... as`); a struct with a bracket in its generics; `impl Drop` for a type with a path; a type of another crate with the same name; a reason that is not true. None of these is in the code today. It also does not look for the case found at `b5b273ef` for T-15-09: framework code in a drop that uses `with` on a table with a destructor.
 - **Drops while a table is borrowed** (low, older than the phase, no case of a thread that ends): `register_library_generic` (`default_styles.rs`) and `drop_cached_peer` (`framework_element_automation_peer.rs`). A release function that comes back to the same table there would panic. They need an entry in the list of carried work.
 
 ## Accepted risks
@@ -162,6 +163,8 @@ T-15-36 and T-15-37 are closed since. The text is that of the first audit, about
 | ID | Severity | Risk | Reason | Accepted by |
 |---|---|---|---|---|
 | T-15-11 | low | Memory is leaked when a thread ends while events of its app still wait. Since the fix of T-15-09 that is the whole app, when nobody ended it. Since `48ad1857` also the window and a render thread that waits for work, after a panic in a callback of the Windows host; both go with the process | It happens only at the end of a thread, and an app that is ended in the normal way (15-04) leaves nothing. The leak is the price of T-15-09: without it the process could abort in this case | Plan 15-10. No decision of the owner is recorded. The audit at `b5b273ef` read the addition of `48ad1857`: it is the same risk, only wider, and no new one. It is a leak; the hosts run on the main thread, so the process ends with it |
+
+At `560e0c00`, T-15-11 also covers the retained tree, popup content and handler contexts when a thread ends with a root still in app storage and a framework table has already gone. These allocations can remain until process exit. The owner’s decision is still open.
 
 The audit accepts no risk for the owner.
 
@@ -181,3 +184,5 @@ The audit accepts no risk for the owner.
 | 2027-01-01, at `1542eb7c` | 38 | 31 | 1 (T-15-11) | 3 (T-15-31, T-15-32, T-15-33) | 3 (T-15-09 high, blocking; T-15-18 and T-15-37 low), and N2 (low) | an independent audit; entered here by the fixer |
 | 2027-01-01, at `6dd0a267` | 38 | 31 | 1 (T-15-11) | 3 (T-15-31, T-15-32, T-15-33) | 3 (T-15-09 high and T-15-37 low: fixed, the auditor has not read it; T-15-18 low) | the fixer (T-15-09, T-15-37 and N2 only); no audit |
 | 2027-01-01, at `b5b273ef` | 38 | 32 | 1 (T-15-11) | 3 (T-15-31, T-15-32, T-15-33) | 2 (T-15-09 high, blocking: only the button with a command in a thread-local of the app; T-15-18 low) | the independent audit (T-15-09, T-15-11, T-15-35 with N2, and T-15-37 only) |
+| 2027-01-02, at `a11f44b4` | 38 | 35 | 1 (T-15-11) | 0 | 2 (T-15-09 high, T-15-18 low) | Independent review of the open rows and checklist |
+| 2027-01-02, at `560e0c00` | 38 | 36 | 1 (T-15-11) | 0 | 1 (T-15-18 low) | Independent recheck of T-15-09 |

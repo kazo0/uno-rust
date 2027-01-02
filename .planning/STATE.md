@@ -6,10 +6,10 @@ current_phase: 28
 current_phase_name: App Faults That End or Hang the App
 status: executing
 stopped_at: Phase 28, plans 28-01 through 28-07 merged (7 of 10)
-last_updated: "2026-12-31T15:08:36.325Z"
-last_activity: 2027-01-01
-last_activity_desc: Plans 28-01 to 28-07 are merged into the branch of phase 28
-state_head: 0078b9c54eca3f7247fd7b69cdedbcf29084ee31
+last_updated: "2027-01-02T11:30:14.788105+00:00"
+last_activity: 2027-01-02
+last_activity_desc: Integrated Phase 15 with layout recovery and verified 355 tests
+state_head: 1f968d4b606c8da42438b0c31a9d97cf0f5d9277
 progress:
   total_phases: 22
   completed_phases: 2
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 
 ## Current Position
 
-Phase: 14 — Text, Keys and Theme Animations
-Plan: 9 of 10 done; 14-09 waits for the checks of the owner
-Status: Merged when CI is green, checks by hand open
-Last activity: 2027-01-01 — What the owner approved and has to check is in OWNER-RETURN.md
+Phase: 28 — App Faults That End or Hang the App
+Plan: 7 of 10 done. Plans 28-08 and 28-09 can proceed.
+Status: Executing. Phase 15 owner checks remain open.
+Last activity: 2027-01-02 — The host integration passed the workspace build, Clippy and 355 focused tests.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -235,10 +235,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31
-Stopped at: Phase 12.1 complete, ready to plan Phase 13
-Resume file: None
+Last session: 2027-01-02
+Stopped at: Phase 28 host integration. Plans 28-08 and 28-09 remain open.
+Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Execute phase 14 with `/gsd-execute-phase 14`, then 13 and 28
+- Continue Phases 28 and 16 with the reviewed driver. Keep the hands-on checks for Phases 13, 14 and 15 open.
