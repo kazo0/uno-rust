@@ -2,9 +2,23 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer>
-        <StackPanel Margin="24" Spacing="12">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="900" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="TabLayout.Margin" Value="24" />
+                        <Setter Target="SampleTabView.TabWidthMode" Value="Equal" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <!-- Let the labels size the tabs so the Add button fits alongside them. -->
+        <StackPanel x:Name="TabLayout" Margin="4,24" Spacing="12">
             <TextBlock Text="TabView" />
-            <TabView x:Name="SampleTabView" SelectedIndex="0" Height="200">
+            <TabView x:Name="SampleTabView" TabWidthMode="SizeToContent" SelectedIndex="0" Height="200">
                 <TabViewItem Header="Document 1" IsClosable="True">
                     <TextBlock Text="The first document." Margin="12" />
                 </TabViewItem>

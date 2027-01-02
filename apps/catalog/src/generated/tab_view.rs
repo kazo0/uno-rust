@@ -9,6 +9,8 @@ use uno_props::{ClassVTable, DependencyObject};
 pub struct TabViewPage {
     page: Weak<DependencyObject>,
     __content_loaded: std::cell::Cell<bool>,
+    pub wide: Strong<DependencyObject>,
+    pub tab_layout: Strong<DependencyObject>,
     pub sample_tab_view: Strong<DependencyObject>,
 }
 
@@ -18,42 +20,60 @@ impl TabViewPage {
         if self.__content_loaded.replace(true) { return; }
         let Some(page) = self.page.upgrade() else { return };
         let obj1 = helpers::activate(TypeIndex(428));
-        let obj2 = helpers::activate(TypeIndex(12));
-        helpers::set_struct(&obj2, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }));
-        helpers::set_f64(&obj2, PropertyIndex(90), 12.0);
-        let obj3 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj3, PropertyIndex(98), "TabView");
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj3));
-        let obj4 = self.sample_tab_view.clone();
-        helpers::register_name(&page, "SampleTabView", &obj4);
-        helpers::set_i32(&obj4, PropertyIndex(5337), 0);
-        helpers::set_f64(&obj4, PropertyIndex(120), 200.0);
-        let obj5 = helpers::activate(TypeIndex(1110));
-        helpers::set_str(&obj5, PropertyIndex(5373), "Document 1");
-        helpers::set_bool(&obj5, PropertyIndex(5376), true);
-        let obj6 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj6, PropertyIndex(98), "The first document.");
-        helpers::set_struct(&obj6, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 12.0, top: 12.0, right: 12.0, bottom: 12.0 }));
-        helpers::set_object(&obj5, PropertyIndex(10), obj6);
-        helpers::add_item(&obj4, PropertyIndex(5341), uno_props::Value::Object(obj5));
-        let obj7 = helpers::activate(TypeIndex(1110));
-        helpers::set_str(&obj7, PropertyIndex(5373), "Document 2");
-        helpers::set_bool(&obj7, PropertyIndex(5376), true);
+        let obj2 = helpers::activate(TypeIndex(912));
+        let obj3 = self.wide.clone();
+        helpers::register_name(&page, "Wide", &obj3);
+        let obj4 = helpers::activate(TypeIndex(31));
+        helpers::set_f64(&obj4, PropertyIndex(196), 900.0);
+        helpers::add_item(&obj3, PropertyIndex(4385), uno_props::Value::Object(obj4));
+        let obj5 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj5, "TabLayout.Margin");
+        helpers::set_setter_value(&obj5, uno_props::Value::Str("24".into()));
+        helpers::add_item(&obj3, PropertyIndex(4384), uno_props::Value::Object(obj5));
+        let obj6 = helpers::activate(TypeIndex(17));
+        helpers::set_setter_target(&obj6, "SampleTabView.TabWidthMode");
+        helpers::set_setter_value(&obj6, uno_props::Value::Str("Equal".into()));
+        helpers::add_item(&obj3, PropertyIndex(4384), uno_props::Value::Object(obj6));
+        helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj3));
+        helpers::set_visual_state_groups(&obj1, &[obj2]);
+        let obj7 = self.tab_layout.clone();
+        helpers::register_name(&page, "TabLayout", &obj7);
+        helpers::set_struct(&obj7, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 4.0, top: 24.0, right: 4.0, bottom: 24.0 }));
+        helpers::set_f64(&obj7, PropertyIndex(90), 12.0);
         let obj8 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj8, PropertyIndex(98), "The second document.");
-        helpers::set_struct(&obj8, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 12.0, top: 12.0, right: 12.0, bottom: 12.0 }));
-        helpers::set_object(&obj7, PropertyIndex(10), obj8);
-        helpers::add_item(&obj4, PropertyIndex(5341), uno_props::Value::Object(obj7));
-        let obj9 = helpers::activate(TypeIndex(1110));
-        helpers::set_str(&obj9, PropertyIndex(5373), "Pinned");
-        helpers::set_bool(&obj9, PropertyIndex(5376), false);
-        let obj10 = helpers::activate(TypeIndex(13));
-        helpers::set_str(&obj10, PropertyIndex(98), "A tab without a close button.");
-        helpers::set_struct(&obj10, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 12.0, top: 12.0, right: 12.0, bottom: 12.0 }));
-        helpers::set_object(&obj9, PropertyIndex(10), obj10);
-        helpers::add_item(&obj4, PropertyIndex(5341), uno_props::Value::Object(obj9));
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj4));
-        helpers::set_object(&obj1, PropertyIndex(10), obj2);
+        helpers::set_str(&obj8, PropertyIndex(98), "TabView");
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj8));
+        let obj9 = self.sample_tab_view.clone();
+        helpers::register_name(&page, "SampleTabView", &obj9);
+        helpers::set_enum(&obj9, PropertyIndex(5347), 1);
+        helpers::set_i32(&obj9, PropertyIndex(5337), 0);
+        helpers::set_f64(&obj9, PropertyIndex(120), 200.0);
+        let obj10 = helpers::activate(TypeIndex(1110));
+        helpers::set_str(&obj10, PropertyIndex(5373), "Document 1");
+        helpers::set_bool(&obj10, PropertyIndex(5376), true);
+        let obj11 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj11, PropertyIndex(98), "The first document.");
+        helpers::set_struct(&obj11, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 12.0, top: 12.0, right: 12.0, bottom: 12.0 }));
+        helpers::set_object(&obj10, PropertyIndex(10), obj11);
+        helpers::add_item(&obj9, PropertyIndex(5341), uno_props::Value::Object(obj10));
+        let obj12 = helpers::activate(TypeIndex(1110));
+        helpers::set_str(&obj12, PropertyIndex(5373), "Document 2");
+        helpers::set_bool(&obj12, PropertyIndex(5376), true);
+        let obj13 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj13, PropertyIndex(98), "The second document.");
+        helpers::set_struct(&obj13, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 12.0, top: 12.0, right: 12.0, bottom: 12.0 }));
+        helpers::set_object(&obj12, PropertyIndex(10), obj13);
+        helpers::add_item(&obj9, PropertyIndex(5341), uno_props::Value::Object(obj12));
+        let obj14 = helpers::activate(TypeIndex(1110));
+        helpers::set_str(&obj14, PropertyIndex(5373), "Pinned");
+        helpers::set_bool(&obj14, PropertyIndex(5376), false);
+        let obj15 = helpers::activate(TypeIndex(13));
+        helpers::set_str(&obj15, PropertyIndex(98), "A tab without a close button.");
+        helpers::set_struct(&obj15, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 12.0, top: 12.0, right: 12.0, bottom: 12.0 }));
+        helpers::set_object(&obj14, PropertyIndex(10), obj15);
+        helpers::add_item(&obj9, PropertyIndex(5341), uno_props::Value::Object(obj14));
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj9));
+        helpers::set_object(&obj1, PropertyIndex(10), obj7);
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }
 }
@@ -64,6 +84,8 @@ fn init(page: &Strong<DependencyObject>) {
     let component = std::rc::Rc::new(TabViewPage {
         page: page.downgrade(),
         __content_loaded: std::cell::Cell::new(false),
+        wide: helpers::activate(TypeIndex(910)),
+        tab_layout: helpers::activate(TypeIndex(12)),
         sample_tab_view: helpers::activate(TypeIndex(1106)),
     });
     uno_element::Page::set_component(page, component.clone());
