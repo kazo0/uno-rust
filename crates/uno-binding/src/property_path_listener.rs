@@ -53,12 +53,25 @@ struct ListenerState {
     broken: Option<String>,
     dispatching: bool,
     pending: u32,
+    /// Stop count when this listener last gave up replaying changes.
+    stopped_at: u32,
 }
 
 thread_local! {
     static LISTENERS: RefCell<BTreeMap<u64, Weak<PropertyPathListener>>> =
         const { RefCell::new(BTreeMap::new()) };
     static NEXT_LISTENER: Cell<u64> = const { Cell::new(1) };
+    // A final transfer can reach an inner listener that has already returned from its drain.
+    // Keep the original count until the outermost drain ends so it recognises the same chain.
+    static DRAIN_START: Cell<Option<u32>> = const { Cell::new(None) };
+}
+
+struct OutermostDrain;
+
+impl Drop for OutermostDrain {
+    fn drop(&mut self) {
+        DRAIN_START.set(None);
+    }
 }
 
 extern "C" fn property_changed(ctx: *mut c_void) {
@@ -116,6 +129,7 @@ impl PropertyPathListener {
                 broken: None,
                 dispatching: false,
                 pending: 0,
+                stopped_at: 0,
             }),
         });
         LISTENERS.with(|listeners| {
@@ -214,30 +228,54 @@ impl PropertyPathListener {
             }
             state.dispatching = true;
         }
+        // Keep the last handler alive until the drain is clear. The report handler may itself
+        // write the source, which starts an independent chain.
+        let stops = handler_nesting::stops();
+        let _delivery = match DRAIN_START.get() {
+            Some(start) => self.drain(stops, start),
+            None => {
+                DRAIN_START.set(Some(stops));
+                let _outermost = OutermostDrain;
+                self.drain(stops, stops)
+            }
+        };
+    }
+
+    fn drain(self: &Rc<Self>, stops: u32, chain_start: u32) -> Option<handler_nesting::Nested> {
         // A round is all the changes that the round before it brought. Changes are no measure: an
         // honest callback may make a thousand at once.
         let (mut rounds, mut left_in_round, mut answered) = (0, 0, 0);
         loop {
             let before = self.state.borrow().pending;
-            self.reevaluate_and_deliver();
+            let delivery = self.reevaluate_and_deliver();
             let mut state = self.state.borrow_mut();
+            if state.stopped_at > chain_start {
+                // This delivery was itself part of a parent's last transfer. Never replay it.
+                state.pending = 0;
+                state.dispatching = false;
+                return delivery;
+            }
             if state.pending > before {
                 answered += 1;
             }
             if left_in_round == 0 {
                 if state.pending == 0 {
                     state.dispatching = false;
-                    return;
+                    return delivery;
                 }
                 left_in_round = std::mem::take(&mut state.pending);
                 rounds += 1;
             }
             left_in_round -= 1;
-            if rounds > MAX_HANDLER_ROUNDS || answered > MAX_ANSWERED_DELIVERIES {
-                break;
+            if rounds > MAX_HANDLER_ROUNDS
+                || answered > MAX_ANSWERED_DELIVERIES
+                || handler_nesting::stops() != stops
+            {
+                drop(state);
+                self.stop_loop();
+                return delivery;
             }
         }
-        self.stop_loop();
     }
 
     /// Ends a loop that the app starts again at every delivery: what still waits is dropped, and the
@@ -258,17 +296,18 @@ impl PropertyPathListener {
             object.as_deref(),
             raised.unwrap_or(Raised::Text("The source of a binding changes again at each delivery, so it was stopped.")),
         );
-        self.reevaluate_and_deliver();
+        self.state.borrow_mut().stopped_at = handler_nesting::stops();
+        let _delivery = self.reevaluate_and_deliver();
         {
             let mut state = self.state.borrow_mut();
             state.pending = 0;
             state.dispatching = false;
         }
-        // Last, because the app hears of the stop now and may change the source.
+        // A report must only run after this listener can accept another change.
         drop(quiet);
     }
 
-    fn reevaluate_and_deliver(self: &Rc<Self>) {
+    fn reevaluate_and_deliver(self: &Rc<Self>) -> Option<handler_nesting::Nested> {
         let (root, old_subscriptions) = {
             let mut state = self.state.borrow_mut();
             (state.root.clone(), std::mem::take(&mut state.subscriptions))
@@ -299,15 +338,15 @@ impl PropertyPathListener {
             state.broken = broken;
         }
 
-        if let Some(_nested) = handler_nesting::enter(
+        let nested = handler_nesting::enter(
             Raised::Text("The handlers of PropertyPath keep calling each other."),
             self.callback as usize,
             self.ctx.addr(),
             None,
             Listener::Framework,
-        ) {
-            (self.callback)(self.ctx, value.as_ref());
-        }
+        )?;
+        (self.callback)(self.ctx, value.as_ref());
+        Some(nested)
     }
 }
 
