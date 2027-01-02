@@ -642,13 +642,12 @@ fn build_cap_path(
     }
 }
 
-/// `IsPositionInDash`: whether `position` along the path falls in a dash (not a gap).
-fn is_position_in_dash(position: f32, dashes: &[f32], offset: f32) -> bool {
-    let total: f32 = dashes.iter().sum();
+/// `IsPositionInDash` at the start of every open figure in this stroke.
+fn starts_in_dash(dashes: &[f32], offset: f32, total: f32) -> bool {
     if total <= 0.0 {
         return true;
     }
-    let mut pattern = (position + offset) % total;
+    let mut pattern = offset % total;
     if pattern < 0.0 {
         pattern += total;
     }
@@ -675,10 +674,9 @@ enum EndpointDashState {
 
 /// `GetEndpointDashState`: WinUI renders a zero-length dash at the endpoint only when it lands on
 /// a gap/dash boundary (within `MIN_DASH_ARRAY_LENGTH` = 0.1 px). `steps` is what is left of
-/// `MAX_DASH_STEPS` for all figures of the stroke; the first two rounds are free.
-fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32, steps: &mut usize) -> EndpointDashState {
+/// `MAX_DASH_STEPS` for all figures of the stroke, including zero-length entries.
+fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32, total: f32, steps: &mut usize) -> EndpointDashState {
     const TOLERANCE: f32 = 0.1;
-    let total: f32 = dashes.iter().sum();
     if total <= 0.0 {
         return EndpointDashState::InRenderedDash;
     }
@@ -696,13 +694,11 @@ fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32, steps: &mu
                 return EndpointDashState::InRenderedDash;
             }
             round_start = position;
-            if index >= 2 * dashes.len() {
-                let Some(left) = steps.checked_sub(dashes.len()) else {
-                    return EndpointDashState::InRenderedDash;
-                };
-                *steps = left;
-            }
         }
+        let Some(left) = steps.checked_sub(1) else {
+            return EndpointDashState::InRenderedDash;
+        };
+        *steps = left;
         let length = dashes[index % dashes.len()];
         if length <= 0.0 {
             index += 1;
@@ -762,13 +758,16 @@ fn fix_dash_endpoint_caps(
             .is_none_or(|path| !path_op_is_fast(lib, &path, cuts * open_figures(lib, source)));
     let cut = dash_cap != StrokeCap::Butt && !too_slow;
     let turn = if too_slow { -UPSTREAM_TURN } else { UPSTREAM_TURN };
+    // Every figure starts at the same pattern offset. Even a short figure can
+    // consume the entire pattern when it begins with many zero-length entries.
+    let total = dashes.iter().sum();
+    let replace_start = dash_cap != start_cap && starts_in_dash(dashes, style.dash_offset, total);
     let mut steps = MAX_DASH_STEPS;
     loop {
         let length = measure.length();
         if !measure.is_closed() && length > 0.0 {
-            if dash_cap != start_cap
+            if replace_start
                 && let Some((position, tangent)) = measure.pos_tan(0.0)
-                && is_position_in_dash(0.0, dashes, style.dash_offset)
             {
                 let back = negate(tangent);
                 if cut {
@@ -779,7 +778,7 @@ fn fix_dash_endpoint_caps(
                 }
             }
             if let Some((position, tangent)) = measure.pos_tan(length) {
-                match endpoint_dash_state(length, dashes, style.dash_offset, &mut steps) {
+                match endpoint_dash_state(length, dashes, style.dash_offset, total, &mut steps) {
                     EndpointDashState::InRenderedDash if dash_cap != end_cap => {
                         if cut {
                             cut_half_plane(lib, builder, position, tangent, width);
@@ -880,6 +879,23 @@ mod tests {
         EndpointDashState::InGap
     }
 
+    #[test]
+    fn short_figures_share_the_walk_budget_from_the_first_step() {
+        let dashes = [0.0, 0.0, 0.0, 1000.0];
+        let total = dashes.iter().sum();
+        let mut steps = 9;
+        for remaining in [5, 1] {
+            let state = endpoint_dash_state(1.0, &dashes, 0.0, total, &mut steps);
+            assert!(state == EndpointDashState::InGap);
+            assert_eq!(steps, remaining);
+        }
+        for _ in 0..2 {
+            let state = endpoint_dash_state(1.0, &dashes, 0.0, total, &mut steps);
+            assert!(state == EndpointDashState::InRenderedDash);
+            assert_eq!(steps, 0);
+        }
+    }
+
     /// The walk does not know the caps, so one comparison stands for all of them.
     #[test]
     fn the_walk_over_ordinary_dashes_gives_what_it_gave() {
@@ -910,7 +926,7 @@ mod tests {
                 1 => (random() * 2000.0).round(),
                 _ => random() * 2000.0,
             };
-            let state = endpoint_dash_state(length, &dashes, offset, &mut { MAX_DASH_STEPS });
+            let state = endpoint_dash_state(length, &dashes, offset, dashes.iter().sum(), &mut { MAX_DASH_STEPS });
             assert!(
                 state == old_walk(length, &dashes, offset),
                 "{dashes:?} with offset {offset} on a line of {length}"
