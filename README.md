@@ -37,8 +37,8 @@ C ABI; Skia is the only renderer.
 │ apps: catalog (Fluent control catalog) · hello             │
 ├────────────────────────────────────────────────────────────┤
 │ hosts (own the event loop)                                 │
-│   uno-host-win32 (winit, Windows) · uno-host-headless      │
-│   (CI + goldens) · uno-host-wasm (browser)                 │
+│   uno-host-win32 (Windows) → uno-host-winit (desktop)      │
+│   uno-host-headless (CI + goldens) · uno-host-wasm (web)   │
 ├────────────────────────────────────────────────────────────┤
 │ C ABI seam: uno-capi + api-gen                             │
 │   property-bag + handle surface, generational IDs,         │
