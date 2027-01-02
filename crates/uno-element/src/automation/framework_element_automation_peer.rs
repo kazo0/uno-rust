@@ -137,6 +137,7 @@ thread_local! {
     /// Leaked at thread exit, as `PENDING` in `event_manager.rs`.
     static PEERS: ManuallyDrop<RefCell<HashMap<usize, PeerEntry>>> =
         ManuallyDrop::new(RefCell::new(HashMap::new()));
+    static LAST_INSERTED: Cell<Option<usize>> = const { Cell::new(None) };
     static CLEAN_AT: Cell<usize> = const { Cell::new(64) };
     static CLEANING: Cell<bool> = const { Cell::new(false) };
 }
@@ -182,6 +183,23 @@ fn drop_cached_peer(element: &Strong<DependencyObject>) {
     drop(removed);
 }
 
+/// A small tree may repeatedly replace a single control (for example an Expander
+/// header) without reaching the sweep threshold. Check just the preceding insertion.
+fn clean_after_insert(key: usize, count: usize) {
+    let last = LAST_INSERTED.replace(Some(key));
+    if count >= CLEAN_AT.get() {
+        drop_dead_peers();
+    } else if !CLEANING.get() && let Some(last) = last {
+        let owner = PEERS.with(|peers| peers.borrow().get(&last).map(|(owner, _)| owner.upgrade()));
+        if let Some(None) = owner {
+            CLEANING.set(true);
+            let dead = PEERS.with(|peers| peers.borrow_mut().remove(&last));
+            drop(dead);
+            CLEANING.set(false);
+        }
+    }
+}
+
 fn is_collapsed(element: &DependencyObject) -> bool {
     matches!(
         element.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)),
@@ -205,15 +223,14 @@ fn get_or_create_peer(element: &Strong<DependencyObject>) -> Option<Strong<Depen
     if let Some(existing) = cached_peer(element) {
         return Some(existing);
     }
+    let key = std::ptr::from_ref(&**element).addr();
     let (previous, count) = PEERS.with(|peers| {
         let mut peers = peers.borrow_mut();
-        let previous = peers.insert(std::ptr::from_ref(&**element).addr(), (element.downgrade(), peer.clone()));
+        let previous = peers.insert(key, (element.downgrade(), peer.clone()));
         (previous, peers.len())
     });
     drop(previous);
-    if count >= CLEAN_AT.get() {
-        drop_dead_peers();
-    }
+    clean_after_insert(key, count);
     // The first automatic-property pass records the current values without raising
     // (`m_fireUIAPropertyChanges`, uielement.cpp:5313), so a peer created while its owner is
     // disabled reports the owner being enabled later (Uno `GetOrCreateAutomationPeer`).
@@ -768,6 +785,15 @@ mod tests {
     }
 
     #[test]
+    fn replacing_one_control_releases_the_previous_peer_before_the_first_sweep() {
+        let old = Fe::from_element(&Button::create()).unwrap().downgrade();
+        let replacement = Button::create();
+        Fe::from_element(&replacement).unwrap();
+        assert!(old.upgrade().is_none());
+        assert_eq!(Fe::peer_count(), 1);
+    }
+
+    #[test]
     fn cleanup_releases_dead_peers_and_preserves_live_ones() {
         let mut elements: Vec<_> = (0..3000).map(|_| Button::create()).collect();
         let peers: Vec<_> = elements.iter().map(|e| Fe::from_element(e).unwrap().downgrade()).collect();
@@ -781,10 +807,14 @@ mod tests {
         }
 
         // At twice the live count the insertion itself collects the dead entries.
+        let replacements: Vec<_> = (0..100).map(|_| Button::create()).collect();
+        Fe::from_element(&replacements[0]).unwrap();
         elements.clear();
-        for _ in 0..100 {
-            Fe::from_element(&Button::create()).unwrap();
+        for replacement in &replacements[1..] {
+            Fe::from_element(replacement).unwrap();
         }
+        assert_eq!(Fe::peer_count(), 100);
+        drop(replacements);
         assert!(peers[..100].iter().all(|peer| peer.upgrade().is_none()));
         assert_eq!(Fe::peer_count(), 0);
         assert!(drop_dead_peers());
