@@ -225,3 +225,36 @@ fn the_more_button_of_the_command_bar_can_be_reached_at_360() {
         && left >= 0.0 && right > left && right <= 360.0
         && top >= 0.0 && bottom > top && bottom <= f64::from(HEIGHT), "{:?}", bounds(&label));
 }
+
+#[test]
+fn the_menu_shows_all_pages_at_the_first_opening() {
+    use uno_element::navigation::NavigationView;
+    use uno_element::repeater::ItemsRepeater;
+    use uno_element::ContentControl;
+
+    for width in WIDTHS {
+        let mut host = HeadlessHost::new(width, HEIGHT, 1.0).expect("host");
+        let nav = shell::startup().expect("shell");
+        host.set_content(nav.clone()).expect("content");
+        host.run_until_idle().expect("closed");
+        assert!(!NavigationView::is_pane_open(&nav));
+        click(&mut host, &part(&nav, "TogglePaneButton"));
+        host.run_until_idle().expect("pane opens");
+        assert!(NavigationView::is_pane_open(&nav));
+        let menu = part(&nav, "MenuItemsHost");
+        let items: Vec<_> = (0..pages::FAMILIES.len() as i32)
+            .filter_map(|i| ItemsRepeater::try_get_element(&menu, i)).collect();
+        assert_eq!(items.len(), pages::FAMILIES.len(), "menu at {width}");
+        for (item, &page) in items.iter().zip(pages::FAMILIES) {
+            assert_eq!(ContentControl::content(item), Value::Str(page.into()));
+        }
+        let Value::Object(settings) = NavigationView::settings_item(&nav) else { panic!("Settings") };
+        for item in items.iter().chain([&settings]) {
+            let [left, top, right, bottom] = bounds(item);
+            assert!(is_visible(item) && are_all_ancestors_visible(item)
+                && left >= 0.0 && right > left && right <= f64::from(width)
+                && top >= 0.0 && bottom > top && bottom <= f64::from(HEIGHT),
+                "menu at {width}: {:?}", bounds(item));
+        }
+    }
+}

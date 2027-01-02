@@ -1020,10 +1020,11 @@ impl UIElement {
         let matrix = element_transform_matrix(element);
         // The child of a popup is no part of the popup's visual, so a popup that moves passes it
         // on by an arrange of the child.
-        if crate::popup::is_popup(element)
-            && visual.as_ref().map(Visual::transform_matrix) != Some(mat4x4_from_3x2(&matrix))
-        {
-            crate::popup_root::on_popup_transform_changed(element);
+        if visual.as_ref().map(Visual::transform_matrix) != Some(mat4x4_from_3x2(&matrix)) {
+            crate::layout_manager::note_viewport_change(element);
+            if crate::popup::is_popup(element) {
+                crate::popup_root::on_popup_transform_changed(element);
+            }
         }
         let linear_changed = visual.is_some_and(|visual| set_element_matrix(&visual, &matrix));
         if linear_changed {
