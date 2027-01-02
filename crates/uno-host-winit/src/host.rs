@@ -1120,6 +1120,8 @@ fn finish_run(failed_launch: Option<(&DesktopPlatform, Rc<HostDriver>, String)>)
 
 /// winit may still read window messages until the loop returns. Only now release the last handle.
 fn close_run(platform: &DesktopPlatform, kept: crate::event_loop::Loop) -> Result<(), String> {
+    // A cleanup callback can attempt a nested run. Its rejection must not replace our result.
+    let report = last_run();
     let number = run_window();
     drop(REDRAW_WINDOW.take());
     if number != 0 {
@@ -1131,7 +1133,9 @@ fn close_run(platform: &DesktopPlatform, kept: crate::event_loop::Loop) -> Resul
     (platform.changed)();
     (platform.uninstall_services)();
     put_loop_back(kept);
-    last_run().error.map_or(Ok(()), Err)
+    let result = report.error.clone().map_or(Ok(()), Err);
+    LAST_RUN.replace(report);
+    result
 }
 
 /// The window has another scale. See [`Core::set_metrics`] for what the app hears, and when.

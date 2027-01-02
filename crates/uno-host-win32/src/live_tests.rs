@@ -402,6 +402,25 @@ fn a_run_on_another_thread_or_inside_of_a_run_is_an_error() {
     assert_eq!(second_run(), Err(WHY.to_string()));
 }
 
+#[test]
+fn a_rejected_run_during_cleanup_preserves_the_outer_result() {
+    static NESTED: DesktopPlatform = DesktopPlatform {
+        uninstall_services: || {
+            assert!(second_run().is_err());
+            (PLATFORM.uninstall_services)();
+        },
+        ..PLATFORM
+    };
+    with_the_loop(|| {
+        host::run(&NESTED, with_a_border, border_frame, small("Uno cleanup")).expect("outer run");
+        assert_eq!(last_run(), RunReport { presented: 1, error: None });
+        let fail = || Err("factory failed".to_string());
+        let result = host::run(&NESTED, fail, |_: &mut (), _| None, small("Uno failed launch"));
+        assert_eq!(result, Err("factory failed".to_string()));
+        assert_eq!(last_run(), RunReport { presented: 0, error: result.err() });
+    });
+}
+
 /// The app cannot be made or gives no picture, or its window has no surface: the run ends with the
 /// error, and nothing of it is in the way of the next one.
 #[test]
