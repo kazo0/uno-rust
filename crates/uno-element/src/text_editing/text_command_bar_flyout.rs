@@ -163,7 +163,7 @@ fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObj
     let handlers: [(u32, events::RoutedEventHandlerFn); 2] =
         [(EVENT_FLYOUTBASE_OPENING, on_opening), (EVENT_FLYOUTBASE_OPENED, on_opened)];
     for (event, handler) in handlers {
-        events::add_handler_record(&flyout, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+        events::add_framework_handler_record(&flyout, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
     // Entries whose flyout is gone are dropped after the borrow ends (ADR 0003).
     drop_dead_menus();
@@ -182,12 +182,12 @@ fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObj
         id
     });
     let ctx = std::ptr::without_provenance_mut::<c_void>(id);
-    DependencyObjectCollection::add_vector_changed(
+    DependencyObjectCollection::add_framework_vector_changed(
         &CommandBarFlyout::primary_commands(&flyout),
         on_primary_commands_changed,
         ctx,
     );
-    DependencyObjectCollection::add_vector_changed(
+    DependencyObjectCollection::add_framework_vector_changed(
         &CommandBarFlyout::secondary_commands(&flyout),
         on_secondary_commands_changed,
         ctx,
@@ -436,7 +436,7 @@ fn ensure_content(flyout: &DependencyObject, presenter: &DependencyObject) {
         let _ = UIElementCollection::append(&children, Value::Object(list));
     }
     let key_down = EventIndex(EVENT_UIELEMENT_KEYDOWN);
-    events::add_handler_record(&content, key_down, on_key_down, std::ptr::null_mut(), None, false);
+    events::add_framework_handler_record(&content, key_down, on_key_down, std::ptr::null_mut(), None, false);
     let _ = ContentControl::set_content(presenter, Value::Object(content));
 }
 
@@ -484,7 +484,7 @@ fn button_for(flyout: &DependencyObject, command: TextControlButton) -> Strong<D
     let _ = KeyboardAccelerator::set_modifiers(&accelerator, VIRTUAL_KEY_MODIFIER_CONTROL);
     let _ = KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(&button), &accelerator);
     let click = EventIndex(EVENT_BUTTONBASE_CLICK);
-    events::add_handler_record(&button, click, on_command_click, std::ptr::null_mut(), None, false);
+    events::add_framework_handler_record(&button, click, on_command_click, std::ptr::null_mut(), None, false);
     with_menu(flyout, |menu| menu.buttons.push((command, button.clone())));
     button
 }
@@ -606,7 +606,7 @@ fn close_when_executed(flyout: &DependencyObject, button: &Strong<DependencyObje
     let events: &[u32] =
         if toggle { &[EVENT_TOGGLEBUTTON_CHECKED, EVENT_TOGGLEBUTTON_UNCHECKED] } else { &[EVENT_BUTTONBASE_CLICK] };
     for &event in events {
-        events::add_handler_record(button, EventIndex(event), on_secondary_command, std::ptr::null_mut(), None, false);
+        events::add_framework_handler_record(button, EventIndex(event), on_secondary_command, std::ptr::null_mut(), None, false);
     }
 }
 
@@ -747,7 +747,7 @@ pub(crate) fn default_flyout(owner: &DependencyObject, property: u32) -> Value {
         };
         set(&flyout, PROP_FLYOUTBASE_PLACEMENT, Value::Enum(placement));
         if is_type(owner, TYPE_TEXTBLOCK) {
-            events::add_handler_record(
+            events::add_framework_handler_record(
                 &flyout,
                 EventIndex(EVENT_FLYOUTBASE_CLOSED),
                 on_block_menu_closed,

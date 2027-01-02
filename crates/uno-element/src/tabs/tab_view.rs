@@ -315,7 +315,7 @@ fn create_tab_view(type_index: TypeIndex) -> Strong<DependencyObject> {
         id
     });
     LINKS.with(|links| links.borrow_mut().push((link, tab_view.downgrade())));
-    let token = ItemCollection::add_vector_changed(&items, on_tab_items_vector_changed, link_ctx(link));
+    let token = ItemCollection::add_framework_vector_changed(&items, on_tab_items_vector_changed, link_ctx(link));
     let _ = tab_view.set_value_internal(PropertyIndex(PROP_TABVIEW_TABITEMS), Value::Object(items.clone()));
     tab_view.class_data_mut::<ControlData, _>(|data| {
         data.extra = Some(Box::new(TabViewData {
@@ -493,7 +493,7 @@ fn tab_view_on_apply_template(tab_view: &Strong<DependencyObject>) {
         data.add_button = add_button.as_ref().map(Strong::downgrade);
     });
     if let Some(button) = add_button {
-        let token = UIElement::add_handler(
+        let token = UIElement::add_framework_handler(
             &button,
             EventIndex(EVENT_BUTTONBASE_CLICK),
             on_add_button_click,
@@ -504,7 +504,7 @@ fn tab_view_on_apply_template(tab_view: &Strong<DependencyObject>) {
         with_data(tab_view, |data| data.add_button_token = Some(token));
     }
     if let Some(grid) = container_grid {
-        let enter = UIElement::add_handler(
+        let enter = UIElement::add_framework_handler(
             &grid,
             EventIndex(EVENT_UIELEMENT_POINTERENTERED),
             on_grid_pointer_entered,
@@ -512,7 +512,7 @@ fn tab_view_on_apply_template(tab_view: &Strong<DependencyObject>) {
             None,
             false,
         );
-        let exit = UIElement::add_handler(
+        let exit = UIElement::add_framework_handler(
             &grid,
             EventIndex(EVENT_UIELEMENT_POINTEREXITED),
             on_grid_pointer_exited,
@@ -606,7 +606,7 @@ fn on_tab_items_source_changed(tab_view: &Strong<DependencyObject>, value: &Valu
     match collection_of(value) {
         Some(source) => {
             let link = with_data(tab_view, |data| data.link).unwrap_or(0);
-            let token = source.add_vector_changed(on_source_vector_changed, link_ctx(link));
+            let token = source.add_framework_vector_changed(on_source_vector_changed, link_ctx(link));
             with_data(tab_view, |data| data.source = Some((Rc::clone(&source), token)));
             ItemCollection::replace_all(&items, snapshot(&*source));
         }

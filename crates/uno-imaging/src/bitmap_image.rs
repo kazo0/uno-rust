@@ -44,6 +44,7 @@ use uno_meta::tables::{
     PROP_BITMAPIMAGE_DECODEPIXELWIDTH, PROP_BITMAPIMAGE_URISOURCE,
     PROP_BITMAPSOURCE_PIXELHEIGHT, PROP_BITMAPSOURCE_PIXELWIDTH, TYPE_BITMAPIMAGE,
 };
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::Uri;
 
@@ -1053,7 +1054,15 @@ fn raise_image_opened(image: &DependencyObject) {
                 list.opened.iter().any(|record| record.token == token)
             })
             .unwrap_or(false);
-        if still_registered {
+        if still_registered
+            && let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of BitmapImage.ImageOpened keep calling each other."),
+                handler as usize,
+                ctx.addr(),
+                Some(image),
+                Listener::App,
+            )
+        {
             handler(ctx, image);
         }
     }
@@ -1077,7 +1086,15 @@ fn raise_image_failed(image: &DependencyObject, message: &str) {
                 list.failed.iter().any(|record| record.token == token)
             })
             .unwrap_or(false);
-        if still_registered {
+        if still_registered
+            && let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of BitmapImage.ImageFailed keep calling each other."),
+                handler as usize,
+                ctx.addr(),
+                Some(image),
+                Listener::App,
+            )
+        {
             handler(ctx, image, &args);
         }
     }

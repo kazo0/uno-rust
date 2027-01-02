@@ -10,13 +10,13 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority, DispatcherQueueTimer};
 use uno_element::{
-    Border, Canvas, FrameworkElement, Image, RoutedEventArgs, Storyboard, UIElement, UIElementCollection,
+    Border, Canvas, FrameworkElement, Image, LayoutError, RelativePanel, RoutedEventArgs, Storyboard, UIElement, UIElementCollection,
     XamlRoot, XamlRootChangedEventArgs,
 };
-use uno_host_wasm::{BrowserHost, SIGNAL_FRAME, SIGNAL_WAKE, assets, page, take_signals};
+use uno_host_wasm::{BrowserHost, HostError, SIGNAL_FRAME, SIGNAL_WAKE, assets, page, take_signals};
 use uno_imaging::BitmapImage;
 use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::{PROP_IMAGE_SOURCE, PROP_PANEL_CHILDREN};
+use uno_meta::tables::{PROP_IMAGE_SOURCE, PROP_PANEL_CHILDREN, PROP_RELATIVEPANEL_LEFTOF};
 use uno_props::{DependencyObject, Value};
 use uno_xaml::XamlReader;
 
@@ -229,22 +229,52 @@ fn a_refused_size_changes_nothing() {
     }
 }
 
-/// A layout that never ends is an error. The page then waits for the end of a pause.
 #[test]
-fn a_frame_that_fails_is_tried_again_after_a_pause() {
+fn runaway_layout_updated_draws_without_error_backoff() {
     extern "C" fn lay_out_again(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
         UIElement::invalidate_measure(sender);
     }
     let (mut host, canvas, _) = host_at_rest();
-    UIElement::add_handler(&canvas, FrameworkElement::LAYOUT_UPDATED, lay_out_again, std::ptr::null_mut(), None, false);
+    let fault = UIElement::add_handler(
+        &canvas, FrameworkElement::LAYOUT_UPDATED, lay_out_again, std::ptr::null_mut(), None, false,
+    );
+    let stops = uno_props::handler_nesting::stops();
+    let frames = host.frames();
+    UIElement::invalidate_measure(&canvas);
+    assert_eq!(host.frame(100.0).expect("draw the last layout"), frames + 1);
+    assert_eq!(uno_props::handler_nesting::stops(), stops + 1);
+    assert_eq!(host.next(100.0).expect("next").delay_ms, -1.0, "no retry timer");
+
+    assert!(UIElement::remove_handler(&canvas, fault));
+    UIElement::invalidate_measure(&canvas);
+    assert!(host.drain(101.0).expect("drain").dirty, "new work draws immediately");
+    assert_eq!(host.frame(101.0).expect("next frame"), frames + 2);
+    assert_eq!(uno_props::handler_nesting::stops(), stops + 1);
+}
+
+#[test]
+fn a_frame_that_fails_is_tried_again_after_a_pause() {
+    let (mut host, canvas, _) = host_at_rest();
+    let panel = RelativePanel::create();
+    let child = Border::create();
+    append(&panel, &child);
+    append(&canvas, &panel);
+    let left_of = PropertyIndex(PROP_RELATIVEPANEL_LEFTOF);
+    child.set_value(left_of, Value::Str("missing".into())).expect("constraint");
     for (now, pause) in [(100.0, 16.0), (116.0, 32.0)] {
-        UIElement::invalidate_measure(&canvas);
+        UIElement::invalidate_measure(&panel);
         assert!(host.drain(now).expect("drain").dirty);
         take_signals();
-        assert!(host.frame(now).is_err());
+        assert!(matches!(host.frame(now), Err(HostError::Layout(LayoutError::RelativePanelNameNotFound))));
         assert_eq!(take_signals(), 0, "no frame at once");
         assert_eq!(host.next(now).expect("next").delay_ms, pause);
     }
+    child.clear_value(left_of).expect("repair");
+    UIElement::invalidate_measure(&panel);
+    assert!(!host.next(147.0).expect("still paused").dirty);
+    assert!(host.next(148.0).expect("retry due").dirty);
+    host.frame(148.0).expect("repaired frame");
+    assert_eq!(host.next(148.0).expect("next").delay_ms, -1.0);
 }
 
 /// An image that was still loading when its app went does not stop the loads of the next one.

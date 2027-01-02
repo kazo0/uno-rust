@@ -18,7 +18,7 @@ use uno_meta::tables::{
 use uno_props::{ClassVTable, DependencyObject, PropertyError, StructValue, Value};
 use uno_types::{RectF, SizeF, Thickness};
 
-use uno_element::{ContentControl, FrameworkElement, Panel, UIElement, UIElementCollection};
+use uno_element::{ContentControl, FrameworkElement, Panel, StackPanel, UIElement, UIElementCollection};
 
 thread_local! {
     /// Per-element measured size returned by `TEST_VTABLE`'s measure override.
@@ -594,4 +594,149 @@ fn override_reading_own_desired_size_does_not_panic() {
             height: 100.0
         }
     );
+}
+
+// --- Sizes of an app that are not finite (D-03, plan 28-05) -----------------------------
+
+const NAN: f32 = f32::NAN;
+const INFINITY: f32 = f32::INFINITY;
+
+thread_local! {
+    /// What the overrides of [`NOTING_VTABLE`] got.
+    static MEASURED_WITH: RefCell<Vec<(f32, f32)>> = const { RefCell::new(Vec::new()) };
+    static ARRANGED_AT: RefCell<Vec<(f32, f32)>> = const { RefCell::new(Vec::new()) };
+}
+
+static NOTING_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_FRAMEWORKELEMENT),
+    base: Some(FrameworkElement::class_vtable()),
+    measure_override: Some(noting_measure),
+    arrange_override: Some(noting_arrange),
+    ..ClassVTable::EMPTY
+};
+
+fn noting_measure(_: &DependencyObject, available: SizeF) -> SizeF {
+    MEASURED_WITH.with_borrow_mut(|seen| seen.push((available.width, available.height)));
+    SizeF { width: 10.0, height: 10.0 }
+}
+
+fn noting_arrange(_: &DependencyObject, size: RectF) -> SizeF {
+    ARRANGED_AT.with_borrow_mut(|seen| seen.push((size.width, size.height)));
+    SizeF { width: size.width, height: size.height }
+}
+
+/// A panel that gives its one child these numbers, laid out once.
+fn panel_that_gives(available: (f32, f32), slot: RectF) -> (support::TestRoot, [Strong<DependencyObject>; 2]) {
+    let panel = Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &SLOT_PANEL_VTABLE);
+    let child = DependencyObject::with_type(TypeIndex(TYPE_FRAMEWORKELEMENT), &NOTING_VTABLE);
+    support::append_child(&panel, &child);
+    give(&panel, available, slot);
+    let root = support::TestRoot::new(AVAILABLE_FULL, 1.0);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    (root, [panel, child])
+}
+
+fn give(panel: &DependencyObject, (width, height): (f32, f32), slot: RectF) {
+    SLOTS.with_borrow_mut(|slots| slots.insert(address(panel), vec![(SizeF { width, height }, slot)]));
+}
+
+/// The child of the panel gets the numbers of the panel again.
+fn lay_out_again(root: &support::TestRoot, panel: &DependencyObject) {
+    UIElement::invalidate_measure(panel);
+    UIElement::invalidate_arrange(panel);
+    root.layout().expect("layout");
+}
+
+fn replaced_numbers() -> usize {
+    let records = uno_props::diagnostics::take_records();
+    records.iter().filter(|record| record.kind == uno_props::diagnostics::DiagnosticKind::NumberReplaced).count()
+}
+
+#[test]
+fn a_measure_with_nan_is_one_with_zero() {
+    for (available, expected) in [
+        ((NAN, 50.0), (0.0, 50.0)),
+        ((50.0, NAN), (50.0, 0.0)),
+        ((NAN, NAN), (0.0, 0.0)),
+        ((INFINITY, 50.0), (INFINITY, 50.0)),
+    ] {
+        let (root, [panel, child]) = panel_that_gives(available, SLOT_FULL);
+        for _ in 0..3 {
+            lay_out_again(&root, &panel);
+        }
+        assert_eq!(MEASURED_WITH.take(), [expected], "{available:?}");
+        assert_eq!(UIElement::desired_size(&child).width, expected.0.min(10.0));
+        assert_eq!(replaced_numbers(), usize::from(available.0.is_nan() || available.1.is_nan()));
+    }
+}
+
+#[test]
+fn an_arrange_with_numbers_that_are_not_finite_is_one_with_zero() {
+    let rect = |x, y, width, height| RectF { x, y, width, height };
+    for (slot, expected) in [
+        (rect(NAN, 5.0, 50.0, 50.0), rect(0.0, 5.0, 50.0, 50.0)),
+        (rect(-INFINITY, INFINITY, 50.0, 50.0), rect(0.0, 0.0, 50.0, 50.0)),
+        (rect(5.0, 5.0, NAN, 50.0), rect(5.0, 5.0, 0.0, 50.0)),
+        (rect(5.0, 5.0, 50.0, INFINITY), rect(5.0, 5.0, 50.0, 0.0)),
+    ] {
+        let (root, [panel, child]) = panel_that_gives((200.0, 100.0), slot);
+        for _ in 0..3 {
+            lay_out_again(&root, &panel);
+        }
+        assert_eq!(ARRANGED_AT.take().len(), 1, "{slot:?}");
+        assert_eq!(UIElement::layout_slot(&child), Some(expected));
+        let offset = UIElement::layout_offset(&child);
+        assert_eq!((offset.x, offset.y), (expected.x, expected.y));
+        assert_eq!(replaced_numbers(), 1, "{slot:?}");
+    }
+}
+
+#[test]
+fn a_number_is_recorded_again_after_a_valid_one() {
+    let (root, [panel, child]) = panel_that_gives((NAN, 50.0), SLOT_FULL);
+    assert_eq!(replaced_numbers(), 1);
+    // The child alone is laid out with the numbers from before, which are valid by now.
+    UIElement::invalidate_measure(&child);
+    root.layout().expect("layout");
+    lay_out_again(&root, &panel);
+    assert_eq!(replaced_numbers(), 0);
+    give(&panel, (50.0, 50.0), SLOT_FULL);
+    lay_out_again(&root, &panel);
+    assert_eq!(replaced_numbers(), 0);
+    give(&panel, (NAN, 50.0), SLOT_FULL);
+    lay_out_again(&root, &panel);
+    assert_eq!(replaced_numbers(), 1);
+}
+
+static NAN_VTABLE: ClassVTable = ClassVTable {
+    measure_override: Some(nan_measure),
+    arrange_override: Some(nan_arrange),
+    ..NOTING_VTABLE
+};
+
+fn nan_measure(_: &DependencyObject, available: SizeF) -> SizeF {
+    MEASURED_WITH.with_borrow_mut(|seen| seen.push((available.width, available.height)));
+    SizeF { width: NAN, height: NAN }
+}
+
+fn nan_arrange(_: &DependencyObject, _: RectF) -> SizeF {
+    SizeF { width: NAN, height: NAN }
+}
+
+#[test]
+fn an_override_that_returns_nan_comes_to_rest() {
+    let (root, [panel, child]) = panel_that_gives((50.0, 50.0), SLOT_FULL);
+    let stack = StackPanel::create();
+    let element = DependencyObject::with_type(TypeIndex(TYPE_FRAMEWORKELEMENT), &NAN_VTABLE);
+    support::append_child(&stack, &element);
+    root.set_content(&stack);
+    support::append_child(&stack, &panel);
+    assert_eq!(root.layout(), Ok(()));
+    MEASURED_WITH.take();
+    assert_eq!(root.layout(), Ok(()));
+    assert_eq!(MEASURED_WITH.take(), []);
+    let slot = UIElement::layout_slot(&element).expect("a slot");
+    assert!(slot.width.is_finite() && slot.height.is_finite());
+    drop(child);
 }

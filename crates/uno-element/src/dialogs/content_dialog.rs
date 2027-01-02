@@ -85,6 +85,7 @@ use uno_meta::tables::{
     PROP_SHAPE_FILL, PROP_UIELEMENT_ISHITTESTVISIBLE, PROP_UIELEMENT_VISIBILITY,
     TYPE_CONTENTDIALOG,
 };
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::events::{
     self, EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs, RoutedEventHandlerFn,
 };
@@ -419,9 +420,21 @@ impl ContentDialogShowAsyncOperation {
     /// `Completed`: called once with the result; called immediately when already complete.
     pub fn set_completed(&self, handler: ShowAsyncCompletedFn, ctx: *mut c_void) {
         if self.0.fired.get() {
-            handler(ctx, self.0.result.get());
+            self.call_completed(handler, ctx);
         } else {
             self.0.completed.set(Some((handler, ctx)));
+        }
+    }
+
+    fn call_completed(&self, handler: ShowAsyncCompletedFn, ctx: *mut c_void) {
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of ContentDialog.ShowAsync.Completed keep calling each other."),
+            handler as usize,
+            ctx.addr(),
+            None,
+            Listener::App,
+        ) {
+            handler(ctx, self.0.result.get());
         }
     }
 
@@ -445,7 +458,7 @@ impl ContentDialogShowAsyncOperation {
             self.0.status.set(AsyncStatus::Completed);
         }
         if let Some((handler, ctx)) = self.0.completed.take() {
-            handler(ctx, self.0.result.get());
+            self.call_completed(handler, ctx);
         }
     }
 }

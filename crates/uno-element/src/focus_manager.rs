@@ -80,6 +80,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_LOSINGFOCUS, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_NOFOCUSCANDIDATEFOUND,
     PROP_UIELEMENT_FOCUSSTATE, PROP_UIELEMENT_VISIBILITY,
 };
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::events::{EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs};
 use uno_props::{DependencyObject, PropertyChange, Value};
 use uno_types::Rect;
@@ -966,6 +967,8 @@ fn raise_changing_focus_event(
     let input_device = root_state.input_state().borrow().last_input_device;
 
     let mut args = RoutedEventArgs::new();
+    // A handler may take the payload away. Then the focus goes where it was asked for.
+    let unchanged = || (false, new_focus.cloned());
     let (cancel, final_new) = match kind {
         ChangingFocusKind::Losing => {
             args.set_payload(LosingFocusEventArgs::new(
@@ -983,13 +986,8 @@ fn raise_changing_focus_event(
                 raise_routed_event(target, LOSING_FOCUS, &mut args);
             }
             raise_static_handlers(FM_LOSING_FOCUS, &mut args);
-            let payload = args
-                .payload::<LosingFocusEventArgs>()
-                .expect("LosingFocusEventArgs payload");
-            (
-                payload.cancel(),
-                payload.new_focused_element().cloned(),
-            )
+            args.payload::<LosingFocusEventArgs>()
+                .map_or_else(unchanged, |payload| (payload.cancel(), payload.new_focused_element().cloned()))
         }
         ChangingFocusKind::Getting => {
             args.set_payload(GettingFocusEventArgs::new(
@@ -1007,13 +1005,8 @@ fn raise_changing_focus_event(
                 raise_routed_event(target, GETTING_FOCUS, &mut args);
             }
             raise_static_handlers(FM_GETTING_FOCUS, &mut args);
-            let payload = args
-                .payload::<GettingFocusEventArgs>()
-                .expect("GettingFocusEventArgs payload");
-            (
-                payload.cancel(),
-                payload.new_focused_element().cloned(),
-            )
+            args.payload::<GettingFocusEventArgs>()
+                .map_or_else(unchanged, |payload| (payload.cancel(), payload.new_focused_element().cloned()))
         }
     };
 
@@ -1063,7 +1056,15 @@ fn raise_static_handlers(event: EventIndex, args: &mut RoutedEventArgs) {
             .collect()
     });
     for (handler, ctx) in snapshot {
-        handler(ctx, args);
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of FocusManager keep calling each other."),
+            handler as usize,
+            ctx.addr(),
+            None,
+            Listener::App,
+        ) {
+            handler(ctx, args);
+        }
     }
 }
 

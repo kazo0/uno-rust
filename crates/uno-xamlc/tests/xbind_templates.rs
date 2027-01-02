@@ -91,6 +91,17 @@ fn api_and_compiled_item_types_use_metadata_and_release_observers() {
     assert_eq!(compiled.get_value(width), Value::F64(71.0));
 }
 
+/// The listener on the DataContext belongs to the port, see `xbind.rs`.
+#[test]
+fn a_template_hears_of_its_context_where_the_app_does_not() {
+    let _q = queue();
+    let root = DataTemplate::load_content(&content_template()).unwrap();
+    let context = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+    let _quiet = uno_props::handler_nesting::without_app_listeners();
+    root.set_value(context, Value::Object(item("A"))).unwrap();
+    assert_eq!(TextBlock::text(&root), Value::Str("A".into()));
+}
+
 fn content_template() -> Object {
     let page = activate_type(generated::content_host::register()).unwrap();
     let host = host(&page, "Host");

@@ -83,6 +83,12 @@ The Rust test summaries report 6,735 passes. The separate catalog `surface_loss_
 
 The documentation example in `control_template.rs` line 13 was ignored. Only `synthetic_touch_and_pen_streams_arrive_as_input_events` was filtered to avoid injecting input on the desktop. No manual device checks, CI runs or non-Windows desktop runs were performed.
 
+## Integration with Phase 28
+
+After bringing in main at `d7ab2bc8`, I reran 197 tests. All passed, including 27 item states, 3 listener checks, 5 name scope tests, 74 selector tests, 66 Fluent list tests, 14 catalog image tests and 8 page opening tests. Each of the 13 new tracker entries matched a passing item test.
+
+The catalog rerun regenerated 65 images. All five Lists image hashes matched the pre-merge captures. The full image comparison passed using those 65 and 19 existing candidates. See `target/25-02-integrated-*.log` and `target/25-02-premerge-lists.csv`. The earlier workspace and size measurements describe the branch before integration.
+
 ## Self-Check: PASSED
 
 The implementation commits 722e8f77, 70a9ccb7 and 8893213e are in the branch. Both new files exist, all 13 new tracker rows have passing named tests, and all plan-specific checks passed. The full workspace remains red on the Windows scenarios above.

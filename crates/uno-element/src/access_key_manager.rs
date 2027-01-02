@@ -19,6 +19,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::events::{EventIndex, HandlerToken};
 use uno_meta::tables::EVENT_ACCESSKEYMANAGER_ISDISPLAYMODEENABLEDCHANGED;
 
@@ -161,6 +162,14 @@ pub(crate) fn on_root_active_changed() {
     });
 
     for (handler, ctx) in handlers {
-        handler(ctx);
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of AccessKeyManager.IsDisplayModeEnabledChanged keep calling each other."),
+            handler as usize,
+            ctx.addr(),
+            None,
+            Listener::App,
+        ) {
+            handler(ctx);
+        }
     }
 }

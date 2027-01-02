@@ -32,7 +32,7 @@ use uno_element::xaml_root::{XamlRoot, XamlRootChangedEventArgs};
 use uno_element::{
     Border, Button, Canvas, ContentPresenter, ContentRoot, Control, ControlTemplate, DataTemplate,
     DependencyObjectCollection, EventIndex, Flyout, FlyoutBase, FocusManager, FocusState, FontFamily, FrameworkElement,
-    Grid, Image, ItemCollection, ItemsControl, LayoutError, Panel, Popup, RoutedEventArgs, StackPanel, TemplateContext,
+    Grid, Image, ItemCollection, ItemsControl, LayoutError, Panel, Popup, RelativePanel, RoutedEventArgs, StackPanel, TemplateContext,
     TemplateFactory, TextBlock, ToolTip, UIElement, UIElementCollection, VisualTreeHelper, Window, access_key_manager,
     active_transition_count, composition_target, get_actual_tool_tip, pending_load_count, set_tool_tip, update_layout,
 };
@@ -52,7 +52,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTERPRESSED, PROP_BITMAPIMAGE_CREATEOPTIONS, PROP_BORDER_BACKGROUND,
     PROP_BORDER_BACKGROUNDTRANSITION, PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION,
     PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_FRAMEWORKELEMENT_ACTUALWIDTH, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGE_SOURCE, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FOREGROUND,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGE_SOURCE, PROP_RELATIVEPANEL_LEFTOF, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FOREGROUND,
     PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT,
     PROP_TIMELINE_BEGINTIME, PROP_TIMELINE_DURATION, PROP_TIMELINE_REPEATBEHAVIOR, PROP_UIELEMENT_ACCESSKEY,
     PROP_UIELEMENT_CONTEXTFLYOUT, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_OPACITYTRANSITION, TYPE_AUTOSUGGESTBOX,
@@ -202,18 +202,36 @@ extern "C" fn lay_out_again(_ctx: *mut c_void, sender: &DependencyObject, _args:
 }
 
 #[test]
-fn a_layout_that_fails_pauses() {
+fn runaway_layout_updated_draws_the_last_layout_without_a_retry() {
     let (canvas, _border) = page();
     let host = Host::settled(&canvas);
     let event = FrameworkElement::LAYOUT_UPDATED;
     UIElement::add_handler(&canvas, event, lay_out_again, std::ptr::null_mut(), None, false);
 
+    // Plan 28-05 recovers from repeated invalidation inside a frame.
+    let stops = uno_props::handler_nesting::stops();
+    UIElement::invalidate_measure(&canvas);
+    let pixels = host.draw(SECOND);
+    assert_eq!(uno_props::handler_nesting::stops(), stops + 1);
+    assert_eq!(host.driver.failures(), 0);
+    assert_eq!(pixels, host.draw(2 * SECOND));
+    assert_eq!(uno_props::handler_nesting::stops(), stops + 1);
+}
+
+#[test]
+fn a_layout_that_fails_pauses() {
+    // A broken constraint graph remains a layout error even with cycle recovery.
+    let panel = RelativePanel::create();
+    let child = Border::create();
+    support::append_child(&panel, &child);
+    let host = Host::settled(&panel);
+    set(&child, PROP_RELATIVEPANEL_LEFTOF, Value::Str(Rc::from("nobody")));
+
     let mut now = SECOND;
     for round in 1..=10 {
-        // The budget of a pass can end on a layout that is clean by chance. The next pass then succeeds.
-        UIElement::invalidate_measure(&canvas);
+        UIElement::invalidate_measure(&panel);
         assert!(host.driver.next(now).draw, "round {round}: the frame is due");
-        assert_eq!(host.frame(now).err(), Some(DriverError::Layout(LayoutError::Cycle)));
+        assert_eq!(host.frame(now).err(), Some(DriverError::Layout(LayoutError::RelativePanelNameNotFound)));
         let next = host.driver.finished(FrameOutcome::Empty, now);
         assert!(!next.draw, "round {round}: a pause, not the next frame at once");
         let end = next.wake_at_ns.expect("the end of the pause");

@@ -31,6 +31,7 @@ use uno_base::Strong;
 use uno_types::Size;
 
 use crate::dependency_object::DependencyObject;
+use crate::handler_nesting::{self, Listener, Raised};
 
 /// An event, identified by its API-model event ID (`uno_meta::tables::EVENT_*`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -151,9 +152,22 @@ pub struct HandlerRecord {
     /// Set once the Loaded raise has invoked this handler for the current live session
     /// (WinUI `REQUEST::m_bFired`, raised with `bRefire == FALSE`); cleared on Enter.
     pub fired: bool,
+    /// Whether the handler is code of the app or belongs to the port.
+    pub listener: Listener,
 }
 
 impl HandlerRecord {
+    fn snapshot(&self) -> HandlerSnapshot {
+        HandlerSnapshot {
+            token: self.token,
+            event: self.event,
+            handler: self.handler,
+            ctx: self.ctx,
+            handled_events_too: self.handled_events_too,
+            listener: self.listener,
+        }
+    }
+
     /// Runs the `release` callback, consuming the record so it can run only once.
     pub fn release(self) {
         if let Some(release) = self.release {
@@ -166,9 +180,11 @@ impl HandlerRecord {
 #[derive(Clone, Copy)]
 pub struct HandlerSnapshot {
     pub token: HandlerToken,
+    pub event: EventIndex,
     pub handler: RoutedEventHandlerFn,
     pub ctx: *mut c_void,
     pub handled_events_too: bool,
+    pub listener: Listener,
 }
 
 /// An element's handlers in registration order.
@@ -187,12 +203,7 @@ impl EventList {
         self.records
             .iter()
             .filter(|r| r.event == event)
-            .map(|r| HandlerSnapshot {
-                token: r.token,
-                handler: r.handler,
-                ctx: r.ctx,
-                handled_events_too: r.handled_events_too,
-            })
+            .map(HandlerRecord::snapshot)
             .collect()
     }
 
@@ -207,12 +218,7 @@ impl EventList {
         let mut out = Vec::new();
         for r in self.records.iter_mut().filter(|r| r.event == event && !r.fired) {
             r.fired = true;
-            out.push(HandlerSnapshot {
-                token: r.token,
-                handler: r.handler,
-                ctx: r.ctx,
-                handled_events_too: r.handled_events_too,
-            });
+            out.push(r.snapshot());
         }
         out
     }
@@ -256,6 +262,33 @@ pub fn add_handler_record(
     release: Option<ReleaseFn>,
     handled_events_too: bool,
 ) -> HandlerToken {
+    add_record(element, event, handler, ctx, release, handled_events_too, Listener::App)
+}
+
+/// [`add_handler_record`] for a listener that belongs to the port: the guard against endless
+/// handlers leaves it out only at its hard limit.
+pub fn add_framework_handler_record(
+    element: &Strong<DependencyObject>,
+    event: EventIndex,
+    handler: RoutedEventHandlerFn,
+    ctx: *mut c_void,
+    release: Option<ReleaseFn>,
+    handled_events_too: bool,
+) -> HandlerToken {
+    add_record(element, event, handler, ctx, release, handled_events_too, Listener::Framework)
+}
+
+fn add_record(
+    element: &Strong<DependencyObject>,
+    event: EventIndex,
+    handler: RoutedEventHandlerFn,
+    ctx: *mut c_void,
+    release: Option<ReleaseFn>,
+    handled_events_too: bool,
+    listener: Listener,
+) -> HandlerToken {
+    // Every handler is added before it runs, mostly from a place higher up on the stack.
+    handler_nesting::note_stack_top();
     let token = HandlerToken(NEXT_HANDLER_TOKEN.with(|c| {
         let token = c.get();
         c.set(token.wrapping_add(1));
@@ -270,6 +303,7 @@ pub fn add_handler_record(
             release,
             handled_events_too,
             fired: false,
+            listener,
         });
     });
     token
@@ -313,7 +347,16 @@ pub fn invoke_snapshot(
             continue;
         }
         if !args.handled() || entry.handled_events_too {
-            (entry.handler)(entry.ctx, element, args);
+            let nested = handler_nesting::enter(
+                Raised::Event { ty: element.type_index(), event: entry.event },
+                entry.handler as usize,
+                entry.ctx.addr(),
+                Some(element),
+                entry.listener,
+            );
+            if nested.is_some() {
+                (entry.handler)(entry.ctx, element, args);
+            }
         }
     }
 }
@@ -333,6 +376,19 @@ pub fn raise_direct_event(
     args: &mut RoutedEventArgs,
 ) -> bool {
     invoke_handlers(element, event, args);
+    args.handled()
+}
+
+/// [`raise_direct_event`] that leaves out the handlers of the app.
+pub fn raise_direct_event_to_framework(
+    element: &DependencyObject,
+    event: EventIndex,
+    args: &mut RoutedEventArgs,
+) -> bool {
+    if let Some(mut snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(event)) {
+        snapshot.retain(|entry| entry.listener == Listener::Framework);
+        invoke_snapshot(element, snapshot, args);
+    }
     args.handled()
 }
 

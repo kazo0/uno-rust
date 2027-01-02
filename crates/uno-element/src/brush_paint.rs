@@ -367,7 +367,7 @@ pub fn register_brush_owner(owner: &Strong<DependencyObject>, brush: &Strong<Dep
         id
     });
     let ctx = std::ptr::without_provenance_mut::<c_void>(id as usize);
-    let token = brush.register_property_changed_callback(ANY_PROPERTY, brush_changed, ctx);
+    let token = brush.register_framework_callback(ANY_PROPERTY, brush_changed, ctx);
     LINKS.with(|links| {
         links.borrow_mut().push(OwnerLink {
             id,

@@ -217,7 +217,7 @@ impl InspectingDataSource {
             Some(ctx),
         );
         LINKS.with(|links| links.borrow_mut().push((link, view.downgrade())));
-        let token = vector.add_vector_changed(
+        let token = vector.add_framework_vector_changed(
             on_vector_changed,
             std::ptr::without_provenance_mut::<c_void>(link as usize),
         );

@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 25
 current_phase_name: Phone Width and Long Lists
 status: executing
-stopped_at: Plan 25-01 implemented, next 25-02
-last_updated: "2027-01-02T16:22:24.524399+00:00"
+stopped_at: Plan 25-02 implemented, next 25-03
+last_updated: "2027-01-02T16:59:13.257438+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Integrated the shared host driver before the list item changes
-state_head: 0815bcc816f81ea2fbaf47a2d4aec6a8a05dd8ac
+last_activity_desc: Verified the list item interaction tests with Phase 28 integrated
+state_head: 8893213e2c8312ec2e1fbd16edd7d1b98ec84f24
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** ListView and GridView item states on the Phase 25 branch
+**Current focus:** Narrow catalog layouts on the Phase 25 branch
 
 ## Current Position
 
 Phase: 25 — Phone Width and Long Lists
-Plan: 1 of 9 implemented. Next is 25-02 for list item hover and press feedback.
-Status: Plans 25-02 and 25-03 can proceed. Wave 2 waits for Phase 28 on main.
-Last activity: 2027-01-02 — Integrated main at d0e03073. Phase 15 owner checks remain open.
+Plan: 2 of 9 implemented. Next is 25-03 for narrow layouts and accessibility checks.
+Status: Phases 15 and 28 are on the branch. Eleven Win32 screen checks still require a readable desktop.
+Last activity: 2027-01-02 — Integrated main at d7ab2bc8. See 25-02-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Continue with 25-02 and 25-03 before integrating Phase 28.
+Stopped at: Continue with 25-03.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify the list item states and narrow layouts. Keep the hands-on checks for Phases 13, 14 and 15 open.
+- Verify the catalog at phone widths. Keep the outstanding owner checks and Phase 28 performance decisions open.

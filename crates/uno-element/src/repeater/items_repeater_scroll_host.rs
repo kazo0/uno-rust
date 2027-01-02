@@ -367,7 +367,7 @@ fn attach_scroll_viewer(host: &Strong<DependencyObject>) {
         return;
     };
     let ctx = std::ptr::without_provenance_mut::<c_void>(link as usize);
-    let view_changed = UIElement::add_handler(
+    let view_changed = UIElement::add_framework_handler(
         &scroll_viewer,
         EventIndex(EVENT_SCROLLVIEWER_VIEWCHANGED),
         on_scroll_viewer_view_changed,
@@ -375,7 +375,7 @@ fn attach_scroll_viewer(host: &Strong<DependencyObject>) {
         None,
         false,
     );
-    let size_changed = UIElement::add_handler(
+    let size_changed = UIElement::add_framework_handler(
         &scroll_viewer,
         EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
         on_scroll_viewer_size_changed,

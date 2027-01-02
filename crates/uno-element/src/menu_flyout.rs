@@ -79,7 +79,7 @@ fn create_menu_flyout(type_index: TypeIndex) -> Strong<DependencyObject> {
     crate::flyout_base::set_menu_items(&flyout, Some(ItemCollection::create()));
     // Class handlers run before app handlers added later: `OnOpening` fills the presenter
     // before the `Opening` event is raised, and `OnClosed` clears it before `Closed` is raised.
-    events::add_handler_record(
+    events::add_framework_handler_record(
         &flyout,
         EventIndex(EVENT_FLYOUTBASE_OPENING),
         menu_flyout_on_opening,
@@ -87,7 +87,7 @@ fn create_menu_flyout(type_index: TypeIndex) -> Strong<DependencyObject> {
         None,
         false,
     );
-    events::add_handler_record(
+    events::add_framework_handler_record(
         &flyout,
         EventIndex(EVENT_FLYOUTBASE_CLOSED),
         menu_flyout_on_closed,

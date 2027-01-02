@@ -26,6 +26,7 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_SELECTIONMODEL_SELECTEDITEM, TYPE_SELECTIONMODEL};
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
@@ -161,7 +162,15 @@ pub(crate) fn resolve_path(
             }
         };
         for (_, handler, ctx) in handlers {
-            handler(ctx, model, &args);
+            if let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of SelectionModel.ChildrenRequested keep calling each other."),
+                handler as usize,
+                ctx.addr(),
+                Some(model),
+                Listener::App,
+            ) {
+                handler(ctx, model, &args);
+            }
         }
         let resolved = Args::children(&args);
         // The args cannot be used after the handlers return.
@@ -199,7 +208,15 @@ fn raise_property_changed(model: &DependencyObject, name: &str) {
         property_name: name,
     };
     for (_, handler, ctx) in handlers {
-        handler(ctx, model, &args);
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of SelectionModel.PropertyChanged keep calling each other."),
+            handler as usize,
+            ctx.addr(),
+            Some(model),
+            Listener::App,
+        ) {
+            handler(ctx, model, &args);
+        }
     }
 }
 
@@ -228,7 +245,15 @@ fn on_selection_changed(model: &DependencyObject) {
             args
         });
         for (_, handler, ctx) in handlers {
-            handler(ctx, model, &args);
+            if let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of SelectionModel.SelectionChanged keep calling each other."),
+                handler as usize,
+                ctx.addr(),
+                Some(model),
+                Listener::App,
+            ) {
+                handler(ctx, model, &args);
+            }
         }
     }
     raise_property_changed(model, "SelectedIndex");

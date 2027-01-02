@@ -130,7 +130,7 @@
     },
     {
       "name": "When_ItemTemplate_Set_To_Custom_ElementFactory_During_Layout_Then_It_Realizes_The_Next_Items",
-      "disposition": "n/a:the port ignores ItemTemplate changes during layout (items_repeater.rs re-entrancy deviation)"
+      "disposition": "ported"
     },
     {
       "name": "When_CachedPage_NavigatedBack_Then_RealizedItemsFillViewport",
