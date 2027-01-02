@@ -36,9 +36,7 @@ use uno_element::host_driver::{FrameOutcome, HostDriver, Next};
 use uno_host::input_event::InputEvent;
 use uno_host::HostCallbacks;
 use glutin::config::Config;
-use windows_sys::Win32::Foundation::{HWND, POINT};
-use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
-use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows_sys::Win32::Foundation::HWND;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
@@ -58,7 +56,7 @@ use uno_host_winit::render_thread::{RenderEvent, RenderHooks, RenderJob, RenderT
 
 use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::key_map::{self, PressedKeys};
-use crate::platform::{GL_CHOICES, POSITION};
+use crate::platform::{GL_CHOICES, POSITION, display_scale_at};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_parts};
 
 /// Per-frame information the host passes to the embedder's frame callback.
@@ -1118,18 +1116,6 @@ fn end_run(platform: &DesktopPlatform, driver: Rc<HostDriver>, mut core: Option<
 fn on_scale_changed() {
     with_core(|core| core.scale_changed = true);
     request_frame();
-}
-
-/// The scale of the display at `point`.
-fn display_scale_at(point: POINT) -> f64 {
-    let (mut dpi, mut dpi_y) = (0, 0);
-    // SAFETY: both pointers are valid for the call; the nearest display always exists, and an error
-    // leaves the 0.
-    unsafe {
-        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
-        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
-    }
-    if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 }
 }
 
 /// Gives the driver the size in DIPs and the scale that the window will have, before the app puts its

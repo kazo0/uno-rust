@@ -7,6 +7,8 @@ use glutin::surface::SwapInterval;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use uno_host_winit::{Changed, DesktopPlatform, KeyCodes, SoftwareSurface, SystemSettings};
 use windows_sys::Win32::Foundation::{HWND, POINT};
+use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW};
 use windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow;
 use winit::dpi::PhysicalPosition;
@@ -60,6 +62,18 @@ pub static PLATFORM: DesktopPlatform = DesktopPlatform {
 fn vsync() -> bool {
     // SAFETY: DwmFlush takes no arguments and is safe to call from any thread.
     unsafe { windows_sys::Win32::Graphics::Dwm::DwmFlush() >= 0 }
+}
+
+/// The scale of the display at `point`.
+pub(crate) fn display_scale_at(point: POINT) -> f64 {
+    let (mut dpi, mut dpi_y) = (0, 0);
+    // SAFETY: both pointers are valid for the call; the nearest display always exists, and an error
+    // leaves the 0.
+    unsafe {
+        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+    }
+    if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 }
 }
 
 fn window_attributes(attributes: WindowAttributes, _: &str) -> WindowAttributes {
