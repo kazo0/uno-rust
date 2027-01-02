@@ -46,11 +46,11 @@ use uno_base::Strong;
 use uno_props::DependencyObject;
 use winit::window::{Window, WindowId};
 
-use uno_host_winit::{
+use crate::{
     DesktopPlatform, GpuConfig, GpuRequest, HostEvent, KeyCodes, clock_start, control_flow,
     notify_render, now_ns, on_wake, open_window, put_loop_back, since, take_loop,
 };
-use uno_host_winit::render_thread::{RenderEvent, RenderHooks, RenderJob, RenderTarget, RenderThread};
+use crate::render_thread::{RenderEvent, RenderHooks, RenderJob, RenderTarget, RenderThread};
 
 use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::key_map::{self, PressedKeys};

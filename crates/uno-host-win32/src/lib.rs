@@ -8,11 +8,10 @@
 #![cfg(windows)]
 
 use uno_base::Strong;
+use uno_host_winit as host;
 use uno_host_winit::surfaces;
 use uno_props::DependencyObject;
 
-mod element_host;
-mod host;
 #[cfg(test)]
 mod live_tests;
 pub mod host_services;
@@ -23,9 +22,9 @@ pub mod pointer_map;
 mod system_settings;
 pub mod wndproc_hook;
 
-pub use element_host::{ElementHost, ElementHostOptions};
 pub use host::{
-    ApplicationHost, FrameCallback, FrameInfo, GlTargetHook, HostConfig, InputCallback,
+    ApplicationHost, ElementHost, ElementHostOptions, FrameCallback, FrameInfo, GlTargetHook,
+    HostConfig, InputCallback,
 };
 #[doc(hidden)]
 pub use host::{left_over, run_window};

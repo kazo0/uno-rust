@@ -10,26 +10,23 @@ workspace = true
 [target.'cfg(windows)'.dev-dependencies]
 uno-host-headless.workspace = true
 uno-meta.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-uno-base.workspace = true
-uno-host.workspace = true
 uno-dispatch.workspace = true
 uno-host-common.workspace = true
 uno-element.workspace = true
 uno-composition.workspace = true
 uno-gfx.workspace = true
 uno-gfx-skia.workspace = true
-# When ElementHost moves to uno-host-winit (16-05), pair system-fonts with
-# fontique = { workspace = true, features = ["fontconfig-dlopen"] } on Linux.
-uno-text = { workspace = true, features = ["system-fonts"] }
+uno-text.workspace = true
 uno-imaging.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uno-base.workspace = true
+uno-host.workspace = true
 uno-props.workspace = true
 uno-styling.workspace = true
 uno-types.workspace = true
 uno-host-winit.workspace = true
 winit.workspace = true
-softbuffer.workspace = true
 glutin.workspace = true
 raw-window-handle.workspace = true
 windows-sys = { workspace = true, features = [

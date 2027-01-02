@@ -2131,7 +2131,6 @@ version = "0.0.0"
 dependencies = [
  "glutin",
  "raw-window-handle",
- "softbuffer",
  "uno-base",
  "uno-composition",
  "uno-dispatch",
@@ -2156,13 +2155,23 @@ dependencies = [
 name = "uno-host-winit"
 version = "0.0.0"
 dependencies = [
+ "fontique",
  "glutin",
  "raw-window-handle",
  "softbuffer",
+ "uno-base",
  "uno-composition",
+ "uno-dispatch",
+ "uno-element",
  "uno-gfx",
  "uno-gfx-skia",
  "uno-host",
+ "uno-host-common",
+ "uno-imaging",
+ "uno-meta",
+ "uno-props",
+ "uno-styling",
+ "uno-text",
  "uno-types",
  "winit",
 ]

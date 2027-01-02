@@ -88,6 +88,3 @@ panic = "abort"
 # ~8 ms at 1120x700 and 44-130 ms under CPU load, missing vblanks (G-03-3).
 [profile.dev.package.uno-host-winit]
 opt-level = 3
-
-[profile.dev.package.uno-host-win32]
-opt-level = 3

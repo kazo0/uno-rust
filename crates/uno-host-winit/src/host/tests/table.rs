@@ -2,7 +2,7 @@
 
 use super::*;
 use std::sync::{OnceLock, mpsc};
-use uno_host_winit::GpuSurface;
+use crate::GpuSurface;
 
 thread_local! {
     static REDRAWS: Cell<u32> = const { Cell::new(0) };
