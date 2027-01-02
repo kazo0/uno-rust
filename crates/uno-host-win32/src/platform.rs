@@ -52,6 +52,7 @@ pub static PLATFORM: DesktopPlatform = DesktopPlatform {
         let window = window.ok_or_else(|| "the host has no window".to_string())?;
         SoftwareSurface::new(window.clone())
     },
+    arm_wake: crate::modal_timer::arm_timer,
     vsync,
     ..DesktopPlatform::EMPTY
 };

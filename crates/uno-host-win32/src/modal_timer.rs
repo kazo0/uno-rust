@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 
+use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 thread_local! {
@@ -22,7 +23,7 @@ pub(crate) fn arm_timer(now: u64, next_wake: Option<u64>) {
         // the proc is a valid extern "system" fn.
         let new = unsafe {
             match timer_ms(now, next_wake) {
-                Some(ms) => SetTimer(std::ptr::null_mut(), id.get(), ms, Some(crate::host::timer_proc)),
+                Some(ms) => SetTimer(std::ptr::null_mut(), id.get(), ms, Some(timer_proc)),
                 None if id.get() != 0 => {
                     KillTimer(std::ptr::null_mut(), id.get());
                     0
@@ -34,9 +35,15 @@ pub(crate) fn arm_timer(now: u64, next_wake: Option<u64>) {
     });
 }
 
+unsafe extern "system" fn timer_proc(_: HWND, _: u32, _: usize, _: u32) {
+    crate::host::wake_from_system();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, WM_TIMER};
 
     const MS: u64 = 1_000_000;
 
@@ -56,5 +63,48 @@ mod tests {
         ] {
             assert_eq!(timer_ms(NOW, next_wake), expected, "{next_wake:?}");
         }
+    }
+
+    #[test]
+    fn nothing_due_stops_the_timer() {
+        arm_timer(0, None);
+        assert_eq!(TIMER_ID.get(), 0, "at rest");
+        arm_timer(0, Some(16 * MS));
+        assert_ne!(TIMER_ID.get(), 0, "in a pause");
+        arm_timer(16 * MS, None);
+        assert_eq!(TIMER_ID.get(), 0, "at rest again");
+    }
+
+    #[test]
+    fn the_timer_counts_from_the_clock_of_the_host() {
+        let now = 10_000 * MS;
+        let asked = Instant::now();
+        arm_timer(now, Some(now + 16 * MS));
+        loop {
+            assert!(asked.elapsed() < Duration::from_secs(5), "the timer has not come");
+            // SAFETY: the messages of this thread; msg is only read after PeekMessageW has filled it.
+            unsafe {
+                let mut msg: MSG = std::mem::zeroed();
+                if PeekMessageW(&mut msg, std::ptr::null_mut(), WM_TIMER, WM_TIMER, PM_REMOVE) != 0 {
+                    DispatchMessageW(&msg);
+                    if msg.message == WM_TIMER && msg.hwnd.is_null() && msg.wParam == TIMER_ID.get() {
+                        assert_eq!(msg.lParam, timer_proc as *const () as isize);
+                        break;
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        arm_timer(0, None);
+    }
+
+    #[test]
+    fn the_modal_loop_keeps_drawing() {
+        arm_timer(0, Some(200 * MS));
+        assert_ne!(TIMER_ID.get(), 0);
+        arm_timer(200 * MS, Some(500 * MS));
+        assert_ne!(TIMER_ID.get(), 0, "the timer is set again, for the timer of the app");
+        arm_timer(0, None);
+        assert_eq!(TIMER_ID.get(), 0, "no timer stays after the run");
     }
 }

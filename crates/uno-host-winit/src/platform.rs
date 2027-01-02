@@ -61,6 +61,8 @@ pub struct DesktopPlatform {
     pub changed: fn() -> Changed,
     pub system_settings: fn() -> Option<SystemSettings>,
     pub software_surface: fn(Option<&Arc<Window>>) -> Result<SoftwareSurface, String>,
+    /// Mirror the driver deadline in a system modal loop. None cancels the wake.
+    pub arm_wake: fn(u64, Option<u64>),
     /// Wait for the display on the render thread, or return false for timer pacing.
     pub vsync: fn() -> bool,
 }
@@ -80,6 +82,7 @@ impl DesktopPlatform {
         changed: Changed::default,
         system_settings: || None,
         software_surface: |_| Err("the host has no window".to_string()),
+        arm_wake: |_, _| {},
         vsync: || false,
     };
 }

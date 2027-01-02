@@ -1,4 +1,4 @@
-//! Reusable winit 0.30 Win32 host: pump integration, the SPIKE-04 `SetTimer` modal-loop
+//! Reusable winit 0.30 Win32 host: pump integration, the SPIKE-04 modal-loop
 //! workaround and the UI-thread commit -> render-thread replay hand-off (D-04, D-06, APP-03).
 //!
 //! Port of:
@@ -7,7 +7,7 @@
 //!     (core `Window` bound to the native window: title, activation, close, size)
 //!
 //! The `HostDriver` of uno-element decides when a frame is drawn and when the host wakes. This file
-//! uses the shared loop and clock, owns the timer, window and surfaces, and carries out the
+//! uses the shared loop and clock, owns the window and surfaces, and carries out the
 //! decisions of the driver in [`Core::apply`].
 //!
 //! [`run_application`] is the D-05 launch path for a Win32 app: it installs the core `Window`
@@ -58,7 +58,6 @@ use uno_host_winit::render_thread::{RenderEvent, RenderHooks, RenderJob, RenderT
 
 use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::key_map::{self, PressedKeys};
-use crate::modal_timer::arm_timer;
 use crate::platform::{GL_CHOICES, POSITION};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_parts};
 
@@ -332,7 +331,7 @@ impl Core {
         {
             window.request_redraw();
         }
-        arm_timer(self.now_ns(), next.wake_at_ns);
+        (self.platform.arm_wake)(self.now_ns(), next.wake_at_ns);
     }
 
     /// The frame is done, or it cannot be made.
@@ -693,9 +692,11 @@ fn count_wake() {
     WAKES.fetch_add(1, Ordering::Relaxed);
 }
 
-pub(crate) unsafe extern "system" fn timer_proc(_: HWND, _: u32, _: usize, _: u32) {
-    count_wake();
+/// Pump a system wake inside a nested message loop. A stale or reentrant
+/// callback has no work and does not count as a wake of the run.
+pub fn wake_from_system() {
     with_core(|core| {
+        count_wake();
         core.pump();
     });
 }
@@ -1098,7 +1099,7 @@ fn end_run(platform: &DesktopPlatform, driver: Rc<HostDriver>, mut core: Option<
     let hwnd = core.as_ref().and_then(|core| core.hwnd);
     drop(BOUND_WINDOW.with(|it| it.take()));
     drop(core);
-    release_driver();
+    release_driver(platform);
     drop(driver);
     // The last one: the surface of the core had one too. winit destroys a window with a message, which
     // only the next run would read. So the window goes by hand below.
@@ -1143,8 +1144,8 @@ fn first_metrics(driver: &HostDriver, (width, height): (u32, u32), scale: f64, n
 }
 
 /// The run is over: no timer comes back, and the driver goes with the app.
-fn release_driver() {
-    arm_timer(0, None);
+fn release_driver(platform: &DesktopPlatform) {
+    (platform.arm_wake)(0, None);
     DRIVER_IS_FREE.set(false);
     drop(DRIVER.with(|it| it.take()));
 }
@@ -1180,7 +1181,6 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::modal_timer::TIMER_ID;
     use uno_composition::SnapshotItem;
     use uno_element::{DisplayInformation, UIElement, XamlRoot, XamlRootChangedEventArgs};
     use uno_host::services::{DisplayInfo, HostServices};
@@ -1189,7 +1189,6 @@ mod tests {
     use uno_meta::tables::{PROP_TIMELINE_BEGINTIME, TYPE_APPLICATION};
     use uno_props::{ClassVTable, LaunchActivatedEventArgs, RoutedEventArgs};
     use uno_types::SizeF;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
 
     static APP_VTABLE: ClassVTable = ClassVTable {
         type_index: TypeIndex(TYPE_APPLICATION),
@@ -1674,7 +1673,7 @@ mod tests {
         DRIVER.with(|it| it.replace(Some(Rc::clone(&core.driver))));
         DRIVER_IS_FREE.set(true);
         let host = ElementHost::new(&ElementHostOptions { committed_fonts: true, package_root: None }).expect("host");
-        release_driver();
+        release_driver(core.platform);
         host.frame(FrameInfo { frame: 1, now_ns: 0, size_px: WINDOW.0, scale: 1.0 }).expect("frame");
         core.app = Box::new(AppAdapter {
             state: host,
@@ -1776,7 +1775,7 @@ mod tests {
         DRIVER.with(|it| it.replace(Some(Rc::clone(&core.driver))));
         DRIVER_IS_FREE.set(true);
         let (first, second) = (host(), host());
-        release_driver();
+        release_driver(core.platform);
         let after = host();
         assert!(Rc::ptr_eq(&first.content_root(), core.driver.content_root()));
         for other in [second, after] {
@@ -1838,7 +1837,7 @@ mod tests {
     }
 
     fn end_app(core: Core) {
-        release_driver();
+        release_driver(core.platform);
         DisplayInformation::clear_handlers();
         drop(BOUND_WINDOW.with(|it| it.take()));
         drop(core);
@@ -2006,41 +2005,53 @@ mod tests {
         end_app(core);
     }
 
+    thread_local! {
+        // Distinguish a cancellation from a missing call.
+        static WAKE: Cell<Option<(u64, Option<u64>)>> = const { Cell::new(None) };
+    }
+
+    static RECORDING: DesktopPlatform = DesktopPlatform {
+        arm_wake: |now, wake| WAKE.set(Some((now, wake))),
+        ..DesktopPlatform::EMPTY
+    };
+
     #[test]
     fn nothing_due_stops_the_timer() {
         let mut core = core_at_rest(ignores(|_, _| None));
-        assert_eq!(TIMER_ID.get(), 0, "at rest");
+        core.platform = &RECORDING;
+        core.pump();
+        assert_eq!(WAKE.take(), Some((0, None)), "at rest");
         core.driver.finished(FrameOutcome::Later, 0);
         core.pump();
-        assert_ne!(TIMER_ID.get(), 0, "in a pause");
+        assert_eq!(WAKE.take(), Some((0, Some(16 * MS))), "in a pause");
         end_pause(&core);
         core.driver.begin_frame();
         core.finish_frame(Ok(2));
-        assert_eq!(TIMER_ID.get(), 0, "at rest again");
+        assert_eq!(WAKE.take(), Some((0, None)), "at rest again");
     }
 
     /// The clock of the host runs for ten seconds already. A time counted from 0 would come after that.
     #[test]
     fn the_timer_counts_from_the_clock_of_the_host() {
         let mut core = core_at_rest(ignores(|_, _| None));
+        core.platform = &RECORDING;
         core.start = Instant::now().checked_sub(Duration::from_secs(10)).expect("a PC that runs for 10 s");
         let driver = Rc::clone(&core.driver);
         core.finished(FrameOutcome::Later); // a pause of 16 ms
+        let (now, wake) = WAKE.take().expect("arm the wake");
+        assert!(now >= 10_000 * MS);
+        assert!((10_016 * MS..=now + 16 * MS).contains(&wake.expect("pause")));
         CORE.with(|it| it.replace(Some(core)));
-        let (drains, asked) = (driver.drains(), Instant::now());
-        while driver.drains() == drains {
-            assert!(asked.elapsed() < Duration::from_secs(5), "the timer has not come");
-            // SAFETY: the messages of this thread; `msg` is only read after PeekMessageW has filled it.
-            unsafe {
-                let mut msg: MSG = std::mem::zeroed();
-                if PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
-                    DispatchMessageW(&msg);
-                }
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        let drains = driver.drains();
+        with_core(|_| wake_from_system());
+        assert_eq!(driver.drains(), drains, "the core is already borrowed");
+        let before = wakes();
+        wake_from_system();
+        assert!(wakes() > before);
+        assert_eq!(driver.drains(), drains + 1);
         drop(CORE.with(|it| it.take()));
-        arm_timer(0, None);
+        wake_from_system();
+        assert_eq!(driver.drains(), drains + 1, "the run has ended");
     }
 
     extern "C" fn nothing(_: *mut c_void) {}
@@ -2062,7 +2073,8 @@ mod tests {
     /// due then asks for the redraw and sets the timer again, without the event loop.
     #[test]
     fn the_modal_loop_keeps_drawing() {
-        let core = core_with_elements();
+        let mut core = core_with_elements();
+        core.platform = &RECORDING;
         let driver = Rc::clone(&core.driver);
         // The caret, a delayed animation and a timer of the app all are such a time of the driver.
         let timer = uno_dispatch::DispatcherTimer::new();
@@ -2071,11 +2083,7 @@ mod tests {
         timer.start().expect("start");
         begin_delayed(&driver, 200);
         CORE.with(|it| it.replace(Some(core)));
-        let tick = || {
-            // SAFETY: as Windows calls it from a modal loop.
-            unsafe { timer_proc(std::ptr::null_mut(), 0, TIMER_ID.get(), 0) };
-        };
-        tick();
+        wake_from_system();
         let clock_starts = driver.next(0);
         assert!(clock_starts.draw, "the first frame starts the clock of the animation");
         with_core(|core| {
@@ -2085,17 +2093,17 @@ mod tests {
         });
         let wake = driver.next(0);
         assert_eq!((wake.draw, wake.wake_at_ns), (false, Some(200 * MS)));
-        assert_ne!(TIMER_ID.get(), 0);
+        assert_eq!(WAKE.take(), Some((0, Some(200 * MS))));
 
         with_core(|core| core.driver.queue().advance(200 * MS).expect("queue"));
         let drains = driver.drains();
-        tick();
+        wake_from_system();
         assert_eq!(driver.drains(), drains + 1);
         assert!(driver.next(0).draw, "the redraw that the timer asked for");
-        assert_ne!(TIMER_ID.get(), 0, "the timer is set again, for the timer of the app");
+        assert_eq!(WAKE.take(), Some((0, Some(500 * MS))), "the timer is set again, for the timer of the app");
         drop(CORE.with(|it| it.take()));
-        release_driver();
-        assert_eq!(TIMER_ID.get(), 0, "no timer stays after the run");
+        release_driver(&RECORDING);
+        assert_eq!(WAKE.take(), Some((0, None)), "no timer stays after the run");
         timer.stop().expect("stop");
     }
 
@@ -2125,7 +2133,7 @@ mod tests {
                 let over = handler.on_window_event(window, event.clone());
                 let changed = over || INPUTS.take() != 0 || driver.next(0) != Next::default();
                 drop(CORE.with(|it| it.take()));
-                release_driver();
+                release_driver(&DesktopPlatform::EMPTY);
                 assert_eq!(changed, window == ours && name != "Resized", "{name}, {window:?}");
             }
         }
