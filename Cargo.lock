@@ -2116,7 +2116,6 @@ dependencies = [
 name = "uno-host-win32"
 version = "0.0.0"
 dependencies = [
- "fontique",
  "glutin",
  "raw-window-handle",
  "softbuffer",
