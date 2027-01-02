@@ -341,7 +341,7 @@ pub(crate) fn write_document(
     };
     let events = connector.zip(into.map(Strong::downgrade));
     let mut env = Env::new(DocumentInfo::with_events(doc, base_uri, drop_unresolved_entries, events));
-    if let Some(component) = into {
+    let object = if let Some(component) = into {
         let Some(ty) = root.ty else {
             return Err(env.doc.error(root.pos, format!("unknown type '{}'", root.name)));
         };
@@ -349,12 +349,19 @@ pub(crate) fn write_document(
             return Err(env.doc.error(root.pos, format!("the component is not a '{}'", root.name)));
         }
         populate(component, &root, &mut env)?;
-        return Ok(component.clone());
+        component.clone()
+    } else {
+        let Value::Object(object) = build_value(&root, &mut env)? else {
+            return Err(env.doc.error(root.pos, format!("'{}' is not an object", root.name)));
+        };
+        object
+    };
+    // CParser (parser.cpp:288-293): the page may already be live when its
+    // content, names and state groups finish loading.
+    if metadata_api::is_assignable_from(TypeIndex(uno_meta::tables::TYPE_USERCONTROL), object.type_index()) {
+        VisualStateManager::initialize_state_triggers_after_load(&object);
     }
-    match build_value(&root, &mut env)? {
-        Value::Object(object) => Ok(object),
-        _ => Err(env.doc.error(root.pos, format!("'{}' is not an object", root.name))),
-    }
+    Ok(object)
 }
 
 /// `x:String`, `x:Double` and the other XAML intrinsic types written as elements.
