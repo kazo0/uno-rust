@@ -635,30 +635,36 @@ fn evp_when_transform() {
     }
 }
 
-fn check_in_grid(grid: &Element, child: &Element, x: f64, y: f64, scale: f64) {
+fn viewports_before_and_after_scroll(grid: &Element, child: &Element) -> [Rect; 2] {
     support::set_f64(grid, PROP_FRAMEWORKELEMENT_HEIGHT, 1024.0);
     support::append_child(grid, child);
     let sv = viewer(512.0, 512.0, grid);
     watch(&[child]);
     let root = load(&sv);
-    assert_eq!(viewport(0), rect(-x, -y / scale, 512.0, 512.0 / scale));
+    let before = viewport(0);
     scroll(&sv, 0.0, 512.0);
     root.layout().unwrap();
-    assert_eq!(viewport(0), rect(-x, (512.0 - y) / scale, 512.0, 512.0 / scale));
+    [before, viewport(0)]
 }
 
 #[test]
 fn evp_when_clipped_in_sv() {
     let grid = Grid::create();
     clip(&grid, rect(50.0, 50.0, 100.0, 100.0));
-    check_in_grid(&grid, &Border::create(), 0.0, 0.0, 1.0);
+    assert_eq!(viewports_before_and_after_scroll(&grid, &Border::create()), [
+        rect(0.0, 0.0, 512.0, 512.0),
+        rect(0.0, 512.0, 512.0, 512.0),
+    ]);
 }
 
 #[test]
 fn evp_when_transform_in_sv() {
     let child = placed_border(0.0, 0.0, 100.0, 100.0);
     translate(&child, 50.0, 25.0);
-    check_in_grid(&Grid::create(), &child, 50.0, 25.0, 1.0);
+    assert_eq!(viewports_before_and_after_scroll(&Grid::create(), &child), [
+        rect(-50.0, -25.0, 512.0, 512.0),
+        rect(-50.0, 487.0, 512.0, 512.0),
+    ]);
 }
 
 #[test]
@@ -669,7 +675,10 @@ fn evp_when_transform_with_scaling_in_sv() {
     CompositeTransform::set_translate_y(&transform, 25.0).unwrap();
     CompositeTransform::set_scale_y(&transform, 2.0).unwrap();
     child.set_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM), Value::Object(transform)).unwrap();
-    check_in_grid(&Grid::create(), &child, 50.0, 25.0, 2.0);
+    assert_eq!(viewports_before_and_after_scroll(&Grid::create(), &child), [
+        rect(-50.0, -12.5, 512.0, 256.0),
+        rect(-50.0, 243.5, 512.0, 256.0),
+    ]);
 }
 
 #[test]
