@@ -18,7 +18,13 @@ pub fn show(content: &Element) -> HeadlessHost {
 }
 
 pub fn build(tree: &mut AccessTree, host: &HeadlessHost) -> TreeUpdate {
-    tree.update(host.content_root(), 1.5).expect("valid tree")
+    try_build(tree, host, 1.5).expect("valid tree")
+}
+
+pub fn try_build(tree: &mut AccessTree, host: &HeadlessHost, scale: f64)
+    -> Result<TreeUpdate, uno_accessibility::TreeFault>
+{
+    tree.update(host.content_root(), scale)
 }
 
 pub fn find(update: &TreeUpdate, name: &str) -> (NodeId, Node) {
