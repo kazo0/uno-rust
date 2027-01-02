@@ -31,6 +31,10 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | Plan 13-07 changed two files outside its list | Agree | 13-OWNER-CHECKS.md, decision 2 |
 | 13 | The findings on 29 "must not" rules and on the three larger faults of the review | Agree | 13-OWNER-CHECKS.md, decision 3 |
 | 15 | If a thread ends before the app closes or a retained root loses access to framework tables, the framework can retain objects until process exit. This prevents late release callbacks from aborting the process. | Accept T-15-11 | 15-SECURITY.md, accepted risks |
+| 19 | Ten choices for the reader core, D-06 to D-15: ids of list items, dots for a password, a tree at most each 100 ms, PowerShell as the client in CI, and others | Keep them | 19-CONTEXT.md |
+| 19 | May `windows` 0.62.2 and `accesskit_consumer` become packages of our own, for tests only? Other packages bring both already | Yes | 19-CONTEXT.md, D-14 |
+| 19 | Screen reader support on by default in every app? It needs about 165,000 bytes more budget; now only the catalog has it | Your choice | 19-CONTEXT.md, D-07 |
+| 19 | May two crashes be reported to the AccessKit project? | Yes | 19-CONTEXT.md, D-17 |
 | 28 | A line whose dashes are finer than a thousandth of its thickness is drawn solid; in Uno it can take Skia minutes | Keep it | tracking/deviations/28-02-dashes-too-fine-to-see.md |
 | 28 | Above a cost limit the ends of a dashed line are not trimmed, so half a pixel of a dash can show behind a flat end | Keep it | tracking/deviations/28-02-no-cut-of-many-dashes.md |
 | 28 | Keep the collection guard that can also stop a finite batch of more than 2,500 queued changes when observers respond to each change? | Keep it to bound memory while the queue doubles | 28-OWNER-CHECKS.md, open decision from 28-07 |

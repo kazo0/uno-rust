@@ -38,7 +38,9 @@ use crate::automation::uia_pattern_provider::{
 use crate::automation::{
     AutomationError, AutomationPeer, AutomationPeerOverrides, AutomationResult, FrameworkElementAutomationPeer,
 };
+use crate::item_collection::ItemCollection;
 use crate::items_control::ItemsControl;
+use crate::ModernCollectionBasePanel;
 use crate::selectors::selector::{self, SelectionModeKind};
 use crate::selectors::selector_item::SelectorItem;
 use crate::visual_tree_helper::VisualTreeHelper;
@@ -254,6 +256,46 @@ fn item_index(peer: &Peer) -> R<(Strong<DependencyObject>, usize)> {
         return Err(AutomationError::ElementNotAvailable);
     }
     Ok((selector, index as usize))
+}
+
+/// WinUI ItemAutomationPeer_Partial.cpp:869-965 and ItemsControlAutomationPeer_Partial.cpp:1011-1110.
+/// The container peer also plays the item peer here. Read the current mapping on each query:
+/// a recycled container can change indices or lose its index without changing its peer.
+fn item_set(peer: &Peer) -> (i32, i32) {
+    let Ok((list, index)) = item_index(peer) else {
+        return (-1, -1);
+    };
+    if !ItemsControl::is_grouping(&list) {
+        return (index as i32 + 1, ItemCollection::size(&ItemsControl::items(&list)) as i32);
+    }
+    if let Some(panel) = ItemsControl::items_panel_root(&list)
+        && ModernCollectionBasePanel::is_modern_collection_base_panel(&panel)
+    {
+        let (_, within, count) =
+            ModernCollectionBasePanel::get_group_information_from_item_index(&panel, index as i32);
+        if within >= 0 {
+            return (within + 1, count);
+        }
+    }
+    (-1, -1)
+}
+
+pub(crate) fn item_position_in_set(peer: &Peer) -> R<i32> {
+    let position = FrameworkElementAutomationPeer::get_position_in_set_core(peer)?;
+    Ok(if position == -1 { item_set(peer).0 } else { position })
+}
+
+pub(crate) fn item_size_of_set(peer: &Peer) -> R<i32> {
+    let size = FrameworkElementAutomationPeer::get_size_of_set_core(peer)?;
+    Ok(if size == -1 { item_set(peer).1 } else { size })
+}
+
+pub(crate) fn item_level(peer: &Peer) -> R<i32> {
+    let level = FrameworkElementAutomationPeer::get_level_core(peer)?;
+    if level == -1 && item_index(peer).is_ok_and(|(list, _)| ItemsControl::is_grouping(&list)) {
+        return Ok(2);
+    }
+    Ok(level)
 }
 
 /// `SelectorItemAutomationPeer::IsSelectedImpl`.

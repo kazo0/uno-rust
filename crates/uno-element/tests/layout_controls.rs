@@ -21,7 +21,7 @@ use uno_element::layout_controls::{
     SplitView, SplitViewDisplayMode, SplitViewLightDismissAutomationPeer, SplitViewPaneClosingEventArgs,
     SplitViewPanePlacement, SplitViewTemplateSettings,
 };
-use uno_element::automation::AutomationPeer;
+use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use uno_element::{
     Border, ColumnDefinition, ColumnDefinitionCollection, CompositeTransform, Control,
     ControlTemplate, Grid, Rectangle, RectangleGeometry, TemplateContext,
@@ -704,7 +704,7 @@ use uno_element::scrolling::RepeatButton;
 use uno_element::automation::automation_properties;
 use uno_element::automation::automation_event_sink::{
     AutomationEventSinkFns, EVENT_PROPERTY_CHANGED, register_automation_event_sink,
-    unregister_automation_event_sink,
+    register_notification_receiver, unregister_automation_event_sink,
 };
 use uno_element::{ContentPresenter, ElementCompositionPreview, RowDefinition, RowDefinitionCollection};
 use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_GRID_ROW, PROP_ROWDEFINITION_HEIGHT};
@@ -963,6 +963,32 @@ fn expander_automation_peer_reports_expand_collapse() {
     uno_element::automation::uia_pattern_provider::expand_collapse::collapse(&peer).expect("Collapse");
     root.layout().expect("layout");
     assert!(!Expander::is_expanded(&expander), "Collapse clears IsExpanded");
+}
+
+#[test]
+fn expander_without_a_listener_only_needs_the_header_peer() {
+    let before = FrameworkElementAutomationPeer::peer_count();
+    let (_root, expander) = expander_fixture();
+    let applied = FrameworkElementAutomationPeer::peer_count();
+    Expander::set_is_expanded(&expander, true).expect("expand");
+    Expander::set_is_expanded(&expander, false).expect("collapse");
+    assert_eq!(FrameworkElementAutomationPeer::peer_count(), applied);
+    assert_eq!(applied - before, 1, "the template only needs the header peer");
+}
+
+#[test]
+fn expander_takes_its_header_name_without_a_listener() {
+    fn named_header(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let button = RepeatButton::create();
+        cx.register_name("ExpanderHeader", &button).expect("header");
+        automation_properties::set_name(&button, "Details").expect("header name");
+        button
+    }
+    let root = TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let expander = template_control(TypeIndex(uno_meta::tables::TYPE_EXPANDER), named_header);
+    root.set_content(&expander);
+    root.layout().expect("layout");
+    assert_eq!(automation_properties::get_name(&expander), "Details");
 }
 
 #[test]
@@ -1344,6 +1370,31 @@ fn infobar_closable_foreground_and_content_position_states() {
 }
 
 #[test]
+fn infobar_without_a_listener_does_not_create_a_peer() {
+    let before = FrameworkElementAutomationPeer::peer_count();
+    let (_root, bar) = info_bar_fixture();
+    for open in [true, false, true] {
+        InfoBar::set_is_open(&bar, open).expect("IsOpen");
+    }
+    assert_eq!(FrameworkElementAutomationPeer::peer_count(), before);
+}
+
+#[test]
+fn unrelated_listener_does_not_create_infobar_or_expander_peers() {
+    static SINK: AutomationEventSinkFns = AutomationEventSinkFns {
+        listener_exists: |_, event| event == 5,
+        on_event: |_, _, _| {},
+        on_property_changed: |_, _, _, _, _| {},
+        on_structure_changed: |_, _, _, _| {},
+        on_invalidate_peer: |_, _| {},
+    };
+    let id = register_automation_event_sink(&SINK, 0);
+    infobar_without_a_listener_does_not_create_a_peer();
+    expander_without_a_listener_only_needs_the_header_peer();
+    unregister_automation_event_sink(id);
+}
+
+#[test]
 fn infobar_automation_peer_reports_status_bar_and_notifies() {
     thread_local! {
         static NOTIFICATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -1366,6 +1417,18 @@ fn infobar_automation_peer_reports_status_bar_and_notifies() {
     assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "InfoBar");
     assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("control type"), 17);
 
+    type Message = (i64, i64, String, String);
+    thread_local! {
+        static MESSAGES: RefCell<Vec<Message>> = const { RefCell::new(Vec::new()) };
+    }
+    let receiver = register_notification_receiver(|_, _, message| {
+        MESSAGES.with_borrow_mut(|messages| messages.push((
+            message.kind, message.processing, message.text.to_owned(), message.activity_id.to_owned(),
+        )));
+    }, 0);
+    InfoBar::set_severity(&info_bar, InfoBarSeverity::Error).expect("Severity");
+    InfoBar::set_title(&info_bar, "Error").expect("Title");
+    InfoBar::set_message(&info_bar, "Something went wrong.").expect("Message");
     NOTIFICATIONS.with(|count| count.set(0));
     InfoBar::set_is_open(&info_bar, true).expect("open");
     root.layout().expect("layout");
@@ -1374,6 +1437,29 @@ fn infobar_automation_peer_reports_status_bar_and_notifies() {
     root.layout().expect("layout");
     assert_eq!(NOTIFICATIONS.with(std::cell::Cell::get), 2, "closing raises a notification");
     unregister_automation_event_sink(id);
+    let opened = "InfoBarOpenedActivityId";
+    let closed = "InfoBarClosedActivityId";
+    assert_eq!(MESSAGES.take(), vec![
+        (4, 0, "Error icon Error Something went wrong.".into(), opened.into()),
+        (4, 0, "InfoBar dismissed".into(), closed.into()),
+    ]);
+
+    // The receiver alone is sufficient. Closing uses the severity too.
+    for (severity, processing) in [
+        (InfoBarSeverity::Warning, 0),
+        (InfoBarSeverity::Informational, 4),
+        (InfoBarSeverity::Success, 4),
+    ] {
+        InfoBar::set_severity(&info_bar, severity).expect("Severity");
+        InfoBar::set_is_open(&info_bar, true).expect("open");
+        InfoBar::set_is_open(&info_bar, false).expect("close");
+        let messages = MESSAGES.take();
+        assert_eq!(messages.len(), 2);
+        assert_eq!((messages[0].1, messages[0].3.as_str()), (processing, opened));
+        assert_eq!((messages[1].1, messages[1].3.as_str()), (processing, closed));
+    }
+    unregister_automation_event_sink(receiver);
+    assert!(!AutomationPeer::listener_exists(30));
 }
 
 #[test]

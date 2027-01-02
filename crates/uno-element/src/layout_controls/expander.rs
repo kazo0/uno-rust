@@ -47,6 +47,7 @@ use uno_props::events::{
 use uno_props::namescope;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
+use crate::automation::automation_event_sink::EVENT_PROPERTY_CHANGED;
 use crate::automation::automation_properties;
 use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use crate::content_control::{
@@ -192,6 +193,7 @@ fn expander_on_apply_template(control: &Strong<DependencyObject>) {
         remove_handler_record(&old_content, old_token);
     }
 
+    // WinUI reads the header peer's name even without listeners. This raises no event.
     if let Some(toggle_button) = Control::get_template_child(control, EXPANDER_HEADER)
         && let Some(toggle_button_peer) = FrameworkElementAutomationPeer::from_element(&toggle_button)
         && automation_properties::get_name(control).is_empty()
@@ -291,7 +293,9 @@ fn update_expand_state(expander: &Strong<DependencyObject>, use_transitions: boo
         (false, ExpandDirection::Up) => "CollapseDown",
     };
     VisualStateManager::go_to_state(expander, state, use_transitions);
-    if let Some(peer) = FrameworkElementAutomationPeer::from_element(expander) {
+    if AutomationPeer::listener_exists(EVENT_PROPERTY_CHANGED)
+        && let Some(peer) = FrameworkElementAutomationPeer::from_element(expander)
+    {
         crate::layout_controls::expander_automation_peer::ExpanderAutomationPeer::raise_expand_collapse_automation_event(&peer, is_expanded);
     }
 }

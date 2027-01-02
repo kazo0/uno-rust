@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 28
-current_phase_name: App Faults That End or Hang the App
+current_phase: 19
+current_phase_name: Screen Reader Core and Windows Bridge
 status: executing
-stopped_at: All ten Phase 28 plans implemented, six review findings fixed, CI and owner verification pending
-last_updated: "2027-01-02T14:40:48.487697+00:00"
+stopped_at: Plan 19-11 implemented, next 19-13
+last_updated: "2027-01-02T19:40:16.134657+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the review fixes with 800 release tests and 100 focused debug tests at f71f90ed
-state_head: f71f90edd2209ac6b3eeeb5ffb3975e1b5c102c2
+last_activity_desc: Verified catalog trees, stable navigation ids, popup coverage and notices
+state_head: 5a84cd52aec2b356ae9dd65c279a8dcd4449692f
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 28 app fault recovery and verification
+**Current focus:** Automation peers on the Phase 19 branch
 
 ## Current Position
 
-Phase: 28 — App Faults That End or Hang the App
-Plan: 10 of 10 implemented. Plans 28-06, 28-09 and 28-10 await CI.
-Status: 85 of 88 plan truths verified. Stack headroom and event cost missed the 28-03 targets. Unfiltered CI and owner checks remain open.
-Last activity: 2027-01-02 — Verified all six fixes and the mirrored collection reset. See 28-REVIEW-FIX.md.
+Phase: 19 — Screen Reader Core and Windows Bridge
+Plan: 5 of 14 implemented. Next is 19-13 for read-only text snapshots.
+Status: The Windows bridge awaits Phase 16. The Phase 28 callback guards remain in place. Eleven Win32 screen checks still need a readable desktop.
+Last activity: 2027-01-02 — Verified 74 focused tests across catalog and AccessKit builds. See 19-11-SUMMARY.md.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Phase 28 verification found gaps. See 28-VERIFICATION.md. CI, T-28-36 and the owner checklist remain open.
+Stopped at: Continue with 19-13.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify all 15 Windows surface scenarios and the touch and pen test in CI. Keep 28-OWNER-CHECKS.md open for the owner.
+- Check read-only text geometry, selection and password exclusion. Keep the owner checks and Phase 28 performance decisions open.

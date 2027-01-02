@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["tools/xtask", "tools/api-gen", "apps/hello", "apps/catalog", "crates/*"]
+members = ["tools/xtask", "tools/api-gen", "apps/hello", "apps/catalog", "crates/uno-accessibility", "crates/*"]
 # Phase 2 folded the survivors in (D-03/D-12): every core crate shares this workspace
 # and its Cargo.lock, so parallel plans never edit this file. Phase 3 joined uno-skia-sys.
 # Still standalone: the spikes, the C# oracles and the vendored bindgen.
@@ -26,6 +26,8 @@ softbuffer = "=0.4.8"
 glutin = "=0.32.3"
 raw-window-handle = "=0.6.2"
 windows-sys = "=0.101.0"
+accesskit = "=0.25.2"
+accesskit_windows = "=0.35.3"
 # Oracle JSON readers; exact versions already locked by tools/api-gen.
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"

@@ -381,6 +381,48 @@ fn cached_peer_does_not_keep_its_element_alive() {
 }
 
 #[test]
+fn creating_a_peer_can_request_it_again_and_the_first_cached_peer_wins() {
+    thread_local! {
+        static NESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    static PANEL: ClassVTable = ClassVTable {
+        on_create_automation_peer: Some(|element| {
+            let peer = FrameworkElementAutomationPeer::create(element);
+            if !NESTED.replace(true) {
+                FrameworkElementAutomationPeer::from_element(element).expect("nested peer");
+            } else {
+                peer.with_render_state::<bool, _>(|nested| *nested = true);
+            }
+            Some(peer)
+        }),
+        ..PEER_PANEL_VTABLE
+    };
+    let element = Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &PANEL);
+    let peer = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
+    assert_eq!(peer.render_state::<bool, _>(|nested| *nested), Some(true));
+}
+
+#[test]
+fn releasing_a_collapsed_peer_can_request_another_peer() {
+    struct AskOnDrop(Strong<DependencyObject>);
+    impl Drop for AskOnDrop {
+        fn drop(&mut self) {
+            FrameworkElementAutomationPeer::from_element(&self.0).expect("other peer");
+        }
+    }
+
+    let element = peer_panel();
+    let other = peer_panel();
+    let peer = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
+    peer.with_render_state::<Option<AskOnDrop>, _>(|slot| *slot = Some(AskOnDrop(other.clone())));
+    let weak = peer.downgrade();
+    drop(peer);
+    support::set_enum(&element, uno_meta::tables::PROP_UIELEMENT_VISIBILITY, 1);
+    assert!(FrameworkElementAutomationPeer::from_element(&element).is_none());
+    assert!(weak.upgrade().is_none());
+}
+
+#[test]
 fn collapsed_element_has_no_peer() {
     let element = peer_panel();
     let peer = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
@@ -941,6 +983,99 @@ fn a_sink_that_does_not_listen_gets_nothing() {
     AutomationPeer::raise_structure_changed_event(&peer, sink::STRUCTURE_CHILD_ADDED, None)
         .expect("ChildAdded");
     assert!(recording_sink::take().is_empty());
+    sink::unregister_automation_event_sink(id);
+}
+
+#[test]
+fn notification_listener_tracks_both_registries_and_preserves_custom_arguments() {
+    use recording_sink::{P, Record};
+    use uno_element::automation::automation_event_sink as sink;
+
+    let peer = AutomationPeer::create_with_vtable(AutomationPeer::class_vtable());
+    let id = sink::register_automation_event_sink(&recording_sink::SINK, recording_sink::LISTEN_ALL);
+    assert!(AutomationPeer::listener_exists(30));
+    AutomationPeer::raise_notification_event(&peer, 1, 2, "text", "activity");
+    assert_eq!(recording_sink::take(), vec![Record::Event(P(peer.clone()), 30)]);
+
+    thread_local! {
+        static RECEIVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    let receiver = sink::register_notification_receiver(|ctx, sender, message| {
+        assert_eq!(ctx, std::ptr::from_ref(&**sender).addr());
+        assert_eq!((message.kind, message.processing), (1, 2));
+        assert_eq!((message.text, message.activity_id), ("text", "activity"));
+        RECEIVED.set(true);
+    }, std::ptr::from_ref(&*peer).addr());
+    assert_ne!(id, receiver);
+    sink::unregister_automation_event_sink(id);
+    assert!(AutomationPeer::listener_exists(30));
+    assert!(!AutomationPeer::listener_exists(sink::EVENT_PROPERTY_CHANGED));
+    AutomationPeer::raise_notification_event(&peer, 1, 2, "text", "activity");
+    assert!(RECEIVED.take());
+    sink::unregister_automation_event_sink(receiver);
+    assert!(!AutomationPeer::listener_exists(30));
+    AutomationPeer::raise_notification_event(&peer, 1, 2, "text", "activity");
+    assert!(!RECEIVED.get());
+    assert!(recording_sink::take().is_empty());
+}
+
+#[test]
+fn notification_receivers_can_change_registration_and_raise_inside_delivery() {
+    use std::cell::{Cell, RefCell};
+    use uno_element::automation::automation_event_sink as sink;
+    use uno_element::layout_controls::InfoBarAutomationPeer;
+
+    thread_local! {
+        static CALLS: RefCell<Vec<(usize, String)>> = const { RefCell::new(Vec::new()) };
+        static OTHER: Cell<Option<sink::SinkId>> = const { Cell::new(None) };
+    }
+    fn receive(ctx: usize, peer: &Strong<DependencyObject>, message: &sink::Notification) {
+        CALLS.with_borrow_mut(|calls| calls.push((ctx, message.text.to_owned())));
+        if ctx == 1 && message.text == "first" {
+            sink::unregister_automation_event_sink(OTHER.take().unwrap());
+            OTHER.set(Some(sink::register_notification_receiver(receive, 3)));
+            InfoBarAutomationPeer::raise_opened_event(peer, 0, "");
+        }
+    }
+    let peer = InfoBarAutomationPeer::create(&uno_element::layout_controls::InfoBar::create());
+    let first = sink::register_notification_receiver(receive, 1);
+    OTHER.set(Some(sink::register_notification_receiver(receive, 2)));
+    InfoBarAutomationPeer::raise_opened_event(&peer, 0, "first");
+    InfoBarAutomationPeer::raise_opened_event(&peer, 0, "second");
+    assert_eq!(CALLS.take(), vec![
+        (1, "first".into()), (1, "".into()), (3, "".into()), (2, "first".into()),
+        (1, "second".into()), (3, "second".into()),
+    ]);
+    sink::unregister_automation_event_sink(first);
+    sink::unregister_automation_event_sink(OTHER.take().unwrap());
+    assert!(!AutomationPeer::listener_exists(30));
+}
+
+#[test]
+fn runaway_notification_receiver_stops_and_can_receive_again() {
+    use std::cell::Cell;
+    use uno_element::automation::automation_event_sink as sink;
+    use uno_element::layout_controls::InfoBarAutomationPeer;
+    use uno_props::handler_nesting::{self, HARD_LEVELS, MAX_NESTED_HANDLERS};
+
+    thread_local! {
+        static CALLS: Cell<usize> = const { Cell::new(0) };
+    }
+    let peer = InfoBarAutomationPeer::create(&uno_element::layout_controls::InfoBar::create());
+    let id = sink::register_notification_receiver(|_, peer, message| {
+        CALLS.set(CALLS.get() + 1);
+        // Bound the test independently even if the nesting guard regresses.
+        if message.text == "repeat" && CALLS.get() <= MAX_NESTED_HANDLERS + HARD_LEVELS {
+            InfoBarAutomationPeer::raise_opened_event(peer, 0, "repeat");
+        }
+    }, 0);
+    let before = handler_nesting::stops();
+    InfoBarAutomationPeer::raise_opened_event(&peer, 0, "repeat");
+    assert_eq!(handler_nesting::stops(), before + 1);
+    let calls = CALLS.get();
+    assert!((2..=MAX_NESTED_HANDLERS + HARD_LEVELS).contains(&calls));
+    InfoBarAutomationPeer::raise_opened_event(&peer, 0, "after");
+    assert_eq!(CALLS.get(), calls + 1);
     sink::unregister_automation_event_sink(id);
 }
 

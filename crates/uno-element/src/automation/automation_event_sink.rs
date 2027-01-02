@@ -9,8 +9,8 @@
 //! `UIARaise*` calls, and gates them on `UIAClientsAreListening` (`CAutomationPeer::
 //! ListenerExists`, AutomationPeer.cpp:1517-1534). The host bridge (Phase 8) is the UIA client
 //! side here: it registers an [`AutomationEventSinkFns`] table with a context, answers
-//! `listener_exists` per event and receives the events. With no sink registered no listener
-//! exists, as in WinUI without a UIA client.
+//! `listener_exists` per event and receives the events. A host can also register a receiver
+//! for the text and other arguments of a notification.
 //!
 //! Sinks are called from a snapshot of the registry with no borrow held (ADR 0003), so a sink
 //! may raise further events or register and unregister sinks while it runs. Ids are never
@@ -29,6 +29,7 @@ pub const EVENT_INVOKE_PATTERN_ON_INVOKED: i64 = 5;
 pub const EVENT_PROPERTY_CHANGED: i64 = 13;
 pub const EVENT_STRUCTURE_CHANGED: i64 = 14;
 pub const EVENT_LAYOUT_INVALIDATED: i64 = 29;
+pub const EVENT_NOTIFICATION: i64 = 30;
 
 /// `AutomationStructureChangeType` values.
 pub const STRUCTURE_CHILD_ADDED: i64 = 0;
@@ -83,27 +84,50 @@ pub struct AutomationEventSinkFns {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SinkId(u64);
 
+/// The arguments of `RaiseNotificationEvent`, borrowed for synchronous delivery.
+pub struct Notification<'a> {
+    pub kind: i64,
+    pub processing: i64,
+    pub text: &'a str,
+    pub activity_id: &'a str,
+}
+
+type Receiver = fn(usize, &Peer, &Notification);
 type Sink = (&'static AutomationEventSinkFns, usize);
 
 thread_local! {
     static SINKS: RefCell<Vec<(u64, &'static AutomationEventSinkFns, usize)>> =
         const { RefCell::new(Vec::new()) };
+    static RECEIVERS: RefCell<Vec<(u64, Receiver, usize)>> = const { RefCell::new(Vec::new()) };
     static NEXT_ID: Cell<u64> = const { Cell::new(1) };
+}
+
+fn next_id() -> u64 {
+    NEXT_ID.with(|next| {
+        let id = next.get();
+        next.set(id + 1);
+        id
+    })
+}
+
+/// Registers a host receiver for notification payloads. Remove it with
+/// [`unregister_automation_event_sink`].
+pub fn register_notification_receiver(receiver: Receiver, ctx: usize) -> SinkId {
+    let id = next_id();
+    RECEIVERS.with_borrow_mut(|receivers| receivers.push((id, receiver, ctx)));
+    SinkId(id)
 }
 
 /// Registers a sink; it receives events raised after this call.
 pub fn register_automation_event_sink(sink: &'static AutomationEventSinkFns, ctx: usize) -> SinkId {
-    let id = NEXT_ID.with(|next| {
-        let id = next.get();
-        next.set(id + 1);
-        id
-    });
+    let id = next_id();
     SINKS.with(|sinks| sinks.borrow_mut().push((id, sink, ctx)));
     SinkId(id)
 }
 
-/// Unregisters the sink `id` names; an unknown or already removed id is ignored.
+/// Unregisters the sink or receiver `id` names; an unknown or already removed id is ignored.
 pub fn unregister_automation_event_sink(id: SinkId) {
+    RECEIVERS.with_borrow_mut(|receivers| receivers.retain(|(receiver, ..)| *receiver != id.0));
     SINKS.with(|sinks| sinks.borrow_mut().retain(|(sink, ..)| *sink != id.0));
 }
 
@@ -137,7 +161,8 @@ fn listening(event: i64) -> impl Iterator<Item = Sink> {
 
 /// `AutomationPeer.ListenerExists(event)`: whether any sink listens for `event`.
 pub fn listener_exists(event: i64) -> bool {
-    listening(event).next().is_some()
+    (event == EVENT_NOTIFICATION && RECEIVERS.with_borrow(|receivers| !receivers.is_empty()))
+        || listening(event).next().is_some()
 }
 
 /// Delivers an automation event to the sinks listening for it.
@@ -151,6 +176,23 @@ pub(crate) fn raise_event(peer: &Peer, event: i64) {
             Listener::Framework,
         ) {
             (fns.on_event)(ctx, peer, event);
+        }
+    }
+}
+
+/// Snapshot before calling any sink. A nested raise sees changes made during this delivery.
+pub(crate) fn raise_notification(peer: &Peer, notification: &Notification) {
+    let receivers = RECEIVERS.with_borrow(Clone::clone);
+    raise_event(peer, EVENT_NOTIFICATION);
+    for (_, receiver, ctx) in receivers {
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of AutomationPeer.RaiseNotificationEvent keep calling each other."),
+            receiver as usize,
+            ctx,
+            Some(peer),
+            Listener::Framework,
+        ) {
+            receiver(ctx, peer, notification);
         }
     }
 }

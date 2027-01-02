@@ -95,7 +95,8 @@ use uno_meta::tables::{
 use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
-use crate::automation::FrameworkElementAutomationPeer;
+use crate::automation::automation_event_sink::EVENT_PROPERTY_CHANGED;
+use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use crate::content_control::ContentControl;
 use crate::content_presenter::ContentPresenter;
 use crate::control::Control;
@@ -1027,7 +1028,9 @@ fn on_drop_down_open_changed(control: &Strong<DependencyObject>, open: bool) {
         with_data_mut(control, |data| data.handling_open_change = false);
 
         // Notify accessibility clients of the expand/collapse state change (Uno parity).
-        if let Some(peer) = FrameworkElementAutomationPeer::create_peer_for_element(control) {
+        if AutomationPeer::listener_exists(EVENT_PROPERTY_CHANGED)
+            && let Some(peer) = FrameworkElementAutomationPeer::create_peer_for_element(control)
+        {
             combo_box_automation_peer::raise_expand_collapse_automation_event(&peer, open);
         }
         // A handler of `TextSubmitted`, `DropDownOpened` or `DropDownClosed` set the property again.

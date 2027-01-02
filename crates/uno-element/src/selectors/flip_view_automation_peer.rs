@@ -29,7 +29,7 @@ use crate::selectors::flip_view::FlipView;
 use crate::selectors::selector;
 use crate::selectors::selector_automation_peer::{
     CONTROL_TYPE_LIST_ITEM, SELECTION_ITEM_PATTERNS, SELECTOR_AUTOMATION_PEER_VTABLE,
-    item_get_pattern_core,
+    item_get_pattern_core, item_level, item_position_in_set, item_size_of_set,
 };
 
 /// `AutomationControlType.FlipView`.
@@ -51,6 +51,9 @@ static FLIP_VIEW_AUTOMATION_PEER_VTABLE: ClassVTable = ClassVTable {
 
 static FLIP_VIEW_ITEM_OVERRIDES: AutomationPeerOverrides = AutomationPeerOverrides {
     get_pattern_core: Some(item_get_pattern_core),
+    get_position_in_set_core: Some(item_position_in_set),
+    get_size_of_set_core: Some(item_size_of_set),
+    get_level_core: Some(item_level),
     get_class_name_core: Some(item_get_class_name_core),
     get_automation_control_type_core: Some(item_control_type_core),
     patterns: Some(&SELECTION_ITEM_PATTERNS),

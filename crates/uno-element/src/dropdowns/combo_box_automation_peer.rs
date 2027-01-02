@@ -47,7 +47,7 @@ use crate::selectors::selector;
 use crate::selectors::selector_automation_peer::{
     SELECTOR_AUTOMATION_PEER_VTABLE, item_add_to_selection,
     item_get_pattern_core, item_is_selected, item_remove_from_selection, item_selection_container,
-    selector_get_pattern_core,
+    item_level, item_position_in_set, item_size_of_set, selector_get_pattern_core,
 };
 
 type Peer = Strong<DependencyObject>;
@@ -296,6 +296,9 @@ fn item_control_type(_peer: &Peer) -> R<i64> {
 
 static COMBO_BOX_ITEM_AUTOMATION_PEER_OVERRIDES: AutomationPeerOverrides = AutomationPeerOverrides {
     get_pattern_core: Some(item_pattern_core),
+    get_position_in_set_core: Some(item_position_in_set),
+    get_size_of_set_core: Some(item_size_of_set),
+    get_level_core: Some(item_level),
     get_class_name_core: Some(item_class_name),
     get_automation_control_type_core: Some(item_control_type),
     patterns: Some(&COMBO_BOX_ITEM_PATTERNS),

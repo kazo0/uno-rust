@@ -58,7 +58,8 @@ use uno_props::namescope;
 use uno_props::{ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, Value};
 
 use crate::automation::automation_properties::{self, ACCESSIBILITY_VIEW_CONTROL, ACCESSIBILITY_VIEW_RAW};
-use crate::automation::FrameworkElementAutomationPeer;
+use crate::automation::automation_event_sink::EVENT_NOTIFICATION;
+use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use crate::content_control::ContentControl;
 use crate::control::{
     CONTROL_VTABLE, Control, ControlData, control_drain_class_data, create_control_with,
@@ -445,13 +446,17 @@ fn update_visibility(info_bar: &Strong<DependencyObject>, notify: bool, force: b
     if !(force || is_open != is_visible) {
         return;
     }
-    let peer = FrameworkElementAutomationPeer::from_element(info_bar)
-        .filter(|peer| peer.type_index() == TypeIndex(TYPE_INFOBARAUTOMATIONPEER));
+    let peer = if notify && AutomationPeer::listener_exists(EVENT_NOTIFICATION) {
+        FrameworkElementAutomationPeer::from_element(info_bar)
+            .filter(|peer| peer.type_index() == TypeIndex(TYPE_INFOBARAUTOMATIONPEER))
+    } else {
+        None
+    };
     if is_open {
-        if notify
-            && let Some(peer) = &peer
-        {
+        if let Some(peer) = &peer {
             let severity = prop_enum(info_bar, PROP_INFOBAR_SEVERITY, INFO_BAR_SEVERITY_INFORMATIONAL);
+            #[cfg(test)]
+            MESSAGE_BUILDS.set(MESSAGE_BUILDS.get() + 1);
             let notification = format!(
                 "{} {} {}",
                 icon_severity_name(severity),
@@ -464,9 +469,7 @@ fn update_visibility(info_bar: &Strong<DependencyObject>, notify: bool, force: b
         let _ = automation_properties::set_accessibility_view(info_bar, ACCESSIBILITY_VIEW_CONTROL);
         with_data_mut(info_bar, |data| data.is_visible = true);
     } else {
-        if notify
-            && let Some(peer) = &peer
-        {
+        if let Some(peer) = &peer {
             let severity = prop_enum(info_bar, PROP_INFOBAR_SEVERITY, INFO_BAR_SEVERITY_INFORMATIONAL);
             InfoBarAutomationPeer::raise_closed_event(peer, severity, CLOSED_NOTIFICATION);
         }
@@ -801,4 +804,26 @@ impl InfoBar {
             _ => None,
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static MESSAGE_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[test]
+fn infobar_skips_message_formatting_without_a_listener_even_with_a_cached_peer() {
+    use crate::automation::automation_event_sink::{
+        register_notification_receiver, unregister_automation_event_sink,
+    };
+    let bar = InfoBar::create();
+    info_bar_on_apply_template(&bar);
+    let _peer = FrameworkElementAutomationPeer::from_element(&bar).expect("peer");
+    InfoBar::set_is_open(&bar, true).unwrap();
+    InfoBar::set_is_open(&bar, false).unwrap();
+    assert_eq!(MESSAGE_BUILDS.get(), 0);
+    let receiver = register_notification_receiver(|_, _, _| {}, 0);
+    InfoBar::set_is_open(&bar, true).unwrap();
+    assert_eq!(MESSAGE_BUILDS.get(), 1);
+    unregister_automation_event_sink(receiver);
 }

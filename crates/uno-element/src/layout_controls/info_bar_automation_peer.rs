@@ -10,10 +10,7 @@
 //! `GetClassNameCore` is `"InfoBar"` (:19-22). `RaiseOpenedEvent` (:24-31) and `RaiseClosedEvent`
 //! (:33-43) raise `RaiseNotificationEvent(AutomationNotificationKind.Other, processing,
 //! displayString, activityId)` with `GetProcessingForSeverity` (:45-56) choosing
-//! `ImportantAll` for `Error`/`Warning` and `CurrentThenMostRecent` otherwise. The automation
-//! event sink carries no notification payload yet (no `RaiseNotificationEvent` slot), so the
-//! notification is raised as a bare `AutomationEvents.Notification` event when a listener exists;
-//! the display string and processing are computed and passed by the InfoBar as WinUI does.
+//! `ImportantAll` for `Error`/`Warning` and `CurrentThenMostRecent` otherwise.
 //! Like the other owner-bound peers, the type is not registered for activation by name.
 
 use uno_base::Strong;
@@ -28,8 +25,9 @@ use crate::layout_controls::info_bar::{INFO_BAR_SEVERITY_ERROR, INFO_BAR_SEVERIT
 
 /// `AutomationControlType.StatusBar`.
 const CONTROL_TYPE_STATUS_BAR: i64 = 17;
-/// `AutomationEvents.Notification`.
-pub const EVENT_NOTIFICATION: i64 = 30;
+pub use crate::automation::automation_event_sink::EVENT_NOTIFICATION;
+/// `AutomationNotificationKind.Other`.
+const NOTIFICATION_OTHER: i64 = 4;
 /// `AutomationNotificationProcessing.ImportantAll`.
 pub const NOTIFICATION_IMPORTANT_ALL: i64 = 0;
 /// `AutomationNotificationProcessing.CurrentThenMostRecent`.
@@ -68,12 +66,6 @@ pub fn processing_for_severity(severity: i64) -> i64 {
     }
 }
 
-fn raise_notification(peer: &Strong<DependencyObject>) {
-    if AutomationPeer::listener_exists(EVENT_NOTIFICATION) {
-        AutomationPeer::raise_automation_event(peer, EVENT_NOTIFICATION);
-    }
-}
-
 /// Entry points for `InfoBarAutomationPeer`.
 pub struct InfoBarAutomationPeer;
 
@@ -87,20 +79,30 @@ impl InfoBarAutomationPeer {
     pub fn raise_opened_event(
         peer: &Strong<DependencyObject>,
         severity: i64,
-        _display_string: &str,
+        display_string: &str,
     ) {
-        let _processing = processing_for_severity(severity);
-        raise_notification(peer);
+        AutomationPeer::raise_notification_event(
+            peer,
+            NOTIFICATION_OTHER,
+            processing_for_severity(severity),
+            display_string,
+            "InfoBarOpenedActivityId",
+        );
     }
 
     /// `RaiseClosedEvent` (:33-43): the notification when the bar closes.
     pub fn raise_closed_event(
         peer: &Strong<DependencyObject>,
         severity: i64,
-        _display_string: &str,
+        display_string: &str,
     ) {
-        let _processing = processing_for_severity(severity);
-        raise_notification(peer);
+        AutomationPeer::raise_notification_event(
+            peer,
+            NOTIFICATION_OTHER,
+            processing_for_severity(severity),
+            display_string,
+            "InfoBarClosedActivityId",
+        );
     }
 }
 

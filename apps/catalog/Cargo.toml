@@ -41,6 +41,9 @@ uno-dispatch.workspace = true
 # already a workspace dependency (uno-theme-fluent's suite), not a new crate.
 [dev-dependencies]
 serde_json.workspace = true
+# Checked catalog trees and the Windows adapter share the pins of uno-accessibility.
+uno-accessibility = { path = "../../crates/uno-accessibility" }
+accesskit.workspace = true
 # Keyboard events with modifiers (Shift+Tab) for the a11y walk; a workspace crate (D-10).
 uno-host.workspace = true
 
@@ -57,6 +60,7 @@ uno-composition.workspace = true
 
 # The window test reads pixels of its own window (12-01); the crate is in the workspace already.
 [target.'cfg(windows)'.dev-dependencies]
+accesskit_windows.workspace = true
 # The live test posts work to the thread of the window (workspace crate, D-10).
 uno-dispatch.workspace = true
 windows-sys = { workspace = true, features = [
