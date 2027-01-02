@@ -1031,10 +1031,23 @@ extern "C" fn back_and_forth(_: *mut c_void, sender: &DependencyObject, args: &m
     }
 }
 
-extern "C" fn to_100(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
-    if may_answer() {
-        scroll_to(sender, 100.0);
+thread_local! {
+    static CONFIRMATIONS: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn to_100(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    // Each reversal to 100 also raises ViewChanging for 100. That call returns before
+    // ViewChanged starts the next reversal. Keep asking for 100 on both paths, but
+    // count and bound the confirmations separately from the chain of reversals.
+    if args.payload::<ScrollViewerViewChangingEventArgs>().is_some_and(|e| e.next_view.vertical_offset == 100.0) {
+        CONFIRMATIONS.set(CONFIRMATIONS.get() + 1);
+        if CONFIRMATIONS.get() > MOST_CALLS {
+            return;
+        }
+    } else if !may_answer() {
+        return;
     }
+    scroll_to(sender, 100.0);
 }
 
 extern "C" fn to_200(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
@@ -1085,6 +1098,12 @@ fn runaway_view_changing_and_view_changed() {
             "ScrollViewer.ViewChang",
             &[(EVENT_SCROLLVIEWER_VIEWCHANGING, to_100), (EVENT_SCROLLVIEWER_VIEWCHANGED, to_200)],
         );
+        let confirmations = CONFIRMATIONS.get();
+        println!("{confirmations} confirmations");
+        assert!((1..MOST_CALLS).contains(&confirmations));
+        // The guard can stop either side of the final pair.
+        assert!(CALLS.get().abs_diff(2 * confirmations) <= 1);
+        assert!(handler_nesting::deepest().0 < MOST_CALLS as usize);
     });
 }
 
