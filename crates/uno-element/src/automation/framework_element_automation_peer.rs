@@ -24,7 +24,8 @@
 //!   over the content root's public root visual, then the open popups that are not in the live
 //!   tree and the light-dismiss `PopupRootAutomationPeer` (`CUIElement::GetAPPopupChildren`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
 use uno_base::{Strong, Weak};
@@ -57,7 +58,6 @@ use crate::focus_events::FocusState;
 use crate::focus_properties::{allow_focus_when_disabled, is_enabled, is_focusable};
 use crate::focus_rect::global_bounds_with_clipping as global_bounds;
 use crate::gesture_events::RightTappedRoutedEventArgs;
-use crate::host_driver::drop_dead;
 use crate::live_tree::is_live;
 use crate::pointer::PointerDeviceType;
 use crate::popup;
@@ -133,65 +133,53 @@ pub(crate) static FRAMEWORK_ELEMENT_AUTOMATION_PEER_VTABLE: ClassVTable = ClassV
 type PeerEntry = (Weak<DependencyObject>, Strong<DependencyObject>);
 
 thread_local! {
-    /// `UIElement::m_tpAP` for every element that has created a peer: (element, peer).
-    // ponytail: linear scan with dead-entry pruning; key by element id if peer counts get large.
-    /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
-    static PEERS: ManuallyDrop<RefCell<Vec<PeerEntry>>> =
-        const { ManuallyDrop::new(RefCell::new(Vec::new())) };
+    /// The Weak keeps the allocation, so its address cannot be reused while cached.
+    /// Leaked at thread exit, as `PENDING` in `event_manager.rs`.
+    static PEERS: ManuallyDrop<RefCell<HashMap<usize, PeerEntry>>> =
+        ManuallyDrop::new(RefCell::new(HashMap::new()));
+    static CLEAN_AT: Cell<usize> = const { Cell::new(64) };
+    static CLEANING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Drops the peers of elements that are gone, and says whether there was one.
 pub(crate) fn drop_dead_peers() -> bool {
-    PEERS.with(|peers| drop_dead(peers, |(owner, _)| owner))
+    // As in host_driver::drop_dead, a release may itself create and discard peers.
+    if CLEANING.replace(true) {
+        return false;
+    }
+    let mut entries = PEERS.with(|peers| peers.take());
+    let dead: Vec<_> = entries.extract_if(|_, (owner, _)| {
+        #[cfg(test)]
+        LOOKUP_STEPS.set(LOOKUP_STEPS.get() + 1);
+        owner.upgrade().is_none()
+    }).collect();
+    CLEAN_AT.set((entries.len() * 2).max(64));
+    PEERS.with(|peers| *peers.borrow_mut() = entries);
+    let removed = !dead.is_empty();
+    drop(dead);
+    CLEANING.set(false);
+    removed
 }
 
 #[cfg(test)]
 thread_local! {
-    static LOOKUP_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::Button;
-
-    #[test]
-    fn lookup_work_is_bounded_per_element() {
-        for count in [3000, 30] {
-            let elements: Vec<_> = (0..count).map(|_| Button::create()).collect();
-            let peers: Vec<_> = elements.iter().map(|e| Fe::from_element(e).unwrap()).collect();
-            LOOKUP_STEPS.set(0);
-            for (element, peer) in elements.iter().zip(&peers) {
-                assert!(Fe::from_element(element).unwrap().ptr_eq(peer));
-            }
-            let steps = LOOKUP_STEPS.get();
-            eprintln!("{count} lookups examined {steps} entries");
-            assert!(steps <= 2 * count, "{steps} entries for {count} lookups");
-        }
-    }
+    static LOOKUP_STEPS: Cell<usize> = const { Cell::new(0) };
 }
 
 fn cached_peer(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
-    drop_dead_peers();
-    PEERS.with(|peers| {
+    let (owner, peer) = PEERS.with(|peers| {
         let peers = peers.borrow();
-        peers
-            .iter()
-            .find(|(owner, _)| {
-                #[cfg(test)]
-                LOOKUP_STEPS.set(LOOKUP_STEPS.get() + 1);
-                owner.upgrade().is_some_and(|owner| owner.ptr_eq(element))
-            })
-            .map(|(_, peer)| peer.clone())
-    })
+        let (owner, peer) = peers.get(&std::ptr::from_ref(&**element).addr())?;
+        #[cfg(test)]
+        LOOKUP_STEPS.set(LOOKUP_STEPS.get() + 1);
+        Some((owner.upgrade()?, peer.clone()))
+    })?;
+    owner.ptr_eq(element).then_some(peer)
 }
 
 fn drop_cached_peer(element: &Strong<DependencyObject>) {
-    PEERS.with(|peers| {
-        peers
-            .borrow_mut()
-            .retain(|(owner, _)| owner.upgrade().is_some_and(|owner| !owner.ptr_eq(element)));
-    });
+    let removed = PEERS.with(|peers| peers.borrow_mut().remove(&std::ptr::from_ref(&**element).addr()));
+    drop(removed);
 }
 
 fn is_collapsed(element: &DependencyObject) -> bool {
@@ -217,7 +205,15 @@ fn get_or_create_peer(element: &Strong<DependencyObject>) -> Option<Strong<Depen
     if let Some(existing) = cached_peer(element) {
         return Some(existing);
     }
-    PEERS.with(|peers| peers.borrow_mut().push((element.downgrade(), peer.clone())));
+    let (previous, count) = PEERS.with(|peers| {
+        let mut peers = peers.borrow_mut();
+        let previous = peers.insert(std::ptr::from_ref(&**element).addr(), (element.downgrade(), peer.clone()));
+        (previous, peers.len())
+    });
+    drop(previous);
+    if count >= CLEAN_AT.get() {
+        drop_dead_peers();
+    }
     // The first automatic-property pass records the current values without raising
     // (`m_fireUIAPropertyChanges`, uielement.cpp:5313), so a peer created while its owner is
     // disabled reports the owner being enabled later (Uno `GetOrCreateAutomationPeer`).
@@ -313,6 +309,14 @@ pub fn window_root_children(root: &ContentRoot) -> PeerList {
 pub struct FrameworkElementAutomationPeer;
 
 impl FrameworkElementAutomationPeer {
+    /// Counts living cached peers, to check that no peer is made while nobody asks for one.
+    pub fn peer_count() -> usize {
+        PEERS.with(|peers| {
+            let owners: Vec<_> = peers.borrow().values().filter_map(|(owner, _)| owner.upgrade()).collect();
+            owners.len()
+        })
+    }
+
     /// The class vtable, for activation by name and as the base of element peer subclasses.
     pub const fn class_vtable() -> &'static ClassVTable {
         &FRAMEWORK_ELEMENT_AUTOMATION_PEER_VTABLE
@@ -736,5 +740,68 @@ fn plain_text(owner: &DependencyObject) -> String {
         Value::I64(value) => value.to_string(),
         Value::F64(value) => value.to_string(),
         _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Button;
+
+    #[test]
+    fn cleanup_restores_the_live_cache_before_releasing_a_peer() {
+        struct OnDrop(Strong<DependencyObject>, Weak<DependencyObject>);
+        impl Drop for OnDrop {
+            fn drop(&mut self) {
+                assert!(Fe::from_element(&self.0).unwrap().ptr_eq(&self.1.upgrade().unwrap()));
+                assert!(!drop_dead_peers());
+            }
+        }
+
+        let live = Button::create();
+        let expected = Fe::from_element(&live).unwrap().downgrade();
+        let peer = Fe::from_element(&Button::create()).unwrap();
+        peer.with_render_state::<Option<OnDrop>, _>(|slot| *slot = Some(OnDrop(live.clone(), expected)));
+        drop(peer);
+        assert!(drop_dead_peers());
+        assert_eq!(Fe::peer_count(), 1);
+    }
+
+    #[test]
+    fn cleanup_releases_dead_peers_and_preserves_live_ones() {
+        let mut elements: Vec<_> = (0..3000).map(|_| Button::create()).collect();
+        let peers: Vec<_> = elements.iter().map(|e| Fe::from_element(e).unwrap().downgrade()).collect();
+        elements.truncate(100);
+        assert_eq!(Fe::peer_count(), 100);
+        assert!(drop_dead_peers());
+        assert!(!drop_dead_peers());
+        assert!(peers[100..].iter().all(|peer| peer.upgrade().is_none()));
+        for (element, peer) in elements.iter().zip(&peers) {
+            assert!(Fe::from_element(element).unwrap().ptr_eq(&peer.upgrade().unwrap()));
+        }
+
+        // At twice the live count the insertion itself collects the dead entries.
+        elements.clear();
+        for _ in 0..100 {
+            Fe::from_element(&Button::create()).unwrap();
+        }
+        assert!(peers[..100].iter().all(|peer| peer.upgrade().is_none()));
+        assert_eq!(Fe::peer_count(), 0);
+        assert!(drop_dead_peers());
+    }
+
+    #[test]
+    fn lookup_work_is_bounded_per_element() {
+        for count in [3000, 30] {
+            let elements: Vec<_> = (0..count).map(|_| Button::create()).collect();
+            let peers: Vec<_> = elements.iter().map(|e| Fe::from_element(e).unwrap()).collect();
+            LOOKUP_STEPS.set(0);
+            for (element, peer) in elements.iter().zip(&peers) {
+                assert!(Fe::from_element(element).unwrap().ptr_eq(peer));
+            }
+            let steps = LOOKUP_STEPS.get();
+            eprintln!("{count} lookups examined {steps} entries");
+            assert!(steps <= 2 * count, "{steps} entries for {count} lookups");
+        }
     }
 }
