@@ -424,7 +424,9 @@ pub(crate) fn set_bottom_border_state(item: &Strong<DependencyObject>, state: &s
 
 /// `OnIsSelectedPropertyChanged` (TabViewItem.cpp:155-172).
 fn on_is_selected_changed(item: &Strong<DependencyObject>, selected: bool) {
-    if let Some(peer) = FrameworkElementAutomationPeer::from_element(item) {
+    if AutomationPeer::listener_exists(EVENT_SELECTION_ITEM_PATTERN_ON_ELEMENT_SELECTED)
+        && let Some(peer) = FrameworkElementAutomationPeer::from_element(item)
+    {
         AutomationPeer::raise_automation_event(&peer, EVENT_SELECTION_ITEM_PATTERN_ON_ELEMENT_SELECTED);
     }
     let _ = item.set_value(
