@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 28
 current_phase_name: App Faults That End or Hang the App
 status: executing
-stopped_at: Phase 28, plans 28-01 through 28-07 merged (7 of 10)
-last_updated: "2027-01-02T11:30:14.788105+00:00"
+stopped_at: Phase 28, nine plans integrated and 28-10 in progress
+last_updated: "2027-01-02T12:49:35.343780+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Integrated Phase 15 with layout recovery and verified 355 tests
-state_head: 1f968d4b606c8da42438b0c31a9d97cf0f5d9277
+last_activity_desc: Integrated deep tree and callback guards with the hosts and verified 194 tests
+state_head: 237d17f3ae093204d7193af2ac56304516ae62ea
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 28 — App Faults That End or Hang the App
-Plan: 7 of 10 done. Plans 28-08 and 28-09 can proceed.
+Plan: 9 of 10 implemented. Plans 28-06 and 28-09 still need CI verification.
 Status: Executing. Phase 15 owner checks remain open.
-Last activity: 2027-01-02 — The host integration passed the workspace build, Clippy and 355 focused tests.
+Last activity: 2027-01-02 — The integrated branch passed the workspace build, Clippy and 194 focused tests.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,7 +236,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Phase 28 host integration. Plans 28-08 and 28-09 remain open.
+Stopped at: Phase 28 host tests pass. Continue with the browser measurement and example in 28-10.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps

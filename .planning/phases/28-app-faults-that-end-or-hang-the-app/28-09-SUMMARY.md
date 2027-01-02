@@ -47,6 +47,7 @@ key-files:
     - crates/uno-appmodel/src/display_information.rs
 requirements: [OBJM-10]
 requirements-completed: []
+status: checkpoint
 ---
 
 # Phase 28 Plan 09 — Direct callbacks
@@ -118,7 +119,7 @@ Checked the pinned SelectionModel and Layout event invocations, ButtonBase comma
 | Catalog standard tests | 106 | 0 | Completed before the combined timeout |
 | Catalog custom surface-loss harness | 4 | 11 | Each failure read 0 of 100 screen points |
 
-## Open integration checks
+## Integration checks before 28-10
 
 The two host tests still request an error and retry after a layout invalidation loop. Both logs show the 28-05 recovery diagnostic followed by a successful frame. The tests, host driver and layout manager are unchanged from the plan base. The integrated `crates/uno-element/tests/host_driver.rs` already checks both behaviors with different inputs. Its repeated invalidation draws the last layout without a retry. A missing RelativePanel constraint target exercises the actual error and backoff path. Host changes belong to integration and were excluded by this plan.
 
@@ -128,3 +129,9 @@ The two host tests still request an error and retry after a layout invalidation 
 | `crates/uno-host-wasm/tests/driver.rs:244`, `a_frame_that_fails_is_tried_again_after_a_pause` | `host.frame(now).is_err()` was false |
 
 The Windows surface-loss harness reproduced the screen-read issue recorded by 15-09. No screen expectations, test filters in source or device settings changed.
+
+## Integration with 28-08 and the Phase 15 hosts
+
+At `46870f74` the two host tests above still failed. In `237d17f3` the tests distinguish a recovered layout loop from a missing RelativePanel constraint target. A loop draws the last layout, reports once and permits an immediate ordinary frame. An invalid target returns RelativePanelNameNotFound and backs off. Both hosts draw again after the constraint is repaired. The browser test checks 16 ms and 32 ms delays.
+
+The combined workspace built and passed Clippy with warnings denied. All 194 tests across 14 focused binaries passed without filtering, including both display recursion paths for T-15-18, the 5,000-element hit test and panel teardown, C API recovery, listener audit and host suites. A separate scan of the three host suites excluding only intentional runaway cases passed 69 tests with no unexpected stop diagnostic. The full phase scan, unfiltered CI and manual verification remain open.
