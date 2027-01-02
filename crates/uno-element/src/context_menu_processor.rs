@@ -109,6 +109,11 @@ thread_local! {
     static ANSWERED: Cell<bool> = const { Cell::new(false) };
 }
 
+/// The live tree consults this table on leave, even for an element with no entry.
+pub(crate) fn can_leave_tree() -> bool {
+    DELAYED.try_with(|_| ()).is_ok()
+}
+
 /// The context request of a touch hold, after `Holding` was raised (InputServices.cpp:2433-2459).
 /// `contact` is the element under the finger, unless an element has captured the finger.
 pub(crate) fn on_holding(

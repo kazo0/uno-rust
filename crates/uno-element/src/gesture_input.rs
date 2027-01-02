@@ -187,6 +187,11 @@ thread_local! {
     static REGISTRY: RefCell<Registry> = RefCell::new(Registry::default());
 }
 
+/// The live tree consults this table on leave, even for an element with no entry.
+pub(crate) fn can_leave_tree() -> bool {
+    REGISTRY.try_with(|_| ()).is_ok()
+}
+
 fn element_address(element: &DependencyObject) -> usize {
     element as *const DependencyObject as usize
 }

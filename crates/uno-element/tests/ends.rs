@@ -21,6 +21,11 @@ use uno_binding::{
     BindableObject, Binding, BindingMode, ExternalObjectReference, PropertyChangeFn, SourceError, set_binding,
 };
 use uno_dispatch::{DispatcherQueue, DispatcherTimer};
+use uno_element::buttons::ICommandFns;
+use uno_element::repeater::{
+    ItemCollectionTransition, ItemCollectionTransitionProvider, TRANSITION_OPERATION_ADD,
+    TRANSITION_TRIGGER_COLLECTION_CHANGE_ADD,
+};
 use uno_element::text_editing::TextBox;
 use uno_element::selectors::{list_view::ListView, selector::Selector};
 use uno_element::window::install_window_factory;
@@ -43,13 +48,14 @@ use uno_host::input_event::{
 };
 use uno_imaging::{BitmapImage, ImageData, Subscription, pending_image_releases, subscribe};
 use uno_meta::dynamic_metadata::register_type;
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_POPUP_CLOSED, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST, EVENT_UIELEMENT_POINTERPRESSED,
     PROP_BITMAPIMAGE_CREATEOPTIONS, PROP_BORDER_BACKGROUND, PROP_FONTICON_FONTFAMILY, PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_IMAGE_SOURCE, PROP_POPUP_ISOPEN, PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_TEXT,
     PROP_USERCONTROL_CONTENT, TYPE_BORDER, TYPE_BUTTON, TYPE_CONTENTCONTROL,
-    PROP_FLAG_ATTACHED, VALUE_KIND_OBJECT,
+    PROP_BUTTONBASE_COMMAND, PROP_FLAG_ATTACHED, PROP_MENUFLYOUTITEM_COMMAND, TYPE_MENUFLYOUTITEM, TYPE_UIELEMENT,
+    TYPE_XAMLUICOMMAND, VALUE_KIND_OBJECT,
 };
 use uno_props::{
     ClassVTable, DependencyObject, DependencyProperty, PropertyChange, PropertyMetadata, SolidColorBrush, Theme, Value,
@@ -195,7 +201,7 @@ type Scenario = (&'static str, fn(first: bool));
 
 /// The ends of a thread. `ends_main.rs` tries them on the main thread,
 /// which the test harness gives to no test.
-pub const SCENARIOS: [Scenario; 9] = [
+pub const SCENARIOS: [Scenario; 13] = [
     ("a_thread_that_ends_with_events_that_wait_ends_well", with_events_that_wait),
     ("an_app_that_never_ended_ends_well", with_an_app_that_never_ended),
     ("handlers_of_an_app_that_never_ended_end_well", with_handlers_to_release),
@@ -205,6 +211,10 @@ pub const SCENARIOS: [Scenario; 9] = [
     ("an_image_that_goes_after_its_table_ends_well", with_an_image_of_the_app),
     ("an_image_that_goes_after_the_timers_ends_well", with_an_image_and_no_timers),
     ("an_image_that_still_loads_ends_well", with_an_image_that_loads),
+    ("a_button_with_a_command_that_the_app_keeps_ends_well", with_a_button_of_the_app),
+    ("elements_of_every_class_that_the_app_keeps_end_well", with_elements_of_every_class),
+    ("a_provider_with_a_pending_transition_ends_well", with_a_pending_transition),
+    ("a_root_that_the_app_keeps_ends_well", with_a_root_of_the_app),
 ];
 
 /// Runs this program again as a child process for `scenario`, with the thread-locals of the app made
@@ -304,6 +314,26 @@ fn an_image_that_goes_after_the_timers_ends_well() {
 #[test]
 fn an_image_that_still_loads_ends_well() {
     assert_ends_well_on_a_second_thread("an_image_that_still_loads_ends_well");
+}
+
+#[test]
+fn a_button_with_a_command_that_the_app_keeps_ends_well() {
+    assert_ends_well_on_a_second_thread("a_button_with_a_command_that_the_app_keeps_ends_well");
+}
+
+#[test]
+fn elements_of_every_class_that_the_app_keeps_end_well() {
+    assert_ends_well_on_a_second_thread("elements_of_every_class_that_the_app_keeps_end_well");
+}
+
+#[test]
+fn a_provider_with_a_pending_transition_ends_well() {
+    assert_ends_well_on_a_second_thread("a_provider_with_a_pending_transition_ends_well");
+}
+
+#[test]
+fn a_root_that_the_app_keeps_ends_well() {
+    assert_ends_well_on_a_second_thread("a_root_that_the_app_keeps_ends_well");
 }
 
 /// A process that aborts ends at once, without a window that waits for a click.
@@ -599,6 +629,93 @@ fn with_an_image_that_loads(first: bool) {
     drop(source);
     assert!(kept.upgrade().is_some(), "the request has the image");
     OF_THE_APP.with(|_| ());
+}
+
+thread_local! {
+    /// Elements that the app has in a thread-local of its own.
+    static KEPT: RefCell<Vec<Element>> = const { RefCell::new(Vec::new()) };
+    /// A root that the app has in a thread-local of its own, with the queue.
+    static KEPT_ROOT: RefCell<Option<(Rc<ContentRoot>, DispatcherQueue)>> = const { RefCell::new(None) };
+}
+
+fn can_execute(_: &Element, _: &Value) -> bool {
+    true
+}
+
+fn execute(_: &Element, _: &Value) {}
+
+static COMMAND_FNS: ICommandFns = ICommandFns { can_execute, execute };
+static COMMAND_VTABLE: ClassVTable =
+    ClassVTable { type_index: TypeIndex(TYPE_XAMLUICOMMAND), overrides: Some(&COMMAND_FNS), ..ClassVTable::EMPTY };
+
+/// Buttons and menu items with a command, which the app keeps after the end of its window.
+fn with_a_button_of_the_app(first: bool) {
+    if first {
+        KEPT.with(|_| ());
+    }
+    let command = DependencyObject::new(&COMMAND_VTABLE);
+    for (class, property) in
+        [(TYPE_BUTTON, PROP_BUTTONBASE_COMMAND), (TYPE_MENUFLYOUTITEM, PROP_MENUFLYOUTITEM_COMMAND)]
+    {
+        let button = activate_type(TypeIndex(class)).expect("the button");
+        button.set_value(PropertyIndex(property), Value::Object(command.clone())).expect("Command");
+        KEPT.with_borrow_mut(|kept| kept.push(button));
+    }
+    KEPT.with_borrow_mut(|kept| kept.push(command));
+}
+
+/// One object of every class, which the app keeps. The elements were on a page with a layout, so
+/// the tables of the framework know them.
+fn with_elements_of_every_class(first: bool) {
+    if first {
+        KEPT.with(|_| ());
+    }
+    let panel = StackPanel::create();
+    let (queue, root) = start_app(&panel);
+    for index in 0..uno_meta::tables::TYPES.len() as u32 {
+        let Ok(object) = activate_type(TypeIndex(index)) else { continue };
+        if is_assignable_from(TypeIndex(TYPE_UIELEMENT), TypeIndex(index)) {
+            support::append_child(&panel, &object);
+            update_layout(&root).expect("layout");
+        }
+        KEPT.with_borrow_mut(|kept| kept.push(object));
+    }
+    pump(&queue);
+    assert!(KEPT.with_borrow(Vec::len) > 150, "the classes of the framework");
+}
+
+/// Keep the provider past the first Rendering subscription, without pumping a frame.
+fn with_a_pending_transition(first: bool) {
+    if first {
+        KEPT.with(|_| ());
+    }
+    let provider = ItemCollectionTransitionProvider::create();
+    let transition = ItemCollectionTransition::create(
+        &provider,
+        &Border::create(),
+        TRANSITION_OPERATION_ADD,
+        TRANSITION_TRIGGER_COLLECTION_CHANGE_ADD,
+    );
+    ItemCollectionTransitionProvider::queue_transition(&provider, &transition);
+    assert!(uno_element::composition_target::has_rendering_handlers());
+    KEPT.with_borrow_mut(|kept| kept.push(provider));
+}
+
+/// The queue and root registry outlive the app's slot. Leave can lose other tables first.
+fn with_a_root_of_the_app(first: bool) {
+    let queue = queue();
+    let root = Rc::new(ContentRoot::new());
+    root.set_root_visual(Some(Canvas::create())).expect("a page");
+    if first {
+        KEPT_ROOT.with(|_| ());
+    }
+    root.set_size(SizeF { width: 400.0, height: 400.0 });
+    let (page, popup) = page_of_the_app();
+    root.set_root_visual(Some(page)).expect("the page");
+    Popup::set_is_open(&popup, true).expect("IsOpen");
+    update_layout(&root).expect("layout");
+    pump(&queue);
+    KEPT_ROOT.set(Some((root, queue)));
 }
 
 // What the app has put into an object that the thread keeps, also after a good end of the app.
