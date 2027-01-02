@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -24,10 +25,35 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     KillTimer, SetTimer, TranslateMessage, WM_CLOSE, WM_DISPLAYCHANGE, WM_KEYDOWN,
 };
 
+static BUILDERS: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    static ROWS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+fn record(row: String) {
+    ROWS.with_borrow_mut(|rows| rows.push(row));
+}
+
 static PLATFORM: DesktopPlatform = DesktopPlatform {
     // A unit test does not run on the main thread.
     event_loop: |builder| {
+        BUILDERS.fetch_add(1, Ordering::Relaxed);
+        (crate::PLATFORM.event_loop)(builder);
         winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(builder, true);
+    },
+    started: |el, name| {
+        record(format!("started {name}"));
+        (crate::PLATFORM.started)(el, name);
+    },
+    window_attributes: |attrs, id| {
+        record(format!("attributes {id}"));
+        (crate::PLATFORM.window_attributes)(attrs, id)
+    },
+    opened: |number, sink| {
+        record("opened".into());
+        // SAFETY: forward the live window and input sink supplied by the host on this thread.
+        unsafe { (crate::PLATFORM.opened)(number, sink) }
     },
     ..crate::PLATFORM
 };
@@ -315,6 +341,29 @@ fn assert_nothing_is_left(run: &str) {
 
 fn second_run() -> Result<(), String> {
     run(with_a_border, border_frame, small("Uno second run"))
+}
+
+#[test]
+fn the_rows_come_in_order() {
+    with_the_loop(|| {
+        ROWS.take();
+        let named = HostConfig {
+            app_name: Some("Menu name".into()),
+            app_id: Some("org.example.desktop".into()),
+            ..small("Window title")
+        };
+        let make = || {
+            let app = with_a_border()?;
+            record("app".into());
+            assert!(second_run().is_err(), "the loop is already in use");
+            Ok(app)
+        };
+        run(make, border_frame, named).expect("named run");
+        assert_eq!(ROWS.take(), ["app", "started Menu name", "attributes org.example.desktop", "opened"]);
+        run(with_a_border, border_frame, small("Next title")).expect("defaults");
+        assert_eq!(ROWS.take(), ["started Next title", "attributes ", "opened"]);
+        assert_eq!(BUILDERS.load(Ordering::Relaxed), 1);
+    });
 }
 
 /// Stop at the app factory, before winit has a window to measure.

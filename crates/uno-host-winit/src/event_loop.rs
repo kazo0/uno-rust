@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use winit::error::EventLoopError;
@@ -56,12 +57,17 @@ pub fn take_loop(platform: &DesktopPlatform) -> Result<Loop, String> {
     if let Some(kept) = LOOP.take() {
         return Ok(kept);
     }
+    // winit allows only one build attempt per process. Claim it before invoking platform
+    // code so a nested run or another thread cannot configure the builder a second time.
+    static CLAIMED: AtomicBool = AtomicBool::new(false);
+    const BUSY: &str = "event loop: a window runs only on the thread of the first run, and one at a time";
+    if CLAIMED.swap(true, Ordering::Relaxed) {
+        return Err(BUSY.to_string());
+    }
     let mut builder = EventLoop::<HostEvent>::with_user_event();
     (platform.event_loop)(&mut builder);
     let event_loop = builder.build().map_err(|error| match error {
-        EventLoopError::RecreationAttempt => {
-            "event loop: a window runs only on the thread of the first run, and one at a time".to_string()
-        }
+        EventLoopError::RecreationAttempt => BUSY.to_string(),
         error => format!("event loop: {error}"),
     })?;
     let proxy = *PROXY.get_or_init(|| Box::leak(Box::new(event_loop.create_proxy())));

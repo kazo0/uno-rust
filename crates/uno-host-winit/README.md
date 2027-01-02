@@ -9,6 +9,23 @@ depends on this crate. This crate has no dependency on a platform host.
 the modal timer, window hook and display pacing. Its entry points pass that table
 to `run`, `run_with_input` and `run_application` here.
 
+## Platform callbacks in run order
+
+1. `check` can reject a run before setup. `event_loop` configures the builder once per
+   process. Later runs on the same thread reuse the loop.
+2. The host reads `system_settings`, calls `install_services` and asks for `first_scale`
+   before the app factory runs.
+3. On first resume, `started` receives the active loop and `HostConfig::app_name` or
+   the window title. Then `window_attributes` receives `app_id` or an empty string.
+4. After window creation, `window_number` supplies the native token. The host attaches
+   the first surface and calls `opened` for a nonzero token.
+5. In `exiting`, `finish_run` joins the render thread, ends the driver, drops the app,
+   cancels its timer and publishes the frame count and error through `last_run()`.
+   A failed app factory or loop startup also goes through `finish_run`.
+6. After the loop returns, the host releases the last window handle and calls `closed`
+   for a nonzero token, even if surface setup failed. It drains `changed`, calls
+   `uninstall_services` and puts the loop back for the next run.
+
 ## Threading model
 
 - **UI thread.** Owns the winit event loop, the `Dispatcher` pump, the window and the embedder
@@ -78,14 +95,12 @@ to `run`, `run_with_input` and `run_application` here.
   pixels of the real window, because a capture is right even when the window stays blank.
 - **`HostConfig::activate`.** `false` opens the window without the focus, for tests and other
   automatic runs.
-- **Closing, and the next run.** `end_run` takes everything of a run along, also when the app or its
-  surface could not be made: the render thread (it waits until the target is dropped), the app
-  (`HostDriver::end`), the thread timer, the window hook and the capture, the window, the flags, the
-  services. On Windows the platform calls `DestroyWindow` itself because winit would wait for
-  the next loop. Then a run function can be called again, on the same thread: winit makes one
-  event loop in a process, and the host keeps it. winit also keeps the last events of the old window
-  and of the old render thread; the next run drops them, by the `WindowId` and because it waits for no
-  job. The clock goes on over all runs. Scenarios `ten_empty_runs` and `ten_starts`.
+- **Closing and the next run.** macOS can terminate the process immediately after `exiting`.
+  By then the render thread has finished writing its capture. Windows still needs its window
+  while winit reads messages. The Windows `closed` callback calls `DestroyWindow` after the
+  loop returns because winit would wait for the next run. The host discards stale window events
+  by `WindowId` and ignores render events when no job is pending. The clock continues across
+  runs. See `ten_empty_runs` and `ten_starts`.
 - **Resize.** The size travels in the snapshot (`size_px`); only the render thread resizes its
   target before replay (T-03-26). The UI thread never resizes the GL surface.
 - **softbuffer:** `softbuffer::Surface` and `Buffer` are `!Send` (the public types carry a

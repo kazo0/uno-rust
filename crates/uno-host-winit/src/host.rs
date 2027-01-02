@@ -124,6 +124,10 @@ pub fn last_run() -> RunReport {
 #[derive(Clone, Debug)]
 pub struct HostConfig {
     pub title: String,
+    /// Application id for the window system. Defaults to an empty id.
+    pub app_id: Option<String>,
+    /// Application name for menus. Defaults to the window title.
+    pub app_name: Option<String>,
     pub width: u32,
     pub height: u32,
     /// Exit after this many presented frames.
@@ -151,6 +155,8 @@ impl Default for HostConfig {
     fn default() -> Self {
         Self {
             title: "uno-host-win32".to_string(),
+            app_id: None,
+            app_name: None,
             width: 640,
             height: 400,
             max_frames: None,
@@ -421,15 +427,18 @@ impl Core {
 
     /// Creates the native window once; `Ok(true)` when this call created it.
     fn start(&mut self, el: &ActiveEventLoop) -> Result<bool, String> {
-        if self.window.is_some() {
+        if self.window.is_some() || self.failed.is_some() {
             return Ok(false);
         }
+        let platform = self.platform;
+        let name = self.config.app_name.as_deref().unwrap_or(&self.config.title);
+        (platform.started)(el, name);
         let attrs = Window::default_attributes()
             .with_title(self.config.title.clone())
             .with_inner_size(LogicalSize::new(self.config.width as f64, self.config.height as f64))
             .with_active(self.config.activate);
-        let platform = self.platform;
-        let window = Arc::new(open_window(platform, el, attrs, "")?);
+        let id = self.config.app_id.as_deref().unwrap_or_default();
+        let window = Arc::new(open_window(platform, el, attrs, id)?);
         let number = (platform.window_number)(&window);
         self.number = number;
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some((window.clone(), number)));

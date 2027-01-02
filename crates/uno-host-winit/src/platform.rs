@@ -7,7 +7,7 @@ use std::sync::Arc;
 use uno_host::input_event::InputEvent;
 use uno_host::services::ServicesError;
 use uno_types::Color;
-use winit::event_loop::EventLoopBuilder;
+use winit::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use winit::keyboard::PhysicalKey;
 use winit::window::{Window, WindowAttributes};
 
@@ -69,6 +69,8 @@ pub struct DesktopPlatform {
     pub check: fn() -> Result<(), String>,
     /// Configure the event loop before its first run.
     pub event_loop: fn(&mut EventLoopBuilder<HostEvent>),
+    /// Called once on first resume with the application name, before creating the window.
+    pub started: fn(&ActiveEventLoop, &str),
     /// Apply platform attributes and the application id before creating the window.
     pub window_attributes: fn(WindowAttributes, &str) -> WindowAttributes,
     /// Opaque window token for the core, or zero when unavailable.
@@ -103,6 +105,7 @@ impl DesktopPlatform {
     pub const EMPTY: Self = Self {
         check: || Ok(()),
         event_loop: |_| {},
+        started: |_, _| {},
         window_attributes: |attributes, _| attributes,
         window_number: |_| 0,
         first_scale: || None,
