@@ -81,7 +81,7 @@ All 15 scenarios of `surface_loss_win32` ran before edits, after the first task 
 ## Deviations from plan
 
 - The execution brief excluded desktop interaction and pointer injection. The live 30-frame scene activates a window by default, so it was skipped. There are no before/after display timing samples. The unit tests establish callback and timer selection only.
-- A fifth deviation record, `tracking/deviations/15-36-skia-hears-no-lost-context.md`, cites the old surface path in both its file list and evidence. It falls outside the assigned files and remains unchanged. The historical evidence text in 05-11 also retains the old key-map path. The plan limited the four ledger edits to their `files:` lines.
+- A fifth deviation record, `tracking/deviations/15-36-skia-hears-no-lost-context.md`, cites the old surface path in both its file list and evidence. The original move updated the four planned file lists. The integration follow-up corrected both paths in 15-36 and the key-map evidence in 05-11. All 31 shared-host tests passed again, including the two Skia tests named in 15-36. All 84 candidate hashes matched on recheck.
 
 ## Self-Check: CHECKPOINT
 

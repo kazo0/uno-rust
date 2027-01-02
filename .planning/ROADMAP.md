@@ -302,7 +302,7 @@ Plans:
 
 - [x] 16-01-PLAN.md — Smallest loop in `uno-host-winit` opens the Windows window; it compiles on Linux and macOS in CI
 - [x] 16-02-PLAN.md — The Windows host no longer needs the headless host; new small crate `uno-host-common`
-- [ ] 16-03-PLAN.md — Surfaces, pacer, keys and render thread move
+- [x] 16-03-PLAN.md — Surfaces, pacer, keys and render thread move
 - [ ] 16-04-PLAN.md — Services, settings, keys and timer go through the table
 - [ ] 16-12-PLAN.md — Scale, GPU surface and window questions go through the table
 - [ ] 16-05-PLAN.md — `host.rs` and `element_host.rs` move, nothing else; CI run
