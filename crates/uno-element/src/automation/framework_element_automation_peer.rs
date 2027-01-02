@@ -145,13 +145,43 @@ pub(crate) fn drop_dead_peers() -> bool {
     PEERS.with(|peers| drop_dead(peers, |(owner, _)| owner))
 }
 
+#[cfg(test)]
+thread_local! {
+    static LOOKUP_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Button;
+
+    #[test]
+    fn lookup_work_is_bounded_per_element() {
+        for count in [3000, 30] {
+            let elements: Vec<_> = (0..count).map(|_| Button::create()).collect();
+            let peers: Vec<_> = elements.iter().map(|e| Fe::from_element(e).unwrap()).collect();
+            LOOKUP_STEPS.set(0);
+            for (element, peer) in elements.iter().zip(&peers) {
+                assert!(Fe::from_element(element).unwrap().ptr_eq(peer));
+            }
+            let steps = LOOKUP_STEPS.get();
+            eprintln!("{count} lookups examined {steps} entries");
+            assert!(steps <= 2 * count, "{steps} entries for {count} lookups");
+        }
+    }
+}
+
 fn cached_peer(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
     drop_dead_peers();
     PEERS.with(|peers| {
         let peers = peers.borrow();
         peers
             .iter()
-            .find(|(owner, _)| owner.upgrade().is_some_and(|owner| owner.ptr_eq(element)))
+            .find(|(owner, _)| {
+                #[cfg(test)]
+                LOOKUP_STEPS.set(LOOKUP_STEPS.get() + 1);
+                owner.upgrade().is_some_and(|owner| owner.ptr_eq(element))
+            })
             .map(|(_, peer)| peer.clone())
     })
 }

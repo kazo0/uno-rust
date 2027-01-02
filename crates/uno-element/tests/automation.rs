@@ -381,6 +381,48 @@ fn cached_peer_does_not_keep_its_element_alive() {
 }
 
 #[test]
+fn creating_a_peer_can_request_it_again_and_the_first_cached_peer_wins() {
+    thread_local! {
+        static NESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    static PANEL: ClassVTable = ClassVTable {
+        on_create_automation_peer: Some(|element| {
+            let peer = FrameworkElementAutomationPeer::create(element);
+            if !NESTED.replace(true) {
+                FrameworkElementAutomationPeer::from_element(element).expect("nested peer");
+            } else {
+                peer.with_render_state::<bool, _>(|nested| *nested = true);
+            }
+            Some(peer)
+        }),
+        ..PEER_PANEL_VTABLE
+    };
+    let element = Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &PANEL);
+    let peer = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
+    assert_eq!(peer.render_state::<bool, _>(|nested| *nested), Some(true));
+}
+
+#[test]
+fn releasing_a_collapsed_peer_can_request_another_peer() {
+    struct AskOnDrop(Strong<DependencyObject>);
+    impl Drop for AskOnDrop {
+        fn drop(&mut self) {
+            FrameworkElementAutomationPeer::from_element(&self.0).expect("other peer");
+        }
+    }
+
+    let element = peer_panel();
+    let other = peer_panel();
+    let peer = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
+    peer.with_render_state::<Option<AskOnDrop>, _>(|slot| *slot = Some(AskOnDrop(other.clone())));
+    let weak = peer.downgrade();
+    drop(peer);
+    support::set_enum(&element, uno_meta::tables::PROP_UIELEMENT_VISIBILITY, 1);
+    assert!(FrameworkElementAutomationPeer::from_element(&element).is_none());
+    assert!(weak.upgrade().is_none());
+}
+
+#[test]
 fn collapsed_element_has_no_peer() {
     let element = peer_panel();
     let peer = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
