@@ -5,11 +5,11 @@ milestone_name: Every platform
 current_phase: 16
 current_phase_name: Shared Desktop Loop
 status: executing
-stopped_at: Plan 16-05 implemented, awaiting cross-platform CI
-last_updated: "2027-01-02T16:52:41.857152+00:00"
+stopped_at: Plan 16-05 verified, next 16-06
+last_updated: "2027-01-02T17:49:02.510971+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Integrated Phase 28 and checked the listener inventory in both desktop hosts
-state_head: 74966e0a6ae1002873d22f8c6cfb05443f9e8b8c
+last_activity_desc: Verified the shared desktop loop in four CI jobs
+state_head: 87cea8c9f6e14891d475580247a1c68ec15d052c
 progress:
   total_phases: 22
   completed_phases: 2
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 16 — Shared Desktop Loop
-Plan: 6 of 13 implemented. Verify 16-05 on all four CI runners before 16-06.
-Status: 16-02 through 16-05 and 16-12 await 11 screen checks and touch and pen injection. Live frame timing also remains open. Phase 15 owner checks remain open.
-Last activity: 2027-01-02 — Integrated main at d7ab2bc8. See 16-05-SUMMARY.md. Phase 28 owner checks, stack reserve and event cost remain open.
+Plan: 6 of 13 implemented. Next is 16-06 for the desktop entry point and Linux sizes.
+Status: All 15 Windows surface scenarios and the touch and pen test passed in CI. Display timing, monitor scale and the Phase 15 owner checks remain open.
+Last activity: 2027-01-02 — Verified Clippy, tests and catalog builds on all four runners at 87cea8c9. See 16-05-SUMMARY.md. Phase 28 owner checks, stack reserve and event cost remain open.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,9 +236,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Check Windows, Linux x64, Linux ARM64 and macOS CI for 16-05. Then continue with 16-06.
+Stopped at: Continue with 16-06.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Verify all 15 Windows surface scenarios and the touch and pen test in CI. Keep 28-OWNER-CHECKS.md open for the owner.
+- Verify the shared desktop entry point and compare Linux sizes with and without the window feature. Keep 28-OWNER-CHECKS.md open for the owner.

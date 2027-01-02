@@ -21,7 +21,7 @@ New reference pictures, a higher size budget and packages outside the set still 
 | 13 | `phases/13-touch-and-scrolling/13-OWNER-CHECKS.md` | open, about ten minutes, a Windows touch screen or a phone is needed |
 | 14 | `phases/14-text-keys-and-theme-animations/14-OWNER-CHECKS.md` | open, about ten minutes, a Japanese input method is needed |
 | 15 | `phases/15-one-host-driver/15-OWNER-CHECKS.md` | Open. Use commit `560e0c00` on a local Windows desktop with a graphics card and a browser. |
-| 16 | `phases/16-shared-desktop-loop/16-03-SUMMARY.md` | Open. Verify 30-frame display timing on a connected Windows desktop. Check the 11 surface scenarios and pointer injection on CI. |
+| 16 | `phases/16-shared-desktop-loop/16-03-SUMMARY.md` | Open. Verify 30-frame display timing on a connected Windows desktop and move the window between monitors with different scales. [Windows CI](https://github.com/kazo0/uno-rust/actions/runs/53327752931/job/165151078623) passed all 15 surface scenarios and pointer injection. |
 | 28 | `phases/28-app-faults-that-end-or-hang-the-app/28-OWNER-CHECKS.md` | Open. Try the ten faults on Windows, repeat them, optionally run the Chrome measurement and close the example normally. |
 
 ## Decisions

@@ -34,7 +34,7 @@ key-files:
     - README.md
 requirements-completed: []
 duration: 18 min
-status: checkpoint
+status: complete
 ---
 
 # Phase 16 plan 05 — Move the desktop loop
@@ -104,8 +104,19 @@ After merging main at `d7ab2bc8`, the listener check failed on four references t
 
 All three listener checks, 76 shared host tests, 54 Windows host tests and strict Clippy for the listener test passed. The integrated Windows executable measured 7,055,872 bytes, leaving 64,102 bytes under the unchanged cap. See `target/16-05-guard-*.log`. The earlier workspace and image comparison results describe the branch before this merge.
 
-The [Phase 28 Windows CI run](https://github.com/kazo0/uno-rust/actions/runs/53321296092/job/165130571169) passed all 15 surface scenarios and the pointer injection test. The updated desktop branch still needs its own four-platform CI run.
+## Four-platform CI
 
-## Self-Check: CHECKPOINT
+Draft [#30](https://github.com/kazo0/uno-rust/pull/30) triggered [run 53327752931](https://github.com/kazo0/uno-rust/actions/runs/53327752931) at `87cea8c9`, the revision in `target/ci-16-05.txt`. Its pull request event supplied the four planned jobs. The Clippy, Tests and Catalog build steps passed in every job. The logs show 44 passing `host::tests::` cases on each runner, including `committed_fonts_ignore_the_windows_settings`.
 
-HOST-04 remains open. The parent owns CI for Windows, Linux x64, Linux ARM64 and macOS. A readable isolated Windows runner needs to run the eleven screen cases and the filtered input test. Native Linux, macOS and owner display timing checks remain pending. No system input injection, manual device checks, machine changes, pushes, PR operations or workflow runs were performed here.
+| Runner | Clippy | Tests | Catalog build |
+|---|---|---|---|
+| [Windows](https://github.com/kazo0/uno-rust/actions/runs/53327752931/job/165151078623) | Passed | Passed | Passed |
+| [Linux x64](https://github.com/kazo0/uno-rust/actions/runs/53327752931/job/165151078784) | Passed | Passed | Passed |
+| [Linux ARM64](https://github.com/kazo0/uno-rust/actions/runs/53327752931/job/165151078929) | Passed | Passed | Passed |
+| [macOS](https://github.com/kazo0/uno-rust/actions/runs/53327752931/job/165151078978) | Passed | Passed | Passed |
+
+Windows passed all 15 `surface_loss_win32` scenarios and `synthetic_touch_and_pen_streams_arrive_as_input_events` without a skip. This verifies the integrated changes from 16-02, 16-03, 16-04, 16-12 and 16-05. The local runs on the disconnected desktop remain recorded above. All four compiled jobs, both image comparisons and wasm-browser passed. The size job was skipped on the pull request.
+
+## Self-Check: PASSED
+
+The automated checkpoint for 16-05 is complete. HOST-04 remains open. The owner still needs to measure 30-frame timing and check a window across two monitors with different scales.
