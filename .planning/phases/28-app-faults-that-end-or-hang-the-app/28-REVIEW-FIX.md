@@ -34,4 +34,8 @@ Both routes now check realized containers, the repeater, the first indexer's val
 
 ## Verification
 
-The local logs under `target/` are build outputs. `28-recovery-red.log` records both follow-up failures. `28-recovery-indexer.log` records 100 passing debug tests across property paths, handler loops, direct handlers and registration checks. The Windows screen checks and the hands-on owner checklist remain open. T-28-36 still needs a decision about stack reserve and event cost.
+The local logs under `target/` are build outputs. `28-recovery-red.log` records both follow-up failures. `28-recovery-indexer.log` records 100 passing debug tests across property paths, handler loops, direct handlers and registration checks.
+
+The locked workspace build and all-target Clippy with warnings denied passed on the revised source. The release run covered all 40 original targets plus five more. `28-reviewed-focused.log` records 584 passes in 37 harnesses and `28-reviewed-extra.log` adds 216 in eight other harnesses. None were ignored or filtered. The plan, stub, core purity, Skia and strict XAML checks passed. Windows `hello` measured 7,050,240 bytes with 69,734 bytes left under the unchanged limit.
+
+The full local workspace rerun started on `b58fb5f4` before the last two regressions were added. It excludes live pointer injection and still encounters unreadable Windows surfaces. CI must cover the new source without that exclusion. The Windows screen checks and the hands-on owner checklist remain open. T-28-36 still needs a decision about stack reserve and event cost.
