@@ -176,6 +176,7 @@ dependencies = [
  "uno-host-headless",
  "uno-host-wasm",
  "uno-host-win32",
+ "uno-host-winit",
  "uno-imaging",
  "uno-meta",
  "uno-props",

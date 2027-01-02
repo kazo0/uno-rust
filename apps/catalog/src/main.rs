@@ -4,7 +4,7 @@
 //! - `catalog --headless PATH [--scale S] [--page NAME] [--theme T] [--text-scale X]`: render one
 //!   page through the headless host and write a PNG.
 //! - `catalog [--page NAME] [--theme T] [--text-scale X] [--committed-fonts] [--gl]`
-//!   `[--capture PATH] [--max-frames N]` (Windows): open the Win32 window, optionally
+//!   `[--capture PATH] [--max-frames N]`: open a window, optionally
 //!   capture the last frame to PNG and exit after N presented frames.
 //!
 //! `--theme light|dark|highcontrast` and `--text-scale 100|150|200` go through the same
@@ -110,13 +110,20 @@ fn run_headless(out: &str, options: &Options) -> Result<(), String> {
     host.write_png(out).map_err(|e| e.to_string())
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod window {
     use uno_composition::FrameSnapshot;
     use uno_element::InputResult;
-    use uno_host_win32::{ElementHost, ElementHostOptions, FrameInfo, HostConfig, InputEvent, run_with_input};
+    use uno_host_winit::{ElementHost, ElementHostOptions, FrameInfo, HostConfig, InputEvent, run_with_input};
 
     use crate::{Options, shell};
+
+    fn platform() -> &'static uno_host_winit::DesktopPlatform {
+        #[cfg(windows)]
+        { &uno_host_win32::PLATFORM }
+        #[cfg(not(windows))]
+        { &uno_host_winit::NO_WINDOW }
+    }
 
     struct App {
         host: ElementHost,
@@ -159,6 +166,7 @@ mod window {
         let page = crate::first_page(options).to_string();
         let chosen = options.settings;
         let result = run_with_input(
+            platform(),
             move || {
                 let host = ElementHost::new(&element_options)?;
                 host.set_content(shell::startup()?)?;
@@ -183,13 +191,13 @@ fn run(args: &[String]) -> Result<(), String> {
     if let Some(out) = &options.headless {
         return run_headless(out, &options);
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     {
         window::run_window(&options)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
-        Err("the window host is Windows-only; use --headless PATH".to_string())
+        Err("there is no window host for this system yet; use --headless PATH".to_string())
     }
 }
 
