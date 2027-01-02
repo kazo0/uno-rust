@@ -573,7 +573,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | 13. Touch and Scrolling | v2.0 | 11/11 | In Progress | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 9/10 | In Progress | - |
 | 15. One Host Driver | v2.0 | 10/11 | In Progress | - |
-| 16. Shared Desktop Loop | v2.0 | 0/TBD | Not started | - |
+| 16. Shared Desktop Loop | v2.0 | 0/13 | In Progress | - |
 | 17. Text Contract, Keys and Precise Scrolling | v2.0 | 0/TBD | Not started | - |
 | 18. System Settings, Services and Fonts | v2.0 | 0/TBD | Not started | - |
 | 19. Screen Reader Core and Windows Bridge | v2.0 | 0/TBD | Not started | - |

@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 15
-current_phase_name: One Host Driver
+current_phase: 16
+current_phase_name: Shared Desktop Loop
 status: executing
-stopped_at: Phase 15, plan 15-09 awaits the six owner checks
-last_updated: "2027-01-02T11:03:23.822Z"
+stopped_at: Phase 16, plan 16-01 awaits cross-platform CI
+last_updated: "2027-01-02T12:52:04.355841+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified the shared host driver at 560e0c00 and recorded the remaining checks
-state_head: 560e0c00780206af76659ce9f15ffa92780bc6b2
+last_activity_desc: Checked the first shared desktop loop and the 84 baseline hashes
+state_head: b6cc65e62138637125bb4e6a62d26373a6c2c949
 progress:
   total_phases: 22
   completed_phases: 2
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phases 13, 14, 15 and 28, side by side on own branches
+**Current focus:** The shared desktop loop on the Phase 16 branch
 
 ## Current Position
 
-Phase: 15 — One Host Driver
-Plan: 10 of 11 done. Plan 15-09 remains open.
-Status: Windows CI passed. Owner verification remains open. Merge requires all required checks to pass.
-Last activity: 2027-01-02 — Tested 560e0c00. See 15-09-SUMMARY.md and OWNER-RETURN.md.
+Phase: 16 — Shared Desktop Loop
+Plan: 16-01 of 13 implemented locally. CI pending.
+Status: Awaiting the Windows, Linux x64, Linux ARM64 and macOS test jobs. Phase 15 owner checks remain open.
+Last activity: 2027-01-02 — The shared loop built locally. See 16-01-SUMMARY.md for the screen-read failures.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -236,7 +236,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-02
-Stopped at: Plan 15-09 awaits hands-on results. The Windows CI runner passed all 15 surface scenarios.
+Stopped at: Check the four test jobs on the Phase 16 branch, then start 16-02.
 Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
