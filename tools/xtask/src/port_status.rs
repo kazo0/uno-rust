@@ -630,23 +630,32 @@ impl CrateTestIndex {
 }
 
 fn parse_test_log(log: &str) -> BTreeMap<String, String> {
+    // libtest writes the result and newline separately. A concurrent diagnostic on
+    // stderr can follow the result directly in the combined CI log.
+    fn before_report(s: &str) -> &str {
+        match s.split_once("uno: handlers stopped: ") {
+            Some((status @ ("ok" | "FAILED"), _)) => status,
+            _ => s,
+        }
+    }
+
     let mut m = BTreeMap::new();
     // A test whose line was cut by output of another thread: its result stands on a line of its own.
     let mut cut: Option<String> = None;
     for line in log.lines() {
         let t = line.trim();
         let Some(rest) = t.strip_prefix("test ") else {
-            if matches!(t, "ok" | "FAILED")
+            if let status @ ("ok" | "FAILED") = before_report(t)
                 && let Some(short) = cut.take()
             {
-                m.insert(short, t.to_string());
+                m.insert(short, status.to_string());
             }
             continue;
         };
         let Some((name, status)) = rest.split_once(" ... ") else {
             continue;
         };
-        let status = status.split_whitespace().next().unwrap_or("").to_string();
+        let status = before_report(status).split_whitespace().next().unwrap_or("").to_string();
         let short = name.rsplit("::").next().unwrap_or(name).to_string();
         cut = (!matches!(status.as_str(), "ok" | "FAILED" | "ignored" | "ignored,")).then(|| short.clone());
         m.insert(short, status);
@@ -1496,6 +1505,21 @@ mod tests {
             ("test result: ok. 1 passed\n", "uno:"),
         ] {
             assert_eq!(parse_test_log(&format!("{cut}{rest}"))["when_alpha"], status, "{rest}");
+        }
+    }
+
+    #[test]
+    fn a_handler_report_can_arrive_before_the_result_newline() {
+        let report = "uno: handlers stopped: endless\n";
+        for prefix in ["test a::when_alpha ... ".to_owned(), format!("test a::when_alpha ... {report}")] {
+            for status in ["ok", "FAILED"] {
+                let log = format!("{prefix}{status}{report}\n");
+                assert_eq!(parse_test_log(&log)["when_alpha"], status, "{log}");
+            }
+        }
+        for status in ["", "ignored", "okish", "FAILED"] {
+            let log = format!("test a::when_alpha ... {status}{report}\n");
+            assert!(!is_ok(&parse_test_log(&log), "when_alpha"), "{log}");
         }
     }
 

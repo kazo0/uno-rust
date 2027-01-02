@@ -165,10 +165,18 @@ All ran on 4aca8130, the last commit with code.
 5. A handler that is refused when no other one runs (more than 640 KiB in use) is reported when the next handler returns, because the stack has no room for the report at that moment.
 6. The level-251 case for properties climbs with events, because writes reach the limit in bytes first in a debug build.
 7. The cases with bindings are in `app_faults.rs`, because uno-props cannot use uno-binding without a change of Cargo.lock.
-8. The line on stderr is written with `writeln!`, because `eprintln!` can panic. The tests therefore print it also when they pass.
+8. The report goes directly to stderr, so it appears even for passing tests. The writer ignores I/O errors to avoid a panic. See the CI follow-up below.
 9. The reporter is the existing public function in `application.rs`, not a private one.
 
 The records for the guard itself (WinUI has no limit, and the app goes on) belong to plan 28-03.
+
+## CI follow-up on 2027-01-02
+
+The [Ubuntu run on `cf38b83d`](https://github.com/kazo0/uno-rust/actions/runs/53312904883/job/165104054398) passed the read-only indexer test. Its result landed between the diagnostic prefix and the message on the combined output stream. The tracker missed the test and rejected two rows. A writer test counted three writes before the fix. The reporter now builds the line before calling `write_all`. It still ignores I/O errors.
+
+In 100 eight-thread runs of the property path suite, all 5,300 tests passed. None of the 700 reports contained a test result. In 29 cases a complete report followed the result before its newline. The tracker now recognizes an exact `ok` or `FAILED` before the diagnostic prefix. The old tracker rejected the same two rows on a captured run. The updated tracker passed on the same combined log with 45/45 binder and 31/31 property path tests. Missing, failed, ignored and malformed results remain non-passing.
+
+The affected builds, strict Clippy, 288 property and binding tests and 131 xtask tests passed. The Windows executable measured 7,051,264 bytes, leaving 68,710 bytes under the unchanged maximum. Logs are under `target/28-ci-*`. Full platform checks run in CI.
 
 ## For the plans that follow
 
