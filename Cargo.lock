@@ -214,7 +214,10 @@ dependencies = [
 name = "catalog"
 version = "0.0.0"
 dependencies = [
+ "accesskit",
+ "accesskit_windows",
  "serde_json",
+ "uno-accessibility",
  "uno-base",
  "uno-composition",
  "uno-dispatch",
