@@ -714,16 +714,22 @@ fn runaway_last_transfer_allows_another_listener_to_finish_a_correction() {
 
 #[test]
 fn runaway_nested_listeners_do_not_restart_a_stopped_loop() {
-    nested_listeners(1);
+    nested_listeners(1, false);
 }
 
 #[test]
 fn runaway_branching_final_transfers_do_not_multiply() {
-    nested_listeners(500);
+    nested_listeners(500, false);
 }
 
-fn nested_listeners(fanout: u32) {
+#[test]
+fn runaway_later_final_transfer_can_correct_a_listener_that_already_ran() {
+    nested_listeners(1, true);
+}
+
+fn nested_listeners(fanout: u32, correct_leaf: bool) {
     thread_local! {
+        static CORRECT_LEAF: Cell<bool> = const { Cell::new(false) };
         static FANOUT: Cell<u32> = const { Cell::new(1) };
         static SOURCES: [Rc<Node>; 4] = std::array::from_fn(|_| Node::new());
         static CALLS: Cell<[u32; 4]> = const { Cell::new([0; 4]) };
@@ -740,7 +746,13 @@ fn nested_listeners(fanout: u32) {
             SOURCES.with(|sources| add_one(&sources[index]));
         } else if ANSWER.get() && calls.iter().sum::<u32>() < 12_000 {
             SOURCES.with(|sources| {
-                add_one(&sources[index]);
+                // Queue the leaf first. Its parent will correct it after the leaf has run.
+                if CORRECT_LEAF.get() && index == 0 && calls[index] == 2 {
+                    add_one(&sources[3]);
+                }
+                if !CORRECT_LEAF.get() || index != 3 || calls[index] <= 251 {
+                    add_one(&sources[index]);
+                }
                 if let Some(next) = sources.get(index + 1) {
                     let writes = if calls[index] == 1 { 1 } else { FANOUT.get() };
                     for _ in 0..writes {
@@ -764,13 +776,17 @@ fn nested_listeners(fanout: u32) {
         }).collect();
         CALLS.set([0; 4]);
         FANOUT.set(fanout);
+        CORRECT_LEAF.set(correct_leaf);
         ANSWER.set(true);
         add_one(&sources[0]);
         ANSWER.set(false);
 
         // Only the leaf runs to the limit. Each parent transfers once more, and that
         // transfer still reaches every listener below it without restarting replay.
-        assert_eq!(CALLS.get(), [2, 3, 4, 255]);
+        if correct_leaf {
+            assert_eq!(listeners[3].value(), sources[3].get_field("Value"));
+        }
+        assert_eq!(CALLS.get(), [2, 3, 4, 255 + u32::from(correct_leaf)]);
         assert_eq!((handler_nesting::stops(), REPORTS.get()), (4, 1));
         CALLS.set([0; 4]);
         for (source, listener) in sources.iter().zip(listeners) {

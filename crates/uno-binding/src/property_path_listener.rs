@@ -55,8 +55,8 @@ struct ListenerState {
     pending: u32,
     /// Stop count when this listener last gave up replaying changes.
     stopped_at: u32,
-    /// Last recovery pass that already scheduled this listener.
-    scheduled_at: u32,
+    /// Start of the drain in which this listener is queued or delivering its final value.
+    scheduled_in: Option<u32>,
 }
 
 thread_local! {
@@ -137,7 +137,7 @@ impl PropertyPathListener {
                 dispatching: false,
                 pending: 0,
                 stopped_at: 0,
-                scheduled_at: 0,
+                scheduled_in: None,
             }),
         });
         LISTENERS.with(|listeners| {
@@ -239,10 +239,9 @@ impl PropertyPathListener {
             if let Some((start, remaining)) = DRAIN.get()
                 && state.stopped_at > start
             {
-                let pass = handler_nesting::stops();
-                if state.scheduled_at != pass && remaining > 0 {
+                if state.scheduled_in != Some(start) && remaining > 0 {
                     DRAIN.set(Some((start, remaining - 1)));
-                    state.scheduled_at = pass;
+                    state.scheduled_in = Some(start);
                     FINAL_TRANSFERS.with_borrow_mut(|queue| queue.push_back(self.id));
                 }
                 return;
@@ -268,12 +267,13 @@ impl PropertyPathListener {
     }
 
     fn finish_transfers() {
-        // Keep the queue unborrowed during callbacks. A stopped listener can
-        // schedule other stopped listeners, but cannot reschedule itself this pass.
+        // Keep the queue unborrowed and the listener marked during its own callback.
+        // A later callback may correct its source again within the shared budget.
         while let Some(id) = FINAL_TRANSFERS.with_borrow_mut(VecDeque::pop_front) {
             let listener = LISTENERS.with_borrow(|all| all.get(&id).and_then(Weak::upgrade));
             if let Some(listener) = listener {
                 listener.reevaluate_and_deliver();
+                listener.state.borrow_mut().scheduled_in = None;
             }
         }
     }
