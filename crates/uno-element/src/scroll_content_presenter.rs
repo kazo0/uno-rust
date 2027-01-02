@@ -145,7 +145,8 @@ fn scroll_content_presenter_hit_test_local(element: &DependencyObject, point: un
 /// the negative offset inside the presenter, so the offset is not part of this rect — the
 /// walk transforms the descendant through the presenter's local matrix, which puts the visible
 /// content window at `(offset, viewport)` in content space. `ArrangeOverride`'s clip is the
-/// same bounds unless `CanContentRenderOutsideBounds` is set.
+/// same bounds unless `CanContentRenderOutsideBounds` is set. The common
+/// `scroller_viewport` step intersects these bounds with explicit clips.
 fn scroll_content_presenter_viewport(element: &DependencyObject) -> Option<ScrollerViewport> {
     let size = UIElement::render_size(element);
     Some(ScrollerViewport {

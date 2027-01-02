@@ -220,6 +220,13 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     // `CUIElement::NWSetClipDirty` / Uno `ApplyClip`: a Clip change updates the visual's clip
     // immediately and marks it transform-dirty only (no content re-record).
     if change.property == PropertyIndex(PROP_UIELEMENT_CLIP) {
+        if object.class().find_scroller_viewport().is_some()
+            || is_assignable_from(TypeIndex(uno_meta::tables::TYPE_SCROLLVIEWER), object.type_index())
+        {
+            // Like a Shape's Data, the Clip can change in place, including its transform.
+            crate::geometry::relink(object, Weak::from_ref(object), change);
+            crate::layout_manager::note_viewport_change(object);
+        }
         if let Value::Object(old) = &change.old_value
             && old.parent().is_some_and(|parent| address(&parent) == address(object))
         {
@@ -2197,7 +2204,27 @@ pub(crate) fn effective_viewport_walk(
 /// in its own local space, or `None` when it is not a scroller.
 pub(crate) fn scroller_viewport(element: &DependencyObject) -> Option<RectF> {
     let hook = element.class().find_scroller_viewport()?;
-    hook(element).map(|viewport| viewport.visible)
+    // TransformToGlobalCoordinateSpaceThroughViewports (uielement.cpp:4545-4566)
+    // intersects a scroll port with its own Clip before transforming it. An
+    // ordinary element's clip never contributes a viewport.
+    let mut visible = hook(element)?.visible;
+    if let Some(clip) = element_clip(element) {
+        visible = crate::focus_rect::intersect(visible, crate::geometry::Geometry::bounds(&clip));
+    }
+    // The managed ScrollViewer delegates its port to its template's presenter.
+    // Its Clip lives in viewer coordinates, even when the template adds padding.
+    if let Some(viewer) = crate::scrolling::scroll_content_presenter_managed::scroller(element)
+        && let Some(clip) = element_clip(&viewer)
+        && let Some(presenter) = Weak::from_ref(element).upgrade()
+    {
+        let chain = ancestor_chain(&presenter);
+        if let Some(index) = chain.iter().position(|ancestor| ancestor.ptr_eq(&viewer)) {
+            let from_viewer = invert_or_identity(&product_up_to(&chain[..index]));
+            let bounds = transform_rect_bounds(&from_viewer, crate::geometry::Geometry::bounds(&clip));
+            visible = crate::focus_rect::intersect(visible, bounds);
+        }
+    }
+    Some(visible)
 }
 
 /// The viewport of the nearest scroller above `element`, in `element`'s coordinates, not clipped
