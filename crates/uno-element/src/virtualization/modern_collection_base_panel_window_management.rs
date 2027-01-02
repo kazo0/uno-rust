@@ -324,7 +324,7 @@ pub(crate) fn set_realization_window_from_visible_window(panel: &Strong<Dependen
 /// `AttachPanelComponents` (`:635-703`): subscribes to `EffectiveViewportChanged` (the
 /// scroll state's trigger), then primes a window.
 pub(crate) fn attach_panel_components(panel: &Strong<DependencyObject>) {
-    let token = UIElement::add_handler(
+    let token = UIElement::add_framework_handler(
         panel,
         FrameworkElement::EFFECTIVE_VIEWPORT_CHANGED,
         on_effective_viewport_changed,

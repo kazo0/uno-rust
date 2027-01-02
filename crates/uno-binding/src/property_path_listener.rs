@@ -10,7 +10,10 @@
 //! drops the subscriptions and re-walks from the root, so a change to an intermediate source
 //! re-subscribes the child chain. Every notification is delivered in mutation order without
 //! coalescing; a change raised while the listener is dispatching (a re-entrant set from the
-//! consumer's callback) is queued and delivered after the current callback returns.
+//! consumer's callback) is queued and delivered after the current callback returns. WinUI drops
+//! such a change. Queueing it means that a callback which always answers with another change would
+//! never come to an end, so that loop is stopped (`uno_props::handler_nesting`) after one last
+//! delivery that no listener of the app hears of.
 //!
 //! No `RefCell` borrow is held across a source call or the consumer callback (ADR 0003): the
 //! root and subscriptions are moved out of the state cell before evaluation and the callback
@@ -20,13 +23,14 @@
 //! C-ABI callbacks it hands to sources never dereference a raw pointer.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::ffi::c_void;
 use std::rc::{Rc, Weak};
 
 use smallvec::SmallVec;
 use uno_base::Strong;
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, declaring_type};
+use uno_props::handler_nesting::{self, Listener, MAX_HANDLER_ROUNDS, Raised};
 use uno_props::{CollectionChange, DependencyObject, Value, VectorChangedFn};
 
 use crate::bindable_object::{BindingSource, HeldSource, PropertyChangeFn, SourceError};
@@ -38,6 +42,10 @@ use crate::property_path_step::{Subscription, evaluate_path, leaf_property, set_
 /// stored closure, PROJECT.md binary-size rule); the borrow is valid only for the call.
 pub type ListenerCallbackFn = fn(ctx: *mut c_void, value: Option<&Value>);
 
+/// Deliveries that were answered with another change before a loop is stopped. With two or more
+/// changes in each answer the rounds grow so fast that their number alone is no limit.
+const MAX_ANSWERED_DELIVERIES: u32 = 10_000;
+
 struct ListenerState {
     root: Option<HeldSource>,
     subscriptions: Vec<Subscription>,
@@ -45,12 +53,32 @@ struct ListenerState {
     broken: Option<String>,
     dispatching: bool,
     pending: u32,
+    /// Stop count when this listener last gave up replaying changes.
+    stopped_at: u32,
+    /// Start of the drain in which this listener is queued or delivering its final value.
+    scheduled_in: Option<u32>,
 }
 
 thread_local! {
     static LISTENERS: RefCell<BTreeMap<u64, Weak<PropertyPathListener>>> =
         const { RefCell::new(BTreeMap::new()) };
     static NEXT_LISTENER: Cell<u64> = const { Cell::new(1) };
+    // A final transfer can reach an inner listener that has already returned from its drain.
+    // Keep the original stop count and share one recovery budget across the whole chain.
+    static DRAIN: Cell<Option<(u32, u32)>> = const { Cell::new(None) };
+    // Thread end: the queue only holds integer registry keys, never a source or callback.
+    static FINAL_TRANSFERS: RefCell<VecDeque<u64>> = const { RefCell::new(VecDeque::new()) };
+}
+
+struct OutermostDrain;
+
+impl Drop for OutermostDrain {
+    fn drop(&mut self) {
+        DRAIN.set(None);
+        if std::thread::panicking() {
+            FINAL_TRANSFERS.with_borrow_mut(VecDeque::clear);
+        }
+    }
 }
 
 extern "C" fn property_changed(ctx: *mut c_void) {
@@ -108,6 +136,8 @@ impl PropertyPathListener {
                 broken: None,
                 dispatching: false,
                 pending: 0,
+                stopped_at: 0,
+                scheduled_in: None,
             }),
         });
         LISTENERS.with(|listeners| {
@@ -204,27 +234,112 @@ impl PropertyPathListener {
                 state.pending += 1;
                 return;
             }
+            // A parent can write a stopped child's source hundreds of times in
+            // its last transfer. Read the final value once after the parent returns.
+            if let Some((start, remaining)) = DRAIN.get()
+                && state.stopped_at > start
+            {
+                if state.scheduled_in != Some(start) && remaining > 0 {
+                    DRAIN.set(Some((start, remaining - 1)));
+                    state.scheduled_in = Some(start);
+                    FINAL_TRANSFERS.with_borrow_mut(|queue| queue.push_back(self.id));
+                }
+                return;
+            }
             state.dispatching = true;
         }
-        loop {
-            self.reevaluate_and_deliver();
-            let more = {
-                let mut state = self.state.borrow_mut();
-                if state.pending > 0 {
-                    state.pending -= 1;
-                    true
-                } else {
-                    state.dispatching = false;
-                    false
+        // Keep the last handler alive until the drain is clear. The report handler may itself
+        // write the source, which starts an independent chain.
+        let stops = handler_nesting::stops();
+        let _delivery = match DRAIN.get() {
+            Some(_) => self.drain(stops),
+            None => {
+                DRAIN.set(Some((stops, MAX_ANSWERED_DELIVERIES)));
+                let _outermost = OutermostDrain;
+                let delivery = self.drain(stops);
+                if handler_nesting::stops() != stops {
+                    let _quiet = handler_nesting::without_app_listeners();
+                    Self::finish_transfers();
                 }
-            };
-            if !more {
-                break;
+                delivery
+            }
+        };
+    }
+
+    fn finish_transfers() {
+        // Keep the queue unborrowed and the listener marked during its own callback.
+        // A later callback may correct its source again within the shared budget.
+        while let Some(id) = FINAL_TRANSFERS.with_borrow_mut(VecDeque::pop_front) {
+            let listener = LISTENERS.with_borrow(|all| all.get(&id).and_then(Weak::upgrade));
+            if let Some(listener) = listener {
+                listener.reevaluate_and_deliver();
+                listener.state.borrow_mut().scheduled_in = None;
             }
         }
     }
 
-    fn reevaluate_and_deliver(self: &Rc<Self>) {
+    fn drain(self: &Rc<Self>, stops: u32) -> Option<handler_nesting::Nested> {
+        // A round is all the changes that the round before it brought. Changes are no measure: an
+        // honest callback may make a thousand at once.
+        let (mut rounds, mut left_in_round, mut answered) = (0, 0, 0);
+        loop {
+            let before = self.state.borrow().pending;
+            let delivery = self.reevaluate_and_deliver();
+            let mut state = self.state.borrow_mut();
+            if state.pending > before {
+                answered += 1;
+            }
+            if left_in_round == 0 {
+                if state.pending == 0 {
+                    state.dispatching = false;
+                    return delivery;
+                }
+                left_in_round = std::mem::take(&mut state.pending);
+                rounds += 1;
+            }
+            left_in_round -= 1;
+            if rounds > MAX_HANDLER_ROUNDS
+                || answered > MAX_ANSWERED_DELIVERIES
+                || handler_nesting::stops() != stops
+            {
+                drop(state);
+                self.stop_loop();
+                return delivery;
+            }
+        }
+    }
+
+    /// Ends a loop that the app starts again at every delivery: what still waits is dropped, and the
+    /// last value goes through once more without a listener of the app, so that the target of a
+    /// binding is equal to its source.
+    fn stop_loop(self: &Rc<Self>) {
+        // The source itself is known when the path has one step only.
+        let object = match self.source() {
+            Some(BindingSource::Object(object)) if self.steps.len() == 1 => Some(object),
+            _ => None,
+        };
+        let raised = self.leaf_property().and_then(|property| {
+            let ty = object.as_ref().map(|object| object.type_index()).or_else(|| declaring_type(property))?;
+            Some(Raised::Property { ty, property })
+        });
+        let quiet = handler_nesting::without_app_listeners();
+        handler_nesting::loop_stopped(
+            object.as_deref(),
+            raised.unwrap_or(Raised::Text("The source of a binding changes again at each delivery, so it was stopped.")),
+        );
+        self.state.borrow_mut().stopped_at = handler_nesting::stops();
+        let _delivery = self.reevaluate_and_deliver();
+        Self::finish_transfers();
+        {
+            let mut state = self.state.borrow_mut();
+            state.pending = 0;
+            state.dispatching = false;
+        }
+        // A report must only run after this listener can accept another change.
+        drop(quiet);
+    }
+
+    fn reevaluate_and_deliver(self: &Rc<Self>) -> Option<handler_nesting::Nested> {
         let (root, old_subscriptions) = {
             let mut state = self.state.borrow_mut();
             (state.root.clone(), std::mem::take(&mut state.subscriptions))
@@ -255,7 +370,15 @@ impl PropertyPathListener {
             state.broken = broken;
         }
 
+        let nested = handler_nesting::enter(
+            Raised::Text("The handlers of PropertyPath keep calling each other."),
+            self.callback as usize,
+            self.ctx.addr(),
+            None,
+            Listener::Framework,
+        )?;
         (self.callback)(self.ctx, value.as_ref());
+        Some(nested)
     }
 }
 

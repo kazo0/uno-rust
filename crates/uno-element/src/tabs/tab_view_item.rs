@@ -252,7 +252,7 @@ fn tab_view_item_on_apply_template(item: &Strong<DependencyObject>) {
         data.close_button = close_button.as_ref().map(Strong::downgrade);
     });
     if let Some(button) = close_button {
-        let token = UIElement::add_handler(
+        let token = UIElement::add_framework_handler(
             &button,
             EventIndex(EVENT_BUTTONBASE_CLICK),
             on_close_button_click,

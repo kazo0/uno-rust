@@ -22,6 +22,7 @@ use std::rc::Rc;
 
 use uno_base::Strong;
 use uno_meta::tables::EVENT_XAMLROOT_CHANGED;
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::DependencyObject;
 use uno_types::Size;
 
@@ -181,7 +182,15 @@ impl XamlRoot {
             .collect();
         let args = XamlRootChangedEventArgs;
         for (handler, ctx) in snapshot {
-            handler(ctx, self, &args);
+            if let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of XamlRoot.Changed keep calling each other."),
+                handler as usize,
+                ctx.addr(),
+                None,
+                Listener::App,
+            ) {
+                handler(ctx, self, &args);
+            }
         }
     }
 }

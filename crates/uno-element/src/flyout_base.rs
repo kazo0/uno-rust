@@ -474,7 +474,7 @@ fn ensure_popup_and_presenter(flyout: &Strong<DependencyObject>) -> Result<(), P
     let popup = Popup::create();
     let presenter = creator(flyout);
     // `PreparePresenter` (FlyoutBase_partial.cpp:1907-1920).
-    events::add_handler_record(
+    events::add_framework_handler_record(
         &presenter,
         EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
         on_presenter_size_changed,
@@ -1250,7 +1250,7 @@ pub(crate) fn on_popup_opened(flyout: &Strong<DependencyObject>) {
     state_mut(flyout, |state| state.is_open = true);
     add_open_flyout(flyout);
     if let Some(target) = target(flyout) {
-        let token = events::add_handler_record(
+        let token = events::add_framework_handler_record(
             &target,
             EventIndex(EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED),
             on_target_theme_changed,

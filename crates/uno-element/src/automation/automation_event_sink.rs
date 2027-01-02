@@ -19,6 +19,7 @@
 use std::cell::{Cell, RefCell};
 
 use uno_base::Strong;
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::{DependencyObject, Value};
 
 type Peer = Strong<DependencyObject>;
@@ -120,7 +121,18 @@ fn snapshot() -> Vec<Sink> {
 fn listening(event: i64) -> impl Iterator<Item = Sink> {
     snapshot()
         .into_iter()
-        .filter(move |(fns, ctx)| (fns.listener_exists)(*ctx, event))
+        .filter(move |(fns, ctx)| {
+            let Some(_nested) = handler_nesting::enter(
+                Raised::Text("AutomationPeer.ListenerExists keeps calling itself."),
+                fns.listener_exists as usize,
+                *ctx,
+                None,
+                Listener::Framework,
+            ) else {
+                return false;
+            };
+            (fns.listener_exists)(*ctx, event)
+        })
 }
 
 /// `AutomationPeer.ListenerExists(event)`: whether any sink listens for `event`.
@@ -131,7 +143,15 @@ pub fn listener_exists(event: i64) -> bool {
 /// Delivers an automation event to the sinks listening for it.
 pub(crate) fn raise_event(peer: &Peer, event: i64) {
     for (fns, ctx) in listening(event) {
-        (fns.on_event)(ctx, peer, event);
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of AutomationPeer.RaiseAutomationEvent keep calling each other."),
+            fns.on_event as usize,
+            ctx,
+            Some(peer),
+            Listener::Framework,
+        ) {
+            (fns.on_event)(ctx, peer, event);
+        }
     }
 }
 
@@ -143,14 +163,30 @@ pub(crate) fn raise_property_changed(
     new: &Value,
 ) {
     for (fns, ctx) in listening(EVENT_PROPERTY_CHANGED) {
-        (fns.on_property_changed)(ctx, peer, property, old, new);
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of AutomationPeer.RaisePropertyChangedEvent keep calling each other."),
+            fns.on_property_changed as usize,
+            ctx,
+            Some(peer),
+            Listener::Framework,
+        ) {
+            (fns.on_property_changed)(ctx, peer, property, old, new);
+        }
     }
 }
 
 /// Delivers a structure change to the sinks listening for `StructureChanged`.
 pub(crate) fn raise_structure_changed(peer: &Peer, change: i64, child: Option<&Peer>) {
     for (fns, ctx) in listening(EVENT_STRUCTURE_CHANGED) {
-        (fns.on_structure_changed)(ctx, peer, change, child);
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of AutomationPeer.RaiseStructureChangedEvent keep calling each other."),
+            fns.on_structure_changed as usize,
+            ctx,
+            Some(peer),
+            Listener::Framework,
+        ) {
+            (fns.on_structure_changed)(ctx, peer, change, child);
+        }
     }
 }
 
@@ -158,6 +194,14 @@ pub(crate) fn raise_structure_changed(peer: &Peer, change: i64, child: Option<&P
 /// listener check (AutomationPeer.cpp:1229-1245); it reaches the sinks synchronously here.
 pub(crate) fn invalidate_peer(peer: &Peer) {
     for (fns, ctx) in snapshot() {
-        (fns.on_invalidate_peer)(ctx, peer);
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of AutomationPeer.InvalidatePeer keep calling each other."),
+            fns.on_invalidate_peer as usize,
+            ctx,
+            Some(peer),
+            Listener::Framework,
+        ) {
+            (fns.on_invalidate_peer)(ctx, peer);
+        }
     }
 }

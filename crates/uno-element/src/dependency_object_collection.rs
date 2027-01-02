@@ -21,7 +21,7 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::{TYPE_DEPENDENCYOBJECT, TYPE_DEPENDENCYOBJECTCOLLECTION};
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_props::{ClassVTable, CollectionSource, DependencyObject, Value};
 
 use crate::observable_vector::{
     CollectionError, ObservableVector, VectorChangedFn, class_data_collection, class_data_vector,
@@ -148,6 +148,14 @@ impl DependencyObjectCollection {
         ctx: *mut c_void,
     ) -> u64 {
         Self::vector(collection).add_vector_changed(callback, ctx)
+    }
+
+    pub(crate) fn add_framework_vector_changed(
+        collection: &DependencyObject,
+        callback: VectorChangedFn,
+        ctx: *mut c_void,
+    ) -> u64 {
+        Self::vector(collection).add_framework_vector_changed(callback, ctx)
     }
 
     pub fn remove_vector_changed(collection: &DependencyObject, token: u64) {

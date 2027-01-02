@@ -294,7 +294,7 @@ impl BindingExpression {
         {
             return true;
         }
-        let token = target.register_property_changed_callback(
+        let token = target.register_framework_callback(
             self.property,
             target_property_changed,
             self.id as usize as *mut c_void,
@@ -308,7 +308,7 @@ impl BindingExpression {
                 return false;
             }
             // `handled_events_too`: WinUI's LostFocus args have no `Handled`.
-            self.lost_focus_token.set(Some(events::add_handler_record(
+            self.lost_focus_token.set(Some(events::add_framework_handler_record(
                 target,
                 EventIndex(EVENT_UIELEMENT_LOSTFOCUS),
                 target_lost_focus,
@@ -438,7 +438,7 @@ impl BindingExpression {
         let Some(owner) = self.data_context_owner(target) else {
             return;
         };
-        let token = owner.register_property_changed_callback(
+        let token = owner.register_framework_callback(
             self.data_context_event(),
             data_context_changed,
             self.id as usize as *mut c_void,

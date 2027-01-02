@@ -23,8 +23,8 @@
 //! The WinUI `WrapGrid` class is LAYT-03 in Phase 7 (D-21); only its shared alignment helper is
 //! ported, in `wrap_grid.rs`.
 //!
-//! T-03-39: spans are clamped to the occupancy map bounds in
-//! `variable_sized_wrap_grid_occupancy_map.rs`.
+//! T-03-39, T-28-18: `variable_sized_wrap_grid_occupancy_map.rs` cuts the spans to the bounds of the
+//! occupancy map and limits the map itself.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -35,6 +35,7 @@ use uno_meta::tables::{
     PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, PROP_VARIABLESIZEDWRAPGRID_VERTICALCHILDRENALIGNMENT,
     TYPE_VARIABLESIZEDWRAPGRID,
 };
+use uno_props::diagnostics::{DiagnosticKind, record_always};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 use uno_types::{Rect, RectF, Size, SizeF};
 
@@ -134,6 +135,8 @@ struct VariableSizedWrapGridData {
     map: Option<OccupancyMap>,
     items_per_line: u32,
     line_count: u32,
+    /// The last map was cut to its limits, which is on record.
+    is_cut: bool,
 }
 
 pub(crate) static VARIABLE_SIZED_WRAP_GRID_VTABLE: ClassVTable = ClassVTable {
@@ -186,6 +189,7 @@ fn take_data(element: &DependencyObject) -> VariableSizedWrapGridData {
             map: data.map.take(),
             items_per_line: data.items_per_line,
             line_count: data.line_count,
+            is_cut: data.is_cut,
         }
     })
     .unwrap_or_default()
@@ -197,6 +201,7 @@ fn store_data(element: &DependencyObject, data: VariableSizedWrapGridData) {
         slot.map = data.map;
         slot.items_per_line = data.items_per_line;
         slot.line_count = data.line_count;
+        slot.is_cut = data.is_cut;
     });
 }
 
@@ -352,15 +357,17 @@ fn calculate_occupancy_map(
         column_tile_count = column_tile_count.saturating_add(column_span);
     }
 
-    // Determine the number of items that will fit per line.
+    // Determine the number of items that will fit per line. No item can stand behind the sum of the
+    // spans, so a line is never longer than that.
+    let tile_count = if is_horizontal_orientation {
+        column_tile_count
+    } else {
+        row_tile_count
+    };
     let mut items_per_line = if maximum_size.direct().is_infinite() {
-        if is_horizontal_orientation {
-            column_tile_count
-        } else {
-            row_tile_count
-        }
+        tile_count
     } else if item_size.direct() > 0.0 && item_size.direct().is_finite() {
-        (maximum_size.direct() / item_size.direct()) as u32
+        ((maximum_size.direct() / item_size.direct()) as u32).min(tile_count)
     } else {
         0
     };
@@ -485,6 +492,8 @@ fn vswg_measure(element: &DependencyObject, available_size: SizeF) -> SizeF {
     let mut data = take_data(element);
     data.items_per_line = 0;
     data.line_count = 0;
+    // `CalculateOccupancyMap` deletes the map from before first (:308-311).
+    data.map = None;
 
     let bounds = compute_bounds(element, &children, available_size);
     let item_size = bounds.item_size;
@@ -501,6 +510,12 @@ fn vswg_measure(element: &DependencyObject, available_size: SizeF) -> SizeF {
     data.items_per_line = plan.items_per_line;
     data.line_count = plan.line_count;
     data.map = plan.map;
+    let is_cut = data.map.as_ref().is_some_and(OccupancyMap::is_cut);
+    if is_cut && !data.is_cut {
+        let reason = "the spans or the item size ask for too many cells, so the spans were cut";
+        record_always(DiagnosticKind::NumberReplaced, element, None, "VariableSizedWrapGrid", reason);
+    }
+    data.is_cut = is_cut;
 
     // Measure the 2nd and later children (ComputeBounds measured the first one).
     for index in 1..item_count {

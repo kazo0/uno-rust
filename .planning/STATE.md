@@ -6,10 +6,10 @@ current_phase: 16
 current_phase_name: Shared Desktop Loop
 status: executing
 stopped_at: Plan 16-05 implemented, awaiting cross-platform CI
-last_updated: "2027-01-02T16:14:21.632709+00:00"
+last_updated: "2027-01-02T16:50:25.802852+00:00"
 last_activity: 2027-01-02
-last_activity_desc: Verified desktop host renames, all 76 shared-host tests and 84 candidate hashes
-state_head: 080ba3e347e3f877d60805d0ffae85fd1d975373
+last_activity_desc: Integrated Phase 28 and checked the listener inventory in both desktop hosts
+state_head: 54f2ae024f21eccc09d94b31cc49245708f3cdb8
 progress:
   total_phases: 22
   completed_phases: 2
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 Phase: 16 — Shared Desktop Loop
 Plan: 6 of 13 implemented. Verify 16-05 on all four CI runners before 16-06.
 Status: 16-02 through 16-05 and 16-12 await 11 screen checks and touch and pen injection. Live frame timing also remains open. Phase 15 owner checks remain open.
-Last activity: 2027-01-02 — Verified the local host move at 080ba3e3. See 16-05-SUMMARY.md.
+Last activity: 2027-01-02 — Integrated main at d7ab2bc8. See 16-05-SUMMARY.md. Phase 28 owner checks, stack reserve and event cost remain open.
 
 Progress: [█░░░░░░░░░] 9% (1 of 22 phases)
 
@@ -241,4 +241,4 @@ Resume file: .planning/OWNER-RETURN.md
 
 ## Operator Next Steps
 
-- Continue Phases 28 and 16 with the reviewed driver. Keep the hands-on checks for Phases 13, 14 and 15 open.
+- Verify all 15 Windows surface scenarios and the touch and pen test in CI. Keep 28-OWNER-CHECKS.md open for the owner.

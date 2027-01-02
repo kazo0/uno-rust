@@ -1144,3 +1144,121 @@ fn object_animation_ticks_as_an_allowed_dependent_animation_without_opt_in() {
     assert_eq!(object.get_value(property), text("off"));
     Storyboard::stop(&storyboard).expect("stop");
 }
+
+// ---- Numbers that the target refuses (D-03, plan 28-06) ------------------------------------
+
+/// An animation of `property` of a Rectangle from `from` to `to` in a second.
+fn animation_of(
+    target: &Strong<DependencyObject>,
+    property: &str,
+    from: Option<f64>,
+    to: f64,
+) -> Strong<DependencyObject> {
+    let animation = DoubleAnimation::create();
+    if let Some(from) = from {
+        set(&animation, PROP_DOUBLEANIMATION_FROM, Value::F64(from));
+    }
+    set(&animation, PROP_DOUBLEANIMATION_TO, Value::F64(to));
+    set(&animation, PROP_TIMELINE_DURATION, duration_ms(1000));
+    set(&animation, PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION, Value::Bool(true));
+    Storyboard::set_target(&animation, target).expect("set target");
+    Storyboard::set_target_property(&animation, property).expect("set target property");
+    animation
+}
+
+fn rectangle() -> Strong<DependencyObject> {
+    DependencyObject::with_type(TypeIndex(TYPE_RECTANGLE), &TARGET_VTABLE)
+}
+
+fn storyboard_of(animations: &[Strong<DependencyObject>]) -> Strong<DependencyObject> {
+    let storyboard = Storyboard::create();
+    for animation in animations {
+        Storyboard::add_child(&storyboard, animation).expect("add child");
+    }
+    storyboard
+}
+
+#[test]
+fn an_animation_to_a_number_that_is_refused_keeps_the_last_value() {
+    for number in [f64::NAN, f64::INFINITY, 1e300] {
+        let object = rectangle();
+        let thickness = PropertyIndex(PROP_SHAPE_STROKETHICKNESS);
+        let radius = PropertyIndex(PROP_RECTANGLE_RADIUSX);
+        object.set_value(thickness, Value::F64(3.0)).expect("its own value");
+
+        // 3, then 7 from 200 ms on. From 400 ms on the way to the number gives no number either.
+        let bad = DoubleAnimationUsingKeyFrames::create();
+        let frames = DoubleAnimationUsingKeyFrames::key_frames(&bad).expect("KeyFrames");
+        for (ms, value) in [(200, 7.0), (400, 9.0), (1000, number)] {
+            let frame = DiscreteDoubleKeyFrame::create();
+            set(&frame, PROP_DOUBLEKEYFRAME_KEYTIME, key_time_ms(ms));
+            set(&frame, PROP_DOUBLEKEYFRAME_VALUE, Value::F64(value));
+            key_frame_collection::add(&frames, &frame).expect("add");
+        }
+        set(&bad, PROP_DOUBLEANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION, Value::Bool(true));
+        Storyboard::set_target(&bad, &object).expect("set target");
+        Storyboard::set_target_property(&bad, "StrokeThickness").expect("set target property");
+
+        // The bad one comes first, so the ordinary one runs after it in each tick.
+        let storyboard = storyboard_of(&[bad, animation_of(&object, "RadiusX", Some(0.0), 100.0)]);
+        COMPLETED.set(0);
+        register_completed_callback(&storyboard, count_completed, std::ptr::null_mut(), None);
+        Storyboard::begin(&storyboard).expect("begin");
+        for (ms, expected) in [(0, 3.0), (250, 7.0), (500, 7.0), (900, 7.0), (1000, 7.0)] {
+            tick(ms * MS);
+            assert_eq!(f64_of(&object, thickness), expected, "{number} at {ms} ms");
+            assert_eq!(f64_of(&object, radius), ms as f64 / 10.0, "the other one at {ms} ms");
+        }
+        assert_eq!(completed_count(), 1, "the storyboard completes");
+        Storyboard::stop(&storyboard).expect("stop");
+        assert_eq!(f64_of(&object, thickness), 3.0, "its own value again");
+    }
+}
+
+/// An animation from the first tick on to NaN never writes: the property has its own value.
+#[test]
+fn an_animation_that_has_only_refused_numbers_writes_nothing() {
+    let object = rectangle();
+    let thickness = PropertyIndex(PROP_SHAPE_STROKETHICKNESS);
+    object.set_value(thickness, Value::F64(3.0)).expect("its own value");
+    let storyboard = storyboard_of(&[animation_of(&object, "StrokeThickness", None, f64::NAN)]);
+    Storyboard::begin(&storyboard).expect("begin");
+    for ms in [0, 500, 1000] {
+        tick(ms * MS);
+        assert_eq!(f64_of(&object, thickness), 3.0);
+        assert!(!object.is_animated(thickness));
+    }
+    Storyboard::stop(&storyboard).expect("stop");
+    assert_eq!(f64_of(&object, thickness), 3.0);
+}
+
+#[test]
+fn an_ease_that_swings_below_zero_leaves_the_last_width() {
+    let object = rectangle();
+    let width = PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH);
+    let animation = animation_of(&object, "Width", Some(10.0), 100.0);
+    let ease = uno_anim::BackEase::create();
+    uno_anim::EasingFunctionBase::set_easing_mode(&ease, uno_anim::EasingMode::EaseIn).expect("mode");
+    set(&ease, PROP_BACKEASE_AMPLITUDE, Value::F64(3.0));
+    set(&animation, PROP_DOUBLEANIMATION_EASINGFUNCTION, Value::Object(ease));
+    let storyboard = storyboard_of(&[animation]);
+    Storyboard::begin(&storyboard).expect("begin");
+    let mut last = f64::NAN;
+    let mut kept = 0;
+    for ms in (0..=1000).step_by(50) {
+        tick(ms * MS);
+        // BackEase.EaseInCore: t^3 - t * amplitude * sin(pi * t).
+        let t = ms as f64 / 1000.0;
+        let value = 10.0 + 90.0 * (t.powi(3) - t * 3.0 * (std::f64::consts::PI * t).sin());
+        let now = f64_of(&object, width);
+        if value < 0.0 {
+            assert_eq!(now, last, "{value} at {ms} ms is refused");
+            kept += 1;
+        } else {
+            assert!((now - value).abs() < 1e-3, "{now} at {ms} ms, not {value}");
+        }
+        last = now;
+    }
+    assert!(kept > 3, "the ease swings below 0");
+    assert!((last - 100.0).abs() < 1e-3, "{last} at the end");
+}

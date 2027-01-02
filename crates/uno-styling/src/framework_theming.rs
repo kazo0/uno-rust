@@ -241,11 +241,12 @@ pub fn theme_ever_changed() -> bool {
 
 /// Notifies the popups before the theme roots (xcpcore.cpp:7752-7757). The walk is forced, because
 /// `Theme` does not carry high contrast. It runs app code, which may open and close popups: the
-/// list is collected first, and a popup opened meanwhile takes the theme as it opens.
-fn notify_theme_popups(theme: Theme) {
+/// list is collected first, and a popup opened meanwhile takes the theme as it opens. The theme is
+/// read for each popup and each root, because a handler may ask for another one.
+fn notify_theme_popups() {
     THEME_EVER_CHANGED.set(true);
     for popup in THEME_POPUPS.get().map(|popups| popups()).unwrap_or_default() {
-        uno_props::theming::notify_theme_changed_force_refresh(&popup, theme);
+        uno_props::theming::notify_theme_changed_force_refresh(&popup, effective_base_theme());
     }
 }
 
@@ -281,9 +282,9 @@ pub fn notify_system_settings_changed() {
     }
     // `CCoreServices::NotifyThemeChange` walks with fForceRefresh (xcpcore.cpp:7745-7786): a
     // high-contrast flip keeps the base theme, and must still re-resolve every reference.
-    let theme = effective_base_theme();
-    notify_theme_popups(theme);
+    notify_theme_popups();
     for root in live_theme_roots() {
+        let theme = effective_base_theme();
         notify_theme_changed_for_inherited_properties(&root, theme);
         uno_props::theming::notify_theme_changed_force_refresh(&root, theme);
     }
@@ -359,9 +360,9 @@ pub fn rebuild_color_and_brush_resources() -> Vec<ColorAndBrushResourceInfo> {
 /// effective base theme. Called on a provider change and when `Application.RequestedTheme` is set
 /// at runtime (D-13).
 pub fn notify_theme_changed_roots() {
-    let theme = effective_base_theme();
-    notify_theme_popups(theme);
+    notify_theme_popups();
     for root in live_theme_roots() {
+        let theme = effective_base_theme();
         notify_theme_changed_for_inherited_properties(&root, theme);
         uno_props::theming::notify_theme_changed(&root, theme);
     }

@@ -30,6 +30,7 @@
 //   report       Validates every raw result from the catalog and upstream runs, recomputes totals,
 //                medians and min/max, and writes JSON and Markdown beside byte-identical copies of
 //                baseline/results.json and BASELINE.md (10-06-3).
+//   nesting      Handler recovery with part of the browser stack already in use (Diagnostic).
 //   animated     The time of one frame of an animated image of 1920 x 1080 on the page's thread
 //                (12.1-05): the Diagnostic package with the two files that
 //                `cargo run --release -p uno-imaging --example frame_time` makes, the same table as
@@ -47,7 +48,7 @@ import { dirname, join } from 'node:path';
 import { cpus } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 
-const CASES = ['samples', 'catalog', 'provenance', 'upstream', 'completeness', 'report', 'animated', 'animated-view'];
+const CASES = ['samples', 'catalog', 'provenance', 'upstream', 'completeness', 'report', 'animated', 'animated-view', 'nesting'];
 const DEFAULT_CASES = ['samples', 'provenance', 'completeness'];
 const BACKENDS = ['raster', 'webgl'];
 // The owner-approved measurement-only deviation for the pinned upstream publications (10-06,
@@ -1382,6 +1383,65 @@ async function caseAnimatedView(ctx, report) {
 // Dispatch
 // ---------------------------------------------------------------------------------------------
 
+// Use the same recursive function for calibration and the call. The Wasm linear-memory
+// stack is separate from this engine stack. Only calibration expects a RangeError.
+function measureNesting(which, percent) {
+  let depth = 0;
+  function descend(level, target) {
+    depth = level;
+    if (level === target) return Module._uno_diag_nesting(which);
+    return descend(level + 1, target);
+  }
+  try {
+    descend(0, -1);
+    throw new Error('no engine stack limit');
+  } catch (e) {
+    if (!(e instanceof RangeError) || !e.message.includes('Maximum call stack size exceeded')) throw e;
+  }
+  const maximum = depth;
+  const used = Math.floor(maximum * percent / 100);
+  try {
+    return { maximum, used, levels: descend(0, used) };
+  } catch (e) {
+    if (!(e instanceof RangeError) || !e.message.includes('Maximum call stack size exceeded')) throw e;
+    return { maximum, used, overflow: e.message };
+  }
+}
+
+async function caseNesting(ctx, report) {
+  const { manifest, dir } = ctx.pkg;
+  const { server, port } = await ctx.serve(dir, manifest.files.map((f) => f.path));
+  ctx.resources.unshift(() => server.close());
+  const browser = await ctx.launchBrowser(ctx.resources);
+  const trials = [];
+  report.fact('nesting', { browser: browser.version.Browser, build: manifest.build_id, trials });
+  for (const [which, pair] of ['ToolTip', 'AppBar'].entries()) {
+    let baseline;
+    let largest = 0;
+    for (const percent of [0, 25, 50, 75]) {
+      const name = `nesting.${pair}.${percent}`;
+      const url = `http://127.0.0.1:${port}/?backend=raster&trial=${name}`;
+      await browser.send('Page.navigate', { url }, NAV_MS);
+      await browser.waitFor(`location.href === ${JSON.stringify(url)} && typeof unoHost !== "undefined" && unoHost.started`, name, NAV_MS);
+      const trial = await browser.evaluate(`(${measureNesting})(${which}, ${percent})`);
+      trials.push({ pair, percent, ...trial });
+      const alive = await browser.evaluate('unoHost.started && Module._uno_diag_root() !== 0');
+      const detail = JSON.stringify(trial);
+      report.check(`${name}.responsive`, alive && trial.maximum > 0, detail);
+      // Three quarters is exploratory. An overflow there is recorded, never a passing depth.
+      if (percent === 75 && trial.overflow) continue;
+      if (percent === 0) baseline = trial.levels;
+      report.check(`${name}.recovered`, trial.levels > 0 && trial.levels === baseline, detail);
+      largest = percent;
+    }
+    report.check(`nesting.${pair}.half`, largest >= 50, `largest=${largest}%`);
+  }
+  // As in app_faults.rs, even framework listeners must stop within 300 levels.
+  for (const { pair, percent, levels } of trials) {
+    if (percent === 0) report.check(`nesting.${pair}.limit`, levels <= 300, `levels=${levels}`);
+  }
+}
+
 export async function prepare(ctx) {
   const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
@@ -1392,6 +1452,7 @@ export async function prepare(ctx) {
     }
     ctx.pkg = await ctx.packageFor('Diagnostic');
   }
+  if (cases.includes('nesting')) ctx.pkg = await ctx.packageFor('Diagnostic');
   if (cases.includes('catalog')) ctx.pkg = await ctx.packageFor('Release');
 }
 
@@ -1407,6 +1468,7 @@ export async function run(ctx) {
     else if (c === 'upstream') await caseUpstream(ctx, report);
     else if (c === 'completeness') caseCompleteness(ctx, report);
     else if (c === 'report') caseReport(ctx, report);
+    else if (c === 'nesting') await caseNesting(ctx, report);
     else if (c === 'animated') await caseAnimated(ctx, report);
     else if (c === 'animated-view') await caseAnimatedView(ctx, report);
     else throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);

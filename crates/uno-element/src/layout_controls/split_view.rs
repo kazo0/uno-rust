@@ -52,6 +52,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_SPLITVIEW_PANECLOSED, EVENT_SPLITVIEW_PANECLOSING, EVENT_SPLITVIEW_PANEOPENED,
     EVENT_SPLITVIEW_PANEOPENING, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERRELEASED,
+    EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED,
     PROP_RECTANGLEGEOMETRY_RECT, PROP_SPLITVIEWTEMPLATESETTINGS_COMPACTPANEGRIDLENGTH,
     PROP_SPLITVIEWTEMPLATESETTINGS_NEGATIVEOPENPANELENGTH,
     PROP_SPLITVIEWTEMPLATESETTINGS_NEGATIVEOPENPANELENGTHMINUSCOMPACTLENGTH,
@@ -498,11 +499,13 @@ fn register_for_display_mode_states_changed(control: &Strong<DependencyObject>) 
     DISPLAY_MODE_LISTENERS.with(|listeners| {
         listeners.borrow_mut().push((id, control.downgrade()));
     });
-    let token = VisualStateGroup::add_current_state_changed(
+    let token = crate::event_manager::add_handler_record(
         &group,
+        EventIndex(EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED),
         on_display_mode_state_changed,
         listener_ctx(id),
         Some(release_display_mode_listener),
+        false,
     );
     with_data_mut(control, |data| {
         data.display_mode_listener = Some(id);

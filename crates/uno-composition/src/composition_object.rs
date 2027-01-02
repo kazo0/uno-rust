@@ -123,15 +123,21 @@ impl CompositionObject {
     }
 
     /// Registers `dependent` to be notified when this object changes. Deduplicated by identity.
+    /// The same pass drops the entries whose object is gone, so the list stays as long as the
+    /// number of living users.
     pub(crate) fn add_dependent(&self, dependent: &Strong<CompositionObject>) {
         let mut list = self.dependents.borrow_mut();
-        if list
-            .iter()
-            .any(|weak| weak.upgrade().is_some_and(|strong| strong.ptr_eq(dependent)))
-        {
-            return;
+        let mut known = false;
+        list.retain(|weak| {
+            let Some(strong) = weak.upgrade() else {
+                return false;
+            };
+            known |= strong.ptr_eq(dependent);
+            true
+        });
+        if !known {
+            list.push(dependent.downgrade());
         }
-        list.push(dependent.downgrade());
     }
 
     /// Unregisters `dependent` (uno `RemoveContext`); also sweeps entries whose target is gone.
@@ -139,6 +145,27 @@ impl CompositionObject {
         self.dependents
             .borrow_mut()
             .retain(|weak| weak.upgrade().is_some_and(|strong| !strong.ptr_eq(dependent)));
+    }
+
+    /// Unregisters `dependent` from `old`, the object that one of its slots held until now. `kept`
+    /// is what its other slot of the same kind holds: an object that is still there stays
+    /// registered. Call it without a borrow of `dependent`, because `old` may be dropped here.
+    pub(crate) fn release_dependent(
+        old: Option<Strong<CompositionObject>>,
+        kept: Option<Strong<CompositionObject>>,
+        dependent: &Strong<CompositionObject>,
+    ) {
+        if let Some(old) = old
+            && !kept.is_some_and(|kept| kept.ptr_eq(&old))
+        {
+            old.remove_dependent(dependent);
+        }
+    }
+
+    /// The registered objects in the order in which they are notified, with those that are gone.
+    #[doc(hidden)]
+    pub fn dependents(&self) -> Vec<Weak<CompositionObject>> {
+        self.dependents.borrow().clone()
     }
 
     /// Marks every live dependent dirty (transitively: geometry -> shape -> visual).

@@ -285,7 +285,7 @@ pub(crate) fn set_layout_extent(repeater: &Strong<DependencyObject>, layout_exte
     })
     .unwrap_or((false, None));
     if subscribe_layout_updated {
-        let token = UIElement::add_handler(
+        let token = UIElement::add_framework_handler(
             repeater,
             FrameworkElement::LAYOUT_UPDATED,
             on_layout_updated,
@@ -334,7 +334,7 @@ pub(crate) fn on_layout_changed(repeater: &Strong<DependencyObject>, is_virtuali
 }
 
 fn subscribe_effective_viewport(repeater: &Strong<DependencyObject>) {
-    let token = UIElement::add_handler(
+    let token = UIElement::add_framework_handler(
         repeater,
         FrameworkElement::EFFECTIVE_VIEWPORT_CHANGED,
         on_effective_viewport_changed,
