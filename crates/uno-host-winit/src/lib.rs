@@ -7,4 +7,12 @@ use glutin as _;
 use raw_window_handle as _;
 use softbuffer as _;
 
+mod event_loop;
+mod platform;
 pub mod render_thread;
+
+pub use event_loop::{
+    HostEvent, clock_start, control_flow, notify_render, now_ns, on_wake, open_window,
+    put_loop_back, since, take_loop,
+};
+pub use platform::DesktopPlatform;

@@ -7,8 +7,8 @@
 //!     (core `Window` bound to the native window: title, activation, close, size)
 //!
 //! The `HostDriver` of uno-element decides when a frame is drawn and when the host wakes. This file
-//! has the loop, the clock, the timer, the window and its surfaces, and [`Core::apply`] carries out
-//! what the driver says.
+//! uses the shared loop and clock, owns the timer, window and surfaces, and carries out the
+//! decisions of the driver in [`Core::apply`].
 //!
 //! [`run_application`] is the D-05 launch path for a Win32 app: it installs the core `Window`
 //! constructor, starts the `Application` subclass through `Application::start`, binds the
@@ -25,9 +25,9 @@ use std::ffi::c_void;
 use std::mem::ManuallyDrop;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use uno_composition::FrameSnapshot;
 use uno_dispatch::DispatcherQueue;
@@ -36,17 +36,15 @@ use uno_element::host_driver::{FrameOutcome, HostDriver, Next};
 use uno_host::input_event::InputEvent;
 use uno_host::HostCallbacks;
 use glutin::config::Config;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow, KillTimer, SetTimer};
 use winit::application::ApplicationHandler;
-use winit::error::EventLoopError;
-use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
@@ -54,10 +52,16 @@ use uno_base::Strong;
 use uno_props::DependencyObject;
 use winit::window::{Window, WindowId};
 
+use uno_host_winit::{
+    DesktopPlatform, HostEvent, clock_start, control_flow, notify_render, now_ns, on_wake,
+    open_window, put_loop_back, since, take_loop,
+};
+use uno_host_winit::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
+
 use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::host_services;
 use crate::key_map::{self, PressedKeys};
-use uno_host_winit::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
+use crate::platform::POSITION;
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_parts};
 use crate::wndproc_hook;
 
@@ -158,18 +162,6 @@ impl Default for HostConfig {
     }
 }
 
-#[derive(Clone, Debug)]
-enum HostEvent {
-    Wake,
-    Rendered(RenderEvent),
-}
-
-extern "C" fn on_wake(ctx: *mut c_void) {
-    // SAFETY: ctx is the leaked EventLoopProxy of `take_loop`; it lives for the process.
-    let proxy = unsafe { &*(ctx as *const EventLoopProxy<HostEvent>) };
-    let _ = proxy.send_event(HostEvent::Wake);
-}
-
 /// Notes that a frame has to be drawn. Not through `with_core`: a frame request raised from app code
 /// that runs under the core borrow (input dispatch, dispatcher pump) would otherwise be dropped
 /// (06-REVIEW WR-09).
@@ -210,22 +202,7 @@ extern "C" fn on_pointer(_: *mut c_void, event: &InputEvent<'_>) {
     });
 }
 
-fn notify_render(ctx: usize, event: RenderEvent) {
-    // SAFETY: ctx is the leaked EventLoopProxy of `take_loop`; it lives for the process.
-    let proxy = unsafe { &*(ctx as *const EventLoopProxy<HostEvent>) };
-    let _ = proxy.send_event(HostEvent::Rendered(event));
-}
-
-/// The event loop of the process, and the way to it from other threads.
-type Loop = (&'static mut EventLoop<HostEvent>, &'static EventLoopProxy<HostEvent>);
-
-/// When the clock of all runs began. It goes on from one run to the next, so that no time which
-/// something keeps lies in the future.
-static CLOCK: OnceLock<Instant> = OnceLock::new();
-
 thread_local! {
-    /// The loop between two runs; a run has it for itself.
-    static LOOP: Cell<Option<Loop>> = const { Cell::new(None) };
     /// The core `Window` `run_application` bound to this host (APP-01, D-06).
     /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
     static BOUND_WINDOW: ManuallyDrop<RefCell<Option<Strong<DependencyObject>>>> =
@@ -461,15 +438,11 @@ impl Core {
         let attrs = Window::default_attributes()
             .with_title(self.config.title.clone())
             .with_inner_size(LogicalSize::new(self.config.width as f64, self.config.height as f64))
-            .with_position(PhysicalPosition::new(POSITION.x, POSITION.y))
             .with_active(self.config.activate);
-        let window = el.create_window(attrs).map_err(|e| format!("create window: {e}"))?;
-        let window = Rc::new(window);
-        if let Ok(handle) = window.window_handle()
-            && let RawWindowHandle::Win32(win32) = handle.as_raw()
-        {
-            self.hwnd = Some(win32.hwnd.get() as HWND);
-        }
+        let platform = platform();
+        let window = Rc::new(open_window(platform, el, attrs, "")?);
+        let number = (platform.window_number)(&window);
+        self.hwnd = (number != 0).then_some(number as HWND);
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));
         self.window = Some(window);
         self.render = Some(RenderThread::spawn(
@@ -786,15 +759,6 @@ unsafe extern "system" fn timer_proc(_: HWND, _: u32, _: usize, _: u32) {
     with_core(|core| {
         core.pump();
     });
-}
-
-fn control_flow(start: Instant, now: u64, next_wake_ns: Option<u64>) -> ControlFlow {
-    match next_wake_ns {
-        Some(due) if due <= now => ControlFlow::Poll,
-        // A time that the clock does not have is no wake: only an event ends the wait.
-        Some(due) => start.checked_add(Duration::from_nanos(due)).map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
-        None => ControlFlow::Wait,
-    }
 }
 
 #[derive(Default)]
@@ -1290,8 +1254,8 @@ pub fn run_with_input<A: 'static>(
     input: Option<InputCallback<A>>,
     config: HostConfig,
 ) -> Result<(), String> {
-    let (event_loop, proxy) = take_loop()?;
-    let start = *CLOCK.get_or_init(Instant::now);
+    let (event_loop, proxy) = take_loop(platform())?;
+    let start = clock_start();
     let proxy_ctx = proxy as *const EventLoopProxy<HostEvent> as usize;
     let disp = DispatcherQueue::create_on_current_thread(HostCallbacks {
         ctx: proxy_ctx as *mut c_void,
@@ -1310,7 +1274,7 @@ pub fn run_with_input<A: 'static>(
         Ok(app) => app,
         Err(error) => {
             end_run(driver, None);
-            LOOP.set(Some((event_loop, proxy)));
+            put_loop_back((event_loop, proxy));
             return Err(error);
         }
     };
@@ -1350,34 +1314,9 @@ pub fn run_with_input<A: 'static>(
     let mut core = CORE.with(|it| it.take());
     let failed = core.as_mut().and_then(|core| core.failed.take());
     end_run(driver, core);
-    LOOP.set(Some((event_loop, proxy)));
+    put_loop_back((event_loop, proxy));
     run_result?;
     failed.map_or(Ok(()), Err)
-}
-
-/// The event loop: the one of the run before, or for the first run a new one. Leaked, because winit
-/// makes one for a process and the render thread and the dispatcher keep a pointer to the proxy.
-fn take_loop() -> Result<Loop, String> {
-    if let Some(kept) = LOOP.take() {
-        return Ok(kept);
-    }
-    let mut builder = EventLoop::<HostEvent>::with_user_event();
-    // A unit test does not run on the main thread.
-    #[cfg(test)]
-    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
-    let event_loop = builder.build().map_err(|error| match error {
-        EventLoopError::RecreationAttempt => {
-            "event loop: a window runs only on the thread of the first run, and one at a time".to_string()
-        }
-        error => format!("event loop: {error}"),
-    })?;
-    let proxy = Box::leak(Box::new(event_loop.create_proxy()));
-    Ok((Box::leak(Box::new(event_loop)), proxy))
-}
-
-/// The time on the host clock that began at `start`, in nanoseconds.
-fn since(start: Instant) -> u64 {
-    start.elapsed().as_nanos() as u64
 }
 
 /// Takes everything of a run away, in this order, also after an error of the loop or of the app; then
@@ -1388,7 +1327,7 @@ fn end_run(driver: Rc<HostDriver>, mut core: Option<Core>) {
     if let Some(core) = &mut core {
         drop(core.render.take());
     }
-    driver.end(CLOCK.get().map_or(0, |start| since(*start)));
+    driver.end(now_ns());
     let hwnd = core.as_ref().and_then(|core| core.hwnd);
     drop(BOUND_WINDOW.with(|it| it.take()));
     drop(core);
@@ -1419,8 +1358,13 @@ fn on_scale_changed() {
     request_frame();
 }
 
-/// Where the window opens, in pixels.
-const POSITION: POINT = POINT { x: 120, y: 120 };
+fn platform() -> &'static DesktopPlatform {
+    #[cfg(not(test))]
+    use crate::PLATFORM;
+    #[cfg(test)]
+    use tests::PLATFORM;
+    &PLATFORM
+}
 
 /// The scale of the display at `point`.
 fn display_scale_at(point: POINT) -> f64 {
@@ -1461,8 +1405,10 @@ mod tests {
 
     use std::sync::atomic::AtomicU32;
     use std::sync::{LazyLock, Mutex, mpsc};
+    use std::time::Duration;
 
     use super::*;
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use uno_composition::SnapshotItem;
     use uno_element::text_editing::TextBox;
     use uno_element::{DisplayInformation, FocusState, UIElement, XamlRoot, XamlRootChangedEventArgs};
@@ -1487,6 +1433,14 @@ mod tests {
         base: Some(uno_styling::Application::class_vtable()),
         on_launched: Some(on_launched),
         ..ClassVTable::EMPTY
+    };
+
+    pub(super) static PLATFORM: DesktopPlatform = DesktopPlatform {
+        // A unit test does not run on the main thread.
+        event_loop: |builder| {
+            winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(builder, true);
+        },
+        ..crate::PLATFORM
     };
 
     thread_local! {
@@ -2297,16 +2251,6 @@ mod tests {
         ] {
             assert_eq!(timer_ms(NOW, next_wake), expected, "{next_wake:?}");
         }
-    }
-
-    #[test]
-    fn the_loop_waits_until_the_work_is_due() {
-        let start = Instant::now();
-        assert_eq!(control_flow(start, 5, None), ControlFlow::Wait);
-        assert_eq!(control_flow(start, 5, Some(5)), ControlFlow::Poll);
-        assert_eq!(control_flow(start, 5, Some(6)), ControlFlow::WaitUntil(start + Duration::from_nanos(6)));
-        // No panic, also where the clock cannot count so far.
-        assert_ne!(control_flow(start, 5, Some(u64::MAX)), ControlFlow::Poll);
     }
 
     #[test]
