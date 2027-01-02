@@ -1,6 +1,6 @@
 # Checks by the owner: one host driver
 
-**Commit to check:** `COMMIT`, still to fill in. The checks of phase 15 have to run on it first, so please do not begin while this line says `COMMIT`.
+**Commit to check** `560e0c00`
 It has all plans of phase 15 and the fixes of the reviews. What comes after it in phase 15 is documents.
 
 Six points, about ten minutes and the time of the builds. Do them **at the machine itself**, on a PC with a real graphics card, not through remote desktop:
@@ -14,15 +14,15 @@ In PowerShell 7, in the folder of the repository, on a branch that has the commi
 
 ```powershell
 git lfs pull
-git diff --stat COMMIT HEAD -- . ':!.planning' ':!tracking' ':!.github'
+git diff --stat 560e0c00 HEAD -- . ':!.planning' ':!tracking' ':!.github'
 pwsh -File tools/fetch-skia.ps1
 cargo build --release -p catalog
 cargo build --release -p uno-host-win32 --example scene
 pwsh -NoProfile -File tools/wasm/build.ps1 -Mode Release -TimeoutSec 3600
 ```
 
-- The `git diff` line must print nothing. Then the code is that of `COMMIT`. If the branch has more phases by now, keep this page open in a browser and go
-  to the commit itself: `git switch --detach COMMIT`.
+- The `git diff` line must print nothing. Then the code is that of `560e0c00`. If the branch has more phases by now, keep this page open in a browser and go
+  to the commit itself: `git switch --detach 560e0c00`.
 - The builds take a while. The last one must end with a line that begins with `PACKAGE_OK`. It needs .NET SDK 11.0.101 with its Emscripten workload, and the
   Rust nightly that the script names.
 
@@ -50,6 +50,8 @@ Expected: text and lines are sharp, and nothing keeps its old size or place.
 for the new scale; phase 24 does that.
 
 ## 3. Restart of the graphics driver
+
+The result is pending. Once the owner reports it, add the outcome to [the reset record](../../../tracking/deviations/15-03-asks-for-a-reset.md).
 
 First this command. It opens a small window that closes by itself:
 

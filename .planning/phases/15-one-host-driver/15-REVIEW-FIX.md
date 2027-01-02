@@ -295,11 +295,19 @@ uses, only comments changed. That no code which only the browser compiles uses a
 No golden, reference, tolerance or size budget changed, no expectation of a test from upstream changed, `Cargo.lock` is the same, and no crate was added. There is no
 new difference from Uno: no API of WinUI behaves otherwise.
 
+## App-owned roots and controls on 2027-01-02
+
+The audit at `b5b273ef` closed T-15-37 and N2. For T-15-09 the executor reproduced three aborts in child processes before `5bd023ae`. The test kept a command button, a transition provider waiting for Rendering or a root with a popup alive after the corresponding thread-local tables had gone. Detaching subscriptions now tolerates a destroyed table.
+
+The review at `a11f44b4` found two more aborts. Both the focused button and the XamlRoot.Changed release callback failed with exit code `0xc0000409` on Windows. Adding a Loaded release callback to the page exposed another abort in EventList even after the changed handler was protected. An experiment that always used the silent walk failed nine ordinary unload and edit tests and was discarded.
+
+At `560e0c00`, a root whose leave tables are already being destroyed retains its tree. A XamlRoot that outlives the root also protects its changed handlers and popup content. Without a queue on a live thread, cleanup still releases the handlers once. The independent recheck closed T-15-09 for these paths. Apps remain responsible for the order of their own thread-local destructors when the framework is fully available.
+
+The focused Windows run passed 163 tests in `ends` (30), `host_driver` (49), `item_transitions` (9), `loaded_order` (14), `lost_edits` (54) and `xaml_root` (7). The separate `ends_main` program passed all 16 scenarios in both initialization orders. No test was ignored in this run.
+
 ## What is left
 
-- **T-15-09, T-15-37 and N2** wait for the auditor.
 - **`surface_loss_win32`** has to run once when the screen can be read, see the checks.
-- **T-15-09:** a root or an element that the app keeps in a thread-local of its own goes with that, in the destructor of the app.
 - **T-15-11** is the accepted leak. It is the whole app now, when nobody ended it, and not only its waiting events.
   After a panic in a callback of the Windows host, the window and a render thread that waits stay too, until the process ends. No decision of the owner is recorded for it.
 - **T-15-36:** whether a real driver answers 0x0507 for good is not known, and the loop in Skia was not run with it.
