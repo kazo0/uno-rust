@@ -31,6 +31,7 @@ use crate::automation::uia_pattern_provider::{
 use crate::automation::{
     AutomationError, AutomationPeerOverrides, AutomationResult, FrameworkElementAutomationPeer,
 };
+use crate::selectors::selector_automation_peer::{item_level, item_position_in_set, item_size_of_set};
 use crate::tabs::tab_view_item::TabViewItem;
 
 /// `AutomationControlType.TabItem`.
@@ -55,6 +56,9 @@ static PATTERNS: PatternProviders = PatternProviders {
 static TAB_VIEW_ITEM_AUTOMATION_PEER_OVERRIDES: AutomationPeerOverrides =
     AutomationPeerOverrides {
         get_pattern_core: Some(get_pattern_core),
+        get_position_in_set_core: Some(item_position_in_set),
+        get_size_of_set_core: Some(item_size_of_set),
+        get_level_core: Some(item_level),
         get_class_name_core: Some(get_class_name_core),
         get_automation_control_type_core: Some(get_automation_control_type_core),
         get_name_core: Some(get_name_core),

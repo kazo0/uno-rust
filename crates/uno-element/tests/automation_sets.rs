@@ -224,3 +224,98 @@ fn legacy_panel_has_no_group_positions() {
     assert!(ItemsControl::is_grouping(&list));
     assert_eq!(set_numbers(&peer(&container(&list, 2))), (-1, -1));
 }
+
+#[test]
+fn flip_view_counts_pages_beyond_the_selected_peer() {
+    use uno_element::selectors::flip_view::FlipView;
+
+    let flip = FlipView::create();
+    stack(&flip);
+    ItemsControl::set_items_source(&flip, source((0..5).map(Value::I32))).unwrap();
+    let root = show(&flip);
+    Selector::set_selected_index(&flip, 1).unwrap();
+    settle(&root);
+    let children = AutomationPeer::get_children(&peer(&flip)).unwrap();
+    assert_eq!(children.len(), 1);
+    assert_eq!(set_numbers(&children[0]), (2, 5));
+    check_overrides(&container(&flip, 1), 2, 5);
+}
+
+#[test]
+fn combo_box_counts_open_items_and_closed_queries_do_not_realize_containers() {
+    use uno_element::dropdowns::combo_box::ComboBox;
+    use uno_element::{Grid, ItemsPresenter, Popup};
+
+    let combo = ComboBox::create();
+    template(&combo, |cx| {
+        let root = Grid::create();
+        cx.register_name("LayoutRoot", &root).unwrap();
+        let border = Border::create();
+        cx.register_name("PopupBorder", &border).unwrap();
+        Border::set_child(&border, Some(&ItemsPresenter::create())).unwrap();
+        let popup = Popup::create();
+        Popup::set_child(&popup, Some(&border)).unwrap();
+        cx.register_name("Popup", &popup).unwrap();
+        support::append_child(&root, &popup);
+        root
+    });
+    support::set_f64(&combo, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    ItemsControl::set_items_source(&combo, source((0..4).map(Value::I32))).unwrap();
+    let root = show(&combo);
+    let combo_peer = peer(&combo);
+    let realized = || (0..4).filter(|i| ItemsControl::container_from_index(&combo, *i).is_some()).count();
+    let before = realized();
+    assert!(AutomationPeer::get_children(&combo_peer).unwrap().is_empty());
+    assert_eq!(realized(), before);
+
+    ComboBox::set_is_drop_down_open(&combo, true).unwrap();
+    settle(&root);
+    let children = AutomationPeer::get_children(&combo_peer).unwrap();
+    assert_eq!(children.len(), 4);
+    for (i, child) in children.iter().enumerate() {
+        assert_eq!(set_numbers(child), (i as i32 + 1, 4));
+    }
+    let second = container(&combo, 1);
+    check_overrides(&second, 2, 4);
+    ComboBox::set_is_drop_down_open(&combo, false).unwrap();
+    settle(&root);
+    let before = realized();
+    assert!(AutomationPeer::get_children(&combo_peer).unwrap().is_empty());
+    let _ = set_numbers(&children[1]);
+    assert_eq!(realized(), before);
+}
+
+#[test]
+fn tab_row_recounts_after_close_and_excludes_add_button() {
+    use uno_element::tabs::{TabView, TabViewItem, TabViewListView};
+    use uno_element::{Button, ItemsPresenter};
+
+    let tabs = TabView::create();
+    template(&tabs, |cx| {
+        let root = StackPanel::create();
+        let list = TabViewListView::create();
+        template(&list, |_| ItemsPresenter::create());
+        cx.register_name("TabListView", &list).unwrap();
+        support::append_child(&root, &list);
+        let add = Button::create();
+        cx.register_name("AddButton", &add).unwrap();
+        support::append_child(&root, &add);
+        root
+    });
+    let items = TabView::tab_items(&tabs);
+    let row = ["One", "Two", "Three"].map(|header| {
+        let item = TabViewItem::create();
+        TabViewItem::set_header(&item, Value::Str(header.into())).unwrap();
+        ItemCollection::append(&items, Value::Object(item.clone()));
+        item
+    });
+    let root = show(&tabs);
+    let add = Control::get_template_child(&tabs, "AddButton").unwrap();
+    assert_eq!(set_numbers(&peer(&add)), (-1, -1));
+    check_overrides(&row[1], 2, 3);
+    let second = peer(&row[1]);
+    ItemCollection::remove_at(&items, 0).unwrap();
+    settle(&root);
+    assert_eq!(set_numbers(&second), (1, 2));
+    assert_eq!(set_numbers(&peer(&row[2])), (2, 2));
+}
