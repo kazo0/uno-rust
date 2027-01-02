@@ -2035,6 +2035,7 @@ fn check_backplates(grid: bool, settings: FixedSystemSettings) {
     let rest = pixel(&page.host.pixels(), 200, 35, 20);
     page.mouse(InputKind::PointerMove, 20.0);
     page.backplate(PROP_LISTVIEWITEMPRESENTER_POINTEROVERBACKGROUND);
+    assert_eq!(page.brush(PROP_CONTENTPRESENTER_FOREGROUND), page.brush(PROP_LISTVIEWITEMPRESENTER_POINTEROVERFOREGROUND));
     page.mouse(InputKind::PointerDown, 20.0);
     page.backplate(PROP_LISTVIEWITEMPRESENTER_PRESSEDBACKGROUND);
     page.mouse(InputKind::PointerUp, 20.0);
@@ -2042,6 +2043,8 @@ fn check_backplates(grid: bool, settings: FixedSystemSettings) {
     page.backplate(PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBACKGROUND);
     page.mouse(InputKind::PointerMove, 250.0);
     page.backplate(PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND);
+    let edge = if grid { PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERBRUSH } else { PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORBRUSH };
+    assert_eq!(pixel(&page.host.pixels(), 200, if grid { 0 } else { 5 }, 20), page.brush(edge));
     page.mouse(InputKind::PointerMove, 20.0);
     page.mouse(InputKind::PointerDown, 20.0);
     page.backplate(PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBACKGROUND);
@@ -2064,5 +2067,88 @@ fn list_items_show_the_pointer_and_the_press() {
 fn grid_items_show_the_pointer_and_the_press() {
     for settings in [FixedSystemSettings::light(), FixedSystemSettings::dark()] {
         check_backplates(true, settings);
+    }
+}
+
+fn contrast() -> FixedSystemSettings {
+    let mut settings = FixedSystemSettings { high_contrast: true, ..FixedSystemSettings::dark() };
+    // Supply distinct system colors from the built-in palette. The headless
+    // settings have no platform high-contrast colors of their own.
+    for (key, resource) in [
+        ("SystemColorWindowColor", "SystemBaseHighColor"),
+        ("SystemColorWindowTextColor", "SystemChromeWhiteColor"),
+        ("SystemColorHighlightColor", "SystemChromeHighColor"),
+        ("SystemColorHighlightTextColor", "SystemChromeMediumColor"),
+        ("SystemColorGrayTextColor", "SystemChromeHighColor"),
+    ] {
+        let Some(Value::Struct(uno_props::StructValue::Color(color))) =
+            uno_styling::framework_theming::built_in_system_resource(resource, uno_props::Theme::Light, false)
+        else { panic!("theme color {resource}") };
+        settings.palette.push((key, color));
+    }
+    settings
+}
+
+#[test]
+fn list_items_in_high_contrast() {
+    use uno_meta::tables::*;
+    for grid in [false, true] {
+        let mut page = Chrome::new(grid, contrast());
+        page.mouse(InputKind::PointerMove, 20.0);
+        page.backplate(PROP_LISTVIEWITEMPRESENTER_POINTEROVERBACKGROUND);
+        if grid {
+            assert_eq!(pixel(&page.host.pixels(), 200, 0, 20), page.brush(PROP_LISTVIEWITEMPRESENTER_POINTEROVERBORDERBRUSH));
+        }
+        for kind in [InputKind::PointerMove, InputKind::PointerDown] {
+            page.mouse(kind, 20.0);
+            assert_eq!(page.brush(PROP_CONTENTPRESENTER_FOREGROUND), page.brush(PROP_LISTVIEWITEMPRESENTER_POINTEROVERFOREGROUND));
+        }
+        page.backplate(PROP_LISTVIEWITEMPRESENTER_PRESSEDBACKGROUND);
+        page.mouse(InputKind::PointerUp, 20.0);
+        page.backplate(PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBACKGROUND);
+        page.mouse(InputKind::PointerMove, 250.0);
+        page.backplate(PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND);
+    }
+}
+
+#[test]
+fn the_backplate_of_a_grid_item_makes_room_for_an_opaque_border() {
+    use uno_meta::tables::*;
+    for settings in [FixedSystemSettings::light(), FixedSystemSettings::dark(), contrast()] {
+        let high_contrast = settings.high_contrast;
+        let mut page = Chrome::new(true, settings);
+        let cases = [
+            (PROP_LISTVIEWITEMPRESENTER_POINTEROVERBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_POINTEROVERBACKGROUND, high_contrast),
+            (PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND, true),
+            (PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTEDPOINTEROVERBACKGROUND, true),
+            (PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTEDPRESSEDBACKGROUND, true),
+            (PROP_LISTVIEWITEMPRESENTER_SELECTEDDISABLEDBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTEDDISABLEDBACKGROUND, high_contrast),
+        ];
+        for (step, (border, fill, inset)) in cases.into_iter().enumerate() {
+            match step {
+                0 | 2 => page.mouse(InputKind::PointerMove, 20.0),
+                1 => {
+                    page.mouse(InputKind::PointerMove, 250.0);
+                    Selector::set_selected_index(&page.list, 0).unwrap();
+                }
+                3 => page.mouse(InputKind::PointerDown, 20.0),
+                _ => set_enabled(&page.item, false),
+            }
+            // Use an opaque theme fill with a half-opacity copy of the theme border.
+            // The edge reveals the inset even when the original border hid it entirely.
+            let Value::Object(theme) = page.presenter.get_value(PropertyIndex(border)) else { panic!("border") };
+            let color = SolidColorBrush::color(&theme).unwrap();
+            assert_eq!(color.a == u8::MAX, inset, "border {border}");
+            let copy = SolidColorBrush::create();
+            copy.set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), Value::Struct(uno_props::StructValue::Color(color))).unwrap();
+            copy.set_value(PropertyIndex(PROP_BRUSH_OPACITY), Value::F64(0.5)).unwrap();
+            let opaque = page.presenter.get_value(PropertyIndex(PROP_LISTVIEWITEMPRESENTER_SELECTEDINNERBORDERBRUSH));
+            page.presenter.set_value(PropertyIndex(fill), opaque).unwrap();
+            page.presenter.set_value(PropertyIndex(border), Value::Object(copy)).unwrap();
+            page.host.run_until_idle().unwrap();
+            let frame = page.host.pixels();
+            assert_eq!(pixel(&frame, 200, 0, 20)[3] < u8::MAX, inset, "border {border}");
+            assert_eq!(pixel(&frame, 200, 1, 20)[3], u8::MAX, "only one pixel of inset");
+        }
     }
 }

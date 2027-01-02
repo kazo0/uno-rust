@@ -225,8 +225,9 @@ pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: boo
     }
     // The `ListViewItemPresenter` chrome paints the state fills from the item's state
     // (ListViewBaseItemChrome `GoToChromedState` -> `NWSetContentDirty`): re-record it.
-    if let Some(root) = crate::control::Control::template_root(item) {
-        UIElement::invalidate_render(&root);
+    let root = crate::control::Control::template_root(item);
+    if let Some(root) = &root {
+        UIElement::invalidate_render(root);
     }
     let focused = crate::focus_manager::focus_state_of(item) != FocusState::Unfocused;
     let enabled = is_enabled(item);
@@ -239,6 +240,15 @@ pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: boo
     };
     if is_list_view_item(item) {
         let state = list_item_state(item);
+        if let Some(root) = root
+            && root.type_index() == TypeIndex(uno_meta::tables::TYPE_LISTVIEWITEMPRESENTER)
+        {
+            if is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index()) {
+                // Hover and selection both attach or detach a layer after the content.
+                uno_props::visual_sync::mark_force(&root);
+            }
+            super::list_view_item_presenter::update_foreground(&root, &state);
+        }
         let common = match (state.selected, state.interaction) {
             (true, Interaction::Pressed) => "PressedSelected",
             (true, Interaction::Over) => "PointerOverSelected",
@@ -313,11 +323,6 @@ fn selector_item_property_changed(object: &DependencyObject, change: &PropertyCh
     };
     match change.property.0 {
         PROP_SELECTORITEM_ISSELECTED => {
-            // The selection border is a child of the item presenter's visual
-            // (`list_view_item_presenter::selection_border_visual`).
-            if is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index()) {
-                uno_props::visual_sync::mark_force(&item);
-            }
             change_visual_state(&item, false);
             if let Value::Bool(selected) = change.new_value {
                 selector::on_item_is_selected_changed(&item, selected);
