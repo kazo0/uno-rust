@@ -19,7 +19,7 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_ITEMCOLLECTION;
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_props::{ClassVTable, CollectionSource, DependencyObject, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::observable_vector::{
@@ -118,7 +118,7 @@ impl ItemCollection {
         callback: VectorChangedFn,
         ctx: *mut c_void,
     ) -> u64 {
-        Self::vector(collection).add_observer(callback, ctx, uno_props::handler_nesting::Listener::App)
+        Self::vector(collection).add_vector_changed(callback, ctx)
     }
 
     /// Control state and realized containers must follow Items even during loop recovery.
@@ -127,7 +127,7 @@ impl ItemCollection {
         callback: VectorChangedFn,
         ctx: *mut c_void,
     ) -> u64 {
-        Self::vector(collection).add_vector_changed(callback, ctx)
+        Self::vector(collection).add_framework_vector_changed(callback, ctx)
     }
 
     pub fn remove_vector_changed(collection: &DependencyObject, token: u64) {

@@ -606,7 +606,7 @@ fn on_tab_items_source_changed(tab_view: &Strong<DependencyObject>, value: &Valu
     match collection_of(value) {
         Some(source) => {
             let link = with_data(tab_view, |data| data.link).unwrap_or(0);
-            let token = source.add_vector_changed(on_source_vector_changed, link_ctx(link));
+            let token = source.add_framework_vector_changed(on_source_vector_changed, link_ctx(link));
             with_data(tab_view, |data| data.source = Some((Rc::clone(&source), token)));
             ItemCollection::replace_all(&items, snapshot(&*source));
         }

@@ -363,6 +363,16 @@ impl BindingSource {
         self.bindable().subscribe_collection(callback, ctx)
     }
 
+    /// An indexer must refresh even when app observers are quiet during a final Reset.
+    pub(crate) fn subscribe_framework_collection(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
+        if let Self::Object(object) = self
+            && let Some(source) = object.class().find_collection().and_then(|hook| hook(object))
+        {
+            return source.add_framework_vector_changed(callback, ctx);
+        }
+        self.subscribe_collection(callback, ctx)
+    }
+
     /// Removes the `VectorChanged` subscription registered under `token`.
     pub fn unsubscribe_collection(&self, token: u64) {
         self.bindable().unsubscribe_collection(token);

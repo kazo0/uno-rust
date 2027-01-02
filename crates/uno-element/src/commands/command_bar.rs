@@ -253,8 +253,8 @@ fn create_command_bar(type_index: TypeIndex) -> Strong<DependencyObject> {
         observers.retain(|(_, bar)| bar.upgrade().is_some());
         observers.push((id, bar.downgrade()));
     });
-    DependencyObjectCollection::add_vector_changed(&primary, on_primary_commands_changed, observer_ctx(id));
-    DependencyObjectCollection::add_vector_changed(&secondary, on_secondary_commands_changed, observer_ctx(id));
+    DependencyObjectCollection::add_framework_vector_changed(&primary, on_primary_commands_changed, observer_ctx(id));
+    DependencyObjectCollection::add_framework_vector_changed(&secondary, on_secondary_commands_changed, observer_ctx(id));
     // The collection properties' values; the model's `CommandBarElementCollection` is not a
     // type here, so a rejected internal set leaves the accessors below as the only path.
     let _ = bar.set_value_internal(PropertyIndex(PROP_COMMANDBAR_PRIMARYCOMMANDS), Value::Object(primary));

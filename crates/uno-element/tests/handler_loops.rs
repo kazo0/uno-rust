@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use support::TestRoot;
 use uno_base::Strong;
+use uno_binding::{BindingSource, PropertyPathListener};
 use uno_element::dropdowns::combo_box::ComboBox;
 use uno_element::repeater::{ItemsRepeater, StackLayout};
 use uno_element::selectors::list_view::ListView;
@@ -79,12 +80,16 @@ extern "C" fn run_observer(ctx: *mut c_void, change: CollectionChange, index: u3
     observer(change, index);
 }
 
-fn observe(items: &Element, observer: impl Fn(CollectionChange, u32) + 'static) {
+fn observer_context(observer: impl Fn(CollectionChange, u32) + 'static) -> *mut c_void {
     let index = OBSERVERS.with_borrow_mut(|observers| {
         observers.push(Rc::new(observer));
         observers.len() - 1
     });
-    ItemCollection::add_vector_changed(items, run_observer, std::ptr::without_provenance_mut(index));
+    std::ptr::without_provenance_mut(index)
+}
+
+fn observe(items: &Element, observer: impl Fn(CollectionChange, u32) + 'static) {
+    ItemCollection::add_vector_changed(items, run_observer, observer_context(observer));
 }
 
 extern "C" fn keep_report(_: *mut c_void, args: &mut UnhandledExceptionEventArgs) {
@@ -916,22 +921,40 @@ fn runaway_collection_ends_with_the_same_items() {
 
 #[test]
 fn runaway_items_observer_does_not_leave_the_list_one_change_behind() {
+    check_items_observer(false);
+}
+
+#[test]
+fn runaway_binding_source_observer_does_not_leave_the_list_one_change_behind() {
+    check_items_observer(true);
+}
+
+fn check_items_observer(via_binding: bool) {
     let lists = Lists::new(&[], false, 3);
     let calls = Rc::new(Cell::new(0));
     let seen = Rc::clone(&calls);
     let active = Rc::clone(&lists.active);
     let source = lists.source.clone();
-    observe(&ItemsControl::items(&lists.list), move |_, _| {
+    let ctx = observer_context(move |_, _| {
         seen.set(seen.get() + 1);
         if active.get() && seen.get() < MOST_CALLS {
             ItemCollection::set_at(&source, 0, text(&format!("edit {}", seen.get()))).expect("first item");
         }
     });
+    let items = ItemsControl::items(&lists.list);
+    let first = PropertyPathListener::from_path("[0]", |_, _| {}, null_mut()).expect("indexer");
+    first.start(BindingSource::Object(items.clone()));
+    if via_binding {
+        BindingSource::Object(items).subscribe_collection(run_observer, ctx);
+    } else {
+        ItemCollection::add_vector_changed(&items, run_observer, ctx);
+    }
     ItemCollection::append(&lists.source, text("start"));
     assert_one_report("collection");
     assert!((2..MOST_CALLS).contains(&calls.get()));
     layout_and_pump(&lists.root);
     lists.assert_shows_the_source("after the final reset");
+    assert_eq!(first.value(), ItemCollection::get_at(&lists.source, 0).ok());
 
     lists.active.set(false);
     let before = calls.get();

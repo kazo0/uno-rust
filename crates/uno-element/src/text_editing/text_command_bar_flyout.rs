@@ -182,12 +182,12 @@ fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObj
         id
     });
     let ctx = std::ptr::without_provenance_mut::<c_void>(id);
-    DependencyObjectCollection::add_vector_changed(
+    DependencyObjectCollection::add_framework_vector_changed(
         &CommandBarFlyout::primary_commands(&flyout),
         on_primary_commands_changed,
         ctx,
     );
-    DependencyObjectCollection::add_vector_changed(
+    DependencyObjectCollection::add_framework_vector_changed(
         &CommandBarFlyout::secondary_commands(&flyout),
         on_secondary_commands_changed,
         ctx,

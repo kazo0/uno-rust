@@ -461,7 +461,7 @@ fn on_menu_items_source_changed(item: &Strong<DependencyObject>, value: &Value) 
         _ => None,
     };
     if let Some(source) = &source {
-        let token = source.add_vector_changed(on_source_vector_changed, link_ctx(NavigationViewItem::link_of(item)));
+        let token = source.add_framework_vector_changed(on_source_vector_changed, link_ctx(NavigationViewItem::link_of(item)));
         with_data_mut(item, |data| data.source = Some((Rc::clone(source), token)));
     }
     mirror_menu_items_source(item, source.as_deref());

@@ -2215,7 +2215,7 @@ fn on_items_source_changed(nav: &Strong<DependencyObject>, source_property: u32,
     let link = with_data(nav, |data| data.link).unwrap_or(0);
     if let Some(source) = &source {
         let callback = if is_menu { on_menu_source_vector_changed } else { on_footer_source_vector_changed };
-        let token = source.add_vector_changed(callback, link_ctx(link));
+        let token = source.add_framework_vector_changed(callback, link_ctx(link));
         with_data_mut(nav, |data| {
             if is_menu {
                 data.menu_source = Some((Rc::clone(source), token));

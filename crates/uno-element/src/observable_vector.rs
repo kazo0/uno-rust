@@ -295,10 +295,10 @@ impl ObservableVector {
 
     /// Registers a `VectorChanged` observer and returns its token.
     pub fn add_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
-        self.add_observer(callback, ctx, Listener::Framework)
+        self.add_observer(callback, ctx, Listener::App)
     }
 
-    pub(crate) fn add_observer(&self, callback: VectorChangedFn, ctx: *mut c_void, listener: Listener) -> u64 {
+    fn add_observer(&self, callback: VectorChangedFn, ctx: *mut c_void, listener: Listener) -> u64 {
         let token = NEXT_TOKEN.with(|c| {
             let token = c.get();
             c.set(token.wrapping_add(1));
@@ -432,6 +432,10 @@ impl CollectionSource for ObservableVector {
 
     fn add_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
         ObservableVector::add_vector_changed(self, callback, ctx)
+    }
+
+    fn add_framework_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
+        self.add_observer(callback, ctx, Listener::Framework)
     }
 
     fn remove_vector_changed(&self, token: u64) {

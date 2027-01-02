@@ -86,6 +86,10 @@ impl CollectionSource for TrackerState {
         self.vector.add_vector_changed(callback, ctx)
     }
 
+    fn add_framework_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
+        self.vector.add_framework_vector_changed(callback, ctx)
+    }
+
     fn remove_vector_changed(&self, token: u64) {
         self.vector.remove_vector_changed(token);
     }
