@@ -262,9 +262,15 @@ impl Application {
     /// and returns `Handled`. A caller propagates the exception when this returns `false`. No
     /// borrow is held while a handler runs (T-06-12).
     pub fn raise_recoverable_unhandled_exception(message: &str) -> bool {
+        use handler_nesting::{Listener, Raised};
+
+        // An explicit raise can recurse through either entry point. When reporting a
+        // guard stop, handler_nesting already suppresses a second report of that stop.
+        const RAISED: Raised = Raised::Text("The handlers of Application.UnhandledException keep raising exceptions.");
         let mut args = UnhandledExceptionEventArgs { message: message.to_string(), handled: false };
         if let Some(app) = Self::existing()
             && let Some(slot) = app.class().find_unhandled_exception()
+            && let Some(_nested) = handler_nesting::enter(RAISED, slot as usize, 0, Some(&app), Listener::App)
         {
             slot(&app, &mut args);
         }
@@ -272,7 +278,9 @@ impl Application {
         let handlers: Vec<_> =
             UNHANDLED_HANDLERS.try_with(|list| list.borrow().handlers.clone()).unwrap_or_default();
         for (_, handler, ctx) in handlers {
-            handler(ctx, &mut args);
+            if let Some(_nested) = handler_nesting::enter(RAISED, handler as usize, ctx.addr(), None, Listener::App) {
+                handler(ctx, &mut args);
+            }
         }
         args.handled
     }
