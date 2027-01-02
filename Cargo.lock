@@ -617,6 +617,7 @@ dependencies = [
  "uno-element",
  "uno-host-headless",
  "uno-host-win32",
+ "uno-host-winit",
  "uno-imaging",
  "uno-meta",
  "uno-props",

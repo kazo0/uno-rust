@@ -3,14 +3,15 @@
 //!
 //! - `hello --headless --out PATH [--scale S]`: render through the headless host, write a PNG.
 //! - `hello [--frames N] [--capture PATH] [--capture-before PATH] [--recolor-at N]
-//!   [--committed-fonts] [--gl] [--package-root DIR]` (Windows): open a Win32 window.
+//!   [--committed-fonts] [--gl] [--package-root DIR]`: open a window.
 //!   The interactive run (no `--frames`, `--capture` or `--recolor-at`) adds an animated GIF in
 //!   the bottom-left corner; deterministic runs draw only the golden scene.
 //!   `--recolor-at N` changes the shared brush before frame N and exits non-zero unless that
 //!   frame re-records exactly the two owners with no layout pass and unchanged identities;
 //!   `--capture-before` writes frame N - 1.
 
-#[cfg(windows)]
+// Windows and macOS always include the window code. Linux opts in for the size report.
+#[cfg(any(windows, target_os = "macos", all(target_os = "linux", feature = "window")))]
 mod live;
 mod scene;
 
@@ -90,7 +91,7 @@ fn run_headless(out: &str, scale: f32) -> Result<(), String> {
     host.write_png(out).map_err(|e| e.to_string())
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos", all(target_os = "linux", feature = "window")))]
 mod window {
     use std::cell::RefCell;
     use std::path::PathBuf;
@@ -98,12 +99,19 @@ mod window {
 
     use uno_composition::FrameSnapshot;
     use uno_element::{InputResult, UIElement, composition_target};
-    use uno_host_win32::{
+    use uno_host_winit::{
         ElementHost, ElementHostOptions, FrameInfo, HostConfig, InputEvent, run_with_input,
     };
 
     use crate::Options;
     use crate::{live, scene};
+
+    fn platform() -> &'static uno_host_winit::DesktopPlatform {
+        #[cfg(windows)]
+        { &uno_host_win32::PLATFORM }
+        #[cfg(not(windows))]
+        { &uno_host_winit::NO_WINDOW }
+    }
 
     struct App {
         host: ElementHost,
@@ -177,7 +185,7 @@ mod window {
         Some(snapshot)
     }
 
-    /// Delivers one pointer event from the Win32 `WM_POINTER` hook to the sample's element tree.
+    /// Delivers a platform input event to the sample's element tree.
     fn app_input(
         app: &mut App,
         window: u64,
@@ -221,6 +229,7 @@ mod window {
         let app_failure = failure.clone();
         let recolor_at = options.recolor_at;
         let run = run_with_input(
+            platform(),
             move || {
                 let host = ElementHost::new(&element_options)?;
                 let (root, shared, owners) = scene::combined_scene();
@@ -309,13 +318,13 @@ fn run(args: &[String]) -> Result<(), String> {
         let out = options.out.as_deref().ok_or("--headless needs --out PATH")?;
         return run_headless(out, options.scale.unwrap_or(1.0));
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos", all(target_os = "linux", feature = "window")))]
     {
         window::run_window(&options)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos", all(target_os = "linux", feature = "window"))))]
     {
-        Err("the window host is Windows-only; use --headless --out PATH".to_string())
+        Err("this build of hello has no window code: build it with --features window, or use --headless --out PATH".to_string())
     }
 }
 

@@ -958,7 +958,7 @@ impl ApplicationHost {
     }
 }
 
-/// Runs an `Application` subclass in the Win32 host (APP-01, D-05/D-06): see
+/// Runs an `Application` subclass in the desktop host (APP-01, D-05/D-06): see
 /// [`ApplicationHost::launch`]. Returns when the window closes.
 pub fn run_application(
     platform: &'static DesktopPlatform,
@@ -975,7 +975,7 @@ pub fn run_application(
     )
 }
 
-/// Runs the Win32 host until the window closes or `config.max_frames` presented frames arrive.
+/// Runs the desktop host until the window closes or `config.max_frames` presented frames arrive.
 /// `make_app` runs on the UI thread once the thread's `DispatcherQueue` exists, so the app may
 /// build an element tree (which needs the queue) before the event loop starts.
 ///
@@ -990,8 +990,7 @@ pub fn run<A: 'static>(
     run_with_input(platform, make_app, frame, None, config)
 }
 
-/// Like [`run`], with an input callback that receives every pointer event from the `WM_POINTER`
-/// hook (D-01).
+/// Like [`run`], with a callback for input from the platform.
 ///
 /// The host draws when its [`HostDriver`] says so, and the driver knows the changes of an
 /// [`ElementHost`]. An app that makes its snapshot without one asks for each frame with
@@ -1003,6 +1002,7 @@ pub fn run_with_input<A: 'static>(
     input: Option<InputCallback<A>>,
     config: HostConfig,
 ) -> Result<(), String> {
+    (platform.check)()?;
     let (event_loop, proxy) = take_loop(platform)?;
     let start = clock_start();
     let proxy_ctx = proxy as *const EventLoopProxy<HostEvent> as usize;

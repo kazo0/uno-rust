@@ -65,6 +65,8 @@ type InputSink = extern "C" fn(*mut c_void, &InputEvent<'_>);
 /// A platform supplies the functions it needs and inherits the rest from [`Self::EMPTY`].
 #[derive(Clone, Copy)]
 pub struct DesktopPlatform {
+    /// Reject an unsupported run before taking the event loop or installing services.
+    pub check: fn() -> Result<(), String>,
     /// Configure the event loop before its first run.
     pub event_loop: fn(&mut EventLoopBuilder<HostEvent>),
     /// Apply platform attributes and the application id before creating the window.
@@ -99,6 +101,7 @@ pub struct DesktopPlatform {
 impl DesktopPlatform {
     /// Use winit defaults and expose no native window token.
     pub const EMPTY: Self = Self {
+        check: || Ok(()),
         event_loop: |_| {},
         window_attributes: |attributes, _| attributes,
         window_number: |_| 0,
@@ -133,6 +136,7 @@ mod tests {
     fn an_empty_platform_has_no_native_services_or_surface() {
         extern "C" fn unused(_: *mut c_void, _: u64) {}
         let table = DesktopPlatform::EMPTY;
+        assert_eq!((table.check)(), Ok(()));
         assert_eq!((table.key_codes)(PhysicalKey::Code(KeyCode::KeyA)), KeyCodes::default());
         assert!(!(table.composing)());
         assert_eq!((table.changed)(), Changed::default());

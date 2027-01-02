@@ -5,6 +5,7 @@
 mod element_host;
 mod event_loop;
 mod host;
+mod no_window;
 pub mod key_map;
 mod platform;
 mod render_pacer;
@@ -22,6 +23,8 @@ pub use host::{
 };
 #[doc(hidden)]
 pub use host::{left_over, run_window, wakes};
+pub use no_window::NO_WINDOW;
+pub use uno_host::input_event::InputEvent;
 pub use platform::{Changed, DesktopPlatform, GpuConfig, GpuRequest, GpuSurface, KeyCodes, SystemSettings};
 pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
 pub use surfaces::{GlSurface, RasterTarget, SoftwareSurface};
