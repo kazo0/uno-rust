@@ -26,6 +26,7 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
 use uno_meta::tables::TYPE_ITEMSSOURCEVIEW;
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
@@ -366,7 +367,15 @@ impl ItemsSourceView {
                 })
                 .unwrap_or(false);
             if registered {
-                handler(ctx, view, args);
+                if let Some(_nested) = handler_nesting::enter(
+                    Raised::Text("The handlers of ItemsSourceView.CollectionChanged keep calling each other."),
+                    handler as usize,
+                    ctx.addr(),
+                    Some(view),
+                    Listener::Framework,
+                ) {
+                    handler(ctx, view, args);
+                }
             }
         }
     }

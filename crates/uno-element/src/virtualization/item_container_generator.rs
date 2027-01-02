@@ -47,6 +47,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT, TYPE_ITEMCONTAINERGENERATOR,
 };
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::{ClassVTable, CollectionChange, DependencyObject, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
@@ -464,7 +465,15 @@ fn raise_items_changed(generator: &DependencyObject, args: &ItemsChangedEventArg
             })
             .unwrap_or(false);
         if registered {
-            (listener.handler)(listener.ctx, &sender, args);
+            if let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The handlers of ItemContainerGenerator.ItemsChanged keep calling each other."),
+                listener.handler as usize,
+                listener.ctx.addr(),
+                Some(generator),
+                Listener::Framework,
+            ) {
+                (listener.handler)(listener.ctx, &sender, args);
+            }
         }
     }
 }

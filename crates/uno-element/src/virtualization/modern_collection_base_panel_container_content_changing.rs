@@ -30,6 +30,7 @@ use std::mem::ManuallyDrop;
 use uno_base::{Strong, Weak};
 use uno_dispatch::{CoreDispatcherPriority, run_async};
 use uno_meta::tables::EVENT_LISTVIEWBASE_CONTAINERCONTENTCHANGING;
+use uno_props::handler_nesting::{self, Listener, Raised};
 use uno_props::events::{RoutedEventArgs, raise_direct_event};
 use uno_props::{DependencyObject, Value};
 
@@ -288,7 +289,15 @@ pub fn process_pending_phases() {
             handled: false,
             callback: None,
         };
-        (work.callback)(std::ptr::without_provenance_mut(work.ctx), &control, &mut args);
+        if let Some(_nested) = handler_nesting::enter(
+            Raised::Text("The handlers of ContainerContentChanging keep calling each other."),
+            work.callback as usize,
+            work.ctx,
+            Some(&control),
+            Listener::App,
+        ) {
+            (work.callback)(std::ptr::without_provenance_mut(work.ctx), &control, &mut args);
+        }
         queue(&control, &args);
     }
 }
