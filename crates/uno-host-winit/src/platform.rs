@@ -14,6 +14,8 @@ pub struct DesktopPlatform {
     pub window_attributes: fn(WindowAttributes, &str) -> WindowAttributes,
     /// Opaque window token for the core, or zero when unavailable.
     pub window_number: fn(&Window) -> u64,
+    /// Wait for the display on the render thread, or return false for timer pacing.
+    pub vsync: fn() -> bool,
 }
 
 impl DesktopPlatform {
@@ -22,5 +24,6 @@ impl DesktopPlatform {
         event_loop: |_| {},
         window_attributes: |attributes, _| attributes,
         window_number: |_| 0,
+        vsync: || false,
     };
 }

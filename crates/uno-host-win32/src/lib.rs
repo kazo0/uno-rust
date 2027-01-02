@@ -7,6 +7,8 @@
 
 #![cfg(windows)]
 
+use uno_host_winit::render_thread;
+
 mod element_host;
 mod host;
 pub mod host_services;

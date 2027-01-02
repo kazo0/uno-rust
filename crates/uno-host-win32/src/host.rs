@@ -56,12 +56,12 @@ use uno_host_winit::{
     DesktopPlatform, HostEvent, clock_start, control_flow, notify_render, now_ns, on_wake,
     open_window, put_loop_back, since, take_loop,
 };
-use uno_host_winit::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
+use uno_host_winit::render_thread::{RenderEvent, RenderHooks, RenderJob, RenderTarget, RenderThread};
 
 use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::host_services;
 use crate::key_map::{self, PressedKeys};
-use crate::platform::POSITION;
+use crate::platform::{GL_CHOICES, POSITION};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_parts};
 use crate::wndproc_hook;
 
@@ -445,10 +445,11 @@ impl Core {
         self.hwnd = (number != 0).then_some(number as HWND);
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));
         self.window = Some(window);
-        self.render = Some(RenderThread::spawn(
+        self.render = Some(RenderThread::spawn_with(
             notify_render,
             self.proxy_ctx,
             self.config.capture_path.clone(),
+            RenderHooks { vsync: platform.vsync },
         ));
         if self.change_surface(if self.config.gl { Step::Gl } else { Step::Software }) {
             return Err(self.failed.take().unwrap_or_default());
@@ -527,7 +528,7 @@ impl Core {
         let (Some(window), Some(render)) = (&self.window, &self.render) else {
             return Err("the host has no window".to_string());
         };
-        let parts = match create_gl_parts(window, self.gl_config.as_ref()) {
+        let parts = match create_gl_parts(window, self.gl_config.as_ref(), GL_CHOICES) {
             Ok((parts, config)) => {
                 self.gl_config = Some(config);
                 Ok(parts)

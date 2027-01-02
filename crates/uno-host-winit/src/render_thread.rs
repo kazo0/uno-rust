@@ -6,11 +6,41 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.RenderScheduling.cs
 
 use std::any::Any;
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 
 use uno_composition::FrameSnapshot;
+
+#[cfg(test)]
+mod tests;
+
+/// Platform callbacks installed before the first target is created.
+#[derive(Clone, Copy)]
+pub struct RenderHooks {
+    /// Returns true if the display has already paced this frame.
+    pub vsync: fn() -> bool,
+}
+
+impl Default for RenderHooks {
+    fn default() -> Self {
+        Self { vsync: || false }
+    }
+}
+
+thread_local! {
+    static PACE: Cell<fn() -> bool> = const { Cell::new(|| false) };
+}
+
+fn set_pace(vsync: fn() -> bool) {
+    PACE.set(vsync);
+}
+
+/// Called by each target's pacer on its render thread.
+pub fn wait_for_vsync() -> bool {
+    PACE.get()()
+}
 
 /// A replayed frame's pixels (RGBA8, unpremultiplied), handed to a host that presents on the UI
 /// thread (softbuffer's surface is `!Send`, so the UI thread copies these into its buffer).
@@ -103,6 +133,16 @@ struct Slot {
 impl RenderThread {
     /// Starts the render thread without a target (see [`RenderThread::attach`]).
     pub fn spawn(notify: NotifyFn, notify_ctx: usize, capture_path: Option<PathBuf>) -> RenderThread {
+        Self::spawn_with(notify, notify_ctx, capture_path, RenderHooks::default())
+    }
+
+    /// Starts a render thread with the platform's display wait.
+    pub fn spawn_with(
+        notify: NotifyFn,
+        notify_ctx: usize,
+        capture_path: Option<PathBuf>,
+        hooks: RenderHooks,
+    ) -> RenderThread {
         let slot = Arc::new((
             Mutex::new(Slot {
                 attach: None,
@@ -120,6 +160,7 @@ impl RenderThread {
         let handle = std::thread::Builder::new()
             .name("uno-render".to_string())
             .spawn(move || {
+                set_pace(hooks.vsync);
                 render_loop(
                     thread_slot,
                     thread_pixels,
