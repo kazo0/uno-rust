@@ -192,3 +192,41 @@ fn package_font_bytes(_ctx: *mut std::ffi::c_void, path: &PackagePath) -> Option
     PACKAGE_FONTS.with(|fonts| fonts.borrow_mut().insert(key, bytes));
     Some(bytes)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn read_from_test_package(case: &str, relative: &str) -> AssetResult {
+        let dir = std::env::temp_dir().join(format!("uno-package-{}-{case}", std::process::id()));
+        fs::create_dir(&dir).expect("new test directory");
+        let root = dir.join("package");
+        fs::create_dir(&root).expect("package root");
+        fs::write(root.join("asset"), b"inside").expect("package file");
+        fs::write(dir.join("asset"), b"outside").expect("sibling file");
+
+        let result = read_package_file(&root.canonicalize().expect("canonical root"), relative);
+        fs::remove_dir_all(dir).expect("remove test directory");
+        result
+    }
+
+    #[test]
+    fn reads_file_under_package_root() {
+        assert_eq!(&*read_from_test_package("inside", "asset").unwrap(), b"inside");
+    }
+
+    #[test]
+    fn missing_package_file_is_not_found() {
+        assert_eq!(read_from_test_package("missing", "missing"), Err(LoadError::NotFound));
+    }
+
+    /// T-16-04: even if the resolver passes a parent component, the host rejects the external file.
+    #[test]
+    fn refuses_file_outside_package_root() {
+        assert_eq!(
+            read_from_test_package("outside", "../asset"),
+            Err(LoadError::Io("path leaves the package root".to_string())),
+        );
+    }
+}
