@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::{Arc, LazyLock, Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 use super::*;
 use uno_composition::FrameSnapshot;
@@ -20,7 +21,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, FindWindowW, IsWindow, MSG, PM_REMOVE, PeekMessageW, PostMessageW, SendMessageW, WM_CHAR,
-    WM_CLOSE, WM_DISPLAYCHANGE, WM_KEYDOWN,
+    KillTimer, SetTimer, TranslateMessage, WM_CLOSE, WM_DISPLAYCHANGE, WM_KEYDOWN,
 };
 
 static PLATFORM: DesktopPlatform = DesktopPlatform {
@@ -547,5 +548,65 @@ fn a_run_ends_in_order() {
         let all = "window hook services";
         let expected = ["target".to_string(), format!("Unloaded: {all}"), format!("dropped: {all}"), "returned:".to_string()];
         assert_eq!(*ENDED.lock().expect("notes"), expected);
+    });
+}
+
+/// A modal loop dispatches messages without returning to winit's about_to_wait.
+/// Count only dispatcher ticks that arrive inside the nested loop.
+#[test]
+fn a_nested_message_loop_pumps() {
+    thread_local! {
+        static TICKS: Cell<u32> = const { Cell::new(0) };
+        static NESTED: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    extern "C" fn tick(_: *mut c_void) {
+        TICKS.set(TICKS.get() + 1);
+    }
+
+    unsafe extern "system" fn nested(_: HWND, _: u32, id: usize, _: u32) {
+        // SAFETY: this thread owns the thread timer and the window. Only dispatch
+        // messages returned by PeekMessageW for this thread.
+        unsafe {
+            KillTimer(std::ptr::null_mut(), id);
+            let before = TICKS.get();
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_millis(500) {
+                let mut msg: MSG = std::mem::zeroed();
+                if PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                } else {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            NESTED.set(Some(TICKS.get() - before));
+            PostMessageW(LAST.get(), WM_CLOSE, 0, 0);
+        }
+    }
+
+    with_the_loop(|| {
+        let make = || {
+            let host = with_a_border()?;
+            let timer = uno_dispatch::DispatcherTimer::new();
+            timer.set_interval(200_000).expect("20 ms");
+            timer.add_tick(tick, std::ptr::null_mut());
+            timer.start().expect("start");
+            Ok((host, timer))
+        };
+        let config = HostConfig { max_frames: None, ..small("Uno nested loop") };
+        run(make, |(host, _), info| {
+            let picture = border_frame(host, info);
+            if info.frame == 1 {
+                // SAFETY: create a timer on this thread with a static callback.
+                let id = unsafe { SetTimer(std::ptr::null_mut(), 0, 50, Some(nested)) };
+                assert_ne!(id, 0, "nested loop timer");
+            }
+            picture
+        }, config).expect("run");
+        let ticks = NESTED.take().expect("nested loop ran");
+        println!("{ticks} dispatcher ticks inside the nested loop");
+        assert!(ticks >= 3, "only {ticks} dispatcher ticks inside the nested loop");
+        assert_nothing_is_left("nested loop");
     });
 }
