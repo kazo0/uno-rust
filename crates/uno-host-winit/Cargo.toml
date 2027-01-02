@@ -9,6 +9,9 @@ workspace = true
 
 [dependencies]
 uno-composition.workspace = true
+uno-gfx.workspace = true
+uno-gfx-skia.workspace = true
+uno-host.workspace = true
 uno-types.workspace = true
 winit.workspace = true
 softbuffer.workspace = true

@@ -4,10 +4,7 @@ use std::time::Duration;
 
 use super::*;
 
-// Until the move, exercise the same pacer as the Windows target.
-#[path = "../../../uno-host-win32/src/render_pacer.rs"]
-mod render_pacer;
-use render_pacer::RenderPacer;
+use crate::RenderPacer;
 
 struct Target {
     pacer: RenderPacer,

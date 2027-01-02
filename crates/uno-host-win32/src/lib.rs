@@ -7,17 +7,14 @@
 
 #![cfg(windows)]
 
-use uno_host_winit::render_thread;
+use uno_host_winit::surfaces;
 
 mod element_host;
 mod host;
 pub mod host_services;
 pub mod ime;
-pub mod key_map;
 mod platform;
 pub mod pointer_map;
-mod render_pacer;
-mod surfaces;
 pub mod wndproc_hook;
 
 pub use element_host::{ElementHost, ElementHostOptions};
@@ -29,7 +26,7 @@ pub use host::{
 pub use host::wakes;
 pub use uno_host::input_event::InputEvent;
 pub use platform::PLATFORM;
-pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
+pub use uno_host_winit::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer, key_map};
 pub use uno_host_winit::render_thread::{
     CreateTarget, FramePixels, NotifyFn, RenderEvent, RenderJob, RenderTarget, RenderThread,
     SubmitOutcome,

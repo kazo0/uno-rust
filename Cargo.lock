@@ -2160,6 +2160,9 @@ dependencies = [
  "raw-window-handle",
  "softbuffer",
  "uno-composition",
+ "uno-gfx",
+ "uno-gfx-skia",
+ "uno-host",
  "uno-types",
  "winit",
 ]

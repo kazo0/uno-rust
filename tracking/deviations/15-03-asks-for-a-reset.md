@@ -1,5 +1,5 @@
 kind: behaviour
-files: crates/uno-host-win32/src/surfaces.rs, crates/uno-host-winit/src/render_thread.rs, crates/uno-host-win32/src/wndproc_hook.rs, crates/uno-host-win32/src/host.rs
+files: crates/uno-host-winit/src/surfaces.rs, crates/uno-host-winit/src/render_thread.rs, crates/uno-host-win32/src/wndproc_hook.rs, crates/uno-host-win32/src/host.rs
 upstream: uno@2644c82a6f src/Uno.UI.Runtime.Win32/Rendering/Win32GraphicsContext.cs:131
 reason: Uno makes its GL context with `wglCreateContext`, without options. Such a context never tells about a reset of the graphics driver, and Uno does not ask. The port makes a robust context, asks the driver before and after each frame, and treats a reset as a lost surface (D-05).
 evidence: apps/catalog/tests/surface_loss_win32.rs (reset_reported); crates/uno-host-win32/tests/render_thread.rs (a_reset_before_the_frame_draws_nothing, a_reset_after_the_frame_is_a_failure); crates/uno-host-win32/src/wndproc_hook.rs (a_display_change_asks_for_one_frame)

@@ -26,7 +26,7 @@ use uno_gfx_skia::{SkiaDrawingFactory, SkiaGlTarget};
 use winit::window::Window;
 
 use crate::render_pacer::RenderPacer;
-use uno_host_winit::render_thread::{FramePixels, RenderTarget};
+use crate::render_thread::{FramePixels, RenderTarget};
 
 /// softbuffer surface used on the UI thread. softbuffer's `Surface` and `Buffer` are `!Send`,
 /// so the render thread produces pixels and the UI thread copies them into the window buffer

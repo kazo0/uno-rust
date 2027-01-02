@@ -38,7 +38,7 @@ fn set_pace(vsync: fn() -> bool) {
 }
 
 /// Called by each target's pacer on its render thread.
-pub fn wait_for_vsync() -> bool {
+pub(crate) fn wait_for_vsync() -> bool {
     PACE.get()()
 }
 
