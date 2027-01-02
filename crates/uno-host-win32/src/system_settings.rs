@@ -1,21 +1,19 @@
 //! Read the Windows theme, contrast, palette and text scale.
 
-use std::sync::Arc;
+use uno_styling::FixedSystemSettings;
 
 /// The OS text scale (Settings > Accessibility > Text size): the `TextScaleFactor` DWORD under
 /// `HKCU\Software\Microsoft\Accessibility`, a percentage from 100 to 225. Windows writes the
 /// value only once the size has been changed from 100% (checked 2026-12-19: the key exists with
 /// no value on a default machine), so a missing value means 100%.
-pub(crate) fn read_platform_text_percent() -> Option<u32> {
+fn read_platform_text_percent() -> Option<u32> {
     read_reg_dword("Software\\Microsoft\\Accessibility", "TextScaleFactor")
 }
 
-#[cfg(windows)]
 pub(crate) fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-#[cfg(windows)]
 fn read_reg_dword(subkey: &str, value: &str) -> Option<u32> {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
     let subkey = wide(subkey);
@@ -37,7 +35,6 @@ fn read_reg_dword(subkey: &str, value: &str) -> Option<u32> {
     (status == 0).then_some(data)
 }
 
-#[cfg(windows)]
 fn read_reg_string(subkey: &str, value: &str) -> Option<String> {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
     let subkey = wide(subkey);
@@ -79,7 +76,6 @@ fn read_reg_string(subkey: &str, value: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer[..length]))
 }
 
-#[cfg(windows)]
 fn parse_color(text: &str) -> Option<uno_types::Color> {
     let mut parts = text.split_whitespace();
     let r = parts.next()?.parse::<u8>().ok()?;
@@ -88,7 +84,6 @@ fn parse_color(text: &str) -> Option<uno_types::Color> {
     Some(uno_types::Color { a: 0xFF, r, g, b })
 }
 
-#[cfg(windows)]
 #[repr(C)]
 struct HighContrastInfo {
     cb_size: u32,
@@ -96,7 +91,6 @@ struct HighContrastInfo {
     default_scheme: *mut u16,
 }
 
-#[cfg(windows)]
 fn system_high_contrast() -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SystemParametersInfoW};
     let mut info = HighContrastInfo {
@@ -117,7 +111,6 @@ fn system_high_contrast() -> bool {
 }
 
 /// Registry color name -> WinUI system color key (`FrameworkTheming.cpp:139-152`).
-#[cfg(windows)]
 const HC_COLOR_KEYS: [(&str, &str); 12] = [
     ("ActiveCaption", "SystemColorActiveCaptionColor"),
     ("CaptionText", "SystemColorCaptionTextColor"),
@@ -133,7 +126,6 @@ const HC_COLOR_KEYS: [(&str, &str); 12] = [
     ("HotTrackingColor", "SystemColorHotlightColor"),
 ];
 
-#[cfg(windows)]
 fn read_accent_palette() -> Option<[uno_types::Color; 8]> {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RegGetValueW};
     let subkey = wide(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent");
@@ -158,9 +150,7 @@ fn read_accent_palette() -> Option<[uno_types::Color; 8]> {
         .then(|| data.map(|[r, g, b, _]| uno_types::Color { a: 255, r, g, b }))
 }
 
-#[cfg(windows)]
-pub(crate) fn read_platform_system_settings() -> Arc<dyn uno_styling::framework_theming::SystemSettingsProvider> {
-    use uno_styling::framework_theming::FixedSystemSettings;
+pub(crate) fn read() -> (FixedSystemSettings, Option<u32>) {
     use uno_props::Theme;
 
     // AppsUseLightTheme: 1 = light, 0 = dark; a missing value defaults to light.
@@ -197,10 +187,5 @@ pub(crate) fn read_platform_system_settings() -> Arc<dyn uno_styling::framework_
             }
         }
     }
-    Arc::new(settings)
-}
-
-#[cfg(not(windows))]
-pub(crate) fn read_platform_system_settings() -> Arc<dyn uno_styling::framework_theming::SystemSettingsProvider> {
-    Arc::new(uno_styling::framework_theming::FixedSystemSettings::light())
+    (settings, read_platform_text_percent())
 }

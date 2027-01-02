@@ -1,9 +1,43 @@
 //! The part of the desktop host that varies by system.
 
+use std::ffi::c_void;
+use std::sync::Arc;
+
+use uno_host::input_event::InputEvent;
+use uno_host::services::ServicesError;
+use uno_types::Color;
 use winit::event_loop::EventLoopBuilder;
+use winit::keyboard::PhysicalKey;
 use winit::window::{Window, WindowAttributes};
 
-use crate::HostEvent;
+use crate::{HostEvent, SoftwareSurface};
+
+/// Native codes for a physical key. An unknown key has all fields zero.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyCodes {
+    pub key: u32,
+    pub scan_code: u32,
+    pub extended: bool,
+}
+
+/// Pending notifications consumed together on the UI thread.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Changed {
+    pub settings: bool,
+    pub display: bool,
+}
+
+/// Values supplied by the system before the host applies its text size limits.
+pub struct SystemSettings {
+    pub dark: bool,
+    pub high_contrast: bool,
+    pub accent_color: Color,
+    pub palette: Vec<(&'static str, Color)>,
+    pub text_percent: Option<u32>,
+}
+
+type RequestFrame = extern "C" fn(*mut c_void, u64);
+type InputSink = extern "C" fn(*mut c_void, &InputEvent<'_>);
 
 /// A platform supplies the functions it needs and inherits the rest from [`Self::EMPTY`].
 #[derive(Clone, Copy)]
@@ -14,6 +48,19 @@ pub struct DesktopPlatform {
     pub window_attributes: fn(WindowAttributes, &str) -> WindowAttributes,
     /// Opaque window token for the core, or zero when unavailable.
     pub window_number: fn(&Window) -> u64,
+    pub key_codes: fn(PhysicalKey) -> KeyCodes,
+    pub composing: fn() -> bool,
+    pub install_services: fn(RequestFrame) -> Result<(), ServicesError>,
+    pub uninstall_services: fn(),
+    /// Called after the first surface is attached. The number must identify
+    /// a live window of this UI thread.
+    pub opened: unsafe fn(u64, InputSink) -> Result<(), String>,
+    /// Called on the same thread after releasing all references to the
+    /// window, even when surface creation or hook installation failed.
+    pub closed: unsafe fn(u64),
+    pub changed: fn() -> Changed,
+    pub system_settings: fn() -> Option<SystemSettings>,
+    pub software_surface: fn(Option<&Arc<Window>>) -> Result<SoftwareSurface, String>,
     /// Wait for the display on the render thread, or return false for timer pacing.
     pub vsync: fn() -> bool,
 }
@@ -24,6 +71,35 @@ impl DesktopPlatform {
         event_loop: |_| {},
         window_attributes: |attributes, _| attributes,
         window_number: |_| 0,
+        key_codes: |_| KeyCodes::default(),
+        composing: || false,
+        install_services: |_| Ok(()),
+        uninstall_services: || {},
+        opened: |_, _| Ok(()),
+        closed: |_| {},
+        changed: Changed::default,
+        system_settings: || None,
+        software_surface: |_| Err("the host has no window".to_string()),
         vsync: || false,
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winit::keyboard::KeyCode;
+
+    #[test]
+    fn an_empty_platform_has_no_native_services_or_surface() {
+        extern "C" fn unused(_: *mut c_void, _: u64) {}
+        let table = DesktopPlatform::EMPTY;
+        assert_eq!((table.key_codes)(PhysicalKey::Code(KeyCode::KeyA)), KeyCodes::default());
+        assert!(!(table.composing)());
+        assert_eq!((table.changed)(), Changed::default());
+        assert!((table.system_settings)().is_none());
+        assert!((table.software_surface)(None).is_err());
+        assert_eq!((table.install_services)(unused), Ok(()));
+        assert!(uno_host::services::display_information(0).is_none());
+        (table.uninstall_services)();
+    }
 }

@@ -1,17 +1,19 @@
 //! Windows tests sharing one event loop.
 
-use std::sync::{LazyLock, Mutex, mpsc};
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::sync::{Arc, LazyLock, Mutex, mpsc};
 
 use super::*;
-use super::tests::{APP_VTABLE, CLOSED, on_closed};
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use uno_composition::FrameSnapshot;
 use uno_element::text_editing::TextBox;
-use uno_element::{FocusState, UIElement};
+use uno_element::{FocusState, InputResult, UIElement};
 use uno_host::input_event::InputKind;
+use uno_host_winit::DesktopPlatform;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_TEXTBOX_ACCEPTSRETURN, TYPE_APPLICATION};
 use uno_props::{ClassVTable, LaunchActivatedEventArgs, RoutedEventArgs};
-use windows_sys::Win32::Foundation::LPARAM;
+use windows_sys::Win32::Foundation::{HWND, LPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyboardLayout, GetKeyboardState, SetKeyboardState, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LCONTROL,
     VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
@@ -20,6 +22,47 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, FindWindowW, IsWindow, MSG, PM_REMOVE, PeekMessageW, PostMessageW, SendMessageW, WM_CHAR,
     WM_CLOSE, WM_DISPLAYCHANGE, WM_KEYDOWN,
 };
+
+static PLATFORM: DesktopPlatform = DesktopPlatform {
+    // A unit test does not run on the main thread.
+    event_loop: |builder| {
+        winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(builder, true);
+    },
+    ..crate::PLATFORM
+};
+
+fn run_application(
+    create: fn() -> Strong<DependencyObject>,
+    options: ElementHostOptions,
+    config: HostConfig,
+) -> Result<(), String> {
+    host::run_application(&PLATFORM, create, options, config)
+}
+
+fn run<A: 'static>(
+    make_app: impl FnOnce() -> Result<A, String>,
+    frame: FrameCallback<A>,
+    config: HostConfig,
+) -> Result<(), String> {
+    host::run(&PLATFORM, make_app, frame, config)
+}
+
+fn run_with_input<A: 'static>(
+    make_app: impl FnOnce() -> Result<A, String>,
+    frame: FrameCallback<A>,
+    input: Option<InputCallback<A>>,
+    config: HostConfig,
+) -> Result<(), String> {
+    host::run_with_input(&PLATFORM, make_app, frame, input, config)
+}
+
+fn apply_platform_system_settings() {
+    let (provider, text_percent) = system_settings::read();
+    let text_scale = text_percent
+        .filter(|percent| (100..=225).contains(percent))
+        .map_or(1.0, |percent| percent as f32 / 100.0);
+    uno_host_common::apply_system_settings(Arc::new(provider), text_scale);
+}
 
 /// One key press: the modifiers that are down, the key and its scan code, and the unit that
 /// Windows posts as WM_CHAR.
@@ -208,21 +251,17 @@ fn with_the_loop(test: fn()) {
 }
 
 thread_local! {
-    /// The window does not get its pointer hook.
-    pub(super) static REFUSE_HOOK: Cell<bool> = const { Cell::new(false) };
+    static CLOSED: Cell<u32> = const { Cell::new(0) };
     /// The window that the display service asks Windows about.
     static ASKED: Cell<u64> = const { Cell::new(0) };
-    /// Software drawing is refused, so that a run with a number of frames has no surface at all.
-    pub(super) static REFUSE_SOFTWARE: Cell<bool> = const { Cell::new(false) };
     /// The window in the last frame of a run.
     static LAST: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
 }
 
 fn native_window() -> HWND {
-    let handle = REDRAW_WINDOW
-        .with_borrow(|window| window.as_ref().expect("window").window_handle().expect("handle").as_raw());
-    let RawWindowHandle::Win32(win32) = handle else { panic!("{handle:?}") };
-    win32.hwnd.get() as HWND
+    let number = host::run_window();
+    assert_ne!(number, 0, "window");
+    number as HWND
 }
 
 fn exists(window: HWND) -> bool {
@@ -253,24 +292,23 @@ fn border_frame(host: &mut ElementHost, info: FrameInfo) -> Option<FrameSnapshot
 }
 
 fn create_app() -> Strong<DependencyObject> {
+    static APP_VTABLE: ClassVTable = app_vtable(|_, _| {
+        let window = uno_styling::Application::window().expect("window");
+        uno_element::Window::set_title(&window, "Win32 app");
+        uno_element::Window::set_content(&window, Some(uno_element::Border::create())).expect("content");
+    });
     uno_styling::Application::create_subclass(&APP_VTABLE)
 }
 
 fn assert_nothing_is_left(run: &str) {
     let left = [
         ("services", uno_host::services::display_information(0).is_some()),
-        ("timer", TIMER_ID.get() != 0),
+        ("timer", host::TIMER_ID.get() != 0),
         ("hook", wndproc_hook::is_installed(LAST.get())),
         ("native window", exists(LAST.get())),
-        ("window", REDRAW_WINDOW.take().is_some()),
-        ("bound window", BOUND_WINDOW.with(|it| it.take()).is_some()),
-        ("core", CORE.with(|it| it.take()).is_some()),
-        ("driver", DRIVER.with(|it| it.take()).is_some() || DRIVER_IS_FREE.get()),
-        ("queue", DispatcherQueue::get_for_current_thread().is_some()),
-        ("application", uno_styling::Application::existing().is_some()),
-        ("ignored settings", IGNORE_SETTINGS.get()),
     ];
-    let left: Vec<_> = left.iter().filter(|(_, is_left)| *is_left).map(|(what, _)| *what).collect();
+    let mut left: Vec<_> = left.into_iter().filter_map(|(what, remains)| remains.then_some(what)).collect();
+    left.extend(host::left_over());
     assert_eq!(left, [""; 0], "{run}");
 }
 
@@ -305,12 +343,14 @@ fn a_run_that_fails_leaves_nothing() {
         assert_eq!(result, Err("no app (injected)".to_string()));
         assert_nothing_is_left("no app");
 
-        REFUSE_SOFTWARE.set(true);
-        let result = run(with_a_border, border_frame, small("Uno no surface"));
-        REFUSE_SOFTWARE.set(false);
+        static NO_SURFACE: DesktopPlatform = DesktopPlatform {
+            software_surface: |_| Err("no surface (injected)".to_string()),
+            ..PLATFORM
+        };
+        let result = host::run(&NO_SURFACE, with_a_border, border_frame, small("Uno no surface"));
         assert_eq!(result, Err("no surface (injected)".to_string()));
         assert_nothing_is_left("no surface");
-        let title = super::wide("Uno no surface");
+        let title = system_settings::wide("Uno no surface");
         // SAFETY: `title` ends with NUL; a null class name matches every class.
         assert!(unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) }.is_null());
 
@@ -338,12 +378,15 @@ fn the_display_service_knows_the_window_without_the_hook() {
     }
     with_the_loop(|| {
         let frame = |host: &mut ElementHost, info: FrameInfo| {
+            assert!(!wndproc_hook::is_installed(native_window()));
             host_services::display_info(0, ask);
             border_frame(host, info)
         };
-        REFUSE_HOOK.set(true);
-        let result = run(with_a_border, frame, small("Uno no hook"));
-        REFUSE_HOOK.set(false);
+        static NO_HOOK: DesktopPlatform = DesktopPlatform {
+            opened: |number, _| platform::open_with(number, |_| Err("no hook (injected)".to_string())),
+            ..PLATFORM
+        };
+        let result = host::run(&NO_HOOK, with_a_border, frame, small("Uno no hook"));
         assert_eq!(result, Ok(()));
         assert_eq!(ASKED.get(), LAST.get() as u64);
         assert_nothing_is_left("no hook");
@@ -389,6 +432,10 @@ fn the_settings_of_windows_come_back() {
 extern "C" fn close_by_button(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
     // SAFETY: a message without pointers to the live window of this thread.
     unsafe { PostMessageW(native_window(), WM_CLOSE, 0, 0) };
+}
+
+extern "C" fn on_closed(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    CLOSED.set(CLOSED.get() + 1);
 }
 
 fn launch_and_count(button: bool) {

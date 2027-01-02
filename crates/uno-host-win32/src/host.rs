@@ -39,13 +39,12 @@ use glutin::config::Config;
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow, KillTimer, SetTimer};
+use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
-use winit::keyboard::{ModifiersState, PhysicalKey};
+use winit::keyboard::ModifiersState;
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use uno_base::Strong;
@@ -53,20 +52,15 @@ use uno_props::DependencyObject;
 use winit::window::{Window, WindowId};
 
 use uno_host_winit::{
-    DesktopPlatform, HostEvent, clock_start, control_flow, notify_render, now_ns, on_wake,
+    DesktopPlatform, HostEvent, KeyCodes, clock_start, control_flow, notify_render, now_ns, on_wake,
     open_window, put_loop_back, since, take_loop,
 };
 use uno_host_winit::render_thread::{RenderEvent, RenderHooks, RenderJob, RenderTarget, RenderThread};
 
 use crate::element_host::{ElementHost, ElementHostOptions};
-use crate::host_services;
 use crate::key_map::{self, PressedKeys};
 use crate::platform::{GL_CHOICES, POSITION};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_parts};
-use crate::system_settings::{read_platform_system_settings, read_platform_text_percent};
-#[cfg(test)]
-use crate::system_settings::wide;
-use crate::wndproc_hook;
 
 /// Per-frame information the host passes to the embedder's frame callback.
 #[derive(Clone, Copy, Debug)]
@@ -180,7 +174,7 @@ fn owe_frame() {
 fn request_frame() {
     owe_frame();
     REDRAW_WINDOW.with_borrow(|window| {
-        if let Some(window) = window {
+        if let Some((window, _)) = window {
             window.request_redraw();
         }
     });
@@ -217,13 +211,13 @@ thread_local! {
     static CORE: ManuallyDrop<RefCell<Option<Core>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     /// The native window, outside `CORE`, so a frame request never needs the core borrow.
     /// Thread end: after a panic `CORE` has the window too, so it stays.
-    static REDRAW_WINDOW: RefCell<Option<Arc<Window>>> = const { RefCell::new(None) };
+    static REDRAW_WINDOW: RefCell<Option<(Arc<Window>, u64)>> = const { RefCell::new(None) };
     /// The driver of the run, outside `CORE` for the same reason.
     /// It is leaked when the thread ends, as `PENDING` in `event_manager.rs`.
     static DRIVER: ManuallyDrop<RefCell<Option<Rc<HostDriver>>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     /// No [`ElementHost`] has taken the driver of the run yet.
     static DRIVER_IS_FREE: Cell<bool> = const { Cell::new(false) };
-    static TIMER_ID: Cell<usize> = const { Cell::new(0) };
+    pub(crate) static TIMER_ID: Cell<usize> = const { Cell::new(0) };
     /// See [`ignore_platform_settings`].
     static IGNORE_SETTINGS: Cell<bool> = const { Cell::new(false) };
 }
@@ -247,6 +241,7 @@ pub(crate) fn take_driver() -> Option<Rc<HostDriver>> {
 }
 
 struct Core {
+    platform: &'static DesktopPlatform,
     /// Decides when a frame is drawn and when the host wakes.
     driver: Rc<HostDriver>,
     app: Box<dyn FrameApp>,
@@ -394,19 +389,7 @@ impl Core {
             state.super_key(),
         );
         let now = self.now_ns();
-        let (key, scan_code, extended) = match event.physical_key {
-            PhysicalKey::Code(code) => {
-                let key = key_map::virtual_key(code);
-                // SAFETY: MapVirtualKeyW is a pure translation of a virtual-key code; no pointers.
-                let scan_code = if key == 0 {
-                    0
-                } else {
-                    unsafe { MapVirtualKeyW(key, MAPVK_VK_TO_VSC) }
-                };
-                (key, scan_code, key_map::extended_key(code))
-            }
-            PhysicalKey::Unidentified(_) => (0, 0, false),
-        };
+        let KeyCodes { key, scan_code, extended } = (self.platform.key_codes)(event.physical_key);
         let key = if pressed { key_map::pressed_key(key, &event.logical_key) } else { key };
         let key_event =
             key_map::key_event_raw(key, pressed, event.repeat, scan_code, extended, modifiers, now);
@@ -418,7 +401,7 @@ impl Core {
         self.deliver_input(&key_event);
         // What WM_CHAR carried. `event.text` leaves Ctrl out: "a" for Ctrl+A.
         if let Some(text) = event.text_with_all_modifiers().and_then(|text| {
-            key_map::character_for_press(pressed, crate::ime::composition_open(), key, text)
+            key_map::character_for_press(pressed, (self.platform.composing)(), key, text)
         }) {
             let character = key_map::character_event(text, modifiers, now);
             self.deliver_input(&character);
@@ -442,11 +425,11 @@ impl Core {
             .with_title(self.config.title.clone())
             .with_inner_size(LogicalSize::new(self.config.width as f64, self.config.height as f64))
             .with_active(self.config.activate);
-        let platform = platform();
+        let platform = self.platform;
         let window = Arc::new(open_window(platform, el, attrs, "")?);
         let number = (platform.window_number)(&window);
         self.hwnd = (number != 0).then_some(number as HWND);
-        REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));
+        REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some((window.clone(), number)));
         self.window = Some(window);
         self.render = Some(RenderThread::spawn_with(
             notify_render,
@@ -456,24 +439,6 @@ impl Core {
         ));
         if self.change_surface(if self.config.gl { Step::Gl } else { Step::Software }) {
             return Err(self.failed.take().unwrap_or_default());
-        }
-        if let Some(hwnd) = self.hwnd {
-            host_services::set_host_window(hwnd as usize as u64);
-            // SAFETY: hwnd is the live window winit created on this UI thread.
-            let hook = unsafe { wndproc_hook::install(hwnd, on_pointer, hwnd) };
-            #[cfg(test)]
-            let hook = if live_tests::REFUSE_HOOK.get() { Err("no hook (injected)".to_string()) } else { hook };
-            if let Err(error) = hook {
-                eprintln!("pointer hook: {error}");
-            }
-        }
-        if let Some(core_window) = bound_window() {
-            let title = uno_element::Window::title(&core_window);
-            if !title.is_empty()
-                && let Some(window) = &self.window
-            {
-                window.set_title(&title);
-            }
         }
         Ok(true)
     }
@@ -561,14 +526,11 @@ impl Core {
 
     /// Draws in software from now on: Skia raster on the render thread, softbuffer here.
     fn attach_software(&mut self) -> Result<(), String> {
-        #[cfg(test)]
-        if live_tests::REFUSE_SOFTWARE.get() {
-            return Err("no surface (injected)".to_string());
-        }
-        let (Some(window), Some(render)) = (&self.window, &self.render) else {
+        let surface = (self.platform.software_surface)(self.window.as_ref())?;
+        let Some(render) = &self.render else {
             return Err("the host has no window".to_string());
         };
-        self.surface = Some(SurfaceState::Software(SoftwareSurface::new(window.clone())?));
+        self.surface = Some(SurfaceState::Software(surface));
         render.attach(Box::new(|| {
             RasterTarget::new().map(|target| Box::new(target) as Box<dyn RenderTarget>)
         }));
@@ -841,13 +803,15 @@ impl Handler {
         }
         // `WM_SETTINGCHANGE` (theme, high contrast, colors, text scale): re-read the OS settings
         // and apply them outside the window procedure and any core borrow, then repaint.
-        if wndproc_hook::take_settings_changed() {
-            apply_platform_system_settings();
+        let Some(platform) = with_core(|core| core.platform) else { return };
+        let changed = (platform.changed)();
+        if changed.settings {
+            apply_platform_system_settings(platform);
             request_frame();
         }
         // A graphics driver that starts again changes the display. A page at rest draws nothing, so
         // nobody would ask the driver about its context: one frame does (Uno: WM_DISPLAYCHANGE).
-        if wndproc_hook::take_display_changed() {
+        if changed.display {
             request_frame();
         }
         let outcome = with_core(|core| {
@@ -870,6 +834,22 @@ impl ApplicationHandler<HostEvent> for Handler {
                 el.exit();
             }
             Some(Ok(true)) => {
+                // Installing the hook and setting the title can send window messages.
+                // Release the core borrow before either operation.
+                if let Some((platform, Some(hwnd))) = with_core(|core| (core.platform, core.hwnd)) {
+                    // SAFETY: the number belongs to the window just created on this UI thread.
+                    if let Err(error) = unsafe { (platform.opened)(hwnd as usize as u64, on_pointer) } {
+                        eprintln!("pointer hook: {error}");
+                    }
+                }
+                if let Some(core_window) = bound_window() {
+                    let title = uno_element::Window::title(&core_window);
+                    if !title.is_empty()
+                        && let Some(window) = with_core(|core| core.window.clone()).flatten()
+                    {
+                        window.set_title(&title);
+                    }
+                }
                 // `Window.Activate` once the native window exists, with the core borrow
                 // released: `Activated` handlers run app code (06-REVIEW WR-09).
                 if let Some(core_window) = bound_window() {
@@ -917,8 +897,16 @@ impl ApplicationHandler<HostEvent> for Handler {
 /// shared host path (`uno_host_common::apply_system_settings`, D-04): once at init and again
 /// after every `WM_SETTINGCHANGE` (A11Y-02). The host crate may read OS state, the core never
 /// does (D-02). Applies nothing while [`ignore_platform_settings`] holds.
-fn apply_platform_system_settings() {
-    apply_settings(read_platform_system_settings(), read_platform_text_percent());
+fn apply_platform_system_settings(platform: &DesktopPlatform) {
+    if let Some(settings) = (platform.system_settings)() {
+        let provider = uno_styling::FixedSystemSettings {
+            base_theme: if settings.dark { uno_props::Theme::Dark } else { uno_props::Theme::Light },
+            high_contrast: settings.high_contrast,
+            accent_color: settings.accent_color,
+            palette: settings.palette,
+        };
+        apply_settings(Arc::new(provider), settings.text_percent);
+    }
 }
 
 /// [`apply_platform_system_settings`] with the values that were read, so a test can give its own.
@@ -1017,11 +1005,13 @@ impl ApplicationHost {
 /// Runs an `Application` subclass in the Win32 host (APP-01, D-05/D-06): see
 /// [`ApplicationHost::launch`]. Returns when the window closes.
 pub fn run_application(
+    platform: &'static DesktopPlatform,
     create: fn() -> Strong<DependencyObject>,
     options: ElementHostOptions,
     config: HostConfig,
 ) -> Result<(), String> {
     run_with_input(
+        platform,
         move || ApplicationHost::launch(create, &options),
         ApplicationHost::frame,
         Some(ApplicationHost::input),
@@ -1036,11 +1026,12 @@ pub fn run_application(
 /// When it returns, the app has heard `Window.Closed` and `Unloaded`, and its window is gone. Then it can
 /// be called again, on the same thread; on another one, or from inside a run, it gives an error.
 pub fn run<A: 'static>(
+    platform: &'static DesktopPlatform,
     make_app: impl FnOnce() -> Result<A, String>,
     frame: FrameCallback<A>,
     config: HostConfig,
 ) -> Result<(), String> {
-    run_with_input(make_app, frame, None, config)
+    run_with_input(platform, make_app, frame, None, config)
 }
 
 /// Like [`run`], with an input callback that receives every pointer event from the `WM_POINTER`
@@ -1050,12 +1041,13 @@ pub fn run<A: 'static>(
 /// [`ElementHost`]. An app that makes its snapshot without one asks for each frame with
 /// `HostServices::request_frame`, or runs with [`HostConfig::continuous`]: its input alone draws nothing.
 pub fn run_with_input<A: 'static>(
+    platform: &'static DesktopPlatform,
     make_app: impl FnOnce() -> Result<A, String>,
     frame: FrameCallback<A>,
     input: Option<InputCallback<A>>,
     config: HostConfig,
 ) -> Result<(), String> {
-    let (event_loop, proxy) = take_loop(platform())?;
+    let (event_loop, proxy) = take_loop(platform)?;
     let start = clock_start();
     let proxy_ctx = proxy as *const EventLoopProxy<HostEvent> as usize;
     let disp = DispatcherQueue::create_on_current_thread(HostCallbacks {
@@ -1063,8 +1055,8 @@ pub fn run_with_input<A: 'static>(
         wake: on_wake,
         request_frame: on_request_frame,
     });
-    apply_platform_system_settings();
-    if let Err(error) = host_services::install(on_services_frame) {
+    apply_platform_system_settings(platform);
+    if let Err(error) = (platform.install_services)(on_services_frame) {
         eprintln!("host services: {error}");
     }
     let driver = Rc::new(HostDriver::new(disp));
@@ -1074,12 +1066,13 @@ pub fn run_with_input<A: 'static>(
     let app = match make_app() {
         Ok(app) => app,
         Err(error) => {
-            end_run(driver, None);
+            end_run(platform, driver, None);
             put_loop_back((event_loop, proxy));
             return Err(error);
         }
     };
     let core = Core {
+        platform,
         driver: Rc::clone(&driver),
         app: Box::new(AppAdapter {
             state: app,
@@ -1114,7 +1107,7 @@ pub fn run_with_input<A: 'static>(
         .map_err(|e| format!("run app: {e}"));
     let mut core = CORE.with(|it| it.take());
     let failed = core.as_mut().and_then(|core| core.failed.take());
-    end_run(driver, core);
+    end_run(platform, driver, core);
     put_loop_back((event_loop, proxy));
     run_result?;
     failed.map_or(Ok(()), Err)
@@ -1122,9 +1115,9 @@ pub fn run_with_input<A: 'static>(
 
 /// Takes everything of a run away, in this order, also after an error of the loop or of the app; then
 /// there is no `core`. Call it with [`CORE`] empty, because code of the app runs in here.
-fn end_run(driver: Rc<HostDriver>, mut core: Option<Core>) {
+fn end_run(platform: &DesktopPlatform, driver: Rc<HostDriver>, mut core: Option<Core>) {
     // This waits until the render thread has dropped its target, which draws into the window (Uno:
-    // StopRenderThread before DestroyWindow).
+    // stop the render thread before destroying the window).
     if let Some(core) = &mut core {
         drop(core.render.take());
     }
@@ -1138,33 +1131,19 @@ fn end_run(driver: Rc<HostDriver>, mut core: Option<Core>) {
     // only the next run would read. So the window goes by hand below.
     drop(REDRAW_WINDOW.take());
     if let Some(hwnd) = hwnd {
-        // SAFETY: this host made the window on this thread, and nothing uses it any more. Its message
-        // from winit goes with it, and winit frees its own data once, in WM_NCDESTROY.
-        unsafe {
-            wndproc_hook::remove(hwnd);
-            host_services::release_capture_at_exit();
-            DestroyWindow(hwnd);
-        }
+        // SAFETY: the window belongs to this thread and its last handle is gone.
+        unsafe { (platform.closed)(hwnd as usize as u64) };
     }
     // The next run reads the settings of Windows at its start.
     IGNORE_SETTINGS.set(false);
-    wndproc_hook::take_settings_changed();
-    wndproc_hook::take_display_changed();
-    host_services::uninstall();
+    (platform.changed)();
+    (platform.uninstall_services)();
 }
 
 /// The window has another scale. See [`Core::set_metrics`] for what the app hears, and when.
 fn on_scale_changed() {
     with_core(|core| core.scale_changed = true);
     request_frame();
-}
-
-fn platform() -> &'static DesktopPlatform {
-    #[cfg(not(test))]
-    use crate::PLATFORM;
-    #[cfg(test)]
-    use tests::PLATFORM;
-    &PLATFORM
 }
 
 /// The scale of the display at `point`.
@@ -1197,16 +1176,32 @@ fn release_driver() {
     drop(DRIVER.with(|it| it.take()));
 }
 
-#[cfg(test)]
-#[path = "live_tests.rs"]
-mod live_tests;
+/// The window token is also available from a frame callback, while the core is borrowed.
+#[doc(hidden)]
+pub fn run_window() -> u64 {
+    REDRAW_WINDOW.with_borrow(|window| window.as_ref().map_or(0, |(_, number)| *number))
+}
+
+/// Take the remains of a finished run for the platform's teardown tests.
+#[doc(hidden)]
+pub fn left_over() -> Vec<&'static str> {
+    let left = [
+        ("window", REDRAW_WINDOW.take().is_some()),
+        ("bound window", BOUND_WINDOW.with(|it| it.take()).is_some()),
+        ("core", CORE.with(|it| it.take()).is_some()),
+        ("driver", DRIVER.with(|it| it.take()).is_some() || DRIVER_IS_FREE.get()),
+        ("queue", DispatcherQueue::get_for_current_thread().is_some()),
+        ("application", uno_styling::Application::existing().is_some()),
+        ("ignored settings", IGNORE_SETTINGS.get()),
+    ];
+    left.into_iter().filter_map(|(what, remains)| remains.then_some(what)).collect()
+}
 
 #[cfg(test)]
 mod tests {
     //! The Win32 bind seam without a live window: `ApplicationHost::launch` starts the app through
     //! `Application::start` and binds the core `Window`; the close and resize paths the event loop
-    //! calls are driven directly. The tests that run the event loop with a real window do it on one
-    //! thread ([`super::live_tests::with_the_loop`]): winit allows one loop per process.
+    //! calls are driven directly.
 
     use std::sync::atomic::AtomicU32;
     use std::time::Duration;
@@ -1222,23 +1217,15 @@ mod tests {
     use uno_types::SizeF;
     use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW};
 
-    pub(super) static APP_VTABLE: ClassVTable = ClassVTable {
+    static APP_VTABLE: ClassVTable = ClassVTable {
         type_index: TypeIndex(TYPE_APPLICATION),
         base: Some(uno_styling::Application::class_vtable()),
         on_launched: Some(on_launched),
         ..ClassVTable::EMPTY
     };
 
-    pub(super) static PLATFORM: DesktopPlatform = DesktopPlatform {
-        // A unit test does not run on the main thread.
-        event_loop: |builder| {
-            winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(builder, true);
-        },
-        ..crate::PLATFORM
-    };
-
     thread_local! {
-        pub(super) static CLOSED: Cell<u32> = const { Cell::new(0) };
+        static CLOSED: Cell<u32> = const { Cell::new(0) };
         static INPUTS: Cell<u32> = const { Cell::new(0) };
         static KEEP_OPEN: Cell<bool> = const { Cell::new(false) };
     }
@@ -1249,7 +1236,7 @@ mod tests {
         uno_element::Window::set_content(&window, Some(uno_element::Border::create())).expect("content");
     }
 
-    pub(super) extern "C" fn on_closed(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    extern "C" fn on_closed(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
         CLOSED.with(|closed| closed.set(closed.get() + 1));
         if KEEP_OPEN.with(Cell::get) {
             args.set_handled(true);
@@ -1412,6 +1399,7 @@ mod tests {
         let driver = Rc::new(HostDriver::new(queue));
         driver.begin_frame();
         Core {
+            platform: &DesktopPlatform::EMPTY,
             driver,
             app: Box::new(AppAdapter { state: (), frame: |_, _| None, input: None }),
             config: HostConfig { max_frames, ..HostConfig::default() },
@@ -1908,9 +1896,22 @@ mod tests {
         end_app(core);
     }
 
+    thread_local! {
+        static DISPLAY_WINDOW: Cell<u64> = const { Cell::new(0) };
+    }
+
     extern "C" fn a_display_of_264_dpi(_: *mut c_void, window: u64, out: *mut DisplayInfo) -> u32 {
+        let window = if window == 0 { DISPLAY_WINDOW.get() } else { window };
+        let logical_dpi = if window == 0x10 { 264.0 } else { 96.0 };
+        let info = DisplayInfo {
+            logical_dpi,
+            raw_pixels_per_view_pixel: logical_dpi / 96.0,
+            screen_width_raw_pixels: 1760,
+            screen_height_raw_pixels: 1100,
+            current_orientation: 1,
+        };
         // SAFETY: the core passes a valid pointer for one `DisplayInfo`.
-        unsafe { *out = host_services::display_info(window, |_| 264) };
+        unsafe { *out = info };
         1
     }
 
@@ -1920,13 +1921,14 @@ mod tests {
         uno_host::services::install(services).expect("services");
         let mut core = core_with_app(1.0);
         assert_ne!(DisplayInformation::get_for_current_view().logical_dpi(), 264.0, "the system, without a window");
-        host_services::set_host_window(0x10);
+        DISPLAY_WINDOW.set(0x10);
         DisplayInformation::clear_handlers();
         DisplayInformation::add_dpi_changed(hear_display, std::ptr::null_mut());
         core.resize((1760, 1100), 2.75);
         let heard = HEARD.take();
         assert!(heard.contains(&"DpiChanged 264 640x400".to_string()), "{heard:?}");
-        host_services::uninstall();
+        DISPLAY_WINDOW.set(0);
+        uno_host::services::uninstall();
         end_app(core);
     }
 

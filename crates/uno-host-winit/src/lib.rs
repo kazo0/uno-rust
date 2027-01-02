@@ -13,6 +13,6 @@ pub use event_loop::{
     HostEvent, clock_start, control_flow, notify_render, now_ns, on_wake, open_window,
     put_loop_back, since, take_loop,
 };
-pub use platform::DesktopPlatform;
+pub use platform::{Changed, DesktopPlatform, KeyCodes, SystemSettings};
 pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
 pub use surfaces::{GlSurface, RasterTarget, SoftwareSurface};
