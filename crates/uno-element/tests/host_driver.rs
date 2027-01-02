@@ -202,7 +202,7 @@ extern "C" fn lay_out_again(_ctx: *mut c_void, sender: &DependencyObject, _args:
 }
 
 #[test]
-fn a_layout_updated_loop_draws_the_last_layout_without_a_retry() {
+fn runaway_layout_updated_draws_the_last_layout_without_a_retry() {
     let (canvas, _border) = page();
     let host = Host::settled(&canvas);
     let event = FrameworkElement::LAYOUT_UPDATED;

@@ -9,7 +9,7 @@ use uno_base::Strong;
 use uno_dispatch::DispatcherTimer;
 use uno_element::host_driver::{HostDriver, Next};
 use uno_element::{
-    Border, Button, ContentControl, FadeOutThemeAnimation, FrameworkElement, Image, LayoutError, Panel,
+    Border, Button, ContentControl, FadeOutThemeAnimation, FrameworkElement, Image, LayoutError, Panel, RelativePanel,
     RoutedEventArgs, StackPanel, Storyboard, TextBlock, UIElement, UIElementCollection,
     composition_target,
 };
@@ -19,7 +19,7 @@ use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGE_SOURCE,
-    PROP_TIMELINE_REPEATBEHAVIOR, PROP_UIELEMENT_OPACITY,
+    PROP_RELATIVEPANEL_LEFTOF, PROP_TIMELINE_REPEATBEHAVIOR, PROP_UIELEMENT_OPACITY,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::RepeatBehavior;
@@ -219,7 +219,7 @@ extern "C" fn grow(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut Rou
 }
 
 #[test]
-fn a_frame_with_an_error_does_not_stop_the_next() {
+fn runaway_viewport_changes_draw_without_error_backoff() {
     let good = {
         let content = border(100.0);
         set(&content, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(1));
@@ -239,11 +239,35 @@ fn a_frame_with_an_error_does_not_stop_the_next() {
     );
     let mut host = HeadlessHost::new(200.0, 100.0, 1.0).expect("headless host");
     host.set_content(content.clone()).expect("content");
-    let error = host.run_until_idle().expect_err("the layout never settles");
-    assert!(matches!(error, HostError::Layout(LayoutError::Cycle)), "{error}");
+    let stops = uno_props::handler_nesting::stops();
+    host.run_until_idle().expect("draw the last layout");
+    assert_eq!(uno_props::handler_nesting::stops(), stops + 1);
+    assert_eq!(host.driver().failures(), 0);
+    assert!(host.driver().frames() > 0);
 
     assert!(UIElement::remove_handler(&content, fault));
     set(&content, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(100.0));
+    assert!(next(&host).draw, "a normal change draws immediately");
+    host.run_until_idle().expect("the next layout");
+    assert!(host.pixels() == good, "the picture of a host without the loop");
+    assert_eq!(uno_props::handler_nesting::stops(), stops + 1);
+}
+
+#[test]
+fn a_frame_with_an_error_does_not_stop_the_next() {
+    let panel = RelativePanel::create();
+    let child = border(100.0);
+    let children = Panel::children(&panel).expect("children");
+    UIElementCollection::append(&children, Value::Object(child.clone())).expect("append");
+    let mut host = settled(&panel);
+    let good = host.pixels();
+    set(&child, PROP_RELATIVEPANEL_LEFTOF, Value::Str("missing".into()));
+    UIElement::invalidate_measure(&panel);
+    let error = host.run_until_idle().expect_err("missing constraint target");
+    assert!(matches!(error, HostError::Layout(LayoutError::RelativePanelNameNotFound)), "{error}");
+
+    child.clear_value(PropertyIndex(PROP_RELATIVEPANEL_LEFTOF)).expect("repair");
+    UIElement::invalidate_measure(&panel);
     let paused = next(&host);
     assert!(!paused.draw, "a pause comes first");
     let end = paused.wake_at_ns.expect("the end of the pause");
