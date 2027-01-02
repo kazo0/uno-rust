@@ -73,3 +73,17 @@ Recorded for Phase 10 plan 10-05 (CI-only Playwright, owner-approved 2026-12-20 
 Recorded for Phase 10 plan 10-13 (owner-approved 2026-12-25; CI-only, `wasm-upstream` job):
 
 - .NET workload **`wasm-tools-net10`** at workload set `11.0.100`, installed beside `wasm-tools` (added in `57abcc81`). Chefs and Gallery target `net10.0-browserwasm`, which the .NET 11 SDK builds only with this workload; without it restore stops with `NETSDK1147`. No local build of this repository needs it.
+
+Recorded for Phase 19 plans 19-03 and 19-11. On 2027-01-01 the owner approved
+the package set in [STACK.md](.planning/research/STACK.md#dependencies-to-approve-as-one-set),
+as recorded in [OWNER-RETURN.md](.planning/OWNER-RETURN.md).
+
+- The exact pins are `accesskit = "=0.25.2"` for the shared tree and
+  `accesskit_windows = "=0.35.3"` for the Windows adapter. Both offer MIT or
+  Apache-2.0. See [NOTICE](NOTICE) for the Chromium attribution.
+- Plan 19-03 added both packages, the local `uno-accessibility` crate and three
+  transitive packages to `Cargo.lock`. The tree uses `uuid` 1.30.1. The adapter
+  brings in `accesskit_consumer` 0.39.3 and `static_assertions` 1.1.0 and reuses
+  existing `hashbrown`, `windows` and `windows-core` entries. Plan 19-11 adds only
+  catalog test dependencies on the local crate and both pins, with the adapter
+  limited to Windows.
