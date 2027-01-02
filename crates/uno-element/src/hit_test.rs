@@ -293,50 +293,61 @@ fn element_hit_local(
         .any(|point| hook(element, point))
 }
 
-/// Walks `element` and its subtree with `parent_target` in the parent's coordinate space.
-/// Returns whether this element was hit (so the caller includes itself as an ancestor).
+/// Walks in reverse render order. A tree can extend far beyond the last element the
+/// layout arranged, so keep the return path off the call stack.
 fn walk(
     element: &Strong<DependencyObject>,
     parent_target: HitTarget,
     include_all_elements: bool,
     results: &mut Vec<Strong<DependencyObject>>,
 ) -> bool {
-    // An x:Load placeholder has no hit-test content and no children (TMPL-06, Pitfall 3); a
-    // materialized stub is already replaced by its real element.
-    if !is_enabled_and_visible_for_hit_test(element, include_all_elements)
-        || crate::element_stub::ElementStub::is_element_stub(element)
-    {
-        return false;
-    }
-    let Some(inverse) = invert(&element_local_matrix(element)) else {
-        // A singular transform (ScaleX 0): the element and its subtree are unhittable.
-        return false;
-    };
-    let Some(target) = parent_target.transform(&inverse) else {
-        return false;
-    };
-    if !passes_clips(element, target) {
-        return false;
+    enum Visit {
+        Enter(Strong<DependencyObject>, HitTarget),
+        Leave(Strong<DependencyObject>, HitTarget, usize),
     }
 
-    // Snapshot the child list before recursing: the vtable callback must not run under a
-    // borrow of tree state (ADR 0003).
-    let children = children_in_render_order(element);
-    let mut include_parents = false;
-    for child in children.into_iter().rev() {
-        if walk(&child, target, include_all_elements, results) {
-            include_parents = true;
+    let before = results.len();
+    let mut pending = vec![Visit::Enter(element.clone(), parent_target)];
+    while let Some(visit) = pending.pop() {
+        match visit {
+            Visit::Enter(element, parent_target) => {
+                // At the depth limit Arrange clears the slots of the entire subtree.
+                // Skip it before resolving inherited properties along each ancestor chain.
+                if UIElement::layout_slot(&element).is_none()
+                    && crate::content_root::root_state_for_element(&element).is_some_and(|root| root.is_layout_too_deep())
+                {
+                    continue;
+                }
+                if !is_enabled_and_visible_for_hit_test(&element, include_all_elements)
+                    || crate::element_stub::ElementStub::is_element_stub(&element)
+                {
+                    continue;
+                }
+                let Some(inverse) = invert(&element_local_matrix(&element)) else {
+                    // A singular transform (ScaleX 0) excludes the subtree.
+                    continue;
+                };
+                let Some(target) = parent_target.transform(&inverse) else {
+                    continue;
+                };
+                if !passes_clips(&element, target) {
+                    continue;
+                }
+
+                // Snapshot before calling any child hook. The last child is visited first.
+                let children = children_in_render_order(&element);
+                pending.push(Visit::Leave(element, target, results.len()));
+                pending.extend(children.into_iter().map(|child| Visit::Enter(child, target)));
+            }
+            Visit::Leave(element, target, first_child_result) => {
+                // A hit below includes this ancestor once, without testing its own content.
+                if results.len() > first_child_result || element_hit_local(&element, target, include_all_elements) {
+                    results.push(element);
+                }
+            }
         }
     }
-    if include_parents {
-        results.push(element.clone());
-        return true;
-    }
-    if element_hit_local(element, target, include_all_elements) {
-        results.push(element.clone());
-        return true;
-    }
-    false
+    results.len() > before
 }
 
 fn hit_test_from_root(

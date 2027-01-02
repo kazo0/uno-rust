@@ -447,7 +447,10 @@ impl Owner for DependencyObject {
             // Other values drop here, outside the store borrow; a Foreign release callback may
             // re-enter the core.
         }
-        if let Some(drain) = self.class.drain_class_data {
+        // An app subclass can inherit its base's storage (for example Panel.Children)
+        // without supplying a drain hook. Keep those children on the same release worklist.
+        let mut classes = std::iter::successors(Some(self.class), |class| class.base);
+        if let Some(drain) = classes.find_map(|class| class.drain_class_data) {
             drain(self, out);
         }
         let data = self.class_data.borrow_mut().take();

@@ -17,22 +17,31 @@ use std::ptr::null_mut;
 use support::TestRoot;
 use uno_base::Strong;
 use uno_binding::{Binding, BindingMode, set_binding};
-use uno_element::commands::AppBar;
+use uno_element::commands::{AppBar, CommandBar};
+use uno_element::range::Slider;
+use uno_element::scrolling::{ScrollBar, ScrollViewer, ScrollViewerViewChangingEventArgs};
 use uno_element::{
-    Border, ContentControl, Control, ControlTemplate, EventIndex, FrameworkElement, Grid, HandlerToken, Popup,
-    RoutedEventArgs, RoutedEventHandlerFn, TemplateContext, TemplateFactory, TextBlock, ToolTip, UIElement,
-    VisualState, VisualStateGroup, VisualStateManager, VisualTreeHelper,
+    Border, ContentControl, Control, ControlTemplate, EventIndex, Flyout, FlyoutBase, FrameworkElement, Grid,
+    HandlerToken, Popup, RoutedEventArgs, RoutedEventHandlerFn, ScrollContentPresenter, TemplateContext,
+    TemplateFactory, TextBlock, ToolTip, UIElement, VisualState, VisualStateGroup, VisualStateManager,
+    VisualTreeHelper, prepare_frame, window_input,
 };
+use uno_host::input_event::{InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_RANGE};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_APPBAR_CLOSED, EVENT_APPBAR_OPENED, EVENT_SPLITVIEW_PANECLOSED, EVENT_SPLITVIEW_PANEOPENED,
-    EVENT_UIELEMENT_TAPPED, PROP_APPBAR_ISOPEN, PROP_FRAMEWORKELEMENT_DATACONTEXT,
-    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_TAG, PROP_FRAMEWORKELEMENT_WIDTH,
+    EVENT_APPBAR_CLOSED, EVENT_APPBAR_OPENED, EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_CLOSING,
+    EVENT_FLYOUTBASE_OPENED, EVENT_FLYOUTBASE_OPENING, EVENT_RANGEBASE_VALUECHANGED, EVENT_SCROLLVIEWER_VIEWCHANGED,
+    EVENT_SCROLLVIEWER_VIEWCHANGING, EVENT_SPLITVIEW_PANECLOSED, EVENT_SPLITVIEW_PANEOPENED, EVENT_UIELEMENT_TAPPED,
+    PROP_APPBAR_ISOPEN, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_TAG,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_RANGEBASE_MAXIMUM, PROP_RANGEBASE_VALUE, PROP_SCROLLVIEWER_VERTICALOFFSET,
     PROP_SPLITVIEW_ISPANEOPEN, PROP_TEXTBLOCK_TEXT, PROP_TOOLTIP_ISOPEN, TYPE_SPLITVIEW,
 };
 use uno_props::diagnostics::{DiagnosticKind, take_records};
 use uno_props::events::raise_direct_event;
-use uno_props::{DependencyObject, PropertyChange, UnhandledExceptionEventArgs, Value, handler_nesting};
+use uno_props::{
+    DependencyObject, PropertyChange, SolidColorBrush, UnhandledExceptionEventArgs, Value, handler_nesting,
+};
 use uno_styling::application::Application;
 use uno_types::SizeF;
 
@@ -752,4 +761,348 @@ fn a_handler_in_a_popup_sets_the_theme_of_the_application_back() {
     assert_eq!(Application::requested_theme(), LIGHT - 1);
     assert_eq!(themes(&[popup, content, element, child]), [LIGHT; 4]);
     assert_eq!(CALLS.get(), 2);
+}
+
+// ---- the other pairs: a flyout, two sliders, a ScrollViewer ----
+
+/// A handler that is called more often changes nothing more, so that a fault of the port is a red test.
+/// The limit of the port comes first.
+const MOST_CALLS: u32 = 300;
+
+thread_local! {
+    /// The events that [`log_event`] heard.
+    static EVENTS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Counts a call; `false` means: change nothing more.
+fn may_answer() -> bool {
+    CALLS.set(CALLS.get() + 1);
+    CALLS.get() <= MOST_CALLS
+}
+
+extern "C" fn log_event(event: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    EVENTS.with_borrow_mut(|events| events.push(u32::try_from(event.addr()).expect("event id")));
+}
+
+fn add(object: &Strong<DependencyObject>, event: u32, handler: RoutedEventHandlerFn, ctx: *mut c_void) -> HandlerToken {
+    UIElement::add_handler(object, EventIndex(event), handler, ctx, None, false)
+}
+
+/// `handlers` start each other without an end once `start` ran: one stop and one report that names
+/// `what`. Without them `round` gives the events `events`, each one once and in this order.
+#[track_caller]
+fn stopped_and_works_again(
+    what: &str,
+    handlers: &[(&Strong<DependencyObject>, u32, RoutedEventHandlerFn, *mut c_void)],
+    start: impl Fn(),
+    after: impl Fn(),
+    (sender, events): (&Strong<DependencyObject>, &[u32]),
+    round: impl Fn(),
+) {
+    Application::add_unhandled_exception(keep_report, null_mut());
+    let tokens: Vec<_> =
+        handlers.iter().map(|(object, event, handler, ctx)| (object, add(object, *event, *handler, *ctx))).collect();
+    start();
+    println!("{what}: {} calls, deepest {:?}", CALLS.get(), handler_nesting::deepest());
+    assert!(CALLS.get() > 10 && CALLS.get() < MOST_CALLS, "{what}: {} calls", CALLS.get());
+    assert_eq!(handler_nesting::stops(), 1, "{what}");
+    assert_one_report(what);
+
+    for (object, token) in tokens {
+        assert!(UIElement::remove_handler(object, token));
+    }
+    after();
+    for event in events {
+        add(sender, *event, log_event, std::ptr::without_provenance_mut(*event as usize));
+    }
+    round();
+    assert_eq!(EVENTS.take(), events, "{what}: a normal round");
+    assert!(take_reports().is_empty());
+}
+
+fn strong(sender: &DependencyObject) -> Strong<DependencyObject> {
+    uno_base::Weak::from_ref(sender).upgrade().expect("a live sender")
+}
+
+/// Without the Fluent template there is no transition to wait for. Both events run in the
+/// property write. The animated case is in uno-theme-fluent/tests/app_faults.rs.
+#[test]
+fn runaway_command_bar_without_a_template() {
+    extern "C" fn toggle(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        if may_answer() {
+            AppBar::set_is_open(sender, !AppBar::is_open(sender)).expect("IsOpen");
+        }
+    }
+    on_main_stack(|| {
+        let root = window();
+        let bar = CommandBar::create();
+        root.set_content(&bar);
+        root.layout().expect("layout");
+        let set = |open| AppBar::set_is_open(&bar, open).expect("IsOpen");
+        stopped_and_works_again(
+            "CommandBar.",
+            &[(&bar, EVENT_APPBAR_OPENED, toggle, null_mut()), (&bar, EVENT_APPBAR_CLOSED, toggle, null_mut())],
+            || set(true),
+            || set(false),
+            (&bar, &[EVENT_APPBAR_OPENED, EVENT_APPBAR_CLOSED]),
+            || {
+                set(true);
+                set(false);
+                assert!(!AppBar::is_open(&bar));
+                assert_eq!(open_popups(&root), 0);
+            },
+        );
+    });
+}
+
+/// `Opening` comes in the call, before the flyout counts as open, so a second `ShowAt` opens it from
+/// the beginning.
+#[test]
+fn runaway_flyout_opening() {
+    extern "C" fn show_again(target: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        if may_answer() {
+            // SAFETY: the test keeps the target in a local.
+            let target = strong(unsafe { &*target.cast::<DependencyObject>().cast_const() });
+            FlyoutBase::show_at(&strong(sender), &target).expect("ShowAt");
+        }
+    }
+    on_main_stack(|| {
+        let root = window();
+        let (page, target, flyout) = (Grid::create(), Border::create(), Flyout::create());
+        support::append_child(&page, &target);
+        root.set_content(&page);
+        root.layout().expect("layout");
+        let settle = || {
+            root.layout().expect("layout");
+            root.pump();
+        };
+        let hide = || {
+            FlyoutBase::hide(&flyout);
+            settle();
+            assert_eq!((FlyoutBase::is_open(&flyout), open_popups(&root)), (false, 0), "no popup is left over");
+        };
+        stopped_and_works_again(
+            "Flyout.Opening",
+            &[(&flyout, EVENT_FLYOUTBASE_OPENING, show_again, other_is(&target))],
+            || FlyoutBase::show_at(&flyout, &target).expect("ShowAt"),
+            || {
+                assert_eq!((FlyoutBase::is_open(&flyout), open_popups(&root)), (true, 1));
+                hide();
+            },
+            (
+                &flyout,
+                &[EVENT_FLYOUTBASE_OPENING, EVENT_FLYOUTBASE_OPENED, EVENT_FLYOUTBASE_CLOSING, EVENT_FLYOUTBASE_CLOSED],
+            ),
+            || {
+                FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+                settle();
+                assert_eq!((FlyoutBase::is_open(&flyout), open_popups(&root)), (true, 1));
+                hide();
+            },
+        );
+    });
+}
+
+/// Two sliders, each one a step further than the other.
+#[test]
+fn runaway_value_changed() {
+    const VALUE: PropertyIndex = PropertyIndex(PROP_RANGEBASE_VALUE);
+    fn value(slider: &DependencyObject) -> f64 {
+        match slider.get_value(VALUE) {
+            Value::F64(value) => value,
+            other => panic!("{other:?}"),
+        }
+    }
+    fn set_value(slider: &DependencyObject, value: f64) {
+        slider.set_value(VALUE, Value::F64(value)).expect("Value");
+    }
+    extern "C" fn one_step_further(other: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        if may_answer() {
+            // SAFETY: the test keeps both sliders in locals.
+            set_value(unsafe { &*other.cast::<DependencyObject>().cast_const() }, value(sender) + 1.0);
+        }
+    }
+    on_main_stack(|| {
+        let root = window();
+        let (page, a, b) = (Grid::create(), Slider::create(), Slider::create());
+        for slider in [&a, &b] {
+            support::set_f64(slider, PROP_RANGEBASE_MAXIMUM, 1_000.0);
+            support::append_child(&page, slider);
+        }
+        root.set_content(&page);
+        root.layout().expect("layout");
+        let changed = EVENT_RANGEBASE_VALUECHANGED;
+        stopped_and_works_again(
+            "Slider.ValueChanged",
+            &[(&a, changed, one_step_further, other_is(&b)), (&b, changed, one_step_further, other_is(&a))],
+            || set_value(&a, 1.0),
+            || assert_eq!((value(&a) - value(&b)).abs(), 1.0, "every write was done"),
+            (&a, &[changed]),
+            || {
+                set_value(&a, 7.0);
+                assert_eq!(value(&a), 7.0);
+            },
+        );
+    });
+}
+
+// ---- a ScrollViewer ----
+
+const FRAME_NS: u64 = 16_666_667;
+
+fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let (root, presenter, bar) = (Grid::create(), ScrollContentPresenter::create(), ScrollBar::create());
+    cx.register_name("ScrollContentPresenter", &presenter).expect("name");
+    cx.register_name("VerticalScrollBar", &bar).expect("name");
+    support::set_enum(&bar, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 2);
+    support::set_f64(&bar, PROP_RANGEBASE_MAXIMUM, 1_000.0);
+    cx.template_bind(&bar, PropertyIndex(PROP_RANGEBASE_VALUE), PropertyIndex(PROP_SCROLLVIEWER_VERTICALOFFSET));
+    support::append_child(&root, &presenter);
+    support::append_child(&root, &bar);
+    root
+}
+
+/// A window with a ScrollViewer whose content is 2000 high.
+struct Scrolling {
+    root: TestRoot,
+    viewer: Strong<DependencyObject>,
+    content: Strong<DependencyObject>,
+}
+
+impl Scrolling {
+    fn new() -> Scrolling {
+        let (root, viewer, content) = (window(), ScrollViewer::create(), Border::create());
+        let brush = SolidColorBrush::from_string("#FFFF0000").expect("colour");
+        content.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), Value::Object(brush)).expect("Background");
+        support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 2_000.0);
+        let template =
+            ControlTemplate::create_for_target(viewer.type_index(), TemplateFactory::new(scroll_viewer_template));
+        Control::set_template(&viewer, Some(&template)).expect("Template");
+        ContentControl::set_content(&viewer, Value::Object(content.clone())).expect("Content");
+        root.set_content(&viewer);
+        root.layout().expect("layout");
+        root.pump();
+        Scrolling { root, viewer, content }
+    }
+
+    /// The offset, and the places of the presenter, the scroll bar and the content agree with it.
+    #[track_caller]
+    fn offset(&self) -> f64 {
+        self.root.layout().expect("layout");
+        let offset = ScrollViewer::vertical_offset(&self.viewer);
+        let presenter = ScrollViewer::presenter(&self.viewer).expect("presenter");
+        assert_eq!(ScrollContentPresenter::vertical_offset(&presenter), offset, "the presenter");
+        let bar = Control::get_template_child(&self.viewer, "VerticalScrollBar").expect("scroll bar");
+        assert_eq!(bar.get_value(PropertyIndex(PROP_RANGEBASE_VALUE)), Value::F64(offset), "the scroll bar");
+        let place = UIElement::transform_to_visual(&self.content, None).offset_y;
+        assert_eq!(place, -offset, "the content");
+        offset
+    }
+
+    /// One notch of the wheel scrolls down from where the view is.
+    #[track_caller]
+    fn wheel(&self) {
+        let before = self.offset();
+        let event = support::pointer_event(InputKind::PointerWheel, 1, PointerDeviceKind::Mouse, 100.0, 100.0, FRAME_NS)
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE)
+            .with_wheel_delta(-120);
+        window_input(&self.root.content_root(), &event).expect("a wheel event");
+        for frame in 2..200 {
+            prepare_frame(&self.root.content_root(), frame * FRAME_NS).expect("a frame");
+            self.root.pump_at(frame * FRAME_NS);
+        }
+        assert!(!ScrollViewer::is_wheel_motion_running(&self.viewer));
+        assert!(self.offset() > before, "{} after {before}", self.offset());
+    }
+}
+
+/// Without an animation the ScrollViewer raises both events in the call.
+fn scroll_to(viewer: &DependencyObject, offset: f64) {
+    ScrollViewer::change_view_with_animation(viewer, None, Some(offset), None, true).expect("ChangeView");
+}
+
+extern "C" fn back_and_forth(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if may_answer() {
+        let here = match args.payload::<ScrollViewerViewChangingEventArgs>() {
+            Some(changing) => changing.next_view.vertical_offset,
+            None => ScrollViewer::vertical_offset(sender),
+        };
+        scroll_to(sender, if here == 100.0 { 200.0 } else { 100.0 });
+    }
+}
+
+extern "C" fn to_100(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    if may_answer() {
+        scroll_to(sender, 100.0);
+    }
+}
+
+extern "C" fn to_200(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    if may_answer() {
+        scroll_to(sender, 200.0);
+    }
+}
+
+fn endless_scrolling(what: &str, handlers: &[(u32, RoutedEventHandlerFn)]) {
+    let page = Scrolling::new();
+    let viewer = &page.viewer;
+    let handlers: Vec<_> = handlers.iter().map(|(event, handler)| (viewer, *event, *handler, null_mut())).collect();
+    stopped_and_works_again(
+        what,
+        &handlers,
+        || scroll_to(viewer, 50.0),
+        || {
+            let offset = page.offset();
+            assert!([100.0, 200.0].contains(&offset), "{offset}");
+            page.wheel();
+        },
+        (viewer, &[EVENT_SCROLLVIEWER_VIEWCHANGING, EVENT_SCROLLVIEWER_VIEWCHANGED]),
+        || {
+            scroll_to(viewer, 400.0);
+            assert_eq!(page.offset(), 400.0);
+        },
+    );
+}
+
+#[test]
+fn runaway_view_changed_scrolls_again() {
+    on_main_stack(|| {
+        endless_scrolling("ScrollViewer.ViewChanged", &[(EVENT_SCROLLVIEWER_VIEWCHANGED, back_and_forth)]);
+    });
+}
+
+#[test]
+fn runaway_view_changing_scrolls_again() {
+    on_main_stack(|| {
+        endless_scrolling("ScrollViewer.ViewChanging", &[(EVENT_SCROLLVIEWER_VIEWCHANGING, back_and_forth)]);
+    });
+}
+
+#[test]
+fn runaway_view_changing_and_view_changed() {
+    on_main_stack(|| {
+        endless_scrolling(
+            "ScrollViewer.ViewChang",
+            &[(EVENT_SCROLLVIEWER_VIEWCHANGING, to_100), (EVENT_SCROLLVIEWER_VIEWCHANGED, to_200)],
+        );
+    });
+}
+
+/// A handler that scrolls to where the view is makes no new event, and one that scrolls on once makes
+/// one more.
+#[test]
+fn a_view_changed_handler_that_comes_to_rest_is_no_fault() {
+    extern "C" fn to_the_same_place(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        if may_answer() {
+            scroll_to(sender, ScrollViewer::vertical_offset(sender));
+        }
+    }
+    for (handler, calls, end) in [(to_the_same_place as RoutedEventHandlerFn, 1, 50.0), (to_200, 2, 200.0)] {
+        CALLS.set(0);
+        let page = Scrolling::new();
+        add(&page.viewer, EVENT_SCROLLVIEWER_VIEWCHANGED, handler, null_mut());
+        scroll_to(&page.viewer, 50.0);
+        assert_eq!((CALLS.get(), page.offset()), (calls, end));
+    }
+    assert_eq!(handler_nesting::stops(), 0);
 }
