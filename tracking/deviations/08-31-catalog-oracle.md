@@ -1,5 +1,5 @@
 kind: behaviour
-files: crates/uno-theme-fluent/src/lib.rs, crates/uno-host-headless/src/headless_host.rs, tests/assets/package/Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf
+files: crates/uno-theme-fluent/src/lib.rs, crates/uno-host-headless/src/headless_host.rs, crates/uno-host-common/src/lib.rs, tests/assets/package/Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf
 upstream: uno@2644c82a6f src/Uno.UI/FeatureConfiguration.cs:172-188
 upstream: uno@2644c82a6f src/Uno.UI/UI/Xaml/ResourceResolver.cs:160-205
 upstream: uno@2644c82a6f src/Uno.UI/UI/Xaml/Documents/TextFormatting/FontDetailsCache.cs:96-114

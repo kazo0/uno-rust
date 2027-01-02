@@ -48,6 +48,7 @@ uno-gfx-skia = { path = "crates/uno-gfx-skia" }
 uno-composition = { path = "crates/uno-composition" }
 uno-text = { path = "crates/uno-text" }
 uno-imaging = { path = "crates/uno-imaging" }
+uno-host-common = { path = "crates/uno-host-common" }
 uno-host-headless = { path = "crates/uno-host-headless" }
 uno-host-win32 = { path = "crates/uno-host-win32" }
 uno-host-winit = { path = "crates/uno-host-winit" }

@@ -2070,6 +2070,18 @@ name = "uno-host"
 version = "0.0.0"
 
 [[package]]
+name = "uno-host-common"
+version = "0.0.0"
+dependencies = [
+ "uno-dispatch",
+ "uno-gfx",
+ "uno-gfx-skia",
+ "uno-imaging",
+ "uno-styling",
+ "uno-text",
+]
+
+[[package]]
 name = "uno-host-headless"
 version = "0.0.0"
 dependencies = [
@@ -2081,6 +2093,7 @@ dependencies = [
  "uno-gfx",
  "uno-gfx-skia",
  "uno-host",
+ "uno-host-common",
  "uno-imaging",
  "uno-meta",
  "uno-props",
