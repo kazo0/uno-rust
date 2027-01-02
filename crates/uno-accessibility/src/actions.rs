@@ -26,7 +26,9 @@ impl AccessTree {
 
     /// Only Invoke is dispatched here. Ignore unknown, stale or foreign requests.
     pub fn perform(&mut self, root: &ContentRoot, request: &ActionRequest) -> bool {
-        if request.target_tree != TreeId::ROOT || request.action != Action::Click || request.data.is_some() {
+        if request.target_tree != TreeId::ROOT || request.action != Action::Click || request.data.is_some()
+            || self.behind_dialog(request.target_node)
+        {
             return false;
         }
         let Some(peer) = self.target(root, request.target_node) else { return false };

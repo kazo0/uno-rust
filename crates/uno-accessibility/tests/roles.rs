@@ -59,6 +59,8 @@ fn control_types_and_live_patterns() {
         ("NavigationView", 25, R::Navigation, &[]),
         ("AutoSuggestBox", 26, R::Group, &[Click, SetValue]),
         ("Expander", 26, R::Group, &[Expand, Collapse]),
+        ("ListViewHeaderItem", 26, R::Group, &[]),
+        ("GridViewHeaderItem", 26, R::Group, &[]),
         ("ItemsRepeater", 26, R::Group, &[]),
         ("Primitives.Thumb", 27, R::Unknown, &[]),
         ("ScrollViewer", 33, R::ScrollView, &[]),
@@ -121,7 +123,9 @@ fn list_positions_and_selection_follow_the_mode() {
     assert_eq!(row.is_selected(), Some(true));
     assert!(row.supports_action(Action::Click) && row.supports_action(Action::ScrollIntoView));
     assert_eq!(row.position_in_set(), Some(1));
-    assert_eq!(row.level(), Some(0));
+    assert_eq!(row.level(), None);
+    ap::set_level(&ItemsControl::container_from_index(&list, 1).unwrap(), 2).unwrap();
+    assert_eq!(find(&build(&mut tree, &host), "Beta").1.level(), Some(1));
     ListViewBase::set_selection_mode(&list, 0).unwrap();
     let update = build(&mut tree, &host);
     let (again, row) = find(&update, "Beta");
@@ -146,8 +150,10 @@ fn dynamic_patterns_and_nonfinite_range() {
     ComboBox::set_is_editable(&combo, true).unwrap();
     let ring = named(ProgressRing::create(), "Busy");
     ProgressRing::set_is_active(&ring, false).unwrap();
+    let slider = control("Slider");
+    slider.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false)).unwrap();
     let number = named(NumberBox::create(), "Quantity");
-    let host = show(&stack(&[&checkbox, &button, &text, &combo, &ring, &number]));
+    let host = show(&stack(&[&checkbox, &button, &text, &combo, &ring, &number, &slider]));
     let mut tree = AccessTree::new();
     let update = build(&mut tree, &host);
     assert_eq!(find(&update, "Check").1.toggled(), Some(Toggled::Mixed));
@@ -160,6 +166,8 @@ fn dynamic_patterns_and_nonfinite_range() {
     assert!(editor.is_read_only() && !editor.supports_action(Action::SetValue));
     assert_eq!(find(&update, "Editable").1.role(), Role::EditableComboBox);
     assert_eq!(find(&update, "Busy").1.numeric_value(), None);
+    let disabled = find(&update, "Slider").1;
+    assert!(disabled.is_disabled() && disabled.supports_action(Action::SetValue));
     assert!(NumberBox::value(&number).is_nan());
     assert_eq!(find(&update, "Quantity").1.numeric_value(), None);
     NumberBox::set_value(&number, 3.5).unwrap();
@@ -253,6 +261,23 @@ fn reveal_does_not_disclose_the_password_anywhere_in_the_update() {
 #[test]
 fn broken_peer_and_large_or_empty_names_are_local() {
     static ERRORS: AutomationPeerOverrides = AutomationPeerOverrides {
+        get_class_name_core: Some(|_| Err(AutomationError::Failed)),
+        get_automation_id_core: Some(|_| Err(AutomationError::Failed)),
+        get_localized_control_type_core: Some(|_| Err(AutomationError::Failed)),
+        get_help_text_core: Some(|_| Err(AutomationError::Failed)),
+        get_full_description_core: Some(|_| Err(AutomationError::Failed)),
+        get_heading_level_core: Some(|_| Err(AutomationError::Failed)),
+        get_orientation_core: Some(|_| Err(AutomationError::Failed)),
+        get_level_core: Some(|_| Err(AutomationError::Failed)),
+        get_landmark_type_core: Some(|_| Err(AutomationError::Failed)),
+        get_live_setting_core: Some(|_| Err(AutomationError::Failed)),
+        get_controlled_peers_core: Some(|_| Err(AutomationError::Failed)),
+        get_described_by_core: Some(|_| Err(AutomationError::Failed)),
+        get_position_in_set_core: Some(|_| Err(AutomationError::Failed)),
+        get_size_of_set_core: Some(|_| Err(AutomationError::Failed)),
+        get_culture_core: Some(|_| Err(AutomationError::Failed)),
+        is_keyboard_focusable_core: Some(|_| Err(AutomationError::Failed)),
+        is_required_for_form_core: Some(|_| Err(AutomationError::Failed)),
         get_name_core: Some(|_| Err(AutomationError::Failed)),
         get_children_core: Some(|_| Err(AutomationError::Failed)),
         get_automation_control_type_core: Some(|_| Err(AutomationError::Failed)),
@@ -285,4 +310,90 @@ fn broken_peer_and_large_or_empty_names_are_local() {
     assert_eq!(update.nodes[2].1.bounds(), None);
     assert!(update.nodes[3].1.label().unwrap_or_default().is_empty());
     assert!(update.nodes[3].1.supports_action(Action::Click));
+}
+
+#[test]
+fn selector_items_get_their_patterns_from_the_parent() {
+    for name in ["GridView", "ListBox", "FlipView"] {
+        let list = control(name);
+        ItemCollection::append(&ItemsControl::items(&list), Value::Str("One".into()));
+        let host = show(&list);
+        let update = build(&mut AccessTree::new(), &host);
+        let (_, node) = update.nodes.iter().find(|(_, n)| n.role() == Role::ListBoxOption)
+            .unwrap_or_else(|| panic!("missing option for {name}"));
+        assert_eq!(node.position_in_set(), Some(0), "{name}");
+        assert!(node.is_selected().is_some(), "{name}");
+        assert!(node.supports_action(Action::Click) && node.supports_action(Action::ScrollIntoView));
+    }
+}
+
+#[test]
+fn custom_peer_landmarks_and_culture() {
+    static PANEL: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_PANEL),
+        base: Some(Panel::class_vtable()),
+        for_each_child: Panel::class_vtable().for_each_child,
+        on_create_automation_peer: Some(|owner| Some(Fe::create(owner))),
+        ..ClassVTable::EMPTY
+    };
+    let panel = Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &PANEL);
+    panel.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_LANGUAGE), Value::Str("fr-CA".into())).unwrap();
+    let host = show(&panel);
+    let mut tree = AccessTree::new();
+    let roles = [Role::Unknown, Role::Region, Role::Form, Role::Main, Role::Navigation, Role::Search];
+    for (kind, expected) in roles.iter().enumerate() {
+        ap::set_landmark_type(&panel, kind as i64).unwrap();
+        let update = build(&mut tree, &host);
+        assert_eq!(update.nodes[1].1.role(), *expected);
+        assert_eq!(update.nodes[1].1.language(), Some("fr-CA"));
+    }
+    ap::set_automation_control_type(&panel, 0).unwrap();
+    ap::set_culture(&panel, 1033).unwrap();
+    let update = build(&mut tree, &host);
+    assert_eq!(update.nodes[1].1.role(), Role::Button);
+    #[cfg(windows)]
+    assert_eq!(update.nodes[1].1.language(), Some("en-US"));
+}
+
+// The port exposes this internal peer through its constructor. Present it
+// through a panel peer, as a custom control can do in GetChildrenCore.
+#[test]
+fn split_view_light_dismiss_and_duplicate_custom_children() {
+    use uno_element::layout_controls::{SplitView, SplitViewDisplayMode, SplitViewLightDismissAutomationPeer};
+    static CHILDREN: AutomationPeerOverrides = AutomationPeerOverrides {
+        get_children_core: Some(|peer| {
+            let panel = Fe::owner(peer)?;
+            let split = uno_element::VisualTreeHelper::get_child(&panel, 0).unwrap();
+            let layer = Control::get_template_child(&split, "LightDismissLayer").unwrap();
+            Ok(vec![peer.clone(), SplitViewLightDismissAutomationPeer::create(&layer),
+                SplitViewLightDismissAutomationPeer::create(&layer)])
+        }),
+        ..AutomationPeerOverrides::NONE
+    };
+    static PEER: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_FRAMEWORKELEMENTAUTOMATIONPEER),
+        base: Some(Fe::class_vtable()),
+        overrides: Some(&CHILDREN),
+        ..ClassVTable::EMPTY
+    };
+    static PANEL: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_PANEL),
+        base: Some(Panel::class_vtable()),
+        for_each_child: Panel::class_vtable().for_each_child,
+        on_create_automation_peer: Some(|owner| Some(Fe::create_with_vtable(owner, &PEER))),
+        ..ClassVTable::EMPTY
+    };
+    let panel = Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &PANEL);
+    let split = SplitView::create();
+    SplitView::set_display_mode(&split, SplitViewDisplayMode::Overlay).unwrap();
+    SplitView::set_pane(&split, Some(&Button::create())).unwrap();
+    SplitView::set_is_pane_open(&split, true).unwrap();
+    uno_element::UIElementCollection::append(&Panel::children(&panel).unwrap(), Value::Object(split.clone())).unwrap();
+    let host = show(&panel);
+    Control::apply_template(&split).unwrap();
+    let update = build(&mut AccessTree::new(), &host);
+    assert_eq!(update.nodes.len(), 3);
+    let (_, node) = find(&update, "Light dismiss");
+    assert_eq!(node.role(), Role::Button);
+    assert!(node.supports_action(Action::Click));
 }

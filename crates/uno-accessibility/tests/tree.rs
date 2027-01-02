@@ -90,6 +90,10 @@ fn invoke_only_accepts_a_live_button_of_this_tree() {
     assert_eq!(CLICKS.get(), 1);
     assert!(!tree.perform(root, &click(NodeId(1))));
     assert!(!tree.perform(root, &click(NodeId(777))));
+    let foreign = TreeId(accesskit::Uuid::from_u128(1));
+    assert!(!tree.perform(root, &ActionRequest { target_tree: foreign, ..click(id) }));
+    let data = Some(accesskit::ActionData::NumericValue(1.0));
+    assert!(!tree.perform(root, &ActionRequest { data, ..click(id) }));
     assert!(!tree.perform(&uno_element::ContentRoot::new(), &click(id)));
     assert!(!tree.perform(root, &ActionRequest { action: Action::Focus, ..click(id) }));
     root.set_root_visual(None).unwrap();
@@ -155,7 +159,10 @@ fn flyout_tooltip_and_submenu_are_in_their_popup_branches() {
     let update = build(&mut tree, &host);
     let (_, pane) = unique(&update, Role::Pane);
     assert!(pane.supports_action(Action::Click));
-    assert_eq!(pane.children(), [find(&update, "Save").0]);
+    let save = find(&update, "Save").0;
+    let (_, scroll) = unique(&update, Role::ScrollView);
+    assert_eq!(scroll.children(), [save]);
+    assert_eq!(pane.children(), [unique(&update, Role::ScrollView).0]);
     let close = find(&update, "Close").1;
     assert!(close.role() == Role::Button && close.supports_action(Action::Click));
     FlyoutBase::hide(&flyout);
