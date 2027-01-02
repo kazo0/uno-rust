@@ -34,7 +34,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use uno_base::Strong;
-use uno_props::handler_nesting::{self, MAX_HANDLER_ROUNDS, Raised};
+use uno_props::handler_nesting::{self, Listener, MAX_HANDLER_ROUNDS, Raised};
 use uno_props::{CollectionSource, DependencyObject, Value};
 
 /// The WinRT `CollectionChange` kind and `VectorChanged` callback live in `uno-props` so the
@@ -364,7 +364,17 @@ impl ObservableVector {
         // notification.
         let registered = self.observers.borrow().iter().any(|o| o.token == observer.token);
         let before = self.pending.borrow().len();
-        if registered {
+        // A callback can change a different vector before this one drains. Bindings and
+        // controls share this list, including the final Reset during a quiet transfer.
+        if registered
+            && let Some(_nested) = handler_nesting::enter(
+                Raised::Text("The observers of VectorChanged keep changing other collections."),
+                observer.callback as usize,
+                observer.ctx.addr(),
+                None,
+                Listener::Framework,
+            )
+        {
             (observer.callback)(observer.ctx, change, index);
         }
         self.pending.borrow().len() > before

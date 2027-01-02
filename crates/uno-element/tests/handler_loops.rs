@@ -1005,6 +1005,40 @@ fn runaway_collection_when_the_report_appends() {
     lists.assert_shows_the_source("after the report");
 }
 
+#[test]
+fn runaway_observer_on_a_fresh_vector_at_each_level() {
+    use uno_element::ObservableVector;
+
+    thread_local! {
+        static CALLS: Cell<usize> = const { Cell::new(0) };
+    }
+    extern "C" fn again(_: *mut c_void, change: CollectionChange, _: u32) {
+        CALLS.set(CALLS.get() + 1);
+        if CALLS.get() < 320 && change != CollectionChange::ItemChanged {
+            let next = ObservableVector::new();
+            next.add_vector_changed(again, null_mut());
+            if change == CollectionChange::Reset {
+                next.append(text("insert"));
+            } else {
+                next.replace_all(Vec::new());
+            }
+        }
+    }
+
+    on_a_large_stack(|| {
+        let _root = window();
+        let source = ObservableVector::new();
+        source.add_vector_changed(again, null_mut());
+        source.append(text("start"));
+        let count = CALLS.get();
+        assert!((2..320).contains(&count), "{count} callbacks");
+        assert_one_report("VectorChanged");
+        source.set_at(0, text("after")).expect("replace");
+        assert_eq!(CALLS.get(), count + 1);
+        assert_no_report();
+    });
+}
+
 /// A change of one collection makes the observer of the other one change both, so the loop of the
 /// second runs inside of each round of the first. Each of them reports once.
 #[test]
