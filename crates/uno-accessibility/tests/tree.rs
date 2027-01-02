@@ -110,3 +110,115 @@ fn adapter_rejects_duplicate_child() {
     update.nodes[0].1.push_child(child);
     Reader::default().take(update);
 }
+
+use uno_element::{ContentControl, Flyout, FlyoutBase, ItemCollection, ItemsControl, MenuFlyout,
+    MenuFlyoutItem, MenuFlyoutSubItem, Popup, ToolTip};
+use uno_element::dialogs::content_dialog::ContentDialog;
+use uno_element::dropdowns::combo_box::ComboBox;
+
+fn unique(update: &accesskit::TreeUpdate, role: Role) -> (NodeId, &accesskit::Node) {
+    let mut nodes = update.nodes.iter().filter(|(_, n)| n.role() == role);
+    let (id, node) = nodes.next().unwrap_or_else(|| panic!("missing {role:?}"));
+    assert!(nodes.next().is_none(), "duplicate {role:?}");
+    (*id, node)
+}
+
+#[test]
+fn two_popups_in_opening_order() {
+    let host = show(&named(Button::create(), "Page"));
+    let popups = ["First", "Second"].map(|name| {
+        let popup = named(Popup::create(), name);
+        Popup::set_child(&popup, Some(&Button::create())).unwrap();
+        Popup::set_is_open(&popup, true).unwrap();
+        popup
+    });
+    let update = build(&mut AccessTree::new(), &host);
+    let order = ["Page", "First", "Second"].map(|name| find(&update, name).0);
+    assert_eq!(update.nodes[0].1.children(), order);
+    for name in ["First", "Second"] {
+        assert_eq!(find(&update, name).1.role(), Role::Window); // 32
+    }
+    for popup in popups {
+        Popup::set_is_open(&popup, false).unwrap();
+    }
+}
+
+#[test]
+fn flyout_tooltip_and_submenu_are_in_their_popup_branches() {
+    let target = named(Button::create(), "Target");
+    let mut host = show(&target);
+    let mut tree = AccessTree::new();
+    let flyout = Flyout::create();
+    Flyout::set_content(&flyout, Value::Object(named(Button::create(), "Save"))).unwrap();
+    FlyoutBase::show_at(&flyout, &target).unwrap();
+    host.pump_frames(3).unwrap();
+    let update = build(&mut tree, &host);
+    let (_, pane) = unique(&update, Role::Pane);
+    assert!(pane.supports_action(Action::Click));
+    assert_eq!(pane.children(), [find(&update, "Save").0]);
+    let close = find(&update, "Close").1;
+    assert!(close.role() == Role::Button && close.supports_action(Action::Click));
+    FlyoutBase::hide(&flyout);
+    host.pump_frames(12).unwrap();
+
+    let tip = named(ToolTip::create(), "Tip");
+    ToolTip::set_placement_target(&tip, Some(&target)).unwrap();
+    ToolTip::set_is_open(&tip, true).unwrap();
+    host.pump_frames(2).unwrap();
+    let update = build(&mut tree, &host);
+    assert_eq!(unique(&update, Role::Tooltip).0, find(&update, "Tip").0); // 22
+    ToolTip::set_is_open(&tip, false).unwrap();
+
+    let menu = MenuFlyout::create();
+    let sub = named(MenuFlyoutSubItem::create(), "More");
+    ItemCollection::append(&MenuFlyoutSubItem::items(&sub), Value::Object(named(MenuFlyoutItem::create(), "Child")));
+    ItemCollection::append(&MenuFlyout::items(&menu), Value::Object(sub.clone()));
+    FlyoutBase::show_at(&menu, &target).unwrap();
+    host.pump_frames(3).unwrap();
+    MenuFlyoutSubItem::open(&sub);
+    host.pump_frames(3).unwrap();
+    let update = build(&mut tree, &host);
+    let menus: Vec<_> = update.nodes.iter().filter(|(_, n)| n.role() == Role::Menu).collect();
+    assert_eq!(menus.len(), 2);
+    let (more, item) = find(&update, "More");
+    assert_eq!(item.is_expanded(), Some(true));
+    assert_eq!(menus[0].1.children(), [more]);
+    assert_eq!(menus[1].1.children(), [find(&update, "Child").0]);
+    FlyoutBase::hide(&menu);
+}
+
+#[test]
+fn modal_dialog_allows_its_own_combo_and_later_popup() {
+    let mut host = show(&named(Button::create(), "Outside"));
+    let mut tree = AccessTree::new();
+    let dialog = ContentDialog::create();
+    ContentDialog::set_title(&dialog, Value::Str("Options".into())).unwrap();
+    let combo = named(ComboBox::create(), "Inside");
+    ItemCollection::append(&ItemsControl::items(&combo), Value::Str("Blue".into()));
+    ContentControl::set_content(&dialog, Value::Object(combo.clone())).unwrap();
+    let _operation = ContentDialog::show_async(&dialog).unwrap();
+    host.pump_frames(20).unwrap();
+    ComboBox::set_is_drop_down_open(&combo, true).unwrap();
+    host.pump_frames(5).unwrap();
+    let update = build(&mut tree, &host);
+    let (id, node) = unique(&update, Role::Dialog);
+    assert!(node.is_modal());
+    assert_eq!(node.label(), Some("Options"));
+    let outside = find(&update, "Outside").0;
+    assert!(tree.behind_dialog(outside));
+    assert!(!tree.perform(host.content_root(), &click(outside)));
+    assert!(!tree.behind_dialog(id));
+    let (inside, combo_node) = unique(&update, Role::ComboBox);
+    assert_eq!(combo_node.is_expanded(), Some(true));
+    let (item, _) = unique(&update, Role::ListBoxOption);
+    assert!(combo_node.children().contains(&item));
+    assert!(!tree.behind_dialog(inside) && !tree.behind_dialog(item));
+    for (id, _) in update.nodes.iter().skip_while(|(_, n)| n.role() != Role::Dialog) {
+        assert!(!tree.behind_dialog(*id));
+    }
+    ComboBox::set_is_drop_down_open(&combo, false).unwrap();
+    ContentDialog::hide(&dialog);
+    host.pump_frames(30).unwrap();
+    let update = build(&mut tree, &host);
+    assert!(update.nodes.iter().all(|(id, n)| !tree.behind_dialog(*id) && n.role() != Role::Dialog));
+}
