@@ -4,13 +4,13 @@
 mod support;
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::{TYPE_NONVIRTUALIZINGLAYOUT, TYPE_VIRTUALIZINGLAYOUT};
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_props::{ClassVTable, DependencyObject, Value, handler_nesting};
 use uno_types::{RectF, SizeF};
 
 use uno_element::repeater::{
@@ -26,6 +26,8 @@ use uno_element::{Border, ItemCollection, UIElement, UIElementCollection};
 /// State of the test virtualizing layout: stacks every requested index vertically.
 #[derive(Default)]
 struct StackState {
+    initialized: bool,
+    on_measure: Option<Rc<dyn Fn()>>,
     measure_count: u32,
     arrange_count: u32,
     item_size: f32,
@@ -171,6 +173,98 @@ fn repeater_with(
 
 fn five_borders() -> Vec<Strong<DependencyObject>> {
     (0..5).map(|_| Border::create()).collect()
+}
+
+// A layout whose overrides require the context supplied by InitializeForContext.
+fn checked_layout(height: f32) -> Strong<DependencyObject> {
+    static OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLayoutOverrides {
+        initialize_for_context_core: Some(|layout, _| {
+            stack_state(layout).borrow_mut().initialized = true;
+        }),
+        uninitialize_for_context_core: Some(|layout, _| {
+            assert!(stack_state(layout).borrow_mut().initialized);
+            stack_state(layout).borrow_mut().initialized = false;
+        }),
+        measure_override: Some(|layout, context, available| {
+            assert!(stack_state(layout).borrow().initialized, "Measure before Initialize");
+            let size = stack_measure(layout, context, available);
+            let action = stack_state(layout).borrow().on_measure.clone();
+            if let Some(action) = action {
+                action();
+            }
+            size
+        }),
+        arrange_override: Some(|layout, context, size| {
+            assert!(stack_state(layout).borrow().initialized, "Arrange before Initialize");
+            stack_arrange(layout, context, size)
+        }),
+        on_items_changed_core: Some(|layout, _, _, _| {
+            assert!(stack_state(layout).borrow().initialized, "Reset before Initialize");
+            Layout::invalidate_measure(layout);
+        }),
+        ..VirtualizingLayoutOverrides::NONE
+    };
+    static VTABLE: ClassVTable = ClassVTable {
+        overrides: Some(&OVERRIDES),
+        ..STACK_VTABLE
+    };
+    let state = Rc::new(RefCell::new(StackState { item_size: height, ..StackState::default() }));
+    VirtualizingLayout::create_derived(TypeIndex(TYPE_VIRTUALIZINGLAYOUT), &VTABLE, Some(state))
+}
+
+fn assert_row(repeater: &Strong<DependencyObject>, index: i32, item: &Strong<DependencyObject>, height: f32) {
+    let row = ItemsRepeater::try_get_element(repeater, index).expect("realized row");
+    assert!(row.ptr_eq(item));
+    assert_eq!(UIElement::layout_slot(&row).expect("arranged row").height, height);
+}
+
+#[test]
+fn deferred_source_reset_reaches_the_initialized_layout() {
+    let root = tall_root();
+    let first = checked_layout(20.0);
+    let next = checked_layout(30.0);
+    let repeater = repeater_with(&[Border::create()], Some(&first));
+    let weak = repeater.downgrade();
+    let (source, items) = border_collection(2);
+    stack_state(&first).borrow_mut().on_measure = Some(Rc::new(move || {
+        let repeater = weak.upgrade().expect("repeater");
+        ItemsRepeater::set_items_source(&repeater, Value::Object(source.clone())).expect("source");
+        ItemsRepeater::set_layout(&repeater, Some(&next)).expect("layout");
+    }));
+    root.set_content(&repeater);
+    root.layout().expect("source then layout");
+    assert_row(&repeater, 1, &items[1], 30.0);
+}
+
+#[test]
+fn runaway_held_layout_waits_for_initialization_before_arrange() {
+    let root = tall_root();
+    let first = checked_layout(20.0);
+    let next = checked_layout(30.0);
+    let items = [Border::create()];
+    let repeater = repeater_with(&items, Some(&first));
+    let changes = Rc::new(Cell::new(0));
+    for (layout, other) in [(&first, &next), (&next, &first)] {
+        let weak = repeater.downgrade();
+        let other = other.downgrade();
+        let changes = Rc::clone(&changes);
+        stack_state(layout).borrow_mut().on_measure = Some(Rc::new(move || {
+            if changes.get() < 31 {
+                changes.set(changes.get() + 1);
+                ItemsRepeater::set_layout(&weak.upgrade().unwrap(), other.upgrade().as_ref()).expect("layout");
+            }
+        }));
+    }
+    let stops = handler_nesting::stops();
+    root.set_content(&repeater);
+    root.layout().expect("hold the 31st layout");
+    assert_eq!(changes.get(), 31);
+    assert!(ItemsRepeater::layout(&repeater).unwrap().ptr_eq(&next));
+    assert_row(&repeater, 0, &items[0], 20.0);
+    root.pump();
+    root.layout().expect("apply the held layout");
+    assert_row(&repeater, 0, &items[0], 30.0);
+    assert_eq!(handler_nesting::stops() - stops, 1);
 }
 
 fn children_len(repeater: &Strong<DependencyObject>) -> u32 {

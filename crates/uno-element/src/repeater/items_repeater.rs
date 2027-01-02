@@ -196,8 +196,8 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) layout_origin: PointF,
     /// `m_viewportManager`: the visible/realization windows and anchor bookkeeping.
     pub(crate) viewport: ViewportManagerState,
-    /// `m_wasLayoutChangedCalled`: the default layout has been initialised for this repeater.
-    pub(crate) was_layout_changed_called: bool,
+    /// The layout initialized for this context. The Layout property may already name its successor.
+    applied_layout: Option<Strong<DependencyObject>>,
     /// `m_stackLayoutMeasureCounter` (ItemsRepeater.h:190).
     pub(crate) stack_layout_measure_counter: u8,
     pub(crate) view: ViewManagerState,
@@ -308,7 +308,7 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         last_desired: SizeF::default(),
         layout_origin: PointF::default(),
         viewport: ViewportManagerState::default(),
-        was_layout_changed_called: false,
+        applied_layout: None,
         stack_layout_measure_counter: 0,
         view: ViewManagerState::default(),
         items_source_view_changed: None,
@@ -459,6 +459,7 @@ fn items_repeater_drain_class_data(
             _ => None,
         }));
         for slot in [
+            data.applied_layout.take(),
             data.layout_context.take(),
             data.items_source_view.take(),
             data.element_prepared_args.take(),
@@ -501,17 +502,20 @@ fn default_layout() -> Strong<DependencyObject> {
     DEFAULT_LAYOUT.with(|layout| Strong::clone(layout))
 }
 
-/// `GetEffectiveLayout()` (ItemsRepeater.cpp:820-831): `Layout`, or the default `StackLayout`.
+/// Context operations keep using the applied layout until a deferred change takes effect.
 fn effective_layout(repeater: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    property_layout(repeater).or_else(|| DEFAULT_LAYOUT.try_with(|layout| Strong::clone(layout)).ok())
+    with_repeater_data(repeater, |data| data.applied_layout.clone())
+        .flatten()
+        .or_else(|| DEFAULT_LAYOUT.try_with(|layout| Strong::clone(layout)).ok())
 }
 
 /// `EnsureDefaultLayoutState()` (ItemsRepeater.cpp:789-799): the first use of the default
 /// layout initialises it for this repeater's context.
 fn ensure_default_layout_state(repeater: &Strong<DependencyObject>) {
-    if !with_repeater_data(repeater, |data| data.was_layout_changed_called).unwrap_or(true) {
-        let layout = effective_layout(repeater).map_or(Value::Null, Value::Object);
-        on_layout_changed(repeater, &Value::Null, &layout);
+    if with_repeater_data(repeater, |data| data.applied_layout.is_none() && !data.changing_layout)
+        .unwrap_or(false)
+    {
+        on_layout_changed(repeater, &Value::Null);
     }
 }
 
@@ -582,7 +586,7 @@ fn on_items_property_changed(
     new_value: &Value,
 ) {
     match property.0 {
-        PROP_ITEMSREPEATER_LAYOUT => on_layout_changed(repeater, old_value, new_value),
+        PROP_ITEMSREPEATER_LAYOUT => on_layout_changed(repeater, new_value),
         PROP_ITEMSREPEATER_ITEMSSOURCE => on_items_source_changed(repeater, new_value),
         _ => on_item_template_changed(repeater, old_value, new_value),
     }
@@ -602,25 +606,19 @@ fn on_transition_provider_changed(repeater: &Strong<DependencyObject>, new_value
 }
 
 /// `OnLayoutChanged` (ItemsRepeater.cpp:678-736).
-fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new_value: &Value) {
-    let is_initial_setup = !with_repeater_data(repeater, |data| {
-        std::mem::replace(&mut data.was_layout_changed_called, true)
-    })
-    .unwrap_or(true);
+fn on_layout_changed(repeater: &Strong<DependencyObject>, new_value: &Value) {
     // The elements are cleared below, and app code runs then. The new layout would find the state of
     // the old one, which still holds its elements.
     with_repeater_data(repeater, |data| data.changing_layout = true);
     view_manager::on_layout_changing(repeater);
     transition_manager::on_layout_changing(repeater);
     // A null layout is the default StackLayout (`:691-698`).
-    let old_layout = layout_from_value(old_value)
-        .or_else(|| (!is_initial_setup).then(default_layout));
-    let new_layout = layout_from_value(new_value).or_else(|| Some(default_layout()));
+    let new_layout = layout_from_value(new_value).unwrap_or_else(default_layout);
     let context = get_layout_context(repeater);
-    let (measure_token, arrange_token) = with_repeater_data(repeater, |data| {
-        (data.layout_measure_token.take(), data.layout_arrange_token.take())
+    let (old_layout, measure_token, arrange_token) = with_repeater_data(repeater, |data| {
+        (data.applied_layout.take(), data.layout_measure_token.take(), data.layout_arrange_token.take())
     })
-    .unwrap_or((None, None));
+    .unwrap_or_default();
 
     if let Some(old_layout) = old_layout {
         Layout::uninitialize_for_context(&old_layout, &context);
@@ -639,31 +637,29 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
     // `m_layoutState.set(nullptr)` (`:718`): the new layout starts with no state.
     LayoutContext::set_layout_state(&context, Value::Null);
 
-    let is_virtualizing_layout = new_layout.as_ref().is_some_and(|layout| is_virtualizing_layout(layout));
-    if let Some(new_layout) = new_layout {
-        Layout::initialize_for_context(&new_layout, &context);
-        let link = with_repeater_data(repeater, |data| data.link).unwrap_or(0);
-        let measure_token = Layout::add_measure_invalidated_handler(
-            &new_layout,
-            on_layout_measure_invalidated,
-            link_ctx(link),
-        );
-        let arrange_token = Layout::add_arrange_invalidated_handler(
-            &new_layout,
-            on_layout_arrange_invalidated,
-            link_ctx(link),
-        );
-        with_repeater_data(repeater, |data| {
-            data.layout_measure_token = Some(measure_token);
-            data.layout_arrange_token = Some(arrange_token);
-        });
-        // The layout's default transition provider installs while no provider was set (`:728`).
-        if with_repeater_data(repeater, |data| data.owns_transition_provider).unwrap_or(false) {
-            let provider = Layout::create_default_item_transition_provider(&new_layout);
-            transition_manager::on_transition_provider_changed(repeater, provider);
-        }
+    Layout::initialize_for_context(&new_layout, &context);
+    let link = with_repeater_data(repeater, |data| data.link).unwrap_or(0);
+    let measure_token = Layout::add_measure_invalidated_handler(
+        &new_layout,
+        on_layout_measure_invalidated,
+        link_ctx(link),
+    );
+    let arrange_token = Layout::add_arrange_invalidated_handler(
+        &new_layout,
+        on_layout_arrange_invalidated,
+        link_ctx(link),
+    );
+    with_repeater_data(repeater, |data| {
+        data.applied_layout = Some(new_layout.clone());
+        data.layout_measure_token = Some(measure_token);
+        data.layout_arrange_token = Some(arrange_token);
+    });
+    // The layout's default transition provider installs while no provider was set (`:728`).
+    if with_repeater_data(repeater, |data| data.owns_transition_provider).unwrap_or(false) {
+        let provider = Layout::create_default_item_transition_provider(&new_layout);
+        transition_manager::on_transition_provider_changed(repeater, provider);
     }
-    viewport_manager::on_layout_changed(repeater, is_virtualizing_layout);
+    viewport_manager::on_layout_changed(repeater, is_virtualizing_layout(&new_layout));
     with_repeater_data(repeater, |data| data.changing_layout = false);
     UIElement::invalidate_measure(repeater);
     flush_deferred_changes(repeater);
