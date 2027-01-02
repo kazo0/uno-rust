@@ -21,18 +21,28 @@ impl FlyoutsDialogsPage {
         let Some(page) = self.page.upgrade() else { return };
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            let obj1 = helpers::activate(TypeIndex(12));
-            helpers::set_enum(&obj1, PropertyIndex(88), 1);
-            helpers::set_f64(&obj1, PropertyIndex(90), 16.0);
-            let obj2 = helpers::activate(TypeIndex(13));
-            helpers::set_str(&obj2, PropertyIndex(98), "FlyoutsDialogs");
-            helpers::set_enum(&obj2, PropertyIndex(131), 1);
-            helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
-            let obj3 = helpers::activate(TypeIndex(3));
-            helpers::register_name(&obj3, "ShowDialogButton", &obj3);
-            helpers::set_str(&obj3, PropertyIndex(10), "Show dialog");
-            helpers::set_enum(&obj3, PropertyIndex(131), 1);
-            helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj3));
+            let obj1 = helpers::activate(TypeIndex(6));
+            helpers::set_f64(&obj1, PropertyIndex(44), 16.0);
+            helpers::set_enum(&obj1, PropertyIndex(121), 0);
+            let obj2 = helpers::activate(TypeIndex(234));
+            helpers::set_struct(&obj2, PropertyIndex(1133), uno_props::StructValue::GridLength(uno_types::GridLength { value: 1.0, unit: uno_types::GridUnitType::Auto }));
+            helpers::add_item(&obj1, PropertyIndex(43), uno_props::Value::Object(obj2));
+            let obj3 = helpers::activate(TypeIndex(234));
+            helpers::set_struct(&obj3, PropertyIndex(1133), uno_props::StructValue::GridLength(uno_types::GridLength { value: 1.0, unit: uno_types::GridUnitType::Star }));
+            helpers::add_item(&obj1, PropertyIndex(43), uno_props::Value::Object(obj3));
+            let obj4 = helpers::activate(TypeIndex(13));
+            helpers::set_str(&obj4, PropertyIndex(98), "FlyoutsDialogs");
+            helpers::set_enum(&obj4, PropertyIndex(131), 1);
+            helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj4));
+            let obj5 = helpers::activate(TypeIndex(3));
+            helpers::register_name(&obj5, "ShowDialogButton", &obj5);
+            helpers::set_i32(&obj5, PropertyIndex(42), 1);
+            helpers::set_enum(&obj5, PropertyIndex(131), 1);
+            let obj6 = helpers::activate(TypeIndex(13));
+            helpers::set_str(&obj6, PropertyIndex(98), "Show dialog");
+            helpers::set_enum(&obj6, PropertyIndex(101), 2);
+            helpers::set_object(&obj5, PropertyIndex(10), obj6);
+            helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj5));
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("DialogHeader"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj2_entry));

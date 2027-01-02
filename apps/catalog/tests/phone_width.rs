@@ -124,8 +124,8 @@ fn lists_has_two_columns_from_900() {
 fn every_page_fits_a_phone() {
     let mut failures = Vec::new();
     for width in WIDTHS {
-        for name in ["Lists"] {
-            let (mut host, _) = show(name, width);
+        for name in pages::all_pages() {
+            let (mut host, nav) = show(name, width);
             let page = shell::current_page().expect("page");
             let Value::Object(viewer) = UserControl::content(&page) else { panic!("page content") };
             assert_eq!(viewer.type_index().0, TYPE_SCROLLVIEWER);
@@ -135,13 +135,21 @@ fn every_page_fits_a_phone() {
                 eprintln!("Lists at {width}: second column {flip:?}");
                 assert!(flip[2] > flip[0] && flip[3] > flip[1]);
             }
+            if name == "TabView" {
+                let add = part(&named("SampleTabView"), "AddButton");
+                let hit = top_most_element_at(host.content_root(), center(bounds(&add)));
+                assert!(hit.is_some_and(|hit| descendants(&add).any(|e| e.ptr_eq(&hit))),
+                    "TabView at {width}: cannot click Add at {:?}", bounds(&add));
+            }
             let mut edge = 0.0_f64;
             for offset in [0.0, end] {
                 ScrollViewer::change_view_with_animation(&viewer, None, Some(offset), None, true).expect("scroll");
                 host.run_until_idle().expect("scrolled");
                 assert_eq!(ScrollViewer::vertical_offset(&viewer), offset);
-                let mut stack = Vec::new();
-                stack.extend(children(&viewer));
+                let mut stack: Vec<_> = children(&viewer).collect();
+                if let Value::Object(header) = uno_element::navigation::NavigationView::header(&nav) {
+                    stack.push(header);
+                }
                 while let Some(element) = stack.pop() {
                     if !is_visible(&element) {
                         continue;
@@ -171,4 +179,49 @@ fn every_page_fits_a_phone() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+fn click(host: &mut HeadlessHost, button: &Element) {
+    let [left, top, right, bottom] = bounds(button);
+    assert!(left >= 0.0 && right > left && right <= 360.0
+        && top >= 0.0 && bottom > top && bottom <= f64::from(HEIGHT), "{:?}", bounds(button));
+    let point = center(bounds(button));
+    host.mouse().tap(host, point.x, point.y).expect("tap");
+    host.pump_frames(60).expect("opening transition");
+}
+
+#[test]
+fn the_dialog_opens_from_the_header_at_360() {
+    use uno_element::dialogs::content_dialog::ContentDialog;
+
+    let (mut host, nav) = show("FlyoutsDialogs", 360.0);
+    let button = descendants(&part(&nav, "HeaderContent")).find(|e| {
+        e.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) == Value::Str("ShowDialogButton".into())
+    }).expect("dialog launcher");
+    let label = descendants(&button).find(|e| {
+        e.type_index().0 == TYPE_TEXTBLOCK && TextBlock::text(e) == Value::Str("Show dialog".into())
+    }).expect("dialog label");
+    assert!(!UIElement::needs_clip(&label) && !TextBlock::is_text_trimmed(&label));
+    let dialog = named("SampleDialog");
+    assert!(!ContentDialog::is_showing(&dialog));
+    click(&mut host, &button);
+    assert!(ContentDialog::is_showing(&dialog));
+}
+
+#[test]
+fn the_more_button_of_the_command_bar_can_be_reached_at_360() {
+    use uno_element::commands::CommandBar;
+
+    let (mut host, _) = show("CommandsLayout", 360.0);
+    let bar = named("SampleCommandBar");
+    assert!(!CommandBar::is_open(&bar));
+    click(&mut host, &part(&bar, "MoreButton"));
+    assert!(CommandBar::is_open(&bar));
+    let label = descendants(&part(&bar, "SecondaryItemsControl")).find(|e| {
+        e.type_index().0 == TYPE_TEXTBLOCK && TextBlock::text(e) == Value::Str("Settings".into())
+    }).expect("Settings in overflow");
+    let [left, top, right, bottom] = bounds(&label);
+    assert!(is_visible(&label) && are_all_ancestors_visible(&label)
+        && left >= 0.0 && right > left && right <= 360.0
+        && top >= 0.0 && bottom > top && bottom <= f64::from(HEIGHT), "{:?}", bounds(&label));
 }
